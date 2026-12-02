@@ -50,8 +50,12 @@ class OverviewService
         ])->values();
 
         $areSchools = $institutions->every(fn (Institution $i) => \App\Support\InstitutionType::isSchool($i->type));
-        $one = $areSchools ? __('school') : __('institution');
-        $many = $areSchools ? __('schools') : __('institutions');
+        $areHealth = $institutions->isNotEmpty() && $institutions->every(fn (Institution $i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE);
+        $one = $areSchools ? __('school') : ($areHealth ? __('health facility') : __('institution'));
+        $many = $areSchools ? __('schools') : ($areHealth ? __('health facilities') : __('institutions'));
+        $hasSchools = $institutions->contains(fn (Institution $i) => \App\Support\InstitutionType::isSchool($i->type));
+        $health = $institutions->filter(fn (Institution $i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE)
+            ->map(fn (Institution $i) => \App\Support\HealthPosition::fromReport($position['reports']->get($i->id)));
 
         $this->noReportsYet = $position['reports']->isEmpty()
             ? __('No reports for :month yet.', ['month' => period_text($period)])
@@ -70,11 +74,13 @@ class OverviewService
                 $this->reportTile($rows, $period, $reportHeadline),
                 $compliance === null ? null : $this->ruleTile($rows, $compliance, $ruleHeadline),
                 $this->issueTile($findingGroups),
-                $this->moneyTile(__('Fees collected so far'), $collections['collected'], $one, $many, '#fees'),
+                $hasSchools ? $this->moneyTile(__('Fees collected so far'), $collections['collected'], $one, $many, '#fees') : null,
                 // Over 90 days is aged from the books; beside fees owed from the
                 // year's fee records it could read larger than what is owed.
-                $this->moneyTile(__('Fees owed'), $collections['receivables'], $one, $many, '#fees',
-                    collect($collections['rows'])->contains('basis', 'year') ? null : ($collections['ageing']['90_plus'] ?? null)),
+                $hasSchools ? $this->moneyTile(__('Fees owed'), $collections['receivables'], $one, $many, '#fees',
+                    collect($collections['rows'])->contains('basis', 'year') ? null : ($collections['ageing']['90_plus'] ?? null)) : null,
+                $health->isNotEmpty() ? $this->patientsTile($health, $period) : null,
+                $health->isNotEmpty() ? $this->insurersTile($health) : null,
                 $this->moneyTile(__('Income less spending, :month', ['month' => period_text($period)]), $position['surplus'], $one, $many,
                     auth()->user()?->can('consolidation.view') ? route('body.consolidation', ['period' => $period]) : '#money'),
             ])),
@@ -138,6 +144,58 @@ class OverviewService
             },
             auth()->user()?->can('finding.view') ? route('body.findings.index') : '#look-into'
         );
+    }
+
+    /**
+     * Patients seen across the health facilities, with what needs attention
+     * first: a notifiable disease or a maternal death.
+     *
+     * @param  Collection<int, \App\Support\HealthPosition|null>  $health
+     */
+    private function patientsTile(Collection $health, string $period): object
+    {
+        $sent = $health->filter(fn ($h) => $h?->activity);
+
+        if ($sent->isEmpty()) {
+            return $this->tile(__('Outpatient visits, :month', ['month' => period_text($period)]), null, 'muted', $this->noReportsYet ?? __('No health facility sends its patient figures yet.'), '#health');
+        }
+
+        $diseases = $sent->flatMap(fn ($h) => array_column($h->notifiable(), 'disease'))->unique()->values();
+        $maternal = $sent->sum(fn ($h) => $h->count('maternal_deaths'));
+
+        $hint = match (true) {
+            $diseases->isNotEmpty() => __('Notifiable: :diseases.', ['diseases' => $diseases->implode(', ')]),
+            $maternal > 0 => trans_choice('{1}One maternal death.|[2,*]:count maternal deaths.', $maternal, ['count' => $maternal]),
+            default => __(':admissions admitted.', ['admissions' => count_text((int) $sent->sum(fn ($h) => $h->count('admissions')))]),
+        };
+
+        $tile = $this->tile(__('Outpatient visits, :month', ['month' => period_text($period)]), count_text((int) $sent->sum(fn ($h) => $h->outpatients())), $diseases->isNotEmpty() || $maternal > 0 ? 'bad' : null, $hint, '#health');
+        $tile->caveat = $sent->count() < $health->count() ? __('From :covered of :total facilities only.', ['covered' => $sent->count(), 'total' => $health->count()]) : null;
+
+        return $tile;
+    }
+
+    /**
+     * What insurers owe the health facilities, with the part over 90 days.
+     *
+     * @param  Collection<int, \App\Support\HealthPosition|null>  $health
+     */
+    private function insurersTile(Collection $health): object
+    {
+        $totals = $health->map(fn ($h) => $h?->insuranceTotals())->filter();
+
+        if ($totals->isEmpty()) {
+            return $this->tile(__('Owed by insurers'), null, 'muted', __('No health facility sends its insurance claims yet.'), '#health');
+        }
+
+        $owed = \EdutrustPay\Contract\Money::sum($totals->pluck('outstanding')->all());
+        $old = \EdutrustPay\Contract\Money::sum($totals->pluck('over_90')->all());
+
+        $tile = $this->tile(__('Owed by insurers'), money_text($owed->value()), null, $old->isZero() ? null : __(':amount of it for over 90 days.', ['amount' => money_text($old->value())]), '#health');
+        $tile->unit = config('platform.currency');
+        $tile->caveat = $totals->count() < $health->count() ? __('From :covered of :total facilities only.', ['covered' => $totals->count(), 'total' => $health->count()]) : null;
+
+        return $tile;
     }
 
     private function moneyTile(string $label, $aggregate, string $one, string $many, string $href, $over90 = null): object

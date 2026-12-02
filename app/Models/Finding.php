@@ -197,6 +197,22 @@ class Finding extends Model
             'minimum_rate' => [__('Raised below'), $percent],
             'difference' => [__('Out of balance by'), $money],
             'days_silent' => [__('Days with nothing received'), $plain],
+            'notifiable_cases' => [__('Cases of notifiable diseases'), $plain],
+            'maternal_deaths' => [__('Maternal deaths'), $plain],
+            'deliveries' => [__('Deliveries'), $plain],
+            'caesareans' => [__('By caesarean'), $plain],
+            'shortfall_count' => [__('Cash counts short'), $plain],
+            'shortfall_value' => [__('Short by'), $money],
+            'drugs_out' => [__('Essential drugs out of stock'), $plain],
+            'expired_value' => [__('Expired, written off'), $money],
+            'stock_value' => [__('Stock held'), $money],
+            'insurers_owe' => [__('Insurers owe'), $money],
+            'over_90_days' => [__('Of it, over 90 days'), $money],
+            'voided_count' => [__('Receipts voided'), $plain],
+            'voided_value' => [__('Worth'), $money],
+            'share_of_income' => [__('Share of the month\'s income'), $percent],
+            'after_hours_files' => [__('Files opened after hours'), $plain],
+            'usual_before' => [__('Usual in earlier months'), $plain],
         ];
 
         $lines = [];

@@ -31,6 +31,7 @@
         [__('Daybook'), __('Every entry in a school\'s books for a month, line by line, as the school recorded it.')],
         [__('Budget sheet'), __('The school\'s own budget for the year, with how much of each line has been used so far.')],
         [__('Students per class'), __('How many students each class has in the session, as the school counts them. No student is named.')],
+        [__('Health facilities'), __('A hospital, health centre or pharmacy sends its patients (visits, admissions, deaths, beds used, deliveries, diagnoses, notifiable diseases), its pharmacy stock, its insurance claims and its cash controls. No patient is named, and a diagnosis seen fewer than five times shows as “fewer than 5”.')],
         [__('Fees for the year'), __('For the school year, as at the end of the month: what the school expects in fees, what it has collected, and what is still owed, by class and by fee, with how many students have paid everything, part or nothing, and how many were never charged. No student is named.')],
         [__('Staff list'), __('Who is on a school\'s books at the end of a month: staff number, name, department and post, as the school records them. Never pay. Only some roles can open it, and every opening is recorded.')],
         [__('Class 71 · Scolarites'), __('An account class, numbered as in the school\'s chart of accounts and named in the school\'s own words.')],

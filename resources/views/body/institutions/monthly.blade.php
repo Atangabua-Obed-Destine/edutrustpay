@@ -7,6 +7,8 @@
     $classNames = $institution->accountClassNames();
     // The same words for "this school doesn't send that" in every card below.
     $notSent = fn (string $what) => __(':school doesn\'t send :what. It is missing, not zero.', ['school' => $institution->name, 'what' => $what]);
+    // A health facility has patients, a pharmacy and insurers, not pupils and fees.
+    $isHealth = $institution->type === Capability::HEALTH_TYPE;
 @endphp
 
 @section('title', __('Everything sent for :month', ['month' => $month]))
@@ -112,7 +114,7 @@
                     {{ $notSent(__('its income and spending')) }}
                 </p>
             @else
-                <p class="mb-3 text-xs text-ink-muted">{{ __('By OHADA account class, as this school\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the school\'s own, from its chart of accounts. For what the money actually was, open the daybook.') }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ $isHealth ? __('By OHADA account class, as this facility\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the facility\'s own, from its chart of accounts. For what the money actually was, open the daybook.') : __('By OHADA account class, as this school\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the school\'s own, from its chart of accounts. For what the money actually was, open the daybook.') }}</p>
 
                 <div class="grid gap-6 lg:grid-cols-2">
                     @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$section, $heading])
@@ -164,8 +166,8 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
             @foreach ([
-                ['receivables', __('Owed to the school'), Capability::RECEIVABLES, __('Mostly unpaid fees, by how long they have been owed.'), __('what it is owed')],
-                ['payables', __('Owed by the school'), Capability::PAYABLES, __('To suppliers and staff, by how long it has been owing.'), __('what it owes')],
+                ['receivables', $isHealth ? __('Owed to the facility') : __('Owed to the school'), Capability::RECEIVABLES, $isHealth ? __('Mostly unpaid patient bills, by how long they have been owed.') : __('Mostly unpaid fees, by how long they have been owed.'), __('what it is owed')],
+                ['payables', $isHealth ? __('Owed by the facility') : __('Owed by the school'), Capability::PAYABLES, __('To suppliers and staff, by how long it has been owing.'), __('what it owes')],
             ] as [$prefix, $heading, $capability, $blurb, $what])
                 <x-card :title="$heading" :subtitle="$blurb">
                     @if (! $report->declares($capability))
@@ -187,6 +189,11 @@
             @endforeach
         </section>
 
+        @if ($isHealth)
+            @include('body.institutions.partials.health')
+        @endif
+
+        @unless ($isHealth)
         {{-- ══════════════════════════════════════════════════════════
              Fees for the school year, as at the end of the month: what is
              expected, collected and still owed, by class and by fee, and
@@ -294,12 +301,14 @@
                 @endif
             @endif
         </section>
+        @endunless
 
         {{-- ══════════════════════════════════════════════════════════
              Fees, budget, staff pay, bank
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
 
+            @unless ($isHealth)
             <x-card :title="__('Students and fees collected')" :subtitle="__('The school\'s own figures, since it started using its system.')">
                 @if (! $report->declares(Capability::ENROLMENT) && $fees)
                     <p class="text-sm text-ink-muted">{{ __('This school sends its fees for the year instead; they are above, under Fees for the :session year.', ['session' => $fees->session]) }}</p>
@@ -342,6 +351,7 @@
                     </dl>
                 @endif
             </x-card>
+            @endunless
 
             <x-card :title="__('Budget')">
                 @if ($report->declares(Capability::BUDGET))
@@ -419,6 +429,7 @@
             $staff = $report->declares(Capability::STAFF) ? ($operational['staff'] ?? null) : null;
         @endphp
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
+            @unless ($isHealth)
             <x-card :title="__('Students per class')"
                     :subtitle="$students ? __('The :session session, at the end of :month.', ['session' => $students['session'], 'month' => $month]) : __('The school\'s own count.')">
                 @if (! $students)
@@ -457,6 +468,7 @@
                     @endif
                 @endif
             </x-card>
+            @endunless
 
             <x-card :title="__('Staff')"
                     :subtitle="$staff ? trans_choice('{0}Nobody on the books at the end of :month.|{1}One person on the books at the end of :month.|[2,*]:count people on the books at the end of :month.', $staff['total'], ['count' => number_format((int) $staff['total']), 'month' => $month]) : __('The school\'s own records.')">
@@ -495,6 +507,7 @@
              is named; this is the schedule as the school applies it.
              ══════════════════════════════════════════════════════════ --}}
         @php $feesCharged = $report->declares(Capability::FEES_CHARGED) ? ($report->decodedPayload()['operational']['fees_charged'] ?? null) : null; @endphp
+        @unless ($isHealth)
         <section class="mb-8">
             <h2 class="mb-1 font-serif text-lg text-ink">{{ __('Fees charged') }}</h2>
             @if (! $feesCharged)
@@ -529,6 +542,7 @@
                 </div>
             @endif
         </section>
+        @endunless
 
         {{-- ══════════════════════════════════════════════════════════
              How the books were kept. The school's own account of its

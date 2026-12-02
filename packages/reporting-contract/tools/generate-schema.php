@@ -17,7 +17,7 @@ declare(strict_types=1);
  * (unbalanced ledger, ageing that does not sum) that a schema cannot express.
  */
 
-foreach (['ContractVersion', 'Capability'] as $class) {
+foreach (['ContractVersion', 'Capability', 'Exceptions/ContractException', 'Exceptions/InvalidAmountException', 'Exceptions/CapabilityMismatchException', 'Money', 'Canonical', 'Validator', 'PayloadBuilder'] as $class) {
     require __DIR__.'/../src/'.$class.'.php';
 }
 
@@ -134,6 +134,31 @@ $financial = [
                 'statement_ref' => ['type' => 'string', 'minLength' => 1],
             ],
         ],
+        'insurance' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['insurers'],
+            'description' => 'Since 1.5. Claims on insurers, one row per insurer. Outstanding is at month end and its ages add up to it.',
+            'properties' => [
+                'insurers' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['name', 'billed', 'submitted', 'paid', 'refused', 'outstanding', 'ageing'],
+                        'properties' => [
+                            'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120],
+                            'billed' => $money,
+                            'submitted' => $money,
+                            'paid' => $money,
+                            'refused' => $money,
+                            'outstanding' => $money,
+                            'ageing' => $ageing,
+                        ],
+                    ],
+                ],
+            ],
+        ],
     ],
 ];
 
@@ -233,6 +258,71 @@ $operational = [
                     ],
                 ],
             ],
+        ],
+        'health_activity' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => array_merge(\EdutrustPay\Contract\PayloadBuilder::HEALTH_COUNTS, ['top_diagnoses', 'notifiable']),
+            'description' => 'Since 1.5. A health facility\'s month of patients, counts only. beds is beds in service at month end; bed_days the nights patients spent in them. No patient is named.',
+            'properties' => array_merge(
+                array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::HEALTH_COUNTS, ['type' => 'integer', 'minimum' => 0]),
+                [
+                    'top_diagnoses' => [
+                        'type' => 'array',
+                        'maxItems' => 10,
+                        'description' => 'Up to ten diagnoses by ICD-10 code. A count under 5 is sent as fewer_than_5 with cases null, never as the number.',
+                        'items' => [
+                            'type' => 'object',
+                            'additionalProperties' => false,
+                            'required' => ['code', 'name', 'cases', 'fewer_than_5'],
+                            'properties' => [
+                                'code' => ['type' => 'string', 'pattern' => '^[A-Z][0-9]{2}(\\.[0-9A-Z]{1,4})?$'],
+                                'name' => $text,
+                                'cases' => ['type' => ['integer', 'null'], 'minimum' => 5],
+                                'fewer_than_5' => ['type' => 'boolean'],
+                            ],
+                        ],
+                    ],
+                    'notifiable' => [
+                        'type' => 'array',
+                        'description' => 'Every notifiable disease seen in the month, with its exact number of cases.',
+                        'items' => [
+                            'type' => 'object',
+                            'additionalProperties' => false,
+                            'required' => ['disease', 'cases'],
+                            'properties' => ['disease' => $text, 'cases' => ['type' => 'integer', 'minimum' => 1]],
+                        ],
+                    ],
+                ]
+            ),
+        ],
+        'pharmacy' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['stock_value', 'expired', 'expiring_90_days', 'adjustment_losses', 'out_of_stock'],
+            'description' => 'Since 1.5. The pharmacy at month end. out_of_stock names the essential drugs with none left.',
+            'properties' => [
+                'stock_value' => $money,
+                'expired' => $money,
+                'expiring_90_days' => $money,
+                'adjustment_losses' => $money,
+                'out_of_stock' => ['type' => 'array', 'items' => $text],
+            ],
+        ],
+        'health_controls' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['cash_shortfalls', 'voided_receipts', 'discounts', 'unpaid_emergencies', 'after_hours_files'],
+            'description' => 'Since 1.5. Cash and billing controls of a health facility for the month.',
+            'properties' => array_merge(
+                array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::HEALTH_CONTROL_PAIRS, [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'required' => ['count', 'value'],
+                    'properties' => ['count' => ['type' => 'integer', 'minimum' => 0], 'value' => $money],
+                ]),
+                ['after_hours_files' => ['type' => 'integer', 'minimum' => 0]]
+            ),
         ],
         'fees' => [
             'type' => 'object',

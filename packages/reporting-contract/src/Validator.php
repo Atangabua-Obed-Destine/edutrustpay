@@ -564,6 +564,199 @@ final class Validator
                 $this->checkFees($operational['fees']);
             }
         }
+
+        $health = [
+            'health_activity' => [$operational, 'operational', fn ($block) => $this->checkHealthActivity($block, (string) ($payload['period'] ?? ''))],
+            'pharmacy' => [$operational, 'operational', fn ($block) => $this->checkPharmacy($block)],
+            'health_controls' => [$operational, 'operational', fn ($block) => $this->checkHealthControls($block)],
+            'insurance' => [is_array($payload['financial'] ?? null) ? $payload['financial'] : [], 'financial', fn ($block) => $this->checkInsurance($block)],
+        ];
+
+        foreach ($health as $key => [$section, $where, $check]) {
+            if (! array_key_exists($key, $section)) {
+                continue;
+            }
+
+            if (version_compare($version, ContractVersion::HEALTH_FROM, '<')) {
+                $this->errors[] = sprintf('%s.%s arrived in contract %s; this report says %s.', $where, $key, ContractVersion::HEALTH_FROM, $version);
+            } else {
+                $check($section[$key]);
+            }
+        }
+    }
+
+    /**
+     * @param  mixed  $block
+     */
+    private function checkHealthActivity($block, string $period): void
+    {
+        if (! is_array($block)) {
+            $this->errors[] = 'operational.health_activity must be an object.';
+
+            return;
+        }
+
+        foreach (PayloadBuilder::HEALTH_COUNTS as $key) {
+            if (! is_int($block[$key] ?? null) || $block[$key] < 0) {
+                $this->errors[] = sprintf('operational.health_activity.%s must be a whole number.', $key);
+            }
+        }
+
+        if (is_int($block['maternal_deaths'] ?? null) && is_int($block['deaths'] ?? null) && $block['maternal_deaths'] > $block['deaths']) {
+            $this->errors[] = 'operational.health_activity: maternal deaths are more than all deaths.';
+        }
+
+        // More bed-days than beds times days is impossible on the beds stated at
+        // month end, but beds can close during a month: accept, and say so.
+        if (is_int($block['beds'] ?? null) && is_int($block['bed_days'] ?? null) && preg_match('/^\d{4}-\d{2}$/', $period) === 1) {
+            $days = (int) date('t', (int) strtotime($period.'-01'));
+
+            if ($block['bed_days'] > $block['beds'] * $days) {
+                $this->warn('occupancy_over_100', sprintf('%d bed-days were reported against %d beds in a %d-day month.', $block['bed_days'], $block['beds'], $days), [
+                    'bed_days' => $block['bed_days'], 'beds' => $block['beds'], 'days' => $days,
+                ]);
+            }
+        }
+
+        $diagnoses = $block['top_diagnoses'] ?? null;
+
+        if (! is_array($diagnoses) || ! array_is_list($diagnoses) || count($diagnoses) > PayloadBuilder::TOP_DIAGNOSES) {
+            $this->errors[] = sprintf('operational.health_activity.top_diagnoses must be a list of at most %d.', PayloadBuilder::TOP_DIAGNOSES);
+        } else {
+            $codes = [];
+
+            foreach ($diagnoses as $i => $row) {
+                $code = is_array($row) ? ($row['code'] ?? null) : null;
+
+                if (! is_string($code) || preg_match(PayloadBuilder::ICD10, $code) !== 1 || ! $this->isText($row['name'] ?? null)) {
+                    $this->errors[] = sprintf('operational.health_activity.top_diagnoses[%d] needs an ICD-10 code and a name.', $i);
+
+                    continue;
+                }
+
+                $small = ($row['fewer_than_5'] ?? null) === true;
+                $cases = $row['cases'] ?? null;
+
+                // The privacy rule: a small count travels only as "fewer than 5".
+                if (! is_bool($row['fewer_than_5'] ?? null) || ($small && $cases !== null) || (! $small && (! is_int($cases) || $cases < PayloadBuilder::SMALL_COUNT))) {
+                    $this->errors[] = sprintf('operational.health_activity.top_diagnoses[%d]: a count under %d must be sent as fewer_than_5 with no number.', $i, PayloadBuilder::SMALL_COUNT);
+                }
+
+                if (isset($codes[$code])) {
+                    $this->errors[] = sprintf('operational.health_activity lists the diagnosis %s twice.', $code);
+                }
+
+                $codes[$code] = true;
+            }
+        }
+
+        $notifiable = $block['notifiable'] ?? null;
+
+        if (! is_array($notifiable) || ! array_is_list($notifiable)) {
+            $this->errors[] = 'operational.health_activity.notifiable must be a list.';
+        } else {
+            foreach ($notifiable as $i => $row) {
+                if (! is_array($row) || ! $this->isText($row['disease'] ?? null) || ! is_int($row['cases'] ?? null) || $row['cases'] < 1) {
+                    $this->errors[] = sprintf('operational.health_activity.notifiable[%d] needs a disease and a number of cases of at least 1.', $i);
+                }
+            }
+        }
+    }
+
+    /**
+     * @param  mixed  $block
+     */
+    private function checkPharmacy($block): void
+    {
+        if (! is_array($block) || ! is_array($block['out_of_stock'] ?? null) || ! array_is_list($block['out_of_stock'])) {
+            $this->errors[] = 'operational.pharmacy must have its four values and a list of drugs out of stock.';
+
+            return;
+        }
+
+        foreach (['stock_value', 'expired', 'expiring_90_days', 'adjustment_losses'] as $key) {
+            $this->checkMoneyString($block[$key] ?? null, "operational.pharmacy.$key");
+
+            if (is_string($block[$key] ?? null) && str_starts_with($block[$key], '-')) {
+                $this->errors[] = sprintf('operational.pharmacy.%s cannot be negative.', $key);
+            }
+        }
+
+        foreach ($block['out_of_stock'] as $i => $name) {
+            if (! $this->isText($name)) {
+                $this->errors[] = sprintf('operational.pharmacy.out_of_stock[%d] must be a drug name.', $i);
+            }
+        }
+    }
+
+    /**
+     * @param  mixed  $block
+     */
+    private function checkInsurance($block): void
+    {
+        if (! is_array($block) || ! is_array($block['insurers'] ?? null) || ! array_is_list($block['insurers'])) {
+            $this->errors[] = 'financial.insurance must have a list of insurers.';
+
+            return;
+        }
+
+        foreach ($block['insurers'] as $i => $row) {
+            if (! is_array($row) || ! $this->isText($row['name'] ?? null)) {
+                $this->errors[] = sprintf('financial.insurance.insurers[%d] needs a name.', $i);
+
+                continue;
+            }
+
+            $before = count($this->errors);
+
+            foreach (PayloadBuilder::INSURANCE_AMOUNTS as $amount) {
+                $this->checkMoneyString($row[$amount] ?? null, sprintf('financial.insurance.insurers[%d].%s', $i, $amount));
+            }
+
+            $ageing = is_array($row['ageing'] ?? null) ? $row['ageing'] : [];
+
+            foreach (['0_30', '31_60', '61_90', '90_plus'] as $bucket) {
+                $this->checkMoneyString($ageing[$bucket] ?? null, sprintf('financial.insurance.insurers[%d].ageing.%s', $i, $bucket));
+            }
+
+            if (count($this->errors) > $before) {
+                continue;
+            }
+
+            $sum = Money::sum(array_map(fn ($v) => Money::of($v), array_values(array_intersect_key($ageing, array_flip(['0_30', '31_60', '61_90', '90_plus'])))));
+
+            if (! $sum->equals(Money::of($row['outstanding']))) {
+                $this->errors[] = sprintf('financial.insurance: the ages of what %s owes add up to %s, not the outstanding %s.', $row['name'], $sum->value(), $row['outstanding']);
+            }
+        }
+    }
+
+    /**
+     * @param  mixed  $block
+     */
+    private function checkHealthControls($block): void
+    {
+        if (! is_array($block)) {
+            $this->errors[] = 'operational.health_controls must be an object.';
+
+            return;
+        }
+
+        foreach (PayloadBuilder::HEALTH_CONTROL_PAIRS as $key) {
+            $pair = $block[$key] ?? null;
+
+            if (! is_array($pair) || ! is_int($pair['count'] ?? null) || $pair['count'] < 0) {
+                $this->errors[] = sprintf('operational.health_controls.%s needs a count and a value.', $key);
+
+                continue;
+            }
+
+            $this->checkMoneyString($pair['value'] ?? null, "operational.health_controls.$key.value");
+        }
+
+        if (! is_int($block['after_hours_files'] ?? null) || $block['after_hours_files'] < 0) {
+            $this->errors[] = 'operational.health_controls.after_hours_files must be a whole number.';
+        }
     }
 
     /**

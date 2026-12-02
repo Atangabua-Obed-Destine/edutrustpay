@@ -30,6 +30,10 @@ final class CapabilityText
             Capability::INTEGRITY => [__('How the books were kept'), __('Counts of entries, late entries, reversals and unfinished entries.')],
             Capability::STUDENTS => [__('Students per class'), __('How many students it has in the session, class by class. No student is named.')],
             Capability::STAFF => [__('Staff'), __('How many staff, by department and post, with the staff list: number, name, department and post. Never pay.')],
+            Capability::HEALTH_ACTIVITY => [__('Patients'), __('Outpatient visits, admissions, deaths, beds used, deliveries, the most common diagnoses and notifiable diseases. Counts only; no patient is named.')],
+            Capability::PHARMACY => [__('Pharmacy'), __('Stock value, expired stock, stock expiring soon, losses on stock counts, and essential drugs out of stock.')],
+            Capability::INSURANCE => [__('Insurance claims'), __('Per insurer: billed, paid and refused in the month, and what is still owed, by how long.')],
+            Capability::HEALTH_CONTROLS => [__('Cash and billing controls'), __('Cash counts that came up short, voided receipts, discounts, unpaid emergency bills, and files opened after hours.')],
             Capability::FEES => [__('Fees for the year'), __('For the school year: what is expected, collected and still owed, class by class and fee by fee, and how many students have paid. No student is named.')],
         ];
     }

@@ -71,6 +71,16 @@ if (! function_exists('money_text')) {
     }
 }
 
+if (! function_exists('count_text')) {
+    /**
+     * A count written the same way as amounts: "3 005", not "3,005".
+     */
+    function count_text(?int $value): string
+    {
+        return $value === null ? '—' : number_format($value, 0, '.', ' ');
+    }
+}
+
 if (! function_exists('class_label')) {
     /**
      * An OHADA account group as a reader sees it: "Class 71 · Scolarites" when

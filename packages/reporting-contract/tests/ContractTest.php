@@ -423,6 +423,7 @@ final class ContractTest extends TestCase
         $payload = $this->fixture('full-capability')['payload'];
         unset($payload['financial']['group_names'], $payload['operational']['students'], $payload['operational']['staff'], $payload['operational']['fees']);
         $payload['capabilities'] = array_values(array_diff($payload['capabilities'], [Capability::STUDENTS, Capability::STAFF, Capability::FEES]));
+        // The full-capability fixture is a school's; health parts never appear in it.
         $payload['contract_version'] = '1.0';
 
         $this->assertTrue((new Validator())->validate($payload)['valid']);
@@ -549,6 +550,135 @@ final class ContractTest extends TestCase
         $this->assertContains(Capability::FEES, Capability::notApplicableTo('health'));
         $this->assertContains(Capability::FEES, Capability::notApplicableTo('business'));
         $this->assertNotContains(Capability::FEES, Capability::notApplicableTo('school_higher'));
+    }
+
+    // ---------------------------------------------------------------
+    // Health facilities (1.5)
+    // ---------------------------------------------------------------
+
+    private const HEALTH_COUNTS = [
+        'outpatients_new' => 120, 'outpatients_returning' => 200, 'consultations' => 320,
+        'admissions' => 40, 'discharges' => 38, 'deaths' => 2, 'maternal_deaths' => 0,
+        'beds' => 20, 'bed_days' => 410,
+        'deliveries_normal' => 10, 'deliveries_caesarean' => 3,
+        'referrals_out' => 2, 'emergencies' => 15, 'lab_tests' => 500, 'imaging' => 40,
+    ];
+
+    private function healthReport(array $counts = self::HEALTH_COUNTS, array $diagnoses = [], array $notifiable = []): array
+    {
+        $m = fn (string $v) => Money::of($v);
+
+        return PayloadBuilder::for(TestVectors::INSTITUTION_REF, '2026-10')
+            ->status('provisional')->sequence(1)->generatedAt('2026-11-01T00:00:00Z')->currency('XAF')
+            ->healthActivity($counts, $diagnoses, $notifiable)
+            ->pharmacy($m('500000.00'), $m('12000.00'), $m('30000.00'), $m('0.00'), ['Oxytocin 10 IU injection', 'Oxytocin 10 IU injection'])
+            ->insurance([['name' => 'BEPHA', 'billed' => $m('100000.00'), 'submitted' => $m('90000.00'), 'paid' => $m('50000.00'), 'refused' => $m('0.00'), 'outstanding' => $m('140000.00'),
+                'ageing' => ['0_30' => $m('90000.00'), '31_60' => $m('50000.00'), '61_90' => $m('0.00'), '90_plus' => $m('0.00')]]])
+            ->healthControls([
+                'cash_shortfalls' => ['count' => 0, 'value' => $m('0.00')],
+                'voided_receipts' => ['count' => 3, 'value' => $m('15000.00')],
+                'discounts' => ['count' => 5, 'value' => $m('20000.00')],
+                'unpaid_emergencies' => ['count' => 1, 'value' => $m('8000.00')],
+                'after_hours_files' => 4,
+            ])
+            ->build();
+    }
+
+    public function test_a_health_report_carries_four_parts_and_validates(): void
+    {
+        $payload = $this->healthReport();
+
+        $this->assertSame([Capability::HEALTH_ACTIVITY, Capability::PHARMACY, Capability::INSURANCE, Capability::HEALTH_CONTROLS], $payload['capabilities']);
+        $this->assertTrue((new Validator())->validate($payload)['valid']);
+
+        $wire = Canonical::decode(Canonical::encode($payload));
+        // The same drug named twice is listed once.
+        $this->assertSame(['Oxytocin 10 IU injection'], $wire['operational']['pharmacy']['out_of_stock']);
+        $this->assertSame('140000.00', $wire['financial']['insurance']['insurers'][0]['outstanding']);
+    }
+
+    public function test_a_diagnosis_seen_fewer_than_five_times_never_travels_as_its_count(): void
+    {
+        $payload = Canonical::decode(Canonical::encode($this->healthReport(diagnoses: [
+            ['code' => 'o14', 'name' => 'Pre-eclampsia', 'cases' => 3],
+            ['code' => 'B54', 'name' => 'Malaria, unspecified', 'cases' => 64],
+            ['code' => 'A01.0', 'name' => 'Typhoid fever', 'cases' => 0],
+        ], notifiable: [['disease' => 'Measles', 'cases' => 1], ['disease' => 'Cholera', 'cases' => 0]])));
+
+        $rows = $payload['operational']['health_activity']['top_diagnoses'];
+
+        $this->assertSame(['B54', 'O14'], array_column($rows, 'code'), 'Most cases first; a diagnosis with no case is left out.');
+        $this->assertSame([64, null], array_column($rows, 'cases'));
+        $this->assertSame([false, true], array_column($rows, 'fewer_than_5'));
+        // A notifiable disease is reported exactly, even a single case.
+        $this->assertSame([['cases' => 1, 'disease' => 'Measles']], $payload['operational']['health_activity']['notifiable']);
+
+        // A sender that tries to slip the small number through is refused.
+        $payload['operational']['health_activity']['top_diagnoses'][1]['cases'] = 3;
+        $this->assertStringContainsString('must be sent as fewer_than_5', implode(' ', (new Validator())->validate($payload)['errors']));
+    }
+
+    public function test_health_parts_refuse_what_cannot_be_true(): void
+    {
+        $m = fn (string $v) => Money::of($v);
+        $refused = 0;
+
+        foreach ([
+            fn () => $this->healthReport(array_merge(self::HEALTH_COUNTS, ['maternal_deaths' => 3])),
+            fn () => $this->healthReport(array_diff_key(self::HEALTH_COUNTS, ['beds' => 1])),
+            fn () => $this->healthReport(diagnoses: [['code' => 'malaria', 'name' => 'Malaria', 'cases' => 10]]),
+            fn () => $this->healthReport(diagnoses: array_fill(0, 11, ['code' => 'B54', 'name' => 'Malaria', 'cases' => 10])),
+            fn () => PayloadBuilder::for(TestVectors::INSTITUTION_REF, '2026-10')->insurance([['name' => 'BEPHA', 'billed' => $m('0.00'), 'submitted' => $m('0.00'), 'paid' => $m('0.00'), 'refused' => $m('0.00'), 'outstanding' => $m('100.00'),
+                'ageing' => ['0_30' => $m('50.00'), '31_60' => $m('0.00'), '61_90' => $m('0.00'), '90_plus' => $m('0.00')]]]),
+            fn () => PayloadBuilder::for(TestVectors::INSTITUTION_REF, '2026-10')->healthControls(['cash_shortfalls' => ['count' => 0, 'value' => $m('500.00')], 'voided_receipts' => ['count' => 0, 'value' => $m('0.00')], 'discounts' => ['count' => 0, 'value' => $m('0.00')], 'unpaid_emergencies' => ['count' => 0, 'value' => $m('0.00')], 'after_hours_files' => 0]),
+        ] as $attempt) {
+            try {
+                $attempt();
+            } catch (ContractException) {
+                $refused++;
+            }
+        }
+
+        $this->assertSame(6, $refused);
+    }
+
+    public function test_more_bed_days_than_beds_allow_is_accepted_and_warned(): void
+    {
+        $payload = $this->healthReport(array_merge(self::HEALTH_COUNTS, ['beds' => 10, 'bed_days' => 400]));
+        $result = (new Validator())->validate($payload);
+
+        $this->assertTrue($result['valid']);
+        $this->assertContains('occupancy_over_100', array_column($result['warnings'], 'code'));
+    }
+
+    public function test_health_parts_are_refused_on_an_older_contract_and_do_not_apply_to_schools(): void
+    {
+        $payload = Canonical::decode(Canonical::encode($this->healthReport()));
+        $payload['contract_version'] = '1.4';
+
+        $errors = implode(' ', (new Validator())->validate($payload)['errors']);
+        $this->assertStringContainsString('operational.health_activity arrived in contract 1.5', $errors);
+        $this->assertStringContainsString('financial.insurance arrived in contract 1.5', $errors);
+
+        foreach (Capability::HEALTH_PARTS as $part) {
+            $this->assertContains($part, Capability::applicableTo('health'));
+            $this->assertNotContains($part, Capability::applicableTo('school_secondary'));
+            $this->assertNotContains($part, Capability::applicableTo('business'));
+        }
+    }
+
+    public function test_stock_and_insurance_balances_refile_an_open_month_only(): void
+    {
+        $open = Canonical::encode($this->healthReport());
+        $moved = $this->healthReport();
+        $moved['operational']['pharmacy']['stock_value'] = Money::of('480000.00');
+
+        $this->assertTrue(Fingerprint::needsRefiling($open, $moved));
+        $this->assertSame(Fingerprint::ofJson($open), Fingerprint::of($moved), 'Stock on hand never refiles a closed month.');
+
+        // Patients seen are the month's own figures: a change is a change.
+        $more = $this->healthReport(array_merge(self::HEALTH_COUNTS, ['admissions' => 41]));
+        $this->assertNotSame(Fingerprint::ofJson($open), Fingerprint::of($more));
     }
 
     // ---------------------------------------------------------------

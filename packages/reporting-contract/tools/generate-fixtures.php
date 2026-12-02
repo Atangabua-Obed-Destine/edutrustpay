@@ -215,6 +215,65 @@ $fixtures['business-reduced'] = [
 ];
 
 /*
+ * A mission hospital on posinnova, every health part declared (1.5). Invented
+ * figures; no patient is named. The two rarest diagnoses travel as
+ * "fewer than 5", and the one notifiable disease with its exact count.
+ */
+$fixtures['health-facility'] = [
+    'description' => 'A mission hospital on posinnova: ledger, staff, and the four health parts of contract 1.5.',
+    'builder' => static fn (): array => PayloadBuilder::for(TestVectors::INSTITUTION_REF_3, '2026-10')
+        ->status('provisional')
+        ->sequence(1)
+        ->generatedAt('2026-11-02T06:30:00Z')
+        ->ledger(
+            ['70' => $m('18400000.00'), '75' => $m('2100000.00')],
+            ['60' => $m('9800000.00'), '66' => $m('7600000.00')],
+            $m('3100000.00'),
+            ['opening' => $m('4200000.00'), 'movement' => $m('2650000.00'), 'closing' => $m('6850000.00')],
+            ['total_debits' => $m('51200000.00'), 'total_credits' => $m('51200000.00'), 'journal_entry_count' => 1834, 'unposted_count' => 0]
+        )
+        ->healthActivity(
+            [
+                'outpatients_new' => 1260, 'outpatients_returning' => 1745, 'consultations' => 3005,
+                'admissions' => 312, 'discharges' => 298, 'deaths' => 9, 'maternal_deaths' => 1,
+                'beds' => 80, 'bed_days' => 1736,
+                'deliveries_normal' => 74, 'deliveries_caesarean' => 21,
+                'referrals_out' => 17, 'emergencies' => 141, 'lab_tests' => 4120, 'imaging' => 386,
+            ],
+            [
+                ['code' => 'B54', 'name' => 'Malaria, unspecified', 'cases' => 642],
+                ['code' => 'J18.9', 'name' => 'Pneumonia, unspecified', 'cases' => 118],
+                ['code' => 'A09', 'name' => 'Diarrhoea and gastroenteritis', 'cases' => 96],
+                ['code' => 'I10', 'name' => 'Essential hypertension', 'cases' => 71],
+                ['code' => 'E11', 'name' => 'Type 2 diabetes', 'cases' => 38],
+                ['code' => 'O14', 'name' => 'Pre-eclampsia', 'cases' => 3],
+                ['code' => 'A01.0', 'name' => 'Typhoid fever', 'cases' => 2],
+            ],
+            [['disease' => 'Measles', 'cases' => 2]]
+        )
+        ->pharmacy($m('14350000.00'), $m('236500.00'), $m('812000.00'), $m('48500.00'), ['Oxytocin 10 IU injection', 'Amoxicillin 250 mg dispersible'])
+        ->insurance([
+            ['name' => 'BEPHA', 'billed' => $m('2140000.00'), 'submitted' => $m('1980000.00'), 'paid' => $m('1210000.00'), 'refused' => $m('85000.00'), 'outstanding' => $m('3460000.00'),
+                'ageing' => ['0_30' => $m('1980000.00'), '31_60' => $m('820000.00'), '61_90' => $m('410000.00'), '90_plus' => $m('250000.00')]],
+            ['name' => 'Example Mutual', 'billed' => $m('360000.00'), 'submitted' => $m('360000.00'), 'paid' => $m('0.00'), 'refused' => $m('0.00'), 'outstanding' => $m('980000.00'),
+                'ageing' => ['0_30' => $m('360000.00'), '31_60' => $m('0.00'), '61_90' => $m('0.00'), '90_plus' => $m('620000.00')]],
+        ])
+        ->healthControls([
+            'cash_shortfalls' => ['count' => 2, 'value' => $m('37500.00')],
+            'voided_receipts' => ['count' => 14, 'value' => $m('182000.00')],
+            'discounts' => ['count' => 41, 'value' => $m('265000.00')],
+            'unpaid_emergencies' => ['count' => 6, 'value' => $m('214000.00')],
+            'after_hours_files' => 23,
+        ])
+        ->staff([
+            ['number' => 'H-001', 'name' => 'Example Medical Director', 'department' => 'Medicine', 'designation' => 'Medical Director'],
+            ['number' => 'H-014', 'name' => 'Example Midwife', 'department' => 'Maternity', 'designation' => 'Midwife'],
+            ['number' => 'H-022', 'name' => 'Example Pharmacist', 'department' => 'Pharmacy', 'designation' => 'Pharmacist'],
+        ])
+        ->build(),
+];
+
+/*
  * 7. A dormant month. Exercises the empty-map case: group maps must serialise
  *    as {} and not [], or a truthful report fails schema validation.
  */

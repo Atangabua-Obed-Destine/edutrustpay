@@ -1,0 +1,212 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Middleware\VerifyInstitutionSignature as Sig;
+use App\Models\Body;
+use App\Models\Finding;
+use App\Models\Institution;
+use App\Models\InstitutionCredential;
+use App\Models\PeriodReport;
+use App\Models\Role;
+use App\Models\User;
+use App\Support\BodyContext;
+use EdutrustPay\Contract\Canonical;
+use EdutrustPay\Contract\Money;
+use EdutrustPay\Contract\PayloadBuilder;
+use EdutrustPay\Contract\Signer;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * A diocesan health director over mission hospitals: a hospital's system sends
+ * its patients, pharmacy, insurance claims and cash controls (contract 1.5);
+ * the director sees each facility's month, the facilities side by side, and
+ * what needs acting on, with no patient named.
+ */
+class HealthFacilityTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Body $body;
+
+    private Institution $hospital;
+
+    private Institution $school;
+
+    private array $keys = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        BodyContext::flush();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+
+        $this->body = Body::create(['name' => 'Archdiocese of Bamenda', 'type' => 'archdiocese']);
+
+        foreach (['hospital' => ['St Blaise Hospital', 'health', 'posinnova'], 'school' => ['St Jerome', 'school_secondary', 'edutrustshsm']] as $key => [$name, $type, $system]) {
+            $this->{$key} = Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => $name, 'type' => $type, 'system' => $system]);
+            $this->keys[$key] = InstitutionCredential::issue($this->{$key}, 'Test');
+        }
+    }
+
+    private function hospitalReport(): array
+    {
+        $m = fn (string $v) => Money::of($v);
+
+        return PayloadBuilder::for($this->hospital->uuid, '2026-10')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->ledger(
+                ['70' => $m('18000000.00')],
+                ['60' => $m('15000000.00')],
+                $m('3000000.00'),
+                ['opening' => $m('1000000.00'), 'movement' => $m('3000000.00'), 'closing' => $m('4000000.00')],
+                ['total_debits' => $m('40000000.00'), 'total_credits' => $m('40000000.00'), 'journal_entry_count' => 900, 'unposted_count' => 0]
+            )
+            ->healthActivity(
+                [
+                    'outpatients_new' => 1260, 'outpatients_returning' => 1745, 'consultations' => 3005,
+                    'admissions' => 312, 'discharges' => 298, 'deaths' => 9, 'maternal_deaths' => 1,
+                    'beds' => 80, 'bed_days' => 1736,
+                    'deliveries_normal' => 60, 'deliveries_caesarean' => 35,
+                    'referrals_out' => 17, 'emergencies' => 141, 'lab_tests' => 4120, 'imaging' => 386,
+                ],
+                [
+                    ['code' => 'B54', 'name' => 'Malaria, unspecified', 'cases' => 642],
+                    ['code' => 'O14', 'name' => 'Pre-eclampsia', 'cases' => 3],
+                ],
+                [['disease' => 'Measles', 'cases' => 2]]
+            )
+            ->pharmacy($m('10000000.00'), $m('400000.00'), $m('800000.00'), $m('50000.00'), ['Oxytocin 10 IU injection'])
+            ->insurance([
+                ['name' => 'BEPHA', 'billed' => $m('2000000.00'), 'submitted' => $m('1900000.00'), 'paid' => $m('1200000.00'), 'refused' => $m('85000.00'), 'outstanding' => $m('2000000.00'),
+                    'ageing' => ['0_30' => $m('900000.00'), '31_60' => $m('300000.00'), '61_90' => $m('100000.00'), '90_plus' => $m('700000.00')]],
+            ])
+            ->healthControls([
+                'cash_shortfalls' => ['count' => 2, 'value' => $m('37500.00')],
+                'voided_receipts' => ['count' => 14, 'value' => $m('450000.00')],
+                'discounts' => ['count' => 41, 'value' => $m('265000.00')],
+                'unpaid_emergencies' => ['count' => 6, 'value' => $m('214000.00')],
+                'after_hours_files' => 23,
+            ])
+            ->build();
+    }
+
+    private function push(string $who, array $payload): void
+    {
+        $json = Canonical::encode($payload);
+        $timestamp = now()->toIso8601String();
+
+        $this->call('POST', '/api/v1/reports', [], [], [], [
+            'HTTP_'.str_replace('-', '_', strtoupper(Sig::KEY_HEADER)) => $this->keys[$who]['credential']->key_id,
+            'HTTP_'.str_replace('-', '_', strtoupper(Sig::TIMESTAMP_HEADER)) => $timestamp,
+            'HTTP_'.str_replace('-', '_', strtoupper(Sig::SIGNATURE_HEADER)) => Signer::signRaw($json, $timestamp, $this->keys[$who]['secret']),
+            'CONTENT_TYPE' => 'application/json',
+        ], $json)->assertStatus(202);
+    }
+
+    private function asDirector(): self
+    {
+        $user = User::create(['body_id' => $this->body->id, 'name' => 'Health Director', 'email' => 'hd@example.test', 'password' => 'password', 'role' => 'education_secretary']);
+        $user->roles()->sync([Role::where('name', 'education_secretary')->value('id')]);
+
+        $this->actingAs($user);
+        BodyContext::flush();
+
+        return $this;
+    }
+
+    public function test_a_hospital_report_is_accepted_with_its_four_parts(): void
+    {
+        $this->push('hospital', $this->hospitalReport());
+
+        $report = PeriodReport::withoutBodyScope()->sole();
+
+        foreach (['health_activity', 'pharmacy', 'insurance', 'health_controls'] as $part) {
+            $this->assertTrue($report->declares($part), $part);
+        }
+    }
+
+    public function test_the_hospital_month_shows_patients_pharmacy_insurers_and_controls_and_no_school_parts(): void
+    {
+        $this->push('hospital', $this->hospitalReport());
+
+        $this->asDirector()
+            ->get(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']))
+            ->assertOk()
+            ->assertSee('Patients in October 2026')
+            ->assertSeeInOrder(['Outpatient visits', '3 005', '1 260 new, 1 745 returning'], false)
+            // 1 736 bed-days over 80 beds in a 31-day month.
+            ->assertSeeInOrder(['Bed occupancy', '70%'], false)
+            ->assertSee('One maternal death')
+            ->assertSee('37% by caesarean')
+            ->assertSeeInOrder(['B54', 'Malaria, unspecified', '642', 'O14', 'Pre-eclampsia', 'fewer than 5'], false)
+            ->assertSeeInOrder(['Notifiable diseases', 'Measles', '2 cases'], false)
+            ->assertSeeInOrder(['Stock value at month end', '10 000 000', 'Oxytocin 10 IU injection'], false)
+            ->assertSeeInOrder(['BEPHA', '2 000 000', '1 200 000', '85 000', '2 000 000', '700 000'], false)
+            ->assertSeeInOrder(['Cash counts that came up short', '37 500', '2 times'], false)
+            ->assertDontSee('Students per class')
+            ->assertDontSee('Fees for the year')
+            ->assertDontSee('Students and fees collected');
+    }
+
+    public function test_what_needs_acting_on_is_raised_and_nothing_more(): void
+    {
+        $this->push('hospital', $this->hospitalReport());
+
+        $raised = Finding::withoutBodyScope()->where('institution_id', $this->hospital->id)->pluck('severity', 'rule')->all();
+
+        $this->assertSame('critical', $raised['notifiable_disease'] ?? null);
+        $this->assertSame('critical', $raised['maternal_death'] ?? null);
+        $this->assertSame('high', $raised['cash_shortfall'] ?? null);
+        $this->assertSame('high', $raised['essential_stockout'] ?? null);
+        // 400 000 of 10 000 000 is 4%, over the 2% line.
+        $this->assertArrayHasKey('expired_stock', $raised);
+        // 700 000 of 2 000 000 owed is 35% over 90 days.
+        $this->assertArrayHasKey('insurer_arrears', $raised);
+        // 450 000 voided against 18 000 000 income is 2.5%.
+        $this->assertArrayHasKey('voided_receipts', $raised);
+        // 35 of 95 deliveries.
+        $this->assertArrayHasKey('caesarean_rate', $raised);
+        // No earlier month to compare after-hours files with.
+        $this->assertArrayNotHasKey('after_hours_files', $raised);
+    }
+
+    public function test_the_overview_sets_the_facilities_side_by_side_and_leaves_schools_alone(): void
+    {
+        $this->push('hospital', $this->hospitalReport());
+        $this->push('school', PayloadBuilder::for($this->school->uuid, '2026-10')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->enrolment(40, Money::of('400000.00'), Money::of('300000.00'), '0.75', '0.50')
+            ->build());
+
+        $this->asDirector()
+            ->get(route('body.dashboard', ['period' => '2026-10']))
+            ->assertOk()
+            ->assertSee('Health facilities in October 2026')
+            ->assertSeeInOrder(['St Blaise Hospital', 'Measles', '3 005', '312', '70%', '9', '1 maternal', '95', '37% caesarean', '1', '2 000 000', '700 000 over 90 days', '37 500'], false)
+            ->assertSeeInOrder(['Outpatient visits, October 2026', '3 005', 'Notifiable: Measles.'], false)
+            ->assertSeeInOrder(['Owed by insurers', '2 000 000'], false)
+            // The school still has its fee table, and the hospital is not in it.
+            ->assertSee('Fees for the school year, as at the end of October 2026');
+
+        // No health part, rule or section for a school.
+        $this->assertSame(0, Finding::withoutBodyScope()->where('institution_id', $this->school->id)->whereIn('rule', ['notifiable_disease', 'cash_shortfall'])->count());
+        $this->get(route('body.institutions.monthly', ['institution' => $this->school, 'period' => '2026-10']))
+            ->assertOk()->assertDontSee('Patients in October 2026')->assertSee('Students and fees collected');
+    }
+
+    public function test_a_body_of_health_facilities_only_is_worded_for_them(): void
+    {
+        $this->school->forceFill(['is_active' => false])->saveQuietly();
+        $this->school->delete();
+        $this->push('hospital', $this->hospitalReport());
+
+        $this->asDirector()
+            ->get(route('body.dashboard', ['period' => '2026-10']))
+            ->assertOk()
+            ->assertSee('health facilit')
+            ->assertDontSee('Fees for the school year')
+            ->assertDontSee('Fees collected so far');
+    }
+}

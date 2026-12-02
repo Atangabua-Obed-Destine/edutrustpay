@@ -127,6 +127,7 @@
              school sends them; otherwise its running totals and the books. --}}
         @php
             $yearFees = \App\Support\FeePosition::fromReport($report);
+            $healthMonth = $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? \App\Support\HealthPosition::fromReport($report) : null;
             $feeTiles = $yearFees
                 ? [
                     ['fees_collected', __('Fees collected, :session', ['session' => $yearFees->session]), \EdutrustPay\Contract\Capability::FEES,
@@ -143,7 +144,7 @@
             @foreach (array_merge([
                 ['surplus_deficit', __('Income less spending'), \EdutrustPay\Contract\Capability::LEDGER, null],
                 ['cash_closing', __('Cash at month end'), \EdutrustPay\Contract\Capability::LEDGER, null],
-            ], $feeTiles) as [$column, $label, $capability, $note])
+            ], $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? [] : $feeTiles) as [$column, $label, $capability, $note])
                 <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-xl font-semibold">
@@ -157,6 +158,26 @@
                     @endif
                 </div>
             @endforeach
+
+            {{-- A health facility: patients seen, and what insurers owe it. --}}
+            @if ($institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE)
+                @php $ins = $healthMonth?->insuranceTotals(); @endphp
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Outpatient visits') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->outpatients()) : __('doesn\'t send this') }}</p>
+                    @if ($healthMonth?->activity)
+                        <p class="mt-1 text-xs text-ink-muted">{{ __(':admissions admitted · :occupancy beds used', ['admissions' => count_text((int) $healthMonth->count('admissions')), 'occupancy' => $healthMonth->occupancy() !== null ? $healthMonth->occupancy().'%' : '—']) }}</p>
+                        <a href="{{ route('body.institutions.monthly', ['institution' => $institution, 'period' => $period]) }}#patients" class="mt-1 inline-block text-xs text-accent hover:underline">{{ __('Patients, diagnoses, pharmacy') }} →</a>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Owed by insurers') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $ins ? money_text($ins['outstanding']->value()) : __('doesn\'t send this') }}</p>
+                    @if ($ins && ! $ins['over_90']->isZero())
+                        <p class="mt-1 text-xs text-rose-700">{{ __(':amount of it for over 90 days', ['amount' => money_text($ins['over_90']->value())]) }}</p>
+                    @endif
+                </div>
+            @endif
         </div>
     @endif
 

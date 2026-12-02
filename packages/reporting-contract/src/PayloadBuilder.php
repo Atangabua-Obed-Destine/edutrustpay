@@ -563,6 +563,284 @@ final class PayloadBuilder
         return $this->declare(Capability::FEES);
     }
 
+    /** Every count in the health activity part, in the order they are listed. */
+    public const HEALTH_COUNTS = [
+        'outpatients_new', 'outpatients_returning', 'consultations',
+        'admissions', 'discharges', 'deaths', 'maternal_deaths',
+        'beds', 'bed_days',
+        'deliveries_normal', 'deliveries_caesarean',
+        'referrals_out', 'emergencies', 'lab_tests', 'imaging',
+    ];
+
+    /** A diagnosis seen fewer times than this is sent as "fewer than 5", never as its count. */
+    public const SMALL_COUNT = 5;
+
+    /** The most diagnoses the activity part lists. */
+    public const TOP_DIAGNOSES = 10;
+
+    /** The pairs in the health controls part: a count and a value each. */
+    public const HEALTH_CONTROL_PAIRS = ['cash_shortfalls', 'voided_receipts', 'discounts', 'unpaid_emergencies'];
+
+    /**
+     * A health facility's month of patients. Since contract 1.5.
+     *
+     * $counts holds every key in HEALTH_COUNTS as a whole number. "beds" is the
+     * beds in service at month end and "bed_days" the nights patients spent in
+     * them during the month; the console works out occupancy from the two.
+     *
+     * $diagnoses: up to ten rows of ['code' => ICD-10, 'name' => description,
+     * 'cases' => count]. A count under five is sent as "fewer than 5" and never
+     * as the number: in a small facility a handful of cases of one disease can
+     * point to a person. $notifiable: every notifiable disease seen in the
+     * month, as ['disease' => name, 'cases' => count], exactly, because a single
+     * case of cholera or measles is what a health director must know at once.
+     * No patient is named anywhere.
+     *
+     * @param  array<string, int>  $counts
+     * @param  list<array{code: string, name: string, cases: int}>  $diagnoses
+     * @param  list<array{disease: string, cases: int}>  $notifiable
+     */
+    public function healthActivity(array $counts, array $diagnoses = [], array $notifiable = []): self
+    {
+        $clean = [];
+
+        foreach (self::HEALTH_COUNTS as $key) {
+            $value = $counts[$key] ?? null;
+
+            if (! is_int($value) || $value < 0) {
+                throw new ContractException(sprintf('health_activity needs "%s" as a whole number.', $key));
+            }
+
+            $clean[$key] = $value;
+        }
+
+        if (array_diff(array_keys($counts), self::HEALTH_COUNTS) !== []) {
+            throw new ContractException('health_activity carries only the counts in PayloadBuilder::HEALTH_COUNTS.');
+        }
+
+        if ($clean['maternal_deaths'] > $clean['deaths']) {
+            throw new ContractException('Maternal deaths cannot be more than all deaths.');
+        }
+
+        if (count($diagnoses) > self::TOP_DIAGNOSES) {
+            throw new ContractException(sprintf('health_activity lists at most %d diagnoses.', self::TOP_DIAGNOSES));
+        }
+
+        $codes = [];
+        $rows = [];
+
+        foreach ($diagnoses as $row) {
+            $code = strtoupper(trim((string) ($row['code'] ?? '')));
+            $name = self::cleanText((string) ($row['name'] ?? ''));
+            $cases = $row['cases'] ?? null;
+
+            if (preg_match(self::ICD10, $code) !== 1) {
+                throw new ContractException(sprintf('"%s" is not an ICD-10 code such as B54 or J18.9.', $code));
+            }
+
+            if ($name === '' || mb_strlen($name) > self::TEXT_MAX || ! is_int($cases) || $cases < 0) {
+                throw new ContractException(sprintf('The diagnosis %s needs a name and a whole number of cases.', $code));
+            }
+
+            if (isset($codes[$code])) {
+                throw new ContractException(sprintf('The diagnosis %s appears twice. Add its cases together.', $code));
+            }
+
+            $codes[$code] = true;
+
+            if ($cases === 0) {
+                continue;
+            }
+
+            $small = $cases < self::SMALL_COUNT;
+            $rows[] = ['cases' => $small ? null : $cases, 'code' => $code, 'fewer_than_5' => $small, 'name' => $name];
+        }
+
+        // Most cases first, "fewer than 5" last, then by code, so the same month always signs the same.
+        usort($rows, fn (array $a, array $b) => [-(int) $a['cases'], $a['code']] <=> [-(int) $b['cases'], $b['code']]);
+
+        $diseases = [];
+
+        foreach ($notifiable as $row) {
+            $disease = self::cleanText((string) ($row['disease'] ?? ''));
+            $cases = $row['cases'] ?? null;
+
+            if ($disease === '' || mb_strlen($disease) > self::TEXT_MAX || ! is_int($cases) || $cases < 0) {
+                throw new ContractException('Each notifiable disease needs a name and a whole number of cases.');
+            }
+
+            if (isset($diseases[$disease])) {
+                throw new ContractException(sprintf('The notifiable disease "%s" appears twice. Add its cases together.', $disease));
+            }
+
+            if ($cases > 0) {
+                $diseases[$disease] = ['cases' => $cases, 'disease' => $disease];
+            }
+        }
+
+        ksort($diseases, SORT_STRING);
+
+        ksort($clean);
+        $this->operational['health_activity'] = $clean + [
+            'notifiable' => array_values($diseases),
+            'top_diagnoses' => $rows,
+        ];
+
+        return $this->declare(Capability::HEALTH_ACTIVITY);
+    }
+
+    /**
+     * The pharmacy at month end. Since contract 1.5.
+     *
+     * Stock value at month end; what expired or was written off during the
+     * month; what is still on the shelf and expires within 90 days; losses on
+     * stock adjustments (counted less than recorded); and the essential drugs
+     * out of stock at month end, by name.
+     *
+     * @param  list<string>  $outOfStock
+     */
+    public function pharmacy(Money $stockValue, Money $expired, Money $expiringIn90Days, Money $adjustmentLosses, array $outOfStock = []): self
+    {
+        foreach (['stock value' => $stockValue, 'expired' => $expired, 'expiring within 90 days' => $expiringIn90Days, 'adjustment losses' => $adjustmentLosses] as $label => $money) {
+            if ($money->isNegative()) {
+                throw new ContractException(sprintf('The pharmacy\'s %s cannot be negative.', $label));
+            }
+        }
+
+        $names = [];
+
+        foreach ($outOfStock as $name) {
+            $name = self::cleanText((string) $name);
+
+            if ($name === '' || mb_strlen($name) > self::TEXT_MAX) {
+                throw new ContractException('Each drug out of stock needs a name of 1 to '.self::TEXT_MAX.' characters.');
+            }
+
+            $names[$name] = true;
+        }
+
+        $names = array_keys($names);
+        sort($names, SORT_STRING);
+
+        $this->operational['pharmacy'] = [
+            'adjustment_losses' => $adjustmentLosses,
+            'expired' => $expired,
+            'expiring_90_days' => $expiringIn90Days,
+            'out_of_stock' => $names,
+            'stock_value' => $stockValue,
+        ];
+
+        return $this->declare(Capability::PHARMACY);
+    }
+
+    /**
+     * Claims on insurers, one row per insurer. Since contract 1.5.
+     *
+     * Billed: care given in the month that the insurer is to pay. Submitted,
+     * paid and refused: claims sent, settled and turned down during the month.
+     * Outstanding: what the insurer still owes at month end, by how long, and
+     * the four ages add up to it. A facility with no insurers sends no rows:
+     * a true zero.
+     *
+     * @param  list<array{name: string, billed: Money, submitted: Money, paid: Money, refused: Money, outstanding: Money, ageing: array<string, Money>}>  $insurers
+     */
+    public function insurance(array $insurers): self
+    {
+        $clean = [];
+
+        foreach ($insurers as $row) {
+            $name = self::cleanText((string) ($row['name'] ?? ''));
+
+            if ($name === '' || mb_strlen($name) > self::TEXT_MAX) {
+                throw new ContractException('Each insurer needs a name of 1 to '.self::TEXT_MAX.' characters.');
+            }
+
+            if (isset($clean[$name])) {
+                throw new ContractException(sprintf('The insurer "%s" appears twice. Add its amounts together.', $name));
+            }
+
+            $entry = ['name' => $name];
+
+            foreach (self::INSURANCE_AMOUNTS as $amount) {
+                if (! (($row[$amount] ?? null) instanceof Money) || $row[$amount]->isNegative()) {
+                    throw new ContractException(sprintf('The insurer "%s" needs "%s" as Money, not negative.', $name, $amount));
+                }
+
+                $entry[$amount] = $row[$amount];
+            }
+
+            $ageing = self::assertAgeing((array) ($row['ageing'] ?? []), 'insurance ageing for '.$name);
+
+            if (! Money::sum(array_values($ageing))->equals($entry['outstanding'])) {
+                throw new ContractException(sprintf('The ages of what "%s" owes must add up to its outstanding amount.', $name));
+            }
+
+            $entry['ageing'] = $ageing;
+            ksort($entry);
+            $clean[$name] = $entry;
+        }
+
+        ksort($clean, SORT_STRING);
+        $this->financial['insurance'] = ['insurers' => array_values($clean)];
+
+        return $this->declare(Capability::INSURANCE);
+    }
+
+    /** The amounts on every insurer row. */
+    public const INSURANCE_AMOUNTS = ['billed', 'submitted', 'paid', 'refused', 'outstanding'];
+
+    /**
+     * The cash and billing controls of a health facility. Since contract 1.5.
+     *
+     * Each of HEALTH_CONTROL_PAIRS is ['count' => int, 'value' => Money]:
+     * blind cash counts that came up short and by how much in all; receipts
+     * voided or cancelled; discounts given; emergency bills left unpaid at
+     * month end. "after_hours_files" counts patient files opened outside
+     * working hours.
+     *
+     * @param  array<string, array{count: int, value: Money}|int>  $controls
+     */
+    public function healthControls(array $controls): self
+    {
+        $clean = [];
+
+        foreach (self::HEALTH_CONTROL_PAIRS as $key) {
+            $pair = $controls[$key] ?? null;
+            $count = is_array($pair) ? ($pair['count'] ?? null) : null;
+            $value = is_array($pair) ? ($pair['value'] ?? null) : null;
+
+            if (! is_int($count) || $count < 0 || ! ($value instanceof Money) || $value->isNegative()) {
+                throw new ContractException(sprintf('health_controls needs "%s" as a count and a value.', $key));
+            }
+
+            if ($count === 0 && ! $value->isZero()) {
+                throw new ContractException(sprintf('"%s" has a value but no count.', $key));
+            }
+
+            $clean[$key] = ['count' => $count, 'value' => $value];
+        }
+
+        $afterHours = $controls['after_hours_files'] ?? null;
+
+        if (! is_int($afterHours) || $afterHours < 0) {
+            throw new ContractException('health_controls needs "after_hours_files" as a whole number.');
+        }
+
+        $clean['after_hours_files'] = $afterHours;
+
+        if (array_diff(array_keys($controls), [...self::HEALTH_CONTROL_PAIRS, 'after_hours_files']) !== []) {
+            throw new ContractException('health_controls carries only the controls in PayloadBuilder::HEALTH_CONTROL_PAIRS and after_hours_files.');
+        }
+
+        ksort($clean);
+        $this->operational['health_controls'] = $clean;
+
+        return $this->declare(Capability::HEALTH_CONTROLS);
+    }
+
+    /** An ICD-10 code: a letter, two digits, and an optional subdivision. */
+    public const ICD10 = '/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/';
+
     /** The four amounts on every fee row and in the fee totals. */
     public const FEE_AMOUNTS = ['expected', 'collected', 'owed', 'overpaid'];
 

@@ -42,6 +42,11 @@ final class Fingerprint
             // Refiling a closed month for that would raise a finding each time;
             // an open month is refiled when it changes.
             $payload['operational']['fees'],
+            // Stock on hand and what insurers still owe are read as they stand
+            // when the report is built, like receivables: they move every day
+            // with no change to the month's own figures.
+            $payload['operational']['pharmacy'],
+            $payload['financial']['insurance'],
             // A school naming or renaming its account groups is not a change to
             // its figures. Counting it would refile every closed month the day
             // the names first appear, and each refile of a closed month raises
@@ -88,7 +93,7 @@ final class Fingerprint
             return false;
         }
 
-        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees']] as [$block, $key]) {
+        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance']] as [$block, $key]) {
             if (json_encode($filed[$block][$key] ?? null) !== json_encode($current[$block][$key] ?? null)) {
                 return true;
             }

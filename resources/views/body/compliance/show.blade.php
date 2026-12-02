@@ -25,10 +25,10 @@
     {{-- Full width: the comparison is the point of this page, and it needs the room. --}}
     @if ($regulation->check_type === \App\Models\Regulation::FEE_SCHEDULE)
         <div class="mb-6">
-                <x-card :title="__('What the school charges')"
-                        :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first. Where the school names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', ['period' => period_text($result->report->period)]) : null">
+                <x-card :title="__('What the :one charges', institution_words())"
+                        :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first. Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words() +  ['period' => period_text($result->report->period)]) : null">
                     @if ($result->lines->isEmpty())
-                        <p class="text-sm text-ink-muted">{{ __('No fee figures to compare yet. They arrive with the school\'s monthly report.') }}</p>
+                        <p class="text-sm text-ink-muted">{{ __('No fee figures to compare yet. They arrive with the :one\'s monthly report.', institution_words()) }}</p>
                     @else
                         @php
                             $lineStates = [
@@ -52,7 +52,7 @@
                                             <th class="px-4 py-2 text-right font-semibold">{{ __('Students') }}</th>
                                             <th class="px-4 py-2 font-semibold">{{ __('Result') }}</th>
                                             @can('compliance.manage')
-                                                <th class="px-4 py-2 font-semibold" title="{{ __('When the school names a class or fee differently from your rule, choose which line of the rule it is, then Save matching. It stays matched.') }}">{{ __('Counts as') }}</th>
+                                                <th class="px-4 py-2 font-semibold" title="{{ __('When the :one names a class or fee differently from your rule, choose which line of the rule it is, then Save matching. It stays matched.', institution_words()) }}">{{ __('Counts as') }}</th>
                                             @endcan
                                         </tr>
                                     </thead>
@@ -214,7 +214,7 @@
             </x-card>
 
             @can('institution.view')
-                <a href="{{ route('body.institutions.show', $institution) }}" class="block text-sm text-ink-soft underline-offset-2 hover:underline">{{ __('See this school\'s figures') }}</a>
+                <a href="{{ route('body.institutions.show', $institution) }}" class="block text-sm text-ink-soft underline-offset-2 hover:underline">{{ __('See this :one\'s figures', institution_words()) }}</a>
             @endcan
         </div>
     </div>

@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', __('Compliance'))
-@section('subtitle', __('Are the schools following the rules you set?'))
+@section('subtitle', __('Are the :many following the rules you set?', institution_words()))
 
 @section('header-actions')
     <x-print-button />
@@ -23,7 +23,7 @@
         <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center">
             <p class="text-sm font-medium text-ink">{{ __('No rules yet') }}</p>
             <p class="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
-                {{ __('Enter a rule, such as a fee schedule, and every school it applies to is compared with it automatically. Rules the system cannot measure can be confirmed by a person.') }}
+                {{ __('Enter a rule, such as a fee schedule, and every :one it applies to is compared with it automatically. Rules the system cannot measure can be confirmed by a person.', institution_words()) }}
             </p>
             @can('compliance.manage')
                 <a href="{{ route('body.compliance.regulations.create') }}"
@@ -50,7 +50,7 @@
             <table class="min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
-                        <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         @foreach ($regulations as $regulation)
                             <th class="px-4 py-2 font-semibold">{{ $regulation->title }}</th>
                         @endforeach
@@ -83,7 +83,7 @@
         </div>
 
         <p class="mb-8 text-xs text-ink-muted">
-            {{ __('This compares what is recorded in each school\'s system. Money collected off the books cannot show here, so a clean board is not proof of a clean school.') }}
+            {{ __('This compares what is recorded in each :one\'s system. Money collected off the books cannot show here, so a clean board is not proof of a clean :one.', institution_words()) }}
         </p>
     @endif
 
@@ -97,7 +97,7 @@
                 <table class="min-w-full divide-y divide-rule text-sm">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
-                            <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                            <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                             <th class="px-4 py-2 font-semibold">{{ __('Rule') }}</th>
                             <th class="px-4 py-2 font-semibold">{{ __('Assigned to') }}</th>
                             <th class="px-4 py-2 font-semibold">{{ __('Due') }}</th>

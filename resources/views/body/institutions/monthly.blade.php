@@ -6,7 +6,7 @@
     $month = period_text($period);
     $classNames = $institution->accountClassNames();
     // The same words for "this school doesn't send that" in every card below.
-    $notSent = fn (string $what) => __(':school doesn\'t send :what. It is missing, not zero.', ['school' => $institution->name, 'what' => $what]);
+    $notSent = fn (string $what) => __(':school doesn\'t send :what. It is missing, not zero.', institution_words_for($institution->type ?? null) +  ['school' => $institution->name, 'what' => $what]);
     // A health facility has patients, a pharmacy and insurers, not pupils and fees.
     $isHealth = $institution->type === Capability::HEALTH_TYPE;
 @endphp
@@ -76,7 +76,7 @@
             </p>
             <p class="mt-1.5 text-sm {{ $report->payloadIsIntact() ? 'text-ink-muted' : 'font-semibold text-rose-700' }}">
                 {{ $report->payloadIsIntact()
-                    ? ($isHealth ? __('It was signed by the facility\'s system and has not changed since it arrived.') : __('It was signed by the school\'s system and has not changed since it arrived.'))
+                    ? ($isHealth ? __('It was signed by the facility\'s system and has not changed since it arrived.') : __('It was signed by the :one\'s system and has not changed since it arrived.', institution_words_for($institution->type ?? null)))
                     : __('Warning: what is stored no longer matches what arrived. Do not rely on these figures until this is explained.') }}
             </p>
             <details class="mt-2 text-xs text-ink-muted">
@@ -86,7 +86,7 @@
                     <div><dt class="inline">{{ __('Version') }}:</dt> <dd class="inline">{{ $report->sequence }}</dd></div>
                     <div><dt class="inline">{{ __('Report format') }}:</dt> <dd class="inline">{{ $report->contract_version }}</dd></div>
                     <div><dt class="inline">{{ __('Signing key') }}:</dt> <dd class="inline font-mono">{{ $report->key_id }}</dd></div>
-                    <div class="sm:col-span-2 break-all"><dt class="inline">{{ __('Fingerprint of the school\'s books') }}:</dt> <dd class="inline font-mono">{{ $report->ledger_hash ?: '—' }}</dd></div>
+                    <div class="sm:col-span-2 break-all"><dt class="inline">{{ __('Fingerprint of the :one\'s books', institution_words_for($institution->type ?? null)) }}:</dt> <dd class="inline font-mono">{{ $report->ledger_hash ?: '—' }}</dd></div>
                 </dl>
             </details>
         </section>
@@ -114,7 +114,7 @@
                     {{ $notSent(__('its income and spending')) }}
                 </p>
             @else
-                <p class="mb-3 text-xs text-ink-muted">{{ $isHealth ? __('By OHADA account class, as this facility\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the facility\'s own, from its chart of accounts. For what the money actually was, open the daybook.') : __('By OHADA account class, as this school\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the school\'s own, from its chart of accounts. For what the money actually was, open the daybook.') }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ $isHealth ? __('By OHADA account class, as this facility\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the facility\'s own, from its chart of accounts. For what the money actually was, open the daybook.') : __('By OHADA account class, as this :one\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the :one\'s own, from its chart of accounts. For what the money actually was, open the daybook.', institution_words_for($institution->type ?? null)) }}</p>
 
                 <div class="grid gap-6 lg:grid-cols-2">
                     @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$section, $heading])
@@ -166,8 +166,8 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
             @foreach ([
-                ['receivables', $isHealth ? __('Owed to the facility') : __('Owed to the school'), Capability::RECEIVABLES, $isHealth ? __('Mostly unpaid patient bills, by how long they have been owed.') : __('Mostly unpaid fees, by how long they have been owed.'), __('what it is owed')],
-                ['payables', $isHealth ? __('Owed by the facility') : __('Owed by the school'), Capability::PAYABLES, __('To suppliers and staff, by how long it has been owing.'), __('what it owes')],
+                ['receivables', $isHealth ? __('Owed to the facility') : __('Owed to the :one', institution_words_for($institution->type ?? null)), Capability::RECEIVABLES, $isHealth ? __('Mostly unpaid patient bills, by how long they have been owed.') : __('Mostly unpaid fees, by how long they have been owed.'), __('what it is owed')],
+                ['payables', $isHealth ? __('Owed by the facility') : __('Owed by the :one', institution_words_for($institution->type ?? null)), Capability::PAYABLES, __('To suppliers and staff, by how long it has been owing.'), __('what it owes')],
             ] as [$prefix, $heading, $capability, $blurb, $what])
                 <x-card :title="$heading" :subtitle="$blurb">
                     @if (! $report->declares($capability))
@@ -209,7 +209,7 @@
                 <p class="text-sm italic text-ink-muted">{{ $notSent(__('its fees for the school year: what is expected, collected and still owed')) }}</p>
             @else
                 <p class="mb-4 text-sm text-ink-muted">
-                    {{ __('As at the end of :month, from the school\'s own fee records. Owed and overpaid are worked out fee by fee, so one student paying too much never hides another\'s debt.', ['month' => $month]) }}
+                    {{ __('As at the end of :month, from the :one\'s own fee records. Owed and overpaid are worked out fee by fee, so one student paying too much never hides another\'s debt.', institution_words_for($institution->type ?? null) +  ['month' => $month]) }}
                 </p>
 
                 @php $share = $fees->collectedShare(); @endphp
@@ -309,9 +309,9 @@
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
 
             @unless ($isHealth)
-            <x-card :title="__('Students and fees collected')" :subtitle="__('The school\'s own figures, since it started using its system.')">
+            <x-card :title="__('Students and fees collected')" :subtitle="__('The :one\'s own figures, since it started using its system.', institution_words_for($institution->type ?? null))">
                 @if (! $report->declares(Capability::ENROLMENT) && $fees)
-                    <p class="text-sm text-ink-muted">{{ __('This school sends its fees for the year instead; they are above, under Fees for the :session year.', ['session' => $fees->session]) }}</p>
+                    <p class="text-sm text-ink-muted">{{ __('This :one sends its fees for the year instead; they are above, under Fees for the :session year.', institution_words_for($institution->type ?? null) +  ['session' => $fees->session]) }}</p>
                 @elseif (! $report->declares(Capability::ENROLMENT))
                     <p class="text-sm italic text-ink-muted">{{ $notSent($report->declares(Capability::STUDENTS) ? __('its fees billed against fees collected. Its student numbers are below, under Students per class') : __('its student numbers or fees billed against fees collected')) }}</p>
                 @else
@@ -367,7 +367,7 @@
                     </dl>
                 @endif
                 <p class="text-sm text-ink-soft">
-                    {{ $isHealth ? __('Each facility sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') : __('Each school sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') }}
+                    {{ $isHealth ? __('Each facility sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') : __('Each :one sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.', institution_words_for($institution->type ?? null)) }}
                 </p>
                 <a href="{{ route('body.institutions.budget', ['institution' => $institution, 'period' => $period]) }}"
                    class="mt-2 inline-block text-sm font-medium text-accent hover:underline">{{ __('Open the budget sheet for :month', ['month' => $month]) }} →</a>
@@ -404,7 +404,7 @@
                             <dd><x-figure :figure="$report->figure('bank_statement_closing', Capability::BANK_RECON)" /></dd>
                         </div>
                         <div class="flex items-baseline justify-between gap-4 py-2">
-                            <dt class="text-ink-soft">{{ __('The school\'s books say') }}</dt>
+                            <dt class="text-ink-soft">{{ __('The :one\'s books say', institution_words_for($institution->type ?? null)) }}</dt>
                             <dd><x-figure :figure="$report->figure('bank_ledger_closing', Capability::BANK_RECON)" /></dd>
                         </div>
                         <div class="flex items-baseline justify-between gap-4 py-2">
@@ -431,7 +431,7 @@
         <section class="mb-8 grid gap-6 lg:grid-cols-2">
             @unless ($isHealth)
             <x-card :title="__('Students per class')"
-                    :subtitle="$students ? __('The :session session, at the end of :month.', ['session' => $students['session'], 'month' => $month]) : __('The school\'s own count.')">
+                    :subtitle="$students ? __('The :session session, at the end of :month.', ['session' => $students['session'], 'month' => $month]) : __('The :one\'s own count.', institution_words_for($institution->type ?? null))">
                 @if (! $students)
                     <p class="text-sm italic text-ink-muted">{{ $notSent(__('how many students each class has')) }}</p>
                 @else
@@ -463,7 +463,7 @@
                     </div>
                     @if ($report->enrolment !== null && (int) $report->enrolment !== (int) $students['total'])
                         <p class="mt-3 text-xs text-amber-800">
-                            {{ __('The classes add up to :total, but the student count beside the fees says :enrolment. Worth asking the school which is right.', ['total' => number_format((int) $students['total']), 'enrolment' => number_format((int) $report->enrolment)]) }}
+                            {{ __('The classes add up to :total, but the student count beside the fees says :enrolment. Worth asking the :one which is right.', institution_words_for($institution->type ?? null) +  ['total' => number_format((int) $students['total']), 'enrolment' => number_format((int) $report->enrolment)]) }}
                         </p>
                     @endif
                 @endif
@@ -471,7 +471,7 @@
             @endunless
 
             <x-card :title="__('Staff')"
-                    :subtitle="$staff ? trans_choice('{0}Nobody on the books at the end of :month.|{1}One person on the books at the end of :month.|[2,*]:count people on the books at the end of :month.', $staff['total'], ['count' => number_format((int) $staff['total']), 'month' => $month]) : ($isHealth ? __('The facility\'s own records.') : __('The school\'s own records.'))">
+                    :subtitle="$staff ? trans_choice('{0}Nobody on the books at the end of :month.|{1}One person on the books at the end of :month.|[2,*]:count people on the books at the end of :month.', $staff['total'], ['count' => number_format((int) $staff['total']), 'month' => $month]) : ($isHealth ? __('The facility\'s own records.') : __('The :one\'s own records.', institution_words_for($institution->type ?? null)))">
                 @if (! $staff)
                     <p class="text-sm italic text-ink-muted">{{ $notSent(__('who is on its staff')) }}</p>
                 @else
@@ -516,7 +516,7 @@
                 </p>
             @else
                 <p class="mb-3 text-xs text-ink-muted">
-                    {{ __('What the school is charging for the :session year, per student, and how many students each fee was charged to. These are what your fee rules are checked against.', ['session' => $feesCharged['session']]) }}
+                    {{ __('What the :one is charging for the :session year, per student, and how many students each fee was charged to. These are what your fee rules are checked against.', institution_words_for($institution->type ?? null) +  ['session' => $feesCharged['session']]) }}
                 </p>
                 <div class="overflow-x-auto rounded border border-rule bg-surface">
                     <table class="min-w-full divide-y divide-rule text-sm">
@@ -550,7 +550,7 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-8">
             <x-card :title="__('How the books were kept')"
-                    :subtitle="$isHealth ? __('Counts from the facility\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month]) : __('Counts from the school\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month])">
+                    :subtitle="$isHealth ? __('Counts from the facility\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month]) : __('Counts from the :one\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', institution_words_for($institution->type ?? null) +  ['month' => $month])">
                 @if (! $report->declares(Capability::INTEGRITY))
                     <p class="text-sm italic text-ink-muted">{{ $notSent(__('these counts')) }}</p>
                 @else
@@ -560,7 +560,7 @@
                             ['unposted_count', __('Entered but never posted'), __('Started and left unfinished. A pile of these can hide a month that does not add up.')],
                             ['reversals', __('Entries reversed'), __('Normal for correcting mistakes; a rising number is worth asking about.')],
                             ['backdated_entries', __('Entered late'), __('Dated in this month but typed in after it ended.')],
-                            ['audit_events', __('Actions in the audit trail'), $isHealth ? __('Everything the facility\'s own system logged.') : __('Everything the school\'s own system logged.')],
+                            ['audit_events', __('Actions in the audit trail'), $isHealth ? __('Everything the facility\'s own system logged.') : __('Everything the :one\'s own system logged.', institution_words_for($institution->type ?? null))],
                         ] as [$column, $label, $hint])
                             <div class="rounded border border-rule px-3 py-2">
                                 <p class="text-xs text-ink-muted">{{ $label }}</p>
@@ -611,7 +611,7 @@
         @if ($versions->count() > 1)
             <section>
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => $month, 'count' => $versions->count()]) }}</h2>
-                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the school\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.') }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
                 <div class="overflow-x-auto rounded border border-rule">
                     <table class="min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">

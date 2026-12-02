@@ -24,9 +24,9 @@
     @if ($institutions->count() > 1)
         <form method="GET" class="mb-4 flex flex-wrap items-center gap-2 text-sm">
             <input type="hidden" name="status" value="{{ $status }}">
-            <label for="institution" class="text-ink-muted">{{ __('School') }}</label>
+            <label for="institution" class="text-ink-muted">{{ __(':One', institution_words()) }}</label>
             <select id="institution" name="institution" onchange="this.form.submit()" class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-                <option value="">{{ __('All schools') }}</option>
+                <option value="">{{ __('All :many', institution_words()) }}</option>
                 @foreach ($institutions as $option)
                     <option value="{{ $option->uuid }}" @selected($school?->uuid === $option->uuid)>{{ $option->name }}</option>
                 @endforeach
@@ -39,7 +39,7 @@
             {{ __('Nothing here.') }}
         </p>
     @else
-        <p class="mb-3 text-sm text-ink-muted">{{ __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is a school and a kind of question; it may cover several months.') }}</p>
+        <p class="mb-3 text-sm text-ink-muted">{{ __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is :a_one and a kind of question; it may cover several months.', institution_words()) }}</p>
         <div class="space-y-2">
             @foreach ($groups as $group)
                 @include('body.partials.finding-compact', ['group' => $group])

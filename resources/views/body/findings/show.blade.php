@@ -31,7 +31,7 @@
                             </div>
                         @endforeach
                     </dl>
-                    <p class="mt-3 text-xs text-ink-muted">{{ __('As they stood when this was noticed. They are kept as they were even if the school sends the month again.') }}</p>
+                    <p class="mt-3 text-xs text-ink-muted">{{ __('As they stood when this was noticed. They are kept as they were even if the :one sends the month again.', institution_words()) }}</p>
                 </div>
             @endif
 

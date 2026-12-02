@@ -30,12 +30,12 @@
 @section('content')
 
     <p class="mb-6 max-w-3xl text-sm text-ink-soft">
-        {{ __('Built from every line in each daybook. Schools differ in size, so the percentages compare better than the totals. A difference is a reason to ask, not proof that something is wrong.') }}
+        {{ __('Built from every line in each daybook. :Many differ in size, so the percentages compare better than the totals. A difference is a reason to ask, not proof that something is wrong.', institution_words()) }}
     </p>
 
     @if (collect($rows)->contains(fn ($row) => $row->has_data && $row->months_sent < $row->months_total))
         <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            {{ __('Not every school has sent every month, so these totals cover different lengths of time. Check "Months sent" before comparing them.') }}
+            {{ __('Not every :one has sent every month, so these totals cover different lengths of time. Check "Months sent" before comparing them.', institution_words()) }}
         </p>
     @endif
 
@@ -45,7 +45,7 @@
             <table class="min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
-                        <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         <th class="px-4 py-2 font-semibold">{{ __('Months sent') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Money in') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Money out') }}</th>
@@ -87,7 +87,7 @@
                 @if ($comparison['totals'])
                     <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
                         <tr>
-                            <td class="px-4 py-2 text-ink" colspan="2">{{ __('Total, every school') }}</td>
+                            <td class="px-4 py-2 text-ink" colspan="2">{{ __('Total, every :one', institution_words()) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->money_in->value()) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->money_out->value()) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->difference->value()) }}</td>
@@ -96,7 +96,7 @@
                                 <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->payroll->value()) }}</td>
                                 <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->money_out->subtract($comparison['totals']->payroll)->value()) }}</td>
                             @else
-                                <td class="px-4 py-2 text-right text-xs font-normal text-ink-muted">{{ __('not every school uses payroll') }}</td>
+                                <td class="px-4 py-2 text-right text-xs font-normal text-ink-muted">{{ __('not every :one uses payroll', institution_words()) }}</td>
                                 <td class="px-4 py-2 text-right tabular-nums">{{ money_text($comparison['totals']->money_out->subtract($comparison['totals']->payroll)->value()) }}<span class="block text-xs font-normal text-ink-muted">{{ __('some salaries included') }}</span></td>
                             @endif
                         </tr>
@@ -107,12 +107,12 @@
     </section>
 
     <section class="mb-8">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('How each school compares') }}</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('How each :one compares', institution_words()) }}</h2>
         <div class="overflow-x-auto rounded border border-rule">
             <table class="min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
-                        <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Income from fees') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Spending on staff pay') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Money in taken as cash') }}</th>
@@ -130,7 +130,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="mt-2 text-xs text-ink-muted">{{ __('A dash means the share cannot be worked out. A school that pays salaries outside payroll has them counted in its other spending. The cash share counts only money whose method of payment was recorded.') }}</p>
+        <p class="mt-2 text-xs text-ink-muted">{{ __('A dash means the share cannot be worked out. :A_one that pays salaries outside payroll has them counted in its other spending. The cash share counts only money whose method of payment was recorded.', institution_words()) }}</p>
     </section>
 
     <section class="mb-8">
@@ -139,7 +139,7 @@
             <table class="min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
-                        <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Year gone') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Budget used') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Budgeted income received') }}</th>
@@ -165,7 +165,7 @@
     </section>
 
     <section class="mb-8">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('What each school spends most on') }}</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('What each :one spends most on', institution_words()) }}</h2>
         <div class="grid gap-4 lg:grid-cols-2">
             @foreach ($rows as $row)
                 <div class="min-w-0 rounded border border-rule bg-surface p-4">
@@ -183,7 +183,7 @@
                 </div>
             @endforeach
         </div>
-        <p class="mt-2 text-xs text-ink-muted">{{ __('Under each school\'s own headings, so the names can differ between schools.') }}</p>
+        <p class="mt-2 text-xs text-ink-muted">{{ __('Under each :one\'s own headings, so the names can differ between :many.', institution_words()) }}</p>
     </section>
 
     <section>

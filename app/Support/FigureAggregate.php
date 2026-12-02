@@ -155,21 +155,21 @@ final class FigureAggregate
         $total = $this->total_sources();
 
         if ($total === 0) {
-            return __('No schools to add up.');
+            return __('No :many to add up.', institution_words());
         }
 
         if ($this->isComplete()) {
             return trans_choice(
-                '{1}From the one school.|[2,*]Added up from all :count schools.',
+                '{1}From the one :one.|[2,*]Added up from all :count :many.',
                 $total,
-                ['count' => $total]
+                institution_words() + ['count' => $total]
             );
         }
 
         // Named, so the reader knows whose figure the total lacks and why.
         $left = collect($this->missing)->map(fn ($why, $name) => $name.' ('.mb_strtolower((string) $why).')')->implode(', ');
 
-        return __('Added up from :covered of :total schools. Left out: :left.', [
+        return __('Added up from :covered of :total :many. Left out: :left.', institution_words() +  [
             'covered' => $this->coveredCount(),
             'total' => $total,
             'left' => $left,

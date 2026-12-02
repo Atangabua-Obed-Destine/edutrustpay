@@ -120,3 +120,16 @@
         display: table-header-group;
     }
 }
+
+/* An amount never breaks across lines: "3 498 135", not "3 498" over "135".
+   A note set under an amount as a block may still wrap. */
+td.tabular-nums,
+span.tabular-nums,
+dd.tabular-nums {
+    white-space: nowrap;
+}
+
+td.tabular-nums .block,
+dd.tabular-nums .block {
+    white-space: normal;
+}

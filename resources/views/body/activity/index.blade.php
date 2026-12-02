@@ -9,11 +9,11 @@
 
 @php
     $things = [
-        'Institution' => __('a school'), 'Finding' => __('an item to look into'), 'PeriodReport' => __('a monthly report'),
-        'InstitutionCapability' => __('what a school sends'), 'RegulationMapping' => __('a fee matching'), 'InstitutionCredential' => __('a connection key'),
+        'Institution' => __(':a_one', institution_words()), 'Finding' => __('an item to look into'), 'PeriodReport' => __('a monthly report'),
+        'InstitutionCapability' => __('what :a_one sends', institution_words()), 'RegulationMapping' => __('a fee matching'), 'InstitutionCredential' => __('a connection key'),
         'User' => __('a person'), 'Body' => __('an organisation'), 'Role' => __('a role'), 'Regulation' => __('a rule'),
         'ComplianceCase' => __('a follow-up'), 'RegulationWaiver' => __('a waiver'), 'RegulationAttestation' => __('a rule confirmation'),
-        'OnboardingStep' => __('a getting-started step'), 'InstitutionNote' => __('a note on a school'), 'BudgetSheet' => __('a budget sheet'),
+        'OnboardingStep' => __('a getting-started step'), 'InstitutionNote' => __('a note on :a_one', institution_words()), 'BudgetSheet' => __('a budget sheet'),
     ];
 
     /** The entry as one plain sentence, after the person's name. */
@@ -21,7 +21,7 @@
         $type = class_basename((string) $entry->model_type);
         $school = $type === 'Institution' ? ($schoolNames[$entry->model_id] ?? null) : ($schoolNames[$entry->new_values['institution_id'] ?? 0] ?? null);
         $month = isset($entry->new_values['period']) && is_string($entry->new_values['period']) ? period_text($entry->new_values['period']) : null;
-        $of = $school ? ' '.__('of :school', ['school' => $school]) : '';
+        $of = $school ? ' '.__('of :school', institution_words() +  ['school' => $school]) : '';
         $for = $month ? ' '.__('for :month', ['month' => $month]) : '';
 
         return match ($entry->action) {
@@ -31,8 +31,8 @@
             'daybook.exported' => __('downloaded the daybook').$of.$for,
             'staff.exported' => __('downloaded the staff list').$of.$for,
             'budget.exported' => __('downloaded the budget sheet').$of.$for,
-            'consolidation.exported' => __('downloaded All schools together').$for,
-            'viewed' => $type === 'Institution' ? __('opened the page of :school', ['school' => $school ?? __('a school')]) : __('opened :thing', ['thing' => $things[$type] ?? __('a record')]),
+            'consolidation.exported' => __('downloaded All :many together', institution_words()).$for,
+            'viewed' => $type === 'Institution' ? __('opened the page of :school', institution_words() +  ['school' => $school ?? __(':a_one', institution_words())]) : __('opened :thing', ['thing' => $things[$type] ?? __('a record')]),
             'credential.issued' => __('issued a connection key').$of,
             'credential.rotated' => __('replaced a connection key').$of,
             'credential.revoked' => __('revoked a connection key').$of,
@@ -72,9 +72,9 @@
         </div>
         @if ($institutions->count() > 1)
             <div>
-                <label for="school" class="block text-xs font-medium text-ink-muted">{{ __('School') }}</label>
+                <label for="school" class="block text-xs font-medium text-ink-muted">{{ __(':One', institution_words()) }}</label>
                 <select id="school" name="school" class="mt-1 rounded border border-rule-strong bg-surface py-1.5 text-sm">
-                    <option value="">{{ __('All schools') }}</option>
+                    <option value="">{{ __('All :many', institution_words()) }}</option>
                     @foreach ($institutions as $option)
                         <option value="{{ $option->uuid }}" @selected($filters['school'] === $option->uuid)>{{ $option->name }}</option>
                     @endforeach

@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', __('Rules'))
-@section('subtitle', __('What your schools are expected to follow.'))
+@section('subtitle', __('What your :many are expected to follow.', institution_words()))
 
 @section('header-actions')
     @can('compliance.manage')
@@ -54,7 +54,7 @@
                                     <div class="flex items-baseline justify-end gap-3">
                                         <a href="{{ route('body.compliance.regulations.edit', $regulation) }}" class="text-xs text-ink-soft hover:underline">{{ __('Edit') }}</a>
                                         <form method="POST" action="{{ route('body.compliance.regulations.toggle', $regulation) }}"
-                                              @if ($regulation->is_active) data-confirm="{{ __('Retire this rule? It leaves the board for every school.') }}" @endif>
+                                              @if ($regulation->is_active) data-confirm="{{ __('Retire this rule? It leaves the board for every :one.', institution_words()) }}" @endif>
                                             @csrf
                                             <button type="submit" class="text-xs text-ink-soft hover:underline">{{ $regulation->is_active ? __('Retire') : __('Restore') }}</button>
                                         </form>

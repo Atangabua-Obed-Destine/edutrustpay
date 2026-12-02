@@ -25,7 +25,7 @@ final class CapabilityText
             Capability::ENROLMENT => [__('Students and fees collected'), __('Student numbers, fees billed and collected, and how much came in as cash.')],
             Capability::FEES_CHARGED => [__('Fees charged'), __('Each fee per class. Your fee rules are checked against this.')],
             Capability::PAYROLL => [__('Staff pay'), __('What went through payroll, and what is owed for tax and social insurance.')],
-            Capability::BUDGET => [__('Budget total'), __('A single budget figure in the report. Most schools send the budget sheet instead.')],
+            Capability::BUDGET => [__('Budget total'), __('A single budget figure in the report. Most :many send the budget sheet instead.', institution_words())],
             Capability::BANK_RECON => [__('Bank statement check'), __('The books against the bank\'s own statement.')],
             Capability::INTEGRITY => [__('How the books were kept'), __('Counts of entries, late entries, reversals and unfinished entries.')],
             Capability::STUDENTS => [__('Students per class'), __('How many students it has in the session, class by class. No student is named.')],

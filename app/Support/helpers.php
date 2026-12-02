@@ -81,21 +81,48 @@ if (! function_exists('institution_words')) {
      */
     function institution_words(): array
     {
-        if (app()->bound('institution.words')) {
+        // Remembered for one web request only: a queue worker or a command
+        // serves many bodies in one process, and must look each time.
+        if (! app()->runningInConsole() && app()->bound('institution.words')) {
             return app('institution.words');
         }
 
-        $types = collect(\App\Models\Institution::query()->distinct()->pluck('type'));
+        try {
+            $types = collect(\App\Models\Institution::query()->distinct()->pluck('type'));
+        } catch (\Throwable) {
+            // No database to ask (a unit test, an early boot): say "schools", as before.
+            return institution_words_for('school');
+        }
 
         $words = match (true) {
-            $types->isEmpty() || $types->every(fn ($t) => \App\Support\InstitutionType::isSchool((string) $t)) => ['one' => __('school'), 'many' => __('schools')],
-            $types->every(fn ($t) => $t === \EdutrustPay\Contract\Capability::HEALTH_TYPE) => ['one' => __('health facility'), 'many' => __('health facilities')],
-            default => ['one' => __('institution'), 'many' => __('institutions')],
+            $types->isEmpty() || $types->every(fn ($t) => \App\Support\InstitutionType::isSchool((string) $t)) => institution_words_for('school'),
+            $types->every(fn ($t) => $t === \EdutrustPay\Contract\Capability::HEALTH_TYPE) => institution_words_for(\EdutrustPay\Contract\Capability::HEALTH_TYPE),
+            default => institution_words_for(null),
         };
 
-        app()->instance('institution.words', $words);
+        if (! app()->runningInConsole()) {
+            app()->instance('institution.words', $words);
+        }
 
         return $words;
+    }
+}
+
+if (! function_exists('institution_words_for')) {
+    /**
+     * What to call one institution of a type: a school, a health facility, or
+     * (for a mix, or an unknown type) an institution. "a_one" carries the right
+     * article, so ":a_one" reads "a school" or "an institution".
+     *
+     * @return array{one: string, many: string, a_one: string}
+     */
+    function institution_words_for(?string $type): array
+    {
+        return match (true) {
+            $type === 'school' || ($type !== null && \App\Support\InstitutionType::isSchool($type)) => ['one' => __('school'), 'many' => __('schools'), 'a_one' => __('a school')],
+            $type === \EdutrustPay\Contract\Capability::HEALTH_TYPE => ['one' => __('health facility'), 'many' => __('health facilities'), 'a_one' => __('a health facility')],
+            default => ['one' => __('institution'), 'many' => __('institutions'), 'a_one' => __('an institution')],
+        };
     }
 }
 

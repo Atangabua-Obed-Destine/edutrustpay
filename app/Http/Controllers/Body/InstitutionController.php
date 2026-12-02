@@ -104,7 +104,7 @@ class InstitutionController extends Controller
             $link = route('body.compliance.index');
 
             $lines[] = match (true) {
-                $cells->isEmpty() => $line('muted', __('None of your rules applies to this school yet.'), $link),
+                $cells->isEmpty() => $line('muted', __('None of your rules applies to this :one yet.', institution_words()), $link),
                 $states->get(ComplianceService::BREACH, 0) > 0 => $line('bad', trans_choice('{1}It is breaking 1 of your rules.|[2,*]It is breaking :count of your rules.', $states->get(ComplianceService::BREACH), ['count' => $states->get(ComplianceService::BREACH)]), $link),
                 $states->get(ComplianceService::UNKNOWN, 0) > 0 => $line('warn', trans_choice('{1}1 of your rules cannot be checked for it yet.|[2,*]:count of your rules cannot be checked for it yet.', $states->get(ComplianceService::UNKNOWN), ['count' => $states->get(ComplianceService::UNKNOWN)]), $link),
                 default => $line('good', __('It is following your rules, going by what its system records.'), $link),

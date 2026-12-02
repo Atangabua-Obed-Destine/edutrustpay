@@ -47,7 +47,7 @@
                         @endif
                         <td class="px-4 py-2 text-ink-muted">{{ \App\Support\InstitutionType::shortLabel($institution->type) }}</td>
                         <td class="px-4 py-2 text-ink-muted">{{ $institution->system }}</td>
-                        <td class="px-4 py-2 text-ink-muted tabular-nums" title="{{ __('Parts of the monthly report it sends, of those that apply to it. See What schools send.') }}">
+                        <td class="px-4 py-2 text-ink-muted tabular-nums" title="{{ __('Parts of the monthly report it sends, of those that apply to it. See What :many send.', institution_words()) }}">
                             {{ $institution->capabilities->whereNotNull('first_seen_at')->count() }} / {{ count($institution->applicableCapabilities()) }}
                         </td>
                         <td class="px-4 py-2 text-ink-muted">{{ $institution->last_period_received ? period_text($institution->last_period_received) : __('none yet') }}</td>

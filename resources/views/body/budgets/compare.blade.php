@@ -36,11 +36,11 @@
 @section('content')
 
     <p class="mb-6 max-w-3xl text-sm text-ink-soft">
-        {{ __('Each school keeps its own budget for the year in its own system. Here they are set side by side on their totals: what each planned to receive and spend, and how far it has got. For a school\'s lines, open its budget sheet.') }}
+        {{ __('Each :one keeps its own budget for the year in its own system. Here they are set side by side on their totals: what each planned to receive and spend, and how far it has got. For :a_one\'s lines, open its budget sheet.', institution_words()) }}
     </p>
 
     @if ($rows->isEmpty())
-        <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">{{ __('No schools are connected yet.') }}</div>
+        <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">{{ __('No :many are connected yet.', institution_words()) }}</div>
     @else
         {{-- 1. AT A GLANCE: one card per school. --}}
         <section class="mb-8 grid gap-4 lg:grid-cols-2">
@@ -102,7 +102,7 @@
         </section>
         <p class="-mt-5 mb-8 flex items-center gap-2 text-xs text-ink-muted">
             <span class="inline-block h-3 w-0.5 rounded bg-ink" aria-hidden="true"></span>
-            {{ __('The mark on each bar is how much of that school\'s budget year has gone. Spending well past it is shown in red and said in words.') }}
+            {{ __('The mark on each bar is how much of that :one\'s budget year has gone. Spending well past it is shown in red and said in words.', institution_words()) }}
         </p>
 
         {{-- 2. THE TOTALS, IN ONE TABLE. --}}
@@ -112,7 +112,7 @@
                 <table class="min-w-full divide-y divide-rule text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
-                            <th rowspan="2" class="px-4 py-2 align-bottom font-semibold">{{ __('School') }}</th>
+                            <th rowspan="2" class="px-4 py-2 align-bottom font-semibold">{{ __(':One', institution_words()) }}</th>
                             <th rowspan="2" class="px-4 py-2 align-bottom font-semibold">{{ __('Budget year') }}</th>
                             <th colspan="2" class="border-l border-rule px-4 pt-2 text-center font-semibold">{{ __('Income') }}</th>
                             <th colspan="2" class="border-l border-rule px-4 pt-2 text-center font-semibold">{{ __('Spending') }}</th>
@@ -150,7 +150,7 @@
                         <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
                             <tr>
                                 <td class="px-4 py-2 text-ink" colspan="2">
-                                    {{ $totals->covered === $totals->of ? __('All :count schools', ['count' => $totals->of]) : __('Total for :covered of :total schools', ['covered' => $totals->covered, 'total' => $totals->of]) }}
+                                    {{ $totals->covered === $totals->of ? __('All :count :many', institution_words() +  ['count' => $totals->of]) : __('Total for :covered of :total :many', institution_words() +  ['covered' => $totals->covered, 'total' => $totals->of]) }}
                                 </td>
                                 @foreach (['income', 'spending', 'capital'] as $key)
                                     <td class="border-l border-rule px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['budget']) }}</td>
@@ -164,12 +164,12 @@
                 </table>
             </div>
             <p class="mt-2 text-xs text-ink-muted">
-                {{ __('Amounts are in :currency. "So far" runs from the start of each school\'s budget year to the end of the month chosen above.', ['currency' => $currency]) }}
+                {{ __('Amounts are in :currency. "So far" runs from the start of each :one\'s budget year to the end of the month chosen above.', institution_words() +  ['currency' => $currency]) }}
                 @if ($totals?->years_differ)
-                    {{ __('These schools\' budget years are not the same, so their totals cover different twelve months.') }}
+                    {{ __('These :many\' budget years are not the same, so their totals cover different twelve months.', institution_words()) }}
                 @endif
                 @if ($totals && $totals->covered < $totals->of)
-                    {{ __('The total leaves out the schools with no budget sheet for this month.') }}
+                    {{ __('The total leaves out the :many with no budget sheet for this month.', institution_words()) }}
                 @endif
             </p>
         </section>

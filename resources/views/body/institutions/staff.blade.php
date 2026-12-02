@@ -37,7 +37,7 @@
         </div>
     @else
         <p class="mb-4 max-w-3xl text-sm text-ink-soft">
-            {{ __('Who was on the school\'s books at the end of :month, as its own system records them: staff number, name, department and post. Never pay. Opening this list is recorded.', ['month' => period_text($period)]) }}
+            {{ __('Who was on the :one\'s books at the end of :month, as its own system records them: staff number, name, department and post. Never pay. Opening this list is recorded.', institution_words_for($institution->type ?? null) +  ['month' => period_text($period)]) }}
         </p>
 
         <div class="mb-6 grid gap-4 sm:grid-cols-3">
@@ -103,7 +103,7 @@
         </div>
         <p class="mt-2 text-xs text-ink-muted">
             {{ trans_choice('{0}Showing none of :total.|{1}Showing 1 of :total.|[2,*]Showing :count of :total.', $people->count(), ['count' => $people->count(), 'total' => (int) $staff['total']]) }}
-            {{ __('"Not recorded" means the school has not filled it in on its own system.') }}
+            {{ __('"Not recorded" means the :one has not filled it in on its own system.', institution_words_for($institution->type ?? null)) }}
         </p>
     @endif
 

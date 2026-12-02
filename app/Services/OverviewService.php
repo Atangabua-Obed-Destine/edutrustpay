@@ -51,8 +51,8 @@ class OverviewService
 
         $areSchools = $institutions->every(fn (Institution $i) => \App\Support\InstitutionType::isSchool($i->type));
         $areHealth = $institutions->isNotEmpty() && $institutions->every(fn (Institution $i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE);
-        $one = $areSchools ? __('school') : ($areHealth ? __('health facility') : __('institution'));
-        $many = $areSchools ? __('schools') : ($areHealth ? __('health facilities') : __('institutions'));
+        $one = $areSchools ? __(':one', institution_words()) : ($areHealth ? __('health facility') : __('institution'));
+        $many = $areSchools ? __(':many', institution_words()) : ($areHealth ? __('health facilities') : __('institutions'));
         $hasSchools = $institutions->contains(fn (Institution $i) => \App\Support\InstitutionType::isSchool($i->type));
         $health = $institutions->filter(fn (Institution $i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE)
             ->map(fn (Institution $i) => \App\Support\HealthPosition::fromReport($position['reports']->get($i->id)));

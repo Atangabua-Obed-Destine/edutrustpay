@@ -121,7 +121,7 @@ class ComplianceService
         $report = $this->latestFeeReport($institution);
 
         if (! $report) {
-            return $this->result(self::UNKNOWN, __('No fee figures have been received from this school.'));
+            return $this->result(self::UNKNOWN, __('No fee figures have been received from this :one.', institution_words()));
         }
 
         if ($report->period < $regulation->effective_from->format('Y-m')) {

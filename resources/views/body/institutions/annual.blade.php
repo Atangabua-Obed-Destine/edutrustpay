@@ -9,7 +9,7 @@
 @endphp
 
 @section('title', __('The year so far'))
-@section('subtitle', $institution->name . ' · ' . __('school year starting :month', ['month' => $yearStart]))
+@section('subtitle', $institution->name . ' · ' . ($institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? __('financial year starting :month', ['month' => $yearStart]) : __('school year starting :month', ['month' => $yearStart])))
 
 @section('header-actions')
     <form method="GET" class="flex items-center gap-2">
@@ -97,7 +97,7 @@
 
     @if (! $statement['sends_ledger'] && $statement['reported'] !== [])
         <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">
-            {{ __(':school sends its monthly report but not its income and spending, so there is nothing here to add up. That is missing information, not a year of zeroes.', ['school' => $institution->name]) }}
+            {{ __(':school sends its monthly report but not its income and spending, so there is nothing here to add up. That is missing information, not a year of zeroes.', institution_words_for($institution->type ?? null) +  ['school' => $institution->name]) }}
         </p>
     @elseif ($statement['reported'] === [])
         <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">
@@ -183,8 +183,8 @@
     @endif
 
     <p class="border-t border-rule pt-4 text-xs text-ink-muted">
-        {{ __('Added up from the monthly reports this school sent, not read from its books.') }}
-        {{ __('Account classes are OHADA classes as the school uses them: 70 to 79 income, 60 to 69 spending. The names are the school\'s own, from its chart of accounts.') }}
+        {{ __('Added up from the monthly reports this :one sent, not read from its books.', institution_words_for($institution->type ?? null)) }}
+        {{ __('Account classes are OHADA classes as the :one uses them: 70 to 79 income, 60 to 69 spending. The names are the :one\'s own, from its chart of accounts.', institution_words_for($institution->type ?? null)) }}
         @can('daybook.view')
             {{ __('For what the money actually was, open the') }}
             <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}" class="underline hover:text-ink">{{ __('daybook') }}</a>;

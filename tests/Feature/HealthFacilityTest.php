@@ -209,4 +209,39 @@ class HealthFacilityTest extends TestCase
             ->assertDontSee('Fees for the school year')
             ->assertDontSee('Fees collected so far');
     }
+
+    public function test_a_health_director_never_reads_school_on_any_of_their_pages(): void
+    {
+        $this->school->delete();
+        $this->push('hospital', $this->hospitalReport());
+        $this->asDirector();
+
+        $pages = [
+            route('body.dashboard', ['period' => '2026-10']),
+            route('body.consolidation', ['period' => '2026-10']),
+            route('body.institutions.index'),
+            route('body.institutions.show', ['institution' => $this->hospital, 'period' => '2026-10']),
+            route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']),
+            route('body.institutions.annual', ['institution' => $this->hospital, 'period' => '2026-10']),
+            route('body.findings.index'),
+            route('body.capabilities'),
+            route('body.compliance.index'),
+            route('body.daybook.compare', ['period' => '2026-10']),
+            route('body.budgets.compare', ['period' => '2026-10']),
+            route('body.guide'),
+            route('body.activity'),
+            route('body.institutions.staff', ['institution' => $this->hospital, 'period' => '2026-10']),
+            route('body.institutions.daybook', ['institution' => $this->hospital, 'period' => '2026-10']),
+            route('body.institutions.budget', ['institution' => $this->hospital, 'period' => '2026-10']),
+        ];
+
+        foreach ($pages as $url) {
+            $html = $this->get($url)->assertOk()->getContent();
+            // Visible text only: scripts, styles and HTML comments are not read.
+            $text = strip_tags(preg_replace('#<(script|style)\b.*?</\1>|<!--.*?-->#si', '', $html));
+
+            preg_match_all('/[^.\n]{0,60}\bschools?\b[^.\n]{0,60}/i', $text, $found);
+            $this->assertSame([], array_values(array_unique(array_map('trim', $found[0]))), 'School wording on '.$url);
+        }
+    }
 }

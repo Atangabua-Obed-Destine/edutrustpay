@@ -104,7 +104,7 @@
             @can('institution.update')
                 <a href="{{ route('body.manage.institutions.edit', $institution) }}" class="text-accent underline-offset-2 hover:underline">{{ __('Add who to ring') }}</a>
             @else
-                <span class="text-xs text-ink-muted">{{ __('An administrator can add one on the school\'s setup page.') }}</span>
+                <span class="text-xs text-ink-muted">{{ __('An administrator can add one on the :one\'s setup page.', institution_words_for($institution->type ?? null)) }}</span>
             @endcan
         @endif
     </section>
@@ -205,7 +205,7 @@
         --}}
         <section class="mb-8">
             <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('By account class') }}</h2>
-            <p class="mb-3 text-xs text-ink-muted">{{ __('OHADA account classes, as this school\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the school\'s own, from its chart of accounts. For what the money actually was, open the daybook or budget sheet.') }}</p>
+            <p class="mb-3 text-xs text-ink-muted">{{ __('OHADA account classes, as this :one\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the :one\'s own, from its chart of accounts. For what the money actually was, open the daybook or budget sheet.', institution_words_for($institution->type ?? null)) }}</p>
             <div class="grid gap-6 lg:grid-cols-2">
                 @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$section, $heading])
                     @php $sectionTotal = collect($$section)->sum(fn ($m) => (float) $m->value()); @endphp
@@ -235,7 +235,7 @@
         @if ($versions->count() > 1)
             <section class="mb-8">
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => period_text($period), 'count' => $versions->count()]) }}</h2>
-                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the school\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.') }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
                 <div class="overflow-x-auto rounded border border-rule">
                     <table class="min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
@@ -307,7 +307,7 @@
 
     {{-- NOTES. Visits, calls and meetings, dated and signed, so the next person knows what was already asked. --}}
     <section id="notes" class="mb-8 scroll-mt-4">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Notes on this school') }}</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Notes on this :one', institution_words_for($institution->type ?? null)) }}</h2>
         <div class="grid gap-4 lg:grid-cols-3">
             <div class="lg:col-span-2">
                 @if ($notes->isEmpty())
@@ -360,7 +360,7 @@
 
     {{-- 7. WHAT HAS ARRIVED FROM THIS SCHOOL. Refusals matter as much as arrivals. --}}
     <section class="mb-8">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Recently from this school') }}</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Recently from this :one', institution_words_for($institution->type ?? null)) }}</h2>
         {{-- A list, not a table: on a phone the time and badge sit above the sentence instead of squeezing it. --}}
         <ul class="divide-y divide-rule rounded border border-rule bg-surface text-sm">
             @forelse ($events as $event)

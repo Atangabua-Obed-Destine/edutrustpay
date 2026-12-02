@@ -52,12 +52,12 @@
             <p class="font-serif text-xl leading-snug text-ink">{{ __('Welcome, :name', ['name' => $user->name]) }}</p>
             <p class="mt-1 max-w-3xl text-sm text-ink-soft">
                 @if ($institutions->isEmpty())
-                    {{ __('This console will show you how each of your schools keeps its money and whether it follows your rules, once the first one is connected.') }}
+                    {{ __('This console will show you how each of your :many keeps its money and whether it follows your rules, once the first one is connected.', institution_words()) }}
                 @else
                     {{ trans_choice(
-                        '{1}Here is how your school stands for :month: whether its report arrived, whether it follows your rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow your rules, and what is worth asking about.',
+                        '{1}Here is how your :one stands for :month: whether its report arrived, whether it follows your rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow your rules, and what is worth asking about.',
                         $institutions->count(),
-                        ['count' => $institutions->count(), 'many' => $overview->many, 'month' => period_text($period)]
+                        ['count' => $institutions->count(), 'one' => $overview->one, 'many' => $overview->many, 'month' => period_text($period)]
                     ) }}
                 @endif
             </p>
@@ -72,7 +72,7 @@
 
     @if ($institutions->isEmpty())
         <div class="mb-8 rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">
-            {{ __('No schools are connected yet. Once one is, this page shows how it is doing.') }}
+            {{ __('No :many are connected yet. Once one is, this page shows how it is doing.', institution_words()) }}
         </div>
     @else
         {{--
@@ -138,7 +138,7 @@
                                 : __('Questions the system cannot explain. They are not proof of anything. You will see who answered each one and what they said.'),
                                 $user->can('finding.view') ? route('body.findings.index') : '#look-into', __('To look into'), true],
                             $user->can('consolidation.view')
-                                ? [__('How is the money?'), __('Open a :one for its month, its year so far and its daybook, or see all of them added up.', ['one' => $overview->one]), route('body.consolidation', ['period' => $period]), __('All schools together'), true]
+                                ? [__('How is the money?'), __('Open a :one for its month, its year so far and its daybook, or see all of them added up.', ['one' => $overview->one]), route('body.consolidation', ['period' => $period]), __('All :many together', institution_words()), true]
                                 : [__('How is the money?'), __('Open a :one for its month and its year so far.', ['one' => $overview->one]), '#money', __('The money, below'), true],
                         ];
                         $steps = array_values(array_filter($steps, fn ($step) => $step[4]));
@@ -275,7 +275,7 @@
         <div class="mb-3 flex items-center justify-between">
             <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Money for :month', ['month' => period_text($period)]) }}</h2>
             @can('consolidation.view')
-                <a href="{{ route('body.consolidation', ['period' => $period]) }}" class="text-sm text-ink-muted hover:underline">{{ __('All schools together') }}</a>
+                <a href="{{ route('body.consolidation', ['period' => $period]) }}" class="text-sm text-ink-muted hover:underline">{{ __('All :many together', institution_words()) }}</a>
             @endcan
         </div>
 
@@ -340,9 +340,9 @@
         @endphp
         <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Fees for the school year, as at the end of :month', ['month' => period_text($period)]) }}</h2>
         <p class="mb-3 text-xs text-ink-muted">
-            {{ __('What each school expects in fees for the year, what it has collected and what is still owed, from its own fee records.') }}
+            {{ __('What each :one expects in fees for the year, what it has collected and what is still owed, from its own fee records.', institution_words()) }}
             @if ($runningRows->isNotEmpty())
-                {{ __('Marked *: the school\'s system does not send its fees for the year yet, so its figures run from the day it started using the system, and what is owed comes from its books.') }}
+                {{ __('Marked *: the :one\'s system does not send its fees for the year yet, so its figures run from the day it started using the system, and what is owed comes from its books.', institution_words()) }}
             @endif
         </p>
 
@@ -542,7 +542,7 @@
                     </tbody>
                 </table>
             </div>
-            <p class="mt-2 text-xs text-ink-muted">{{ __('Spending well ahead of the year is shown in red. "Nothing budgeted" means the school has a budget sheet with no amounts allocated.') }}</p>
+            <p class="mt-2 text-xs text-ink-muted">{{ __('Spending well ahead of the year is shown in red. "Nothing budgeted" means the :one has a budget sheet with no amounts allocated.', institution_words()) }}</p>
         </section>
     @elseif ($institutions->isNotEmpty())
         <p class="text-sm text-ink-muted">{{ __('Budgets: no :one has sent a budget sheet for this month yet.', ['one' => $overview->one]) }}</p>

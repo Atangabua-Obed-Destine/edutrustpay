@@ -10,7 +10,7 @@
 
     $cellStyles = [
         'reporting' => ['bg-emerald-100 text-emerald-800', __('sends'), __('Arrives with the monthly report.')],
-        'declared' => ['bg-amber-100 text-amber-800', __('expected, never sent'), __('It was set up as something this school would send, and nothing has arrived. Either its system cannot produce it yet or the setting is wrong; whoever manages the school\'s connection can say which.')],
+        'declared' => ['bg-amber-100 text-amber-800', __('expected, never sent'), __('It was set up as something this :one would send, and nothing has arrived. Either its system cannot produce it yet or the setting is wrong; whoever manages the :one\'s connection can say which.', institution_words())],
         'not_reporting' => ['bg-surface-sunk text-ink-muted', __('not yet'), __('Its system cannot produce this yet. The gap closes when it can.')],
         'not_applicable' => ['bg-transparent text-ink-muted opacity-60', __('does not apply'), __('Does not apply to this kind of institution, and never will.')],
     ];
@@ -18,6 +18,12 @@
     $order = [Capability::LEDGER, Capability::RECEIVABLES, Capability::PAYABLES, Capability::ENROLMENT, Capability::FEES_CHARGED, Capability::PAYROLL, Capability::BANK_RECON, Capability::INTEGRITY, Capability::BUDGET, Capability::STUDENTS, Capability::STAFF, Capability::FEES, Capability::HEALTH_ACTIVITY, Capability::PHARMACY, Capability::INSURANCE, Capability::HEALTH_CONTROLS];
     // Any capability the contract gains later still gets a column, at the end.
     $order = array_merge(array_values(array_intersect($order, $capabilities)), array_values(array_diff($capabilities, $order)));
+    // A part that applies to none of these institutions (school fees for a body of
+    // hospitals, patients for a body of schools) is left off rather than shown as
+    // a column of "does not apply".
+    if ($rows !== []) {
+        $order = array_values(array_filter($order, fn ($c) => collect($rows)->contains(fn ($row) => ($row->cells[$c] ?? null) !== 'not_applicable')));
+    }
 
     // A document counts as arriving when the latest one held is no older than this.
     $recent = now()->subMonths(2)->format('Y-m');
@@ -26,7 +32,7 @@
 @section('content')
 
     <p class="mb-5 max-w-3xl text-sm text-ink-soft">
-        {{ __('Wherever the console says "doesn\'t send this", this page is the reason. Something a school does not send is missing information, never a zero. Gaps close as a school\'s system gains the part that produces them.') }}
+        {{ __('Wherever the console says "doesn\'t send this", this page is the reason. Something :a_one does not send is missing information, never a zero. Gaps close as :a_one\'s system gains the part that produces them.', institution_words()) }}
     </p>
 
     <div class="overflow-x-auto rounded border border-rule">
@@ -38,7 +44,7 @@
                     <th class="border-l border-rule px-3 pt-2 font-semibold uppercase tracking-wide" colspan="2">{{ __('Sent separately') }}</th>
                 </tr>
                 <tr class="text-left">
-                    <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                    <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                     @foreach ($order as $i => $capability)
                         <th @class(['px-2 py-2 text-center align-bottom font-medium', 'border-l border-rule' => $i === 0])
                             title="{{ $names[$capability][1] ?? '' }}">{{ $names[$capability][0] ?? str_replace('_', ' ', $capability) }}</th>

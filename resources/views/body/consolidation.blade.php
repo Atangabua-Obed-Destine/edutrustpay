@@ -26,7 +26,7 @@
 @section('content')
 
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">
-        {{ __('Every school\'s income and spending for the month, added up by account class. A school whose figure is missing is left out of the total and named under it, never counted as zero.') }}
+        {{ __('Every :one\'s income and spending for the month, added up by account class. :A_one whose figure is missing is left out of the total and named under it, never counted as zero.', institution_words()) }}
     </p>
 
     {{-- Which schools are in the totals comes first, before any total. --}}
@@ -37,7 +37,7 @@
     @php
         $totalLabel = fn ($aggregate) => $aggregate->isComplete()
             ? __('Total')
-            : __('Total for :n of :total schools', ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
+            : __('Total for :n of :total :many', institution_words() +  ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
     @endphp
 
     <div class="grid gap-6 lg:grid-cols-2">
@@ -50,7 +50,7 @@
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Account class') }}</th>
                                 <th class="px-4 py-2 text-right font-semibold">{{ __('Amount') }}</th>
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Schools') }}</th>
+                                <th class="px-4 py-2 text-right font-semibold">{{ __(':Many', institution_words()) }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-rule bg-surface">
@@ -62,7 +62,7 @@
                                 </tr>
                             @empty
                                 <tr><td colspan="3" class="px-4 py-3 text-sm italic text-ink-muted">
-                                    {{ $position[$section]->hasFigures() ? __('None recorded by the schools that sent figures.') : __('No school sent figures for this month.') }}
+                                    {{ $position[$section]->hasFigures() ? __('None recorded by the :many that sent figures.', institution_words()) : __('No :one sent figures for this month.', institution_words()) }}
                                 </td></tr>
                             @endforelse
                         </tbody>
@@ -87,7 +87,7 @@
                 <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                 <p class="mt-1 text-2xl font-semibold tabular-nums">{{ $position[$key]->formatted() }}</p>
                 @if ($position[$key]->hasFigures() && ! $position[$key]->isComplete())
-                    <p class="mt-1 text-xs text-amber-700">{{ __('From :n of :total schools only.', ['n' => $position[$key]->coveredCount(), 'total' => $position[$key]->total_sources()]) }}</p>
+                    <p class="mt-1 text-xs text-amber-700">{{ __('From :n of :total :many only.', institution_words() +  ['n' => $position[$key]->coveredCount(), 'total' => $position[$key]->total_sources()]) }}</p>
                 @endif
             </div>
         @endforeach
@@ -95,12 +95,12 @@
 
     {{-- Each school's share, so a total can be traced back to who sent it. --}}
     <section class="mt-8">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('By school') }}</h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('By :one', institution_words()) }}</h2>
         <div class="overflow-x-auto rounded border border-rule">
             <table class="min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
-                        <th class="px-4 py-2 font-semibold">{{ __('School') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Income') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Spending') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Income less spending') }}</th>
@@ -139,7 +139,7 @@
     @endif
 
     <p class="mt-8 border-t border-rule pt-4 text-xs text-ink-muted">
-        {{ __('Added up from the monthly reports the schools sent, not read from their books. Account classes are OHADA classes as each school uses them: 70 to 79 income, 60 to 69 spending. The names are the schools\' own, and where two schools name a class differently both names are shown. Schools may book the same kind of money under different classes, so compare schools by class with care; the daybooks show what the money was.') }}
+        {{ __('Added up from the monthly reports the :many sent, not read from their books. Account classes are OHADA classes as each :one uses them: 70 to 79 income, 60 to 69 spending. The names are the :many\' own, and where two :many name a class differently both names are shown. :Many may book the same kind of money under different classes, so compare :many by class with care; the daybooks show what the money was.', institution_words()) }}
     </p>
 
 @endsection

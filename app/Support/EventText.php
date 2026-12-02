@@ -64,7 +64,7 @@ final class EventText
         $why = match ($code) {
             'malformed_json' => __('it could not be read'),
             'unsupported_contract_version' => __('it uses a report format this console does not accept'),
-            'institution_mismatch' => __('it was addressed to a different school'),
+            'institution_mismatch' => __('it was addressed to a different :one', institution_words()),
             'invalid_payload', 'invalid_daybook', 'invalid_budget_sheet' => __('it did not pass the format checks'),
             default => __('it was not accepted (:code)', ['code' => $code]),
         };
@@ -80,12 +80,12 @@ final class EventText
 
     public static function badSignature(): string
     {
-        return __('A message failed the signature check, so it was refused. It did not carry this school\'s current key.');
+        return __('A message failed the signature check, so it was refused. It did not carry this :one\'s current key.', institution_words());
     }
 
     public static function keyReplaced(): string
     {
-        return __('The school replaced its connection key.');
+        return __('The :one replaced its connection key.', institution_words());
     }
 
     public static function couldNotProcess(string $period): string
@@ -112,12 +112,12 @@ final class EventText
 
         return match ($note) {
             '', 'Alive, nothing new to report.' => self::checkedIn(),
-            'Alive.' => __('The school\'s system is running and in touch.'),
+            'Alive.' => __('The :one\'s system is running and in touch.', institution_words()),
             'Alive, but reports are failing to deliver from this end.'
-                => __('The school\'s system is running, but its reports are not getting through. The school should check its connection.'),
+                => __('The :one\'s system is running, but its reports are not getting through. The :one should check its connection.', institution_words()),
             'Connection test from the institution settings screen.', 'Connection test from the school settings screen.'
-                => __('Someone at the school tested the connection from its settings page.'),
-            'Credential check from edutrustpay:doctor.' => __('The school\'s technician checked its connection key.'),
+                => __('Someone at the :one tested the connection from its settings page.', institution_words()),
+            'Credential check from edutrustpay:doctor.' => __('The :one\'s technician checked its connection key.', institution_words()),
             // The summary column holds 255 characters.
             default => mb_substr($note, 0, 255),
         };

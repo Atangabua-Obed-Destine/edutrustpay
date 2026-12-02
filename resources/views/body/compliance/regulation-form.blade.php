@@ -3,7 +3,7 @@
 @php $isFees = old('check_type', $regulation->check_type) === \App\Models\Regulation::FEE_SCHEDULE; @endphp
 
 @section('title', $regulation->exists ? __('Edit :title', ['title' => $regulation->title]) : ($isFees ? __('New fee schedule') : __('New rule, confirmed by a person')))
-@section('subtitle', $isFees ? __('Each school\'s reported fees are compared with this automatically.') : __('For rules the system cannot measure. Someone records whether each school follows it.'))
+@section('subtitle', $isFees ? __('Each :one\'s reported fees are compared with this automatically.', institution_words()) : __('For rules the system cannot measure. Someone records whether each :one follows it.', institution_words()))
 
 @section('content')
 
@@ -29,7 +29,7 @@
                     <x-select name="applies_to" :selected="$regulation->applies_to" :placeholder="__('All institutions')" :options="\App\Support\InstitutionType::plurals()" />
                 </x-field>
                 <x-field name="effective_from" :label="__('In force from')" required
-                         :hint="$isFees ? __('Months before this are not judged, so a school whose latest report is older reads as cannot be checked until its next report.') : null">
+                         :hint="$isFees ? __('Months before this are not judged, so :a_one whose latest report is older reads as cannot be checked until its next report.', institution_words()) : null">
                     <x-input name="effective_from" type="date" :value="$regulation->effective_from?->format('Y-m-d')" required />
                 </x-field>
                 <x-field name="effective_to" :label="__('Until')" :hint="__('Leave empty if it has no end date.')">
@@ -39,10 +39,10 @@
         </x-card>
 
         @if ($isFees)
-            <x-card :title="__('Fees')" :subtitle="__('One line per class and fee. A school whose names differ can be matched to these lines afterwards.')">
+            <x-card :title="__('Fees')" :subtitle="__('One line per class and fee. :A_one whose names differ can be matched to these lines afterwards.', institution_words())">
                 @if (! $regulation->exists && $institutions->isNotEmpty())
                     <div class="mb-4 flex flex-wrap items-center gap-2 rounded border border-rule bg-surface-sunk px-3 py-2 text-sm">
-                        <label for="copy_from" class="text-ink-soft">{{ __('Start from what a school charges:') }}</label>
+                        <label for="copy_from" class="text-ink-soft">{{ __('Start from what :a_one charges:', institution_words()) }}</label>
                         <select id="copy_from" class="rounded border border-rule-strong bg-surface px-2 py-1 text-sm"
                                 onchange="if (this.value) window.location = '{{ route('body.compliance.regulations.create') }}?copy_from=' + this.value">
                             <option value="">{{ __('— choose —') }}</option>

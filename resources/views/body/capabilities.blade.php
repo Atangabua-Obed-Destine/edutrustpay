@@ -2,7 +2,7 @@
 
 @use('EdutrustPay\Contract\Capability')
 
-@section('title', __('What schools send'))
+@section('title', __('What :many send', ['many' => institution_words()['many']]))
 @section('subtitle', __('And what it does not send yet'))
 
 @php

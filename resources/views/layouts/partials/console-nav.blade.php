@@ -22,7 +22,7 @@
 
         @can('consolidation.view')
             <x-nav-link :href="route('body.consolidation')" :active="request()->routeIs('body.consolidation')">
-                {{ __('All schools together') }}
+                {{ __('All :many together', ['many' => institution_words()['many']]) }}
             </x-nav-link>
         @endcan
     </div>
@@ -38,7 +38,7 @@
 
         @can('daybook.compare')
             <x-nav-link :href="route('body.daybook.compare')" :active="request()->routeIs('body.daybook.*')">
-                {{ __('Compare schools') }}
+                {{ __('Compare :many', ['many' => institution_words()['many']]) }}
             </x-nav-link>
         @endcan
 
@@ -50,7 +50,7 @@
 
         @can('capability.view')
             <x-nav-link :href="route('body.capabilities')" :active="request()->routeIs('body.capabilities')">
-                {{ __('What schools send') }}
+                {{ __('What :many send', ['many' => institution_words()['many']]) }}
             </x-nav-link>
         @endcan
     </div>

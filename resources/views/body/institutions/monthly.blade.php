@@ -367,7 +367,7 @@
                     </dl>
                 @endif
                 <p class="text-sm text-ink-soft">
-                    {{ __('Each school sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') }}
+                    {{ $isHealth ? __('Each facility sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') : __('Each school sends its budget lines separately, as a budget sheet: every line\'s budget against what has been spent so far.') }}
                 </p>
                 <a href="{{ route('body.institutions.budget', ['institution' => $institution, 'period' => $period]) }}"
                    class="mt-2 inline-block text-sm font-medium text-accent hover:underline">{{ __('Open the budget sheet for :month', ['month' => $month]) }} →</a>
@@ -471,7 +471,7 @@
             @endunless
 
             <x-card :title="__('Staff')"
-                    :subtitle="$staff ? trans_choice('{0}Nobody on the books at the end of :month.|{1}One person on the books at the end of :month.|[2,*]:count people on the books at the end of :month.', $staff['total'], ['count' => number_format((int) $staff['total']), 'month' => $month]) : __('The school\'s own records.')">
+                    :subtitle="$staff ? trans_choice('{0}Nobody on the books at the end of :month.|{1}One person on the books at the end of :month.|[2,*]:count people on the books at the end of :month.', $staff['total'], ['count' => number_format((int) $staff['total']), 'month' => $month]) : ($isHealth ? __('The facility\'s own records.') : __('The school\'s own records.'))">
                 @if (! $staff)
                     <p class="text-sm italic text-ink-muted">{{ $notSent(__('who is on its staff')) }}</p>
                 @else
@@ -550,7 +550,7 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-8">
             <x-card :title="__('How the books were kept')"
-                    :subtitle="__('Counts from the school\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month])">
+                    :subtitle="$isHealth ? __('Counts from the facility\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month]) : __('Counts from the school\'s own system for :month. None of these is wrong in itself; a sudden change is worth asking about.', ['month' => $month])">
                 @if (! $report->declares(Capability::INTEGRITY))
                     <p class="text-sm italic text-ink-muted">{{ $notSent(__('these counts')) }}</p>
                 @else
@@ -560,7 +560,7 @@
                             ['unposted_count', __('Entered but never posted'), __('Started and left unfinished. A pile of these can hide a month that does not add up.')],
                             ['reversals', __('Entries reversed'), __('Normal for correcting mistakes; a rising number is worth asking about.')],
                             ['backdated_entries', __('Entered late'), __('Dated in this month but typed in after it ended.')],
-                            ['audit_events', __('Actions in the audit trail'), __('Everything the school\'s own system logged.')],
+                            ['audit_events', __('Actions in the audit trail'), $isHealth ? __('Everything the facility\'s own system logged.') : __('Everything the school\'s own system logged.')],
                         ] as [$column, $label, $hint])
                             <div class="rounded border border-rule px-3 py-2">
                                 <p class="text-xs text-ink-muted">{{ $label }}</p>

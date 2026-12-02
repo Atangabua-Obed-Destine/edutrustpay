@@ -1,6 +1,6 @@
 @extends('layouts.console')
 
-@section('title', __('Compare schools'))
+@section('title', __('Compare :many', ['many' => institution_words()['many']]))
 @section('subtitle', __(':from to :to', ['from' => period_text($from), 'to' => period_text($to)]))
 
 @section('header-actions')

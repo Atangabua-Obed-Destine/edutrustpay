@@ -1,6 +1,6 @@
 @extends('layouts.console')
 
-@section('title', __('All schools together'))
+@section('title', __('All :many together', ['many' => institution_words()['many']]))
 @section('subtitle', __(':month · :body', ['month' => period_text($period), 'body' => $body?->name ?? platform_name()]))
 
 @section('header-actions')

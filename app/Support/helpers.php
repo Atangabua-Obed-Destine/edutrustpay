@@ -71,6 +71,34 @@ if (! function_exists('money_text')) {
     }
 }
 
+if (! function_exists('institution_words')) {
+    /**
+     * What to call the institutions in view: "schools" when they are all
+     * schools, "health facilities" when they are all health facilities, and
+     * "institutions" for a mix. Read through the body scope, once a request.
+     *
+     * @return array{one: string, many: string}
+     */
+    function institution_words(): array
+    {
+        if (app()->bound('institution.words')) {
+            return app('institution.words');
+        }
+
+        $types = collect(\App\Models\Institution::query()->distinct()->pluck('type'));
+
+        $words = match (true) {
+            $types->isEmpty() || $types->every(fn ($t) => \App\Support\InstitutionType::isSchool((string) $t)) => ['one' => __('school'), 'many' => __('schools')],
+            $types->every(fn ($t) => $t === \EdutrustPay\Contract\Capability::HEALTH_TYPE) => ['one' => __('health facility'), 'many' => __('health facilities')],
+            default => ['one' => __('institution'), 'many' => __('institutions')],
+        };
+
+        app()->instance('institution.words', $words);
+
+        return $words;
+    }
+}
+
 if (! function_exists('count_text')) {
     /**
      * A count written the same way as amounts: "3 005", not "3,005".

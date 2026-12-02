@@ -76,7 +76,7 @@
             </p>
             <p class="mt-1.5 text-sm {{ $report->payloadIsIntact() ? 'text-ink-muted' : 'font-semibold text-rose-700' }}">
                 {{ $report->payloadIsIntact()
-                    ? __('It was signed by the school\'s system and has not changed since it arrived.')
+                    ? ($isHealth ? __('It was signed by the facility\'s system and has not changed since it arrived.') : __('It was signed by the school\'s system and has not changed since it arrived.'))
                     : __('Warning: what is stored no longer matches what arrived. Do not rely on these figures until this is explained.') }}
             </p>
             <details class="mt-2 text-xs text-ink-muted">

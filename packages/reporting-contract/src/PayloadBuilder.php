@@ -841,6 +841,110 @@ final class PayloadBuilder
     /** An ICD-10 code: a letter, two digits, and an optional subdivision. */
     public const ICD10 = '/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/';
 
+    /**
+     * The values of the indicators assigned to this institution. Since 1.6.
+     *
+     * $datasets is keyed by dataset code, then by indicator code, each value an
+     * array with:
+     *   value   int for an "integer" indicator, a decimal string such as "72.5"
+     *           for a "number" one (never a float), or null when it is missing;
+     *   by      null, or the full breakdown: every cell of one disaggregation
+     *           (Indicators::cells()), each of the value's kind, adding up to it;
+     *   reason  null, or why the value is missing: not_recorded | not_applicable;
+     *   source  auto (worked out by the system) | manual (typed in by a person).
+     *
+     * A dataset with any missing value is "partial"; otherwise "complete". The
+     * console checks the codes, types and breakdowns against the catalogue named
+     * by $catalogueVersion.
+     *
+     * @param  array<string, array<string, array{value: int|string|null, by?: ?array<string, int|string>, reason?: ?string, source: string}>>  $datasets
+     */
+    public function indicators(string $catalogueVersion, array $datasets): self
+    {
+        if (preg_match('/^sha256:[0-9a-f]{64}$/', $catalogueVersion) !== 1) {
+            throw new ContractException('indicators needs the catalogue_version the catalogue was served with.');
+        }
+
+        $out = [];
+
+        foreach ($datasets as $datasetCode => $values) {
+            if (! is_string($datasetCode) || preg_match(Indicators::CODE, $datasetCode) !== 1 || ! is_array($values)) {
+                throw new ContractException(sprintf('"%s" is not a dataset code with a list of values.', $datasetCode));
+            }
+
+            $clean = [];
+            $partial = false;
+
+            foreach ($values as $code => $entry) {
+                if (! is_string($code) || preg_match(Indicators::CODE, $code) !== 1 || ! is_array($entry)) {
+                    throw new ContractException(sprintf('%s: "%s" is not an indicator code with a value.', $datasetCode, $code));
+                }
+
+                $value = $entry['value'] ?? null;
+                $by = $entry['by'] ?? null;
+                $reason = $entry['reason'] ?? null;
+                $source = $entry['source'] ?? null;
+                $where = $datasetCode.'/'.$code;
+
+                if (! in_array($source, Indicators::SOURCES, true)) {
+                    throw new ContractException(sprintf('%s needs a source: auto or manual.', $where));
+                }
+
+                if ($value === null) {
+                    if (! in_array($reason, Indicators::REASONS, true) || $by !== null) {
+                        throw new ContractException(sprintf('%s is missing, so it needs a reason (not_recorded or not_applicable) and no breakdown. Missing is never zero.', $where));
+                    }
+
+                    $partial = true;
+                } else {
+                    if (! Indicators::isValue($value) || $reason !== null) {
+                        throw new ContractException(sprintf('%s needs a whole number or a decimal string, never negative, never a float, and no reason.', $where));
+                    }
+
+                    if ($by !== null) {
+                        self::assertBreakdown($by, $value, $where);
+                        ksort($by, SORT_STRING);
+                        $by = self::asMap($by);
+                    }
+                }
+
+                $clean[$code] = ['by' => $by, 'reason' => $reason, 'source' => $source, 'value' => $value];
+            }
+
+            ksort($clean, SORT_STRING);
+            $out[$datasetCode] = ['status' => $partial ? 'partial' : 'complete', 'values' => self::asMap($clean)];
+        }
+
+        ksort($out, SORT_STRING);
+
+        $this->operational['indicators'] = [
+            'catalogue_version' => $catalogueVersion,
+            'datasets' => self::asMap($out),
+        ];
+
+        return $this->declare(Capability::INDICATORS);
+    }
+
+    /**
+     * @param  mixed  $by
+     */
+    private static function assertBreakdown($by, int|string $value, string $where): void
+    {
+        if (! is_array($by) || Indicators::disaggregationOf(array_map('strval', array_keys($by))) === null) {
+            throw new ContractException(sprintf('%s: a breakdown must have every cell of one disaggregation (sex, age or sex_age), with "x" and "unknown" for what was not recorded.', $where));
+        }
+
+        foreach ($by as $cell => $cellValue) {
+            if (! Indicators::isValue($cellValue) || is_int($cellValue) !== is_int($value)) {
+                throw new ContractException(sprintf('%s: the cell %s must be the same kind of value as the total.', $where, $cell));
+            }
+        }
+
+        if (! Indicators::same(Indicators::sum(array_values($by)), $value)) {
+            throw new ContractException(sprintf('%s: the breakdown adds up to %s, not %s.', $where, Indicators::sum(array_values($by)), $value));
+        }
+    }
+
     /** The four amounts on every fee row and in the fee totals. */
     public const FEE_AMOUNTS = ['expected', 'collected', 'owed', 'overpaid'];
 

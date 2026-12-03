@@ -40,6 +40,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'Staff' => ['view'],
         'Audit' => ['view'],
         'Settings' => ['view', 'update'],
+        // Statistics: see the figures, define the indicators, type figures in for a facility.
+        'Indicator' => ['view', 'manage', 'enter'],
     ];
 
     /**
@@ -66,6 +68,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'compliance.view',
                 'daybook.view', 'daybook.compare',
                 'staff.view',
+                'indicator.view',
             ],
         ],
         'education_secretary' => [
@@ -81,6 +84,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'daybook.view', 'daybook.compare',
                 'staff.view',
                 'compliance.view', 'compliance.manage', 'compliance.follow_up', 'compliance.waive',
+                'indicator.view', 'indicator.manage', 'indicator.enter',
             ],
         ],
         'auditor' => [
@@ -103,6 +107,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'compliance.view',
                 'daybook.view', 'daybook.compare',
                 'staff.view',
+                'indicator.view',
             ],
         ],
         'institution_liaison' => [
@@ -113,7 +118,7 @@ class RolesAndPermissionsSeeder extends Seeder
              */
             'display' => 'Institution Liaison',
             'description' => 'One institution only: its reports, what needs looking into there, and whether it is sending.',
-            'permissions' => ['institution.view', 'capability.view', 'report.view', 'finding.view'],
+            'permissions' => ['institution.view', 'capability.view', 'report.view', 'finding.view', 'indicator.view', 'indicator.enter'],
         ],
     ];
 

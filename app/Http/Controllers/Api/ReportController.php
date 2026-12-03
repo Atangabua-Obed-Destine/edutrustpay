@@ -83,6 +83,11 @@ class ReportController extends Controller
             return $this->reject($institution, 'invalid_payload', $result['errors']);
         }
 
+        // Indicators are checked against the very catalogue they were filled with.
+        if ($indicatorErrors = app(\App\Services\IndicatorService::class)->errorsIn($payload)) {
+            return $this->reject($institution, 'invalid_indicators', $indicatorErrors);
+        }
+
         $period = (string) $payload['period'];
         $sequence = (int) $payload['sequence'];
         $hash = hash('sha256', $raw);

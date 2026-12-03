@@ -1,31 +1,31 @@
 {
     "full-capability": {
         "description": "An institution reporting every capability. Models a mature paxhitestbed deployment.",
-        "signature": "sha256=768c3680ce757e5c04f18dca0ba82359bd5a7f2998d72662d02a19b926024d91",
+        "signature": "sha256=3edefd963c468d4dc21f61625c6986ac268b97e82a48f937117de3d1e37c978c",
         "expected_warnings": [
             "unposted_backlog"
         ]
     },
     "ledger-only": {
         "description": "An institution that can only report a ledger. Receivables are ABSENT, not zero \u2014 the console must render \"not yet reporting\" and exclude it from consolidated receivables.",
-        "signature": "sha256=48bfd18cfffb74d9d0b48a0a79b5d8573bc365332c3496404cd29082b2142a2f",
+        "signature": "sha256=baa1acfcc2ad6f80ddaf7daa3c11b32b6cf123d701c80dfe8705fbb2c9cb3576",
         "expected_warnings": []
     },
     "genuine-zeros": {
         "description": "Receivables declared and genuinely zero. Contrast with ledger-only, where the same figure is absent \u2014 the console must not render these two alike.",
-        "signature": "sha256=1a7096654ff26d01eb4765bddcf8229d2f8568c80f2d24cb985f708d8e348f16",
+        "signature": "sha256=4893e6fbee52bcccd1c8b57da547b23f9f332883b5ea169bdd1a1f6114689a49",
         "expected_warnings": []
     },
     "restatement-of-final": {
         "description": "Sequence 2 for a period already reported as final, with income revised down. Supersedes the prior version, which is retained. Must raise final_restated.",
-        "signature": "sha256=eab79158513182e0b3949de3f4c69f56a31b25f49a7a221468e961a2649c332a",
+        "signature": "sha256=edad74571f3e218981fd00fb91dc439d04676693a4349a5f2ee6be0928274047",
         "expected_warnings": [
             "backdated_entries"
         ]
     },
     "unbalanced-ledger": {
         "description": "Debits do not equal credits, and there is an unposted backlog. Must be ACCEPTED and raise unbalanced_ledger \u2014 never rejected at the door.",
-        "signature": "sha256=a678753ae42d9733355010aabe94365bf4bdc05e3f841959545c7379e480580e",
+        "signature": "sha256=66b36466dca6c7e96b3e956f428db9325c9c623a92e55c84981152206c8a1414",
         "expected_warnings": [
             "unbalanced_ledger",
             "unposted_backlog"
@@ -33,17 +33,22 @@
     },
     "business-reduced": {
         "description": "A pharmacy on posinnova. Ledger and receivables only \u2014 no budget, no integrity, no enrolment, because those genuinely do not exist there.",
-        "signature": "sha256=2d445a68f9f4bc61005ab68bbf271d442c943f6bc5ebf522b3d9d176e19fc3fe",
+        "signature": "sha256=4e3643be04a30faa9c7018eb91fd11d55083766823c5bb08b34ab4c666f6e942",
         "expected_warnings": []
     },
     "health-facility": {
         "description": "A mission hospital on posinnova: ledger, staff, and the four health parts of contract 1.5.",
-        "signature": "sha256=9443e0e2ebd84dff5ac5fae43f6c030d86eade415024d6db3506a5d13567eab6",
+        "signature": "sha256=f1a1acb3d447be382dc6d183479df66a09bcd05f42ae9d3d3365583e08fabce5",
+        "expected_warnings": []
+    },
+    "health-indicators": {
+        "description": "A mission hospital reporting its assigned indicators (1.6): CHS-MONTHLY complete with sex and sex-by-age breakdowns and a decimal rate, GF-MALARIA partial with a value not recorded.",
+        "signature": "sha256=0556e317913689464af2d3a80e697afb63b7d17334548801b22887a4e1361803",
         "expected_warnings": []
     },
     "empty-groups": {
         "description": "A dormant month: no income and no expenditure in any OHADA group. Group maps must serialise as {} not [].",
-        "signature": "sha256=af56c72fd8f267438b5bbe6d89320ade2e1381d24e2c8466d035ee8b7593aed9",
+        "signature": "sha256=9fb2c8ce4ed625df5b923644c70048a2d33005f477a0daab41f228c89772977e",
         "expected_warnings": []
     }
 }

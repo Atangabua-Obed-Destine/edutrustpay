@@ -30,11 +30,13 @@ foreach ([
     'Validator',
     'PayloadBuilder',
     'TestVectors',
+    'Indicators',
 ] as $class) {
     require __DIR__.'/../src/'.$class.'.php';
 }
 
 use EdutrustPay\Contract\Canonical;
+use EdutrustPay\Contract\Indicators;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
 use EdutrustPay\Contract\Signer;
@@ -274,6 +276,57 @@ $fixtures['health-facility'] = [
 ];
 
 /*
+ * A mission hospital reporting the indicators its health service assigned it
+ * (1.6): one dataset complete with breakdowns by sex and by sex and age, one
+ * project dataset partial with a value not recorded. Built against the
+ * catalogue in indicators-catalogue.json.
+ */
+$indicatorCatalogue = [
+    [
+        'code' => 'GF-MALARIA', 'name_en' => 'Global Fund malaria project', 'name_fr' => 'Projet paludisme Fonds mondial', 'period_type' => 'monthly',
+        'indicators' => [
+            ['code' => 'GF.MAL.U5CASES', 'name_en' => 'Confirmed malaria in children under 5', 'name_fr' => 'Paludisme confirmé chez les moins de 5 ans', 'section_en' => 'Children under 5', 'section_fr' => 'Enfants de moins de 5 ans', 'value_type' => 'integer', 'disaggregation' => 'sex', 'rule' => ['rule_version' => 1, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'B51', 'B52', 'B53', 'B54'], 'case' => 'new', 'certainty' => 'confirmed', 'age_max_months' => 59]],
+            ['code' => 'GF.MAL.LLIN', 'name_en' => 'Mosquito nets given out', 'name_fr' => 'Moustiquaires distribuées', 'section_en' => 'Prevention', 'section_fr' => 'Prévention', 'value_type' => 'integer', 'disaggregation' => 'none', 'rule' => ['rule_version' => 1, 'kind' => 'none']],
+        ],
+    ],
+    [
+        'code' => 'CHS-MONTHLY', 'name_en' => 'Catholic Health Service monthly statistics', 'name_fr' => 'Statistiques mensuelles du Service de Santé Catholique', 'period_type' => 'monthly',
+        'indicators' => [
+            ['code' => 'OPD.NEW', 'name_en' => 'New consultations', 'name_fr' => 'Nouvelles consultations', 'section_en' => 'Outpatients', 'section_fr' => 'Consultations externes', 'value_type' => 'integer', 'disaggregation' => 'sex_age', 'rule' => ['rule_version' => 1, 'kind' => 'consultations', 'case' => 'new']],
+            ['code' => 'HIV.TESTED', 'name_en' => 'People tested for HIV', 'name_fr' => 'Personnes dépistées pour le VIH', 'section_en' => 'HIV', 'section_fr' => 'VIH', 'value_type' => 'integer', 'disaggregation' => 'sex', 'rule' => ['rule_version' => 1, 'kind' => 'lab_tests', 'test_tag' => 'hiv', 'result' => 'any']],
+            ['code' => 'FIN.OCCUPANCY', 'name_en' => 'Bed occupancy rate (%)', 'name_fr' => 'Taux d’occupation des lits (%)', 'section_en' => 'Hospital', 'section_fr' => 'Hospitalisation', 'value_type' => 'number', 'scale' => 1, 'disaggregation' => 'none', 'rule' => ['rule_version' => 1, 'kind' => 'bed_occupancy']],
+        ],
+    ],
+];
+$catalogueVersion = Indicators::catalogueVersion($indicatorCatalogue);
+
+// New consultations, sex by age: 21 cells that add up to 640.
+$opd = array_fill_keys(Indicators::cells('sex_age'), 0);
+foreach (['m.lt1' => 22, 'm.1_4' => 61, 'm.5_14' => 48, 'm.15_24' => 39, 'm.25_59' => 88, 'm.60p' => 31, 'f.lt1' => 19, 'f.1_4' => 57, 'f.5_14' => 52, 'f.15_24' => 71, 'f.25_59' => 112, 'f.60p' => 36, 'x.unknown' => 4] as $cell => $n) {
+    $opd[$cell] = $n;
+}
+
+$fixtures['health-indicators'] = [
+    'description' => 'A mission hospital reporting its assigned indicators (1.6): CHS-MONTHLY complete with sex and sex-by-age breakdowns and a decimal rate, GF-MALARIA partial with a value not recorded.',
+    'builder' => static fn (): array => PayloadBuilder::for(TestVectors::INSTITUTION_REF_3, '2026-11')
+        ->status('final')
+        ->sequence(1)
+        ->generatedAt('2026-12-01T03:10:00Z')
+        ->indicators($catalogueVersion, [
+            'CHS-MONTHLY' => [
+                'OPD.NEW' => ['value' => array_sum($opd), 'by' => $opd, 'reason' => null, 'source' => 'auto'],
+                'HIV.TESTED' => ['value' => 83, 'by' => ['m' => 31, 'f' => 50, 'x' => 2], 'reason' => null, 'source' => 'auto'],
+                'FIN.OCCUPANCY' => ['value' => '72.4', 'by' => null, 'reason' => null, 'source' => 'auto'],
+            ],
+            'GF-MALARIA' => [
+                'GF.MAL.U5CASES' => ['value' => 47, 'by' => ['m' => 25, 'f' => 22, 'x' => 0], 'reason' => null, 'source' => 'auto'],
+                'GF.MAL.LLIN' => ['value' => null, 'by' => null, 'reason' => 'not_recorded', 'source' => 'manual'],
+            ],
+        ])
+        ->build(),
+];
+
+/*
  * 7. A dormant month. Exercises the empty-map case: group maps must serialise
  *    as {} and not [], or a truthful report fails schema validation.
  */
@@ -338,6 +391,35 @@ foreach ($fixtures as $name => $spec) {
 
     printf("%-22s %s  %s\n", $name, substr($signature, 0, 24).'...', implode(',', array_column($result['warnings'], 'code')));
 }
+
+/*
+ * The signed catalogue request (1.6). A GET has no body, so the client signs
+ * "GET /api/v1/indicators" in its place, with the same timestamp and headers.
+ * The response body is the catalogue below; its version is the hash of it.
+ */
+$target = Indicators::signedTarget('GET', Indicators::CATALOGUE_PATH);
+$catalogueBody = Canonical::encode(['catalogue_version' => $catalogueVersion, 'datasets' => $indicatorCatalogue]);
+file_put_contents(
+    $out.'/indicators-catalogue.json',
+    json_encode([
+        'name' => 'indicators-catalogue',
+        'description' => 'GET /api/v1/indicators: the signed request and the catalogue it returns. health-indicators.json was filled against this catalogue_version.',
+        'request' => [
+            'method' => 'GET',
+            'path' => Indicators::CATALOGUE_PATH,
+            'signed_string' => $target,
+            'signature_base' => 'timestamp . "." . signed_string',
+            'timestamp' => TestVectors::TIMESTAMP,
+            'secret' => TestVectors::SECRET,
+            'signature' => Signer::signRaw($target, TestVectors::TIMESTAMP, TestVectors::SECRET),
+        ],
+        'catalogue_version' => $catalogueVersion,
+        'catalogue_errors' => Indicators::catalogueErrors($indicatorCatalogue),
+        'response_canonical_json' => $catalogueBody,
+        'response' => json_decode($catalogueBody, true),
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n"
+);
+printf("%-22s %s\n", 'indicators-catalogue', $catalogueVersion);
 
 file_put_contents($out.'/index.json', json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 

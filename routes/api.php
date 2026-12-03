@@ -34,6 +34,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware([VerifyInstitutionSignature::class, 'throttle:ingest'])->group(function () {
 
         Route::post('reports', [ReportController::class, 'store'])->name('reports.store');
+
+        // The indicators assigned to the calling institution (contract 1.6).
+        Route::get('indicators', [\App\Http\Controllers\Api\IndicatorCatalogueController::class, 'show'])->name('indicators.show');
         Route::post('daybook', [DaybookController::class, 'store'])->name('daybook.store');
         Route::post('budget-sheet', [BudgetSheetController::class, 'store'])->name('budget-sheet.store');
 

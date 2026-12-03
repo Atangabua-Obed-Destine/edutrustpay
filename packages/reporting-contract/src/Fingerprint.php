@@ -46,6 +46,10 @@ final class Fingerprint
             // when the report is built, like receivables: they move every day
             // with no change to the month's own figures.
             $payload['operational']['pharmacy'],
+            // A coordinator adding an indicator, or a catalogue changing, must not
+            // make every closed month look changed and raise a finding each time.
+            // An open month is refiled when its indicators change.
+            $payload['operational']['indicators'],
             $payload['financial']['insurance'],
             // A school naming or renaming its account groups is not a change to
             // its figures. Counting it would refile every closed month the day
@@ -93,7 +97,7 @@ final class Fingerprint
             return false;
         }
 
-        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance']] as [$block, $key]) {
+        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators']] as [$block, $key]) {
             if (json_encode($filed[$block][$key] ?? null) !== json_encode($current[$block][$key] ?? null)) {
                 return true;
             }

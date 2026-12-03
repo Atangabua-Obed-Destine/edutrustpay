@@ -110,6 +110,14 @@ final class Capability
      */
     public const HEALTH_CONTROLS = 'health_controls';
 
+    /**
+     * The values of the indicators a body defined and assigned to this
+     * institution: dataset by dataset, each value exact, with its breakdown by
+     * sex and age where the indicator asks for one. Since contract 1.6. See
+     * Indicators for the rules both sides share.
+     */
+    public const INDICATORS = 'indicators';
+
     /** The parts that only a health facility sends. */
     public const HEALTH_PARTS = [self::HEALTH_ACTIVITY, self::PHARMACY, self::INSURANCE, self::HEALTH_CONTROLS];
 
@@ -140,6 +148,7 @@ final class Capability
             self::PHARMACY,
             self::INSURANCE,
             self::HEALTH_CONTROLS,
+            self::INDICATORS,
         ];
     }
 
@@ -181,6 +190,7 @@ final class Capability
             self::PHARMACY => ['operational.pharmacy'],
             self::INSURANCE => ['financial.insurance'],
             self::HEALTH_CONTROLS => ['operational.health_controls'],
+            self::INDICATORS => ['operational.indicators'],
             self::INTEGRITY => ['integrity'],
         ];
     }

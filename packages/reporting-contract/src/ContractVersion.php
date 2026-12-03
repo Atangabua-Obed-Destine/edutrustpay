@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.5';
+    public const CURRENT = '1.6';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -33,6 +33,9 @@ final class ContractVersion
 
     /** The four health facility parts: activity, pharmacy, insurance, controls. */
     public const HEALTH_FROM = '1.5';
+
+    /** Indicators a body defines, and the signed catalogue request. */
+    public const INDICATORS_FROM = '1.6';
 
     public static function supports(string $version): bool
     {

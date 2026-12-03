@@ -572,6 +572,14 @@ final class Validator
             'insurance' => [is_array($payload['financial'] ?? null) ? $payload['financial'] : [], 'financial', fn ($block) => $this->checkInsurance($block)],
         ];
 
+        if (array_key_exists('indicators', $operational)) {
+            if (version_compare($version, ContractVersion::INDICATORS_FROM, '<')) {
+                $this->errors[] = sprintf('operational.indicators arrived in contract %s; this report says %s.', ContractVersion::INDICATORS_FROM, $version);
+            } else {
+                $this->checkIndicators($operational['indicators']);
+            }
+        }
+
         foreach ($health as $key => [$section, $where, $check]) {
             if (! array_key_exists($key, $section)) {
                 continue;
@@ -581,6 +589,96 @@ final class Validator
                 $this->errors[] = sprintf('%s.%s arrived in contract %s; this report says %s.', $where, $key, ContractVersion::HEALTH_FROM, $version);
             } else {
                 $check($section[$key]);
+            }
+        }
+    }
+
+    /**
+     * The indicators block: a catalogue version, and for each dataset a status
+     * that matches its values, each value well formed, missing ones with a
+     * reason, and every breakdown complete and adding up to its value.
+     *
+     * @param  mixed  $block
+     */
+    private function checkIndicators($block): void
+    {
+        if (! is_array($block) || ! is_string($block['catalogue_version'] ?? null) || preg_match('/^sha256:[0-9a-f]{64}$/', $block['catalogue_version']) !== 1
+            || ! is_array($block['datasets'] ?? null)) {
+            $this->errors[] = 'operational.indicators needs a catalogue_version and its datasets.';
+
+            return;
+        }
+
+        foreach ($block['datasets'] as $datasetCode => $dataset) {
+            $at = 'operational.indicators.'.$datasetCode;
+
+            if (! is_string($datasetCode) || preg_match(Indicators::CODE, $datasetCode) !== 1 || ! is_array($dataset) || ! is_array($dataset['values'] ?? null)) {
+                $this->errors[] = sprintf('%s must be a dataset code with its values.', $at);
+
+                continue;
+            }
+
+            $partial = false;
+
+            foreach ($dataset['values'] as $code => $entry) {
+                $where = $at.'.'.$code;
+
+                if (! is_string($code) || preg_match(Indicators::CODE, $code) !== 1 || ! is_array($entry)) {
+                    $this->errors[] = sprintf('%s is not an indicator code with a value.', $where);
+
+                    continue;
+                }
+
+                if (! in_array($entry['source'] ?? null, Indicators::SOURCES, true)) {
+                    $this->errors[] = sprintf('%s needs a source: auto or manual.', $where);
+                }
+
+                $value = $entry['value'] ?? null;
+                $by = $entry['by'] ?? null;
+
+                if ($value === null) {
+                    $partial = true;
+
+                    if (! in_array($entry['reason'] ?? null, Indicators::REASONS, true) || $by !== null) {
+                        $this->errors[] = sprintf('%s is missing, so it needs a reason and no breakdown. Missing is never zero.', $where);
+                    }
+
+                    continue;
+                }
+
+                if (! Indicators::isValue($value) || ($entry['reason'] ?? null) !== null) {
+                    $this->errors[] = sprintf('%s must be a whole number or a decimal string, never negative, never a float, with no reason.', $where);
+
+                    continue;
+                }
+
+                if ($by === null) {
+                    continue;
+                }
+
+                if (! is_array($by) || Indicators::disaggregationOf(array_map('strval', array_keys($by))) === null) {
+                    $this->errors[] = sprintf('%s: a breakdown must have every cell of one disaggregation.', $where);
+
+                    continue;
+                }
+
+                $ok = true;
+
+                foreach ($by as $cellValue) {
+                    if (! Indicators::isValue($cellValue) || is_int($cellValue) !== is_int($value)) {
+                        $ok = false;
+                    }
+                }
+
+                if (! $ok) {
+                    $this->errors[] = sprintf('%s: every cell must be the same kind of value as the total.', $where);
+                } elseif (! Indicators::same(Indicators::sum(array_values($by)), $value)) {
+                    $this->errors[] = sprintf('%s: the breakdown adds up to %s, not %s.', $where, Indicators::sum(array_values($by)), $value);
+                }
+            }
+
+            if (($dataset['status'] ?? null) !== ($partial ? 'partial' : 'complete')) {
+                $this->errors[] = sprintf('%s.status must be %s.', $at, $partial ? 'partial' : 'complete');
             }
         }
     }

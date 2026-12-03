@@ -229,6 +229,33 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('consolidation/export', [ConsolidationController::class, 'export'])
             ->middleware('permission:consolidation.export')->name('consolidation.export');
     });
+
+    // Statistics: indicators the body defines and its institutions report (contract 1.6).
+    Route::prefix('statistics')->name('indicators.')->group(function () {
+        $c = \App\Http\Controllers\Body\IndicatorController::class;
+        Route::middleware('permission:indicator.view')->group(function () use ($c) {
+            Route::get('/', [$c, 'index'])->name('index');
+            Route::get('{dataset}', [$c, 'show'])->whereNumber('dataset')->name('show');
+            Route::get('{dataset}/results', [$c, 'results'])->name('results');
+            Route::get('{dataset}/results.csv', [$c, 'export'])->name('export');
+        });
+        Route::middleware('permission:indicator.manage')->group(function () use ($c) {
+            Route::get('new', [$c, 'create'])->name('create');
+            Route::post('/', [$c, 'store'])->name('store');
+            Route::post('starter', [$c, 'starter'])->name('starter');
+            Route::get('{dataset}/edit', [$c, 'edit'])->name('edit');
+            Route::put('{dataset}', [$c, 'update'])->name('update');
+            Route::post('{dataset}/assign', [$c, 'assign'])->name('assign');
+            Route::get('{dataset}/indicators/new', [$c, 'createIndicator'])->name('indicators.create');
+            Route::post('{dataset}/indicators', [$c, 'storeIndicator'])->name('indicators.store');
+            Route::get('{dataset}/indicators/{indicator}/edit', [$c, 'editIndicator'])->name('indicators.edit');
+            Route::put('{dataset}/indicators/{indicator}', [$c, 'updateIndicator'])->name('indicators.update');
+        });
+        Route::middleware('permission:indicator.enter')->group(function () use ($c) {
+            Route::get('{dataset}/enter/{institution}', [$c, 'entry'])->name('entry');
+            Route::post('{dataset}/enter/{institution}', [$c, 'saveEntry'])->name('entry.save');
+        });
+    });
 });
 
 // ═══════════════════════════════════════════════════════════════════

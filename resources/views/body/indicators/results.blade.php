@@ -1,0 +1,122 @@
+@extends('layouts.console')
+
+@section('title', __('Figures: :name', ['name' => $dataset->name()]))
+@section('subtitle', __(':month · added up from :reported of :expected', ['month' => period_text($period), 'reported' => $completeness['complete'] + $completeness['partial'], 'expected' => $completeness['institutions']->count()]))
+
+@section('header-actions')
+    <x-print-button />
+    <form method="GET" class="flex items-center gap-2">
+        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
+        <input type="month" id="period" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()"
+               class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+        @if ($focus)<input type="hidden" name="indicator" value="{{ $focus->id }}">@endif
+    </form>
+    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel (CSV)') }}</a>
+@endsection
+
+@section('content')
+    @php
+        $plain = fn ($v) => $v === null ? null : \App\Http\Controllers\Body\IndicatorController::plain((string) $v);
+        $show = fn ($v) => $v === null ? '—' : (str_contains($plain($v), '.') ? $plain($v) : count_text((int) $plain($v)));
+        $missingNames = $completeness['institutions']->reject(fn ($i) => $completeness['submissions']->has($i->id))->pluck('name');
+    @endphp
+    <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), __('Figures') => null]" />
+
+    @if ($missingNames->isNotEmpty())
+        <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+            {{ __('Not in these totals, because they have not reported :month: :names.', ['month' => period_text($period), 'names' => $missingNames->implode(', ')]) }}
+        </p>
+    @endif
+
+    <div class="mb-8 overflow-x-auto rounded border border-rule">
+        <table class="min-w-full divide-y divide-rule text-sm">
+            <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                <tr>
+                    <th class="px-4 py-2 font-semibold">{{ __('Indicator') }}</th>
+                    <th class="px-4 py-2 text-right font-semibold">{{ __('Total') }}</th>
+                    <th class="px-4 py-2 text-right font-semibold">{{ __('Sent by') }}</th>
+                    <th class="px-4 py-2 font-semibold">{{ __('12 months') }}</th>
+                    <th class="px-4 py-2"></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-rule bg-surface">
+                @foreach ($indicators->groupBy(fn ($i) => $i->section() ?? '') as $section => $group)
+                    @if ($section !== '')
+                        <tr class="bg-surface-sunk/50"><td colspan="5" class="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ $section }}</td></tr>
+                    @endif
+                    @foreach ($group as $ind)
+                        @php
+                            $t = $totals[$ind->id] ?? null;
+                            // Averaging a rate is meaningless when facilities differ in size: show the range instead.
+                            $isRate = $ind->value_type === 'number';
+                        @endphp
+                        <tr class="{{ $focus?->id === $ind->id ? 'bg-accent/5' : '' }}">
+                            <td class="px-4 py-2 text-ink-soft">
+                                {{ $ind->name() }}
+                                @if ($t && $t['by'])
+                                    <details class="mt-1 text-xs">
+                                        <summary class="cursor-pointer text-ink-muted">{{ __('by :what', ['what' => ['sex' => __('sex'), 'age' => __('age'), 'sex_age' => __('sex and age')][$ind->disaggregation] ?? '']) }}</summary>
+                                        @include('body.indicators.partials.breakdown', ['by' => $t['by'], 'disaggregation' => $ind->disaggregation, 'show' => $show])
+                                    </details>
+                                @endif
+                            </td>
+                            <td class="px-4 py-2 text-right font-semibold tabular-nums">
+                                @if ($isRate)
+                                    <span class="text-xs font-normal text-ink-muted">{{ __('per facility') }}</span>
+                                @else
+                                    {{ $t ? $show($t['total']) : '—' }}
+                                @endif
+                            </td>
+                            <td class="px-4 py-2 text-right tabular-nums text-ink-muted">
+                                {{ $t ? $t['reported'] : 0 }}
+                                @if ($t && $t['missing'])
+                                    <span class="block text-xs text-amber-800">{{ __(':n not recorded', ['n' => $t['missing']]) }}</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-2"><x-sparkline :series="$trends[$ind->id]" :label="$ind->name()" /></td>
+                            <td class="px-4 py-2 text-right"><a href="{{ route('body.indicators.results', ['dataset' => $dataset, 'period' => $period, 'indicator' => $ind->id]) }}#by-facility" class="text-xs text-accent hover:underline">{{ __('By facility') }}</a></td>
+                        </tr>
+                    @endforeach
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+
+    @if ($focus)
+        <section id="by-facility" class="scroll-mt-4">
+            <h2 class="mb-2 font-serif text-lg text-ink">{{ __(':name, facility by facility', ['name' => $focus->name()]) }}</h2>
+            <div class="overflow-x-auto rounded border border-rule">
+                <table class="min-w-full divide-y divide-rule text-sm">
+                    <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <tr>
+                            <th class="px-4 py-2 font-semibold">{{ __('Facility') }}</th>
+                            <th class="px-4 py-2 text-right font-semibold">{{ period_text($period) }}</th>
+                            <th class="px-4 py-2 font-semibold">{{ __('How it was sent') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-rule bg-surface">
+                        @foreach ($institutions as $institution)
+                            @php $v = $byFacility->get($institution->id); @endphp
+                            <tr>
+                                <td class="px-4 py-2 text-ink-soft">{{ $institution->name }}</td>
+                                <td class="px-4 py-2 text-right tabular-nums">
+                                    @if (! $v)
+                                        <span class="text-xs italic text-ink-muted">{{ __('not reported') }}</span>
+                                    @elseif ($v->value === null)
+                                        <span class="text-xs italic text-amber-800">{{ $v->reason === 'not_applicable' ? __('does not apply') : __('not recorded') }}</span>
+                                    @else
+                                        <span class="font-semibold">{{ $show($v->value) }}</span>
+                                        @if ($v->by)
+                                            @include('body.indicators.partials.breakdown', ['by' => $v->by, 'disaggregation' => $focus->disaggregation, 'show' => $show])
+                                        @endif
+                                    @endif
+                                </td>
+                                <td class="px-4 py-2 text-xs text-ink-muted">{{ $v ? ($v->source === 'auto' ? __('counted from its records') : __('typed in')) : '' }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
+@endsection

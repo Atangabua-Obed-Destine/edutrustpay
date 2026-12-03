@@ -1,0 +1,116 @@
+{
+    "name": "indicators-catalogue",
+    "description": "GET /api/v1/indicators: the signed request and the catalogue it returns. health-indicators.json was filled against this catalogue_version.",
+    "request": {
+        "method": "GET",
+        "path": "/api/v1/indicators",
+        "signed_string": "GET /api/v1/indicators",
+        "signature_base": "timestamp . \".\" . signed_string",
+        "timestamp": "2026-09-02T08:15:00Z",
+        "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
+        "signature": "sha256=3f12b0ec8cbf2f701718005ac22a09eba822dbd00aa5b53ce76c4d8e8bdb43ef"
+    },
+    "catalogue_version": "sha256:04eaa85c7ad8205e6a1a41cdd877e161c9527cee32762fe65e6a840dff77202c",
+    "catalogue_errors": [],
+    "response_canonical_json": "{\"catalogue_version\":\"sha256:04eaa85c7ad8205e6a1a41cdd877e161c9527cee32762fe65e6a840dff77202c\",\"datasets\":[{\"code\":\"GF-MALARIA\",\"indicators\":[{\"code\":\"GF.MAL.U5CASES\",\"disaggregation\":\"sex\",\"name_en\":\"Confirmed malaria in children under 5\",\"name_fr\":\"Paludisme confirmé chez les moins de 5 ans\",\"rule\":{\"age_max_months\":59,\"case\":\"new\",\"certainty\":\"confirmed\",\"icd10_prefixes\":[\"B50\",\"B51\",\"B52\",\"B53\",\"B54\"],\"kind\":\"diagnosis\",\"rule_version\":1},\"section_en\":\"Children under 5\",\"section_fr\":\"Enfants de moins de 5 ans\",\"value_type\":\"integer\"},{\"code\":\"GF.MAL.LLIN\",\"disaggregation\":\"none\",\"name_en\":\"Mosquito nets given out\",\"name_fr\":\"Moustiquaires distribuées\",\"rule\":{\"kind\":\"none\",\"rule_version\":1},\"section_en\":\"Prevention\",\"section_fr\":\"Prévention\",\"value_type\":\"integer\"}],\"name_en\":\"Global Fund malaria project\",\"name_fr\":\"Projet paludisme Fonds mondial\",\"period_type\":\"monthly\"},{\"code\":\"CHS-MONTHLY\",\"indicators\":[{\"code\":\"OPD.NEW\",\"disaggregation\":\"sex_age\",\"name_en\":\"New consultations\",\"name_fr\":\"Nouvelles consultations\",\"rule\":{\"case\":\"new\",\"kind\":\"consultations\",\"rule_version\":1},\"section_en\":\"Outpatients\",\"section_fr\":\"Consultations externes\",\"value_type\":\"integer\"},{\"code\":\"HIV.TESTED\",\"disaggregation\":\"sex\",\"name_en\":\"People tested for HIV\",\"name_fr\":\"Personnes dépistées pour le VIH\",\"rule\":{\"kind\":\"lab_tests\",\"result\":\"any\",\"rule_version\":1,\"test_tag\":\"hiv\"},\"section_en\":\"HIV\",\"section_fr\":\"VIH\",\"value_type\":\"integer\"},{\"code\":\"FIN.OCCUPANCY\",\"disaggregation\":\"none\",\"name_en\":\"Bed occupancy rate (%)\",\"name_fr\":\"Taux d’occupation des lits (%)\",\"rule\":{\"kind\":\"bed_occupancy\",\"rule_version\":1},\"scale\":1,\"section_en\":\"Hospital\",\"section_fr\":\"Hospitalisation\",\"value_type\":\"number\"}],\"name_en\":\"Catholic Health Service monthly statistics\",\"name_fr\":\"Statistiques mensuelles du Service de Santé Catholique\",\"period_type\":\"monthly\"}]}",
+    "response": {
+        "catalogue_version": "sha256:04eaa85c7ad8205e6a1a41cdd877e161c9527cee32762fe65e6a840dff77202c",
+        "datasets": [
+            {
+                "code": "GF-MALARIA",
+                "indicators": [
+                    {
+                        "code": "GF.MAL.U5CASES",
+                        "disaggregation": "sex",
+                        "name_en": "Confirmed malaria in children under 5",
+                        "name_fr": "Paludisme confirmé chez les moins de 5 ans",
+                        "rule": {
+                            "age_max_months": 59,
+                            "case": "new",
+                            "certainty": "confirmed",
+                            "icd10_prefixes": [
+                                "B50",
+                                "B51",
+                                "B52",
+                                "B53",
+                                "B54"
+                            ],
+                            "kind": "diagnosis",
+                            "rule_version": 1
+                        },
+                        "section_en": "Children under 5",
+                        "section_fr": "Enfants de moins de 5 ans",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "GF.MAL.LLIN",
+                        "disaggregation": "none",
+                        "name_en": "Mosquito nets given out",
+                        "name_fr": "Moustiquaires distribuées",
+                        "rule": {
+                            "kind": "none",
+                            "rule_version": 1
+                        },
+                        "section_en": "Prevention",
+                        "section_fr": "Prévention",
+                        "value_type": "integer"
+                    }
+                ],
+                "name_en": "Global Fund malaria project",
+                "name_fr": "Projet paludisme Fonds mondial",
+                "period_type": "monthly"
+            },
+            {
+                "code": "CHS-MONTHLY",
+                "indicators": [
+                    {
+                        "code": "OPD.NEW",
+                        "disaggregation": "sex_age",
+                        "name_en": "New consultations",
+                        "name_fr": "Nouvelles consultations",
+                        "rule": {
+                            "case": "new",
+                            "kind": "consultations",
+                            "rule_version": 1
+                        },
+                        "section_en": "Outpatients",
+                        "section_fr": "Consultations externes",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "HIV.TESTED",
+                        "disaggregation": "sex",
+                        "name_en": "People tested for HIV",
+                        "name_fr": "Personnes dépistées pour le VIH",
+                        "rule": {
+                            "kind": "lab_tests",
+                            "result": "any",
+                            "rule_version": 1,
+                            "test_tag": "hiv"
+                        },
+                        "section_en": "HIV",
+                        "section_fr": "VIH",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "FIN.OCCUPANCY",
+                        "disaggregation": "none",
+                        "name_en": "Bed occupancy rate (%)",
+                        "name_fr": "Taux d’occupation des lits (%)",
+                        "rule": {
+                            "kind": "bed_occupancy",
+                            "rule_version": 1
+                        },
+                        "scale": 1,
+                        "section_en": "Hospital",
+                        "section_fr": "Hospitalisation",
+                        "value_type": "number"
+                    }
+                ],
+                "name_en": "Catholic Health Service monthly statistics",
+                "name_fr": "Statistiques mensuelles du Service de Santé Catholique",
+                "period_type": "monthly"
+            }
+        ]
+    }
+}

@@ -10,6 +10,7 @@ use EdutrustPay\Contract\Exceptions\CapabilityMismatchException;
 use EdutrustPay\Contract\Exceptions\ContractException;
 use EdutrustPay\Contract\Exceptions\InvalidAmountException;
 use EdutrustPay\Contract\Fingerprint;
+use EdutrustPay\Contract\Indicators;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
 use EdutrustPay\Contract\Signer;
@@ -679,6 +680,117 @@ final class ContractTest extends TestCase
         // Patients seen are the month's own figures: a change is a change.
         $more = $this->healthReport(array_merge(self::HEALTH_COUNTS, ['admissions' => 41]));
         $this->assertNotSame(Fingerprint::ofJson($open), Fingerprint::of($more));
+    }
+
+    // ---------------------------------------------------------------
+    // Indicators (1.6)
+    // ---------------------------------------------------------------
+
+    private const CATALOGUE_VERSION = 'sha256:0000000000000000000000000000000000000000000000000000000000000000';
+
+    private function indicatorReport(array $values): array
+    {
+        return PayloadBuilder::for(TestVectors::INSTITUTION_REF, '2026-11')
+            ->status('provisional')->sequence(1)->generatedAt('2026-12-01T00:00:00Z')->currency('XAF')
+            ->indicators(self::CATALOGUE_VERSION, ['CHS-MONTHLY' => $values])
+            ->build();
+    }
+
+    public function test_indicator_breakdowns_are_complete_and_add_up(): void
+    {
+        $bySex = ['m' => 31, 'f' => 50, 'x' => 2];
+        $payload = Canonical::decode(Canonical::encode($this->indicatorReport([
+            'HIV.TESTED' => ['value' => 83, 'by' => $bySex, 'reason' => null, 'source' => 'auto'],
+            'FIN.OCCUPANCY' => ['value' => '72.4', 'by' => null, 'reason' => null, 'source' => 'auto'],
+        ])));
+
+        $dataset = $payload['operational']['indicators']['datasets']['CHS-MONTHLY'];
+        $this->assertSame('complete', $dataset['status']);
+        $this->assertSame('72.4', $dataset['values']['FIN.OCCUPANCY']['value'], 'A decimal travels as a string, never a float.');
+        $this->assertCount(21, Indicators::cells('sex_age'));
+        $this->assertTrue((new Validator())->validate($payload)['valid']);
+
+        $payload['operational']['indicators']['datasets']['CHS-MONTHLY']['values']['HIV.TESTED']['by']['f'] = 49;
+        $this->assertStringContainsString('the breakdown adds up to 82, not 83', implode(' ', (new Validator())->validate($payload)['errors']));
+    }
+
+    public function test_a_missing_indicator_is_null_with_a_reason_and_makes_the_dataset_partial(): void
+    {
+        $payload = Canonical::decode(Canonical::encode($this->indicatorReport([
+            'COM.OUTREACH' => ['value' => null, 'by' => null, 'reason' => 'not_recorded', 'source' => 'manual'],
+        ])));
+
+        $this->assertSame('partial', $payload['operational']['indicators']['datasets']['CHS-MONTHLY']['status']);
+        $this->assertTrue((new Validator())->validate($payload)['valid']);
+
+        $payload['operational']['indicators']['datasets']['CHS-MONTHLY']['status'] = 'complete';
+        $this->assertStringContainsString('status must be partial', implode(' ', (new Validator())->validate($payload)['errors']));
+    }
+
+    public function test_indicator_values_that_cannot_be_true_are_refused(): void
+    {
+        $refused = 0;
+
+        foreach ([
+            ['OPD.NEW' => ['value' => 0, 'by' => null, 'reason' => 'not_recorded', 'source' => 'auto']],
+            ['OPD.NEW' => ['value' => null, 'by' => null, 'reason' => null, 'source' => 'auto']],
+            ['OPD.NEW' => ['value' => -1, 'by' => null, 'reason' => null, 'source' => 'auto']],
+            ['OPD.NEW' => ['value' => 3, 'by' => ['m' => 1, 'f' => 2], 'reason' => null, 'source' => 'auto']],
+            ['OPD.NEW' => ['value' => 3, 'by' => ['m' => 1, 'f' => 1, 'x' => 0], 'reason' => null, 'source' => 'auto']],
+            ['FIN.OCCUPANCY' => ['value' => '72.4', 'by' => ['m' => 1, 'f' => 2, 'x' => 0], 'reason' => null, 'source' => 'auto']],
+            ['OPD.NEW' => ['value' => 3, 'by' => null, 'reason' => null, 'source' => 'guessed']],
+            ['opd new' => ['value' => 3, 'by' => null, 'reason' => null, 'source' => 'auto']],
+        ] as $values) {
+            try {
+                $this->indicatorReport($values);
+            } catch (ContractException) {
+                $refused++;
+            }
+        }
+
+        $this->assertSame(8, $refused);
+    }
+
+    public function test_the_catalogue_request_signs_the_method_and_path(): void
+    {
+        $fixture = json_decode((string) file_get_contents(__DIR__.'/../fixtures/indicators-catalogue.json'), true);
+
+        $this->assertSame('GET /api/v1/indicators', Indicators::signedTarget('get', Indicators::CATALOGUE_PATH));
+        $this->assertSame($fixture['request']['signature'], Signer::signRaw($fixture['request']['signed_string'], TestVectors::TIMESTAMP, TestVectors::SECRET));
+        $this->assertSame($fixture['catalogue_version'], Indicators::catalogueVersion($fixture['response']['datasets']));
+        $this->assertSame([], Indicators::catalogueErrors($fixture['response']['datasets']));
+
+        $health = json_decode((string) file_get_contents(__DIR__.'/../fixtures/health-indicators.json'), true);
+        $this->assertSame($fixture['catalogue_version'], $health['payload']['operational']['indicators']['catalogue_version']);
+    }
+
+    public function test_a_catalogue_with_mistakes_says_what_they_are(): void
+    {
+        $errors = Indicators::catalogueErrors([
+            ['code' => 'CHS', 'name_en' => 'x', 'name_fr' => 'x', 'period_type' => 'monthly', 'indicators' => [
+                ['code' => 'A', 'name_en' => 'a', 'name_fr' => 'a', 'value_type' => 'number', 'disaggregation' => 'none', 'rule' => null],
+                ['code' => 'A', 'name_en' => 'a', 'name_fr' => 'a', 'value_type' => 'integer', 'disaggregation' => 'by_colour', 'rule' => ['kind' => 'none']],
+            ]],
+        ]);
+
+        $text = implode(' ', $errors);
+        $this->assertStringContainsString('CHS/A is a number and needs a scale', $text);
+        $this->assertStringContainsString('lists the indicator A twice', $text);
+        $this->assertStringContainsString('unknown disaggregation', $text);
+        $this->assertStringContainsString('rule without a rule_version', $text);
+    }
+
+    public function test_indicators_are_refused_on_an_older_contract_and_never_refile_a_closed_month(): void
+    {
+        $values = ['HIV.TESTED' => ['value' => 83, 'by' => null, 'reason' => null, 'source' => 'auto']];
+        $payload = Canonical::decode(Canonical::encode($this->indicatorReport($values)));
+        $payload['contract_version'] = '1.5';
+        $this->assertStringContainsString('operational.indicators arrived in contract 1.6', implode(' ', (new Validator())->validate($payload)['errors']));
+
+        $open = Canonical::encode($this->indicatorReport($values));
+        $more = $this->indicatorReport(['HIV.TESTED' => ['value' => 84, 'by' => null, 'reason' => null, 'source' => 'auto']]);
+        $this->assertTrue(Fingerprint::needsRefiling($open, $more));
+        $this->assertSame(Fingerprint::ofJson($open), Fingerprint::of($more));
     }
 
     // ---------------------------------------------------------------

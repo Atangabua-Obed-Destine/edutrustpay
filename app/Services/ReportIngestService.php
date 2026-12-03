@@ -40,6 +40,9 @@ class ReportIngestService
 
             $result = $this->resolveSupersession($report);
 
+            // The month's indicators, once this report is the one that counts.
+            app(IndicatorService::class)->recordFromReport($report->refresh());
+
             $this->observeCapabilities($report, $payload);
             $this->updateLiveness($report);
 

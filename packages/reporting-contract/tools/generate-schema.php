@@ -17,7 +17,7 @@ declare(strict_types=1);
  * (unbalanced ledger, ageing that does not sum) that a schema cannot express.
  */
 
-foreach (['ContractVersion', 'Capability', 'Exceptions/ContractException', 'Exceptions/InvalidAmountException', 'Exceptions/CapabilityMismatchException', 'Money', 'Canonical', 'Validator', 'PayloadBuilder'] as $class) {
+foreach (['ContractVersion', 'Capability', 'Exceptions/ContractException', 'Exceptions/InvalidAmountException', 'Exceptions/CapabilityMismatchException', 'Money', 'Canonical', 'Validator', 'PayloadBuilder', 'Indicators'] as $class) {
     require __DIR__.'/../src/'.$class.'.php';
 }
 
@@ -307,6 +307,40 @@ $operational = [
                 'expiring_90_days' => $money,
                 'adjustment_losses' => $money,
                 'out_of_stock' => ['type' => 'array', 'items' => $text],
+            ],
+        ],
+        'indicators' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['catalogue_version', 'datasets'],
+            'description' => 'Since 1.6. Values of the indicators the body assigned, dataset by dataset, against the catalogue version they were filled with. Missing is null with a reason, never zero. A breakdown has every cell of one disaggregation and adds up to the value.',
+            'properties' => [
+                'catalogue_version' => ['type' => 'string', 'pattern' => '^sha256:[0-9a-f]{64}$'],
+                'datasets' => [
+                    'type' => 'object',
+                    'additionalProperties' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['status', 'values'],
+                        'properties' => [
+                            'status' => ['enum' => ['complete', 'partial']],
+                            'values' => [
+                                'type' => 'object',
+                                'additionalProperties' => [
+                                    'type' => 'object',
+                                    'additionalProperties' => false,
+                                    'required' => ['value', 'by', 'reason', 'source'],
+                                    'properties' => [
+                                        'value' => ['oneOf' => [['type' => 'integer', 'minimum' => 0], ['type' => 'string', 'pattern' => '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'], ['type' => 'null']]],
+                                        'by' => ['type' => ['object', 'null'], 'description' => 'Keys: m|f|x, lt1|1_4|5_14|15_24|25_59|60p|unknown, or both as m.lt1.'],
+                                        'reason' => ['enum' => [null, 'not_recorded', 'not_applicable']],
+                                        'source' => ['enum' => ['auto', 'manual']],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
             ],
         ],
         'health_controls' => [

@@ -1,0 +1,517 @@
+<?php
+
+namespace App\Http\Controllers\Body;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Body;
+use App\Models\Indicator;
+use App\Models\IndicatorDataset;
+use App\Models\IndicatorDatasetAssignment;
+use App\Models\IndicatorSubmission;
+use App\Models\Institution;
+use App\Services\IndicatorService;
+use App\Support\BodyContext;
+use EdutrustPay\Contract\Indicators;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
+
+/**
+ * Statistics: the indicators a body defines and its institutions report.
+ *
+ * A health director defines datasets of indicators, assigns them to the
+ * facilities beneath him or to the few running a project, sees who has
+ * reported for the month and who to call, reads the totals with their trends,
+ * downloads them, and types in the figures of a facility with no computer.
+ */
+class IndicatorController extends Controller
+{
+    public function __construct(private IndicatorService $indicators) {}
+
+    /** The month most recently finished, unless one is chosen. */
+    private function period(Request $request): string
+    {
+        $period = (string) $request->query('period', '');
+
+        return preg_match('/^\d{4}-\d{2}$/', $period) ? $period : now()->subMonthNoOverflow()->format('Y-m');
+    }
+
+    /**
+     * Datasets this body defined, and those defined above it that reach it.
+     */
+    private function visibleDatasets()
+    {
+        $body = BodyContext::currentBody();
+        $above = $body ? array_map('intval', array_filter(explode('/', (string) $body->path))) : [];
+
+        return IndicatorDataset::withoutGlobalScopes()
+            ->where(fn ($q) => $q->whereIn('body_id', BodyContext::scopeIds() ?: [0])->orWhereIn('body_id', $above ?: [0]))
+            ->withCount('indicators')
+            ->orderBy('code')
+            ->get();
+    }
+
+    /** A dataset this body may change: its own or one below it, never one handed down. */
+    private function ownedOrAbort(IndicatorDataset $dataset): void
+    {
+        abort_unless(in_array($dataset->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin(), 403);
+    }
+
+    private function visibleOrAbort(IndicatorDataset $dataset): void
+    {
+        abort_unless($this->visibleDatasets()->contains('id', $dataset->id), 404);
+    }
+
+    public function index(Request $request)
+    {
+        $period = $this->period($request);
+
+        $datasets = $this->visibleDatasets()->map(fn (IndicatorDataset $d) => (object) [
+            'dataset' => $d,
+            'completeness' => $this->indicators->completeness($d, $period),
+        ]);
+
+        return view('body.indicators.index', [
+            'period' => $period,
+            'datasets' => $datasets,
+            'canManage' => auth()->user()->can('indicator.manage'),
+        ]);
+    }
+
+    public function create()
+    {
+        return view('body.indicators.dataset-form', ['dataset' => new IndicatorDataset(['period_type' => 'monthly', 'is_active' => true])]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validatedDataset($request);
+        $body = BodyContext::currentBody();
+        abort_unless($body, 403);
+
+        $dataset = IndicatorDataset::withoutGlobalScopes()->create($data + ['body_id' => $body->id, 'period_type' => 'monthly']);
+
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Dataset created. Add its indicators, then choose who reports it.'));
+    }
+
+    public function edit(IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+
+        return view('body.indicators.dataset-form', ['dataset' => $dataset]);
+    }
+
+    public function update(Request $request, IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+        $data = $this->validatedDataset($request, $dataset);
+
+        // A code that has been reported against stays as it is: reports name it.
+        if ($dataset->submissions()->exists()) {
+            unset($data['code']);
+        }
+
+        $dataset->update($data);
+
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Saved.'));
+    }
+
+    private function validatedDataset(Request $request, ?IndicatorDataset $dataset = null): array
+    {
+        $body = BodyContext::currentBody();
+
+        return $request->validate([
+            'code' => ['required', 'string', 'max:64', 'regex:'.Indicators::CODE,
+                Rule::unique('indicator_datasets', 'code')->where('body_id', $dataset->body_id ?? $body?->id)->ignore($dataset?->id)],
+            'name_en' => ['required', 'string', 'max:200'],
+            'name_fr' => ['required', 'string', 'max:200'],
+            'is_active' => ['boolean'],
+        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as CHS-MONTHLY.')]) + ['is_active' => $request->boolean('is_active')];
+    }
+
+    /**
+     * Load the CHS starter datasets: the monthly statistics most health
+     * services collect, and an example project set.
+     */
+    public function starter()
+    {
+        $body = BodyContext::currentBody();
+        abort_unless($body, 403);
+
+        $seed = json_decode((string) file_get_contents(database_path('data/chs-indicators-starter.json')), true);
+        $made = 0;
+
+        foreach ($seed['datasets'] as $i => $set) {
+            $dataset = IndicatorDataset::withoutGlobalScopes()->firstOrCreate(
+                ['body_id' => $body->id, 'code' => $set['code']],
+                ['name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'is_active' => true]
+            );
+
+            if (! $dataset->wasRecentlyCreated) {
+                continue;
+            }
+
+            $made++;
+
+            foreach ($set['indicators'] as $order => $row) {
+                Indicator::create([
+                    'indicator_dataset_id' => $dataset->id,
+                    'code' => $row['code'],
+                    'name_en' => $row['name_en'],
+                    'name_fr' => $row['name_fr'],
+                    'section_en' => $row['section_en'] ?? null,
+                    'section_fr' => $row['section_fr'] ?? null,
+                    'value_type' => $row['value_type'],
+                    'scale' => $row['value_type'] === 'number' ? (int) ($row['scale'] ?? 0) : null,
+                    'disaggregation' => $row['disaggregation'],
+                    'rule' => $row['rule'] ?? null,
+                    'sort_order' => ($order + 1) * 10,
+                    'is_active' => true,
+                ]);
+            }
+
+            // The service-wide set goes to everyone; a project set waits to be assigned.
+            if ($i === 0) {
+                IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $body->id]);
+            }
+        }
+
+        return redirect()->route('body.indicators.index')->with('success', $made
+            ? __('The starter datasets are loaded. The monthly statistics go to every facility; assign the project set to the facilities running it.')
+            : __('The starter datasets are already here.'));
+    }
+
+    public function show(Request $request, IndicatorDataset $dataset)
+    {
+        $this->visibleOrAbort($dataset);
+        $period = $this->period($request);
+        $body = BodyContext::currentBody();
+
+        return view('body.indicators.show', [
+            'dataset' => $dataset->load(['indicators', 'assignments.body', 'assignments.institution']),
+            'period' => $period,
+            'completeness' => $this->indicators->completeness($dataset, $period),
+            'owned' => in_array($dataset->body_id, BodyContext::scopeIds(), true),
+            'bodies' => Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get(),
+            'institutions' => Institution::query()->where('is_active', true)->orderBy('name')->get(),
+            'currentBody' => $body,
+        ]);
+    }
+
+    /** Who reports this dataset: whole bodies, or named institutions for a project. */
+    public function assign(Request $request, IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+        $scope = BodyContext::scopeIds();
+
+        $data = $request->validate([
+            'bodies' => ['array'], 'bodies.*' => ['integer', Rule::in($scope)],
+            'institutions' => ['array'], 'institutions.*' => ['integer'],
+        ]);
+
+        $institutions = Institution::query()->whereIn('id', $data['institutions'] ?? [])->pluck('id')->all();
+
+        $dataset->assignments()->delete();
+
+        foreach ($data['bodies'] ?? [] as $bodyId) {
+            IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $bodyId]);
+        }
+
+        foreach ($institutions as $institutionId) {
+            IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'institution_id' => $institutionId]);
+        }
+
+        AuditLog::log('indicator.assigned', IndicatorDataset::class, $dataset->id, null, ['bodies' => $data['bodies'] ?? [], 'institutions' => $institutions]);
+
+        return back()->with('success', __('Saved. Facilities see the change the next time their system fetches its indicators.'));
+    }
+
+    public function createIndicator(IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+
+        return view('body.indicators.indicator-form', [
+            'dataset' => $dataset,
+            'indicator' => new Indicator(['value_type' => 'integer', 'disaggregation' => 'none', 'is_active' => true, 'sort_order' => ($dataset->indicators()->max('sort_order') ?? 0) + 10]),
+        ]);
+    }
+
+    public function storeIndicator(Request $request, IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+        $dataset->indicators()->create($this->validatedIndicator($request, $dataset));
+
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Indicator added.'));
+    }
+
+    public function editIndicator(IndicatorDataset $dataset, Indicator $indicator)
+    {
+        $this->ownedOrAbort($dataset);
+        abort_unless($indicator->indicator_dataset_id === $dataset->id, 404);
+
+        return view('body.indicators.indicator-form', ['dataset' => $dataset, 'indicator' => $indicator]);
+    }
+
+    public function updateIndicator(Request $request, IndicatorDataset $dataset, Indicator $indicator)
+    {
+        $this->ownedOrAbort($dataset);
+        abort_unless($indicator->indicator_dataset_id === $dataset->id, 404);
+        $data = $this->validatedIndicator($request, $dataset, $indicator);
+
+        // Once reported, the code and the shape of a value stay: old figures are read by them.
+        if ($indicator->exists && \App\Models\IndicatorValue::where('indicator_id', $indicator->id)->exists()) {
+            unset($data['code'], $data['value_type'], $data['disaggregation']);
+        }
+
+        $indicator->update($data);
+
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Saved.'));
+    }
+
+    private function validatedIndicator(Request $request, IndicatorDataset $dataset, ?Indicator $indicator = null): array
+    {
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:64', 'regex:'.Indicators::CODE,
+                Rule::unique('indicators', 'code')->where('indicator_dataset_id', $dataset->id)->ignore($indicator?->id)],
+            'name_en' => ['required', 'string', 'max:200'],
+            'name_fr' => ['required', 'string', 'max:200'],
+            'section_en' => ['nullable', 'string', 'max:120'],
+            'section_fr' => ['nullable', 'string', 'max:120'],
+            'value_type' => ['required', Rule::in(Indicators::VALUE_TYPES)],
+            'scale' => ['nullable', 'required_if:value_type,number', 'integer', 'min:0', 'max:'.Indicators::MAX_SCALE],
+            'disaggregation' => ['required', Rule::in(Indicators::DISAGGREGATIONS)],
+            'rule' => ['nullable', 'json'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
+        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as OPD.NEW.')]);
+
+        $rule = $data['rule'] ?? null ? json_decode($data['rule'], true) : null;
+
+        if ($rule !== null && (! is_array($rule) || ! is_int($rule['rule_version'] ?? null))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['rule' => __('A rule is a JSON object with a "rule_version", such as {"rule_version": 1, "kind": "none"}.')]);
+        }
+
+        return [
+            'code' => $data['code'],
+            'name_en' => $data['name_en'],
+            'name_fr' => $data['name_fr'],
+            'section_en' => $data['section_en'] ?? null,
+            'section_fr' => $data['section_fr'] ?? null,
+            'value_type' => $data['value_type'],
+            'scale' => $data['value_type'] === 'number' ? (int) $data['scale'] : null,
+            'disaggregation' => $data['disaggregation'],
+            'rule' => $rule,
+            'sort_order' => (int) ($data['sort_order'] ?? 0),
+            'is_active' => $request->boolean('is_active', true),
+        ];
+    }
+
+    /**
+     * The figures for a month: each indicator added up across the facilities
+     * that reported it, its breakdown, and its trend over a year.
+     */
+    public function results(Request $request, IndicatorDataset $dataset)
+    {
+        $this->visibleOrAbort($dataset);
+        $period = $this->period($request);
+        $institutions = $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin());
+        $ids = $institutions->pluck('id');
+        $indicators = $dataset->indicators()->where('is_active', true)->get();
+
+        $totals = $this->indicators->totals($dataset, $period, $ids);
+
+        $months = collect(range(11, 0))->map(fn ($back) => Carbon::createFromFormat('Y-m-d', $period.'-01')->subMonthsNoOverflow($back)->format('Y-m'));
+        $history = $months->mapWithKeys(fn ($m) => [$m => $this->indicators->totals($dataset, $m, $ids)]);
+        $trends = $indicators->mapWithKeys(fn ($ind) => [$ind->id => $months->map(fn ($m) => ['period' => $m, 'value' => isset($history[$m][$ind->id]['total']) ? (float) $history[$m][$ind->id]['total'] : null])->all()]);
+
+        $focus = $indicators->firstWhere('id', (int) $request->query('indicator'));
+        $byFacility = $focus ? \App\Models\IndicatorValue::where('indicator_id', $focus->id)
+            ->whereHas('submission', fn ($q) => $q->withoutGlobalScopes()->where('period', $period)->where('is_current', true)->whereIn('institution_id', $ids))
+            ->with('submission.institution')->get()->keyBy(fn ($v) => $v->submission->institution_id) : collect();
+
+        return view('body.indicators.results', [
+            'dataset' => $dataset,
+            'period' => $period,
+            'indicators' => $indicators,
+            'totals' => $totals,
+            'trends' => $trends,
+            'institutions' => $institutions,
+            'completeness' => $this->indicators->completeness($dataset, $period),
+            'focus' => $focus,
+            'byFacility' => $byFacility,
+        ]);
+    }
+
+    /** The month's figures facility by facility, for Excel. */
+    public function export(Request $request, IndicatorDataset $dataset)
+    {
+        $this->visibleOrAbort($dataset);
+        $period = $this->period($request);
+        $institutions = $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin());
+        $indicators = $dataset->indicators()->where('is_active', true)->get();
+
+        $submissions = IndicatorSubmission::withoutGlobalScopes()->with('values')
+            ->where('indicator_dataset_id', $dataset->id)->where('period', $period)->where('is_current', true)
+            ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id');
+
+        AuditLog::log('indicator.exported', IndicatorDataset::class, $dataset->id, null, ['period' => $period]);
+
+        $filename = $dataset->code.'-'.$period.'.csv';
+
+        return response()->streamDownload(function () use ($institutions, $indicators, $submissions) {
+            $out = fopen('php://output', 'w');
+            fwrite($out, "\xEF\xBB\xBF");
+
+            $header = ['Facility', 'Status'];
+            foreach ($indicators as $ind) {
+                $header[] = $ind->code.' '.$ind->name_en;
+                foreach (Indicators::cells($ind->disaggregation) as $cell) {
+                    $header[] = $ind->code.' '.$cell;
+                }
+            }
+            fputcsv($out, $header);
+
+            foreach ($institutions as $institution) {
+                $submission = $submissions->get($institution->id);
+                $values = $submission ? $submission->values->keyBy('indicator_id') : collect();
+                $row = [$institution->name, $submission ? $submission->status : 'not reported'];
+
+                foreach ($indicators as $ind) {
+                    $v = $values->get($ind->id);
+                    $row[] = $v ? ($v->value === null ? '('.$v->reason.')' : self::plain($v->value)) : '';
+                    foreach (Indicators::cells($ind->disaggregation) as $cell) {
+                        $row[] = $v && $v->by !== null ? self::plain((string) ($v->by[$cell] ?? '')) : '';
+                    }
+                }
+
+                fputcsv($out, $row);
+            }
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** "12.000000" as "12", "72.400000" as "72.4". */
+    public static function plain(?string $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+
+        return str_contains($value, '.') ? rtrim(rtrim($value, '0'), '.') : $value;
+    }
+
+    /**
+     * The monthly form for a facility with no system: every indicator of the
+     * dataset, with a sex and age grid where it asks for one.
+     */
+    public function entry(Request $request, IndicatorDataset $dataset, Institution $institution)
+    {
+        $this->visibleOrAbort($dataset);
+        $this->mayEnterOrAbort($dataset, $institution);
+        $period = $this->period($request);
+
+        $current = IndicatorSubmission::withoutGlobalScopes()->with('values')
+            ->where('institution_id', $institution->id)->where('indicator_dataset_id', $dataset->id)
+            ->where('period', $period)->where('is_current', true)->first();
+
+        return view('body.indicators.entry', [
+            'dataset' => $dataset,
+            'institution' => $institution,
+            'period' => $period,
+            'indicators' => $dataset->indicators()->where('is_active', true)->get(),
+            'current' => $current,
+            'values' => $current ? $current->values->keyBy('indicator_id') : collect(),
+        ]);
+    }
+
+    public function saveEntry(Request $request, IndicatorDataset $dataset, Institution $institution)
+    {
+        $this->visibleOrAbort($dataset);
+        $this->mayEnterOrAbort($dataset, $institution);
+        $period = $this->period($request);
+        abort_unless($period <= now()->format('Y-m'), 422);
+
+        $values = [];
+        $errors = [];
+
+        foreach ($dataset->indicators()->where('is_active', true)->get() as $ind) {
+            $cells = Indicators::cells($ind->disaggregation);
+            $raw = $request->input('v.'.$ind->id);
+            $missing = $request->input('missing.'.$ind->id);
+
+            if ($missing === 'not_recorded' || $missing === 'not_applicable') {
+                $values[$ind->code] = ['value' => null, 'by' => null, 'reason' => $missing, 'source' => 'manual'];
+
+                continue;
+            }
+
+            $parse = function ($text) use ($ind) {
+                $text = trim(str_replace([' ', ','], ['', '.'], (string) $text));
+
+                if ($text === '') {
+                    return null;
+                }
+
+                if ($ind->value_type === 'integer') {
+                    return ctype_digit($text) ? (int) $text : false;
+                }
+
+                $scale = (int) $ind->scale;
+
+                return preg_match('/^\d+(\.\d{1,'.max(1, $scale).'})?$/', $text) && ($scale > 0 || ! str_contains($text, '.')) ? $text : false;
+            };
+
+            if ($cells === []) {
+                $value = $parse($raw);
+            } else {
+                $by = [];
+                foreach ($cells as $cell) {
+                    $cellValue = $parse(is_array($raw) ? ($raw[$cell] ?? '') : '');
+                    $by[$cell] = $cellValue === null ? ($ind->value_type === 'integer' ? 0 : '0') : $cellValue;
+                    if ($cellValue === false) {
+                        $errors['v.'.$ind->id] = __(':name: whole numbers only.', ['name' => $ind->name()]);
+                    }
+                }
+                $filled = is_array($raw) && collect($raw)->contains(fn ($x) => trim((string) $x) !== '');
+                $value = $filled && ! isset($errors['v.'.$ind->id]) ? Indicators::sum(array_values($by)) : null;
+            }
+
+            if ($value === false) {
+                $errors['v.'.$ind->id] = $ind->value_type === 'integer'
+                    ? __(':name: a whole number.', ['name' => $ind->name()])
+                    : __(':name: a number with up to :scale decimals.', ['name' => $ind->name(), 'scale' => (int) $ind->scale]);
+
+                continue;
+            }
+
+            $values[$ind->code] = $value === null
+                ? ['value' => null, 'by' => null, 'reason' => 'not_recorded', 'source' => 'manual']
+                : ['value' => $value, 'by' => $cells === [] ? null : $by, 'reason' => null, 'source' => 'manual'];
+        }
+
+        if ($errors) {
+            return back()->withErrors($errors)->withInput();
+        }
+
+        $submission = $this->indicators->record($institution, $dataset, $period, $values, 'console', null, $request->user());
+
+        AuditLog::log('indicator.entered', IndicatorSubmission::class, $submission->id, null, [
+            'institution' => $institution->name, 'dataset' => $dataset->code, 'period' => $period, 'status' => $submission->status,
+        ]);
+
+        return redirect()->route('body.indicators.entry', ['dataset' => $dataset, 'institution' => $institution, 'period' => $period])
+            ->with('success', $submission->status === 'complete'
+                ? __('Saved for :month. Every figure is filled in.', ['month' => period_text($period)])
+                : __('Saved for :month. Some figures are still empty and show as "not recorded"; come back to fill them in.', ['month' => period_text($period)]));
+    }
+
+    /** A facility's own contact may enter only its own figures. */
+    private function mayEnterOrAbort(IndicatorDataset $dataset, Institution $institution): void
+    {
+        $user = auth()->user();
+        abort_unless($user->can('indicator.enter'), 403);
+        abort_if($user->institution_id && $user->institution_id !== $institution->id, 403);
+        abort_unless($dataset->assignedInstitutions()->contains('id', $institution->id), 404);
+    }
+}

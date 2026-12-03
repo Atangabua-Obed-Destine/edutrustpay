@@ -48,6 +48,12 @@
             </x-nav-link>
         @endcan
 
+        @can('indicator.view')
+            <x-nav-link :href="route('body.indicators.index')" :active="request()->routeIs('body.indicators.*')">
+                {{ __('Statistics') }}
+            </x-nav-link>
+        @endcan
+
         @can('capability.view')
             <x-nav-link :href="route('body.capabilities')" :active="request()->routeIs('body.capabilities')">
                 {{ __('What :many send', ['many' => institution_words()['many']]) }}

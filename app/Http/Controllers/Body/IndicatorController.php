@@ -121,13 +121,24 @@ class IndicatorController extends Controller
     {
         $body = BodyContext::currentBody();
 
-        return $request->validate([
+        $data = $request->validate([
             'code' => ['required', 'string', 'max:64', 'regex:'.Indicators::CODE,
                 Rule::unique('indicator_datasets', 'code')->where('body_id', $dataset->body_id ?? $body?->id)->ignore($dataset?->id)],
             'name_en' => ['required', 'string', 'max:200'],
             'name_fr' => ['required', 'string', 'max:200'],
             'is_active' => ['boolean'],
-        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as CHS-MONTHLY.')]) + ['is_active' => $request->boolean('is_active')];
+            'dhis2_code' => ['nullable', 'string', 'max:64'],
+            'due_day' => ['nullable', 'integer', 'min:1', 'max:28'],
+            'dhis2_coc_map' => ['nullable', 'json'],
+        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as CHS-MONTHLY.')]);
+
+        $map = filled($data['dhis2_coc_map'] ?? null) ? json_decode($data['dhis2_coc_map'], true) : null;
+
+        if ($map !== null && (! is_array($map) || array_filter($map, fn ($v, $k) => ! is_string($k) || ! is_string($v), ARRAY_FILTER_USE_BOTH))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['dhis2_coc_map' => __('A map of our cells to DHIS2 codes, such as {"m.lt1": "M_LT1", "default": "default"}.')]);
+        }
+
+        return ['dhis2_coc_map' => $map, 'due_day' => filled($data['due_day'] ?? null) ? (int) $data['due_day'] : null, 'is_active' => $request->boolean('is_active')] + $data;
     }
 
     /**
@@ -175,11 +186,179 @@ class IndicatorController extends Controller
             if ($i === 0) {
                 IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $body->id]);
             }
+
+            $this->starterRules($dataset);
         }
 
         return redirect()->route('body.indicators.index')->with('success', $made
             ? __('The starter datasets are loaded. The monthly statistics go to every facility; assign the project set to the facilities running it.')
             : __('The starter datasets are already here.'));
+    }
+
+    /**
+     * The checks a monthly health set usually carries, as DHIS2 validation
+     * rules: a part never more than its whole.
+     */
+    private function starterRules(IndicatorDataset $dataset): void
+    {
+        $codes = $dataset->indicators()->get()->keyBy('code');
+
+        foreach ([
+            ['MAL.POS', '<=', 'MAL.TESTED'], ['HIV.POS', '<=', 'HIV.TESTED'], ['MAT.CS', '<=', 'MAT.DELIV'],
+            ['OPD.NEW', '<=', 'OPD.ALL'], ['DTH.MATERNAL', '<=', 'DTH.ALL'], ['DTH.U5', '<=', 'DTH.ALL'],
+            ['DTH.NEONATAL', '<=', 'DTH.U5'], ['MAL.SEVERE', '<=', 'MAL.CASES'], ['MAT.ANC4', '<=', 'MAT.ANC1'],
+            // Not live births against deliveries: twins break it.
+            ['MAT.LBW', '<=', 'MAT.LIVEBIRTH'],
+        ] as [$left, $op, $right]) {
+            if ($codes->has($left) && $codes->has($right)) {
+                \App\Models\IndicatorValidationRule::create(['indicator_dataset_id' => $dataset->id, 'left_indicator_id' => $codes[$left]->id, 'operator' => $op, 'right_indicator_id' => $codes[$right]->id]);
+            }
+        }
+    }
+
+    public function storeRule(Request $request, IndicatorDataset $dataset)
+    {
+        $this->ownedOrAbort($dataset);
+        $ids = $dataset->indicators()->pluck('id')->all();
+
+        $data = $request->validate([
+            'left_indicator_id' => ['required', 'integer', Rule::in($ids)],
+            'operator' => ['required', Rule::in(array_keys(\App\Models\IndicatorValidationRule::OPERATORS))],
+            'right_indicator_id' => ['required', 'integer', Rule::in($ids), 'different:left_indicator_id'],
+        ]);
+
+        $rule = $dataset->validationRules()->create($data + ['is_active' => true]);
+        AuditLog::log('indicator.rule_added', IndicatorDataset::class, $dataset->id, null, ['rule' => $rule->load(['left', 'right'])->sentence()]);
+
+        return back()->with('success', __('Rule added. It is checked on every month sent from now on, and on the months already in.'));
+    }
+
+    public function deleteRule(IndicatorDataset $dataset, \App\Models\IndicatorValidationRule $rule)
+    {
+        $this->ownedOrAbort($dataset);
+        abort_unless($rule->indicator_dataset_id === $dataset->id, 404);
+        AuditLog::log('indicator.rule_removed', IndicatorDataset::class, $dataset->id, ['rule' => $rule->load(['left', 'right'])->sentence()], null);
+        $rule->delete();
+
+        return back()->with('success', __('Rule removed.'));
+    }
+
+    /**
+     * The institutions a person here may see figures for, among those a
+     * dataset is assigned to.
+     */
+    private function visibleInstitutions(IndicatorDataset $dataset)
+    {
+        return $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin())->values();
+    }
+
+    /**
+     * Which org unit a report is for: a whole body (and everything beneath it)
+     * or one facility, as chosen; the current body by default.
+     *
+     * @return array{0: string, 1: \Illuminate\Support\Collection}  label, institutions
+     */
+    private function orgUnit(Request $request, IndicatorDataset $dataset): array
+    {
+        $all = $this->visibleInstitutions($dataset);
+        $choice = (string) $request->query('unit', '');
+
+        if (str_starts_with($choice, 'i') && ($one = $all->firstWhere('id', (int) substr($choice, 1)))) {
+            return [$one->name, collect([$one])];
+        }
+
+        if (str_starts_with($choice, 'b') && in_array((int) substr($choice, 1), BodyContext::scopeIds(), true)) {
+            $body = Body::withoutGlobalScopes()->find((int) substr($choice, 1));
+            $ids = Body::withoutGlobalScopes()->where('path', 'like', $body->path.'%')->pluck('id')->all();
+
+            return [$body->name, $all->filter(fn ($i) => in_array($i->body_id, $ids, true))->values()];
+        }
+
+        return [BodyContext::currentBody()?->name ?? __('All'), $all];
+    }
+
+    /**
+     * DHIS2's Data Set Report: every indicator of the dataset, section by
+     * section, with its sex and age columns, added up for one org unit and month.
+     * Printable: "enter once, print for everybody".
+     */
+    public function report(Request $request, IndicatorDataset $dataset)
+    {
+        $this->visibleOrAbort($dataset);
+        $period = $this->period($request);
+        [$unitName, $institutions] = $this->orgUnit($request, $dataset);
+        $ids = $institutions->pluck('id');
+
+        $completeness = $this->indicators->completeness($dataset, $period);
+        $reported = $completeness['submissions']->keys()->intersect($ids);
+
+        return view('body.indicators.report', [
+            'dataset' => $dataset,
+            'period' => $period,
+            'unitName' => $unitName,
+            'unit' => (string) $request->query('unit', ''),
+            'indicators' => $dataset->indicators()->where('is_active', true)->get(),
+            'totals' => $this->indicators->totals($dataset, $period, $ids),
+            'expected' => $ids->count(),
+            'reported' => $reported->count(),
+            'onTime' => $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
+            'unmapped' => $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],
+            'units' => $this->unitChoices($dataset),
+        ]);
+    }
+
+    /** Bodies and facilities a report can be run for. */
+    private function unitChoices(IndicatorDataset $dataset): array
+    {
+        $choices = ['' => __('Everything I oversee')];
+
+        foreach (Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get() as $body) {
+            $choices['b'.$body->id] = str_repeat('· ', (int) $body->depth).$body->name;
+        }
+
+        foreach ($this->visibleInstitutions($dataset) as $institution) {
+            $choices['i'.$institution->id] = '— '.$institution->name;
+        }
+
+        return $choices;
+    }
+
+    /**
+     * The month as a DHIS2 data value set: JSON for the DHIS2 API, or DHIS2's
+     * CSV import layout. Codes are DHIS2 codes where set (import with
+     * idScheme=CODE), the console's own otherwise.
+     */
+    public function dhis2(Request $request, IndicatorDataset $dataset, string $format)
+    {
+        $this->visibleOrAbort($dataset);
+        abort_unless(in_array($format, ['json', 'csv'], true), 404);
+        $period = $this->period($request);
+        [, $institutions] = $this->orgUnit($request, $dataset);
+        ['rows' => $rows, 'unmapped' => $unmapped] = $this->indicators->dhis2Values($dataset, $period, $institutions);
+
+        AuditLog::log('indicator.dhis2_exported', IndicatorDataset::class, $dataset->id, null, ['period' => $period, 'format' => $format, 'values' => count($rows)]);
+
+        $name = ($dataset->dhis2_code ?: $dataset->code).'-'.str_replace('-', '', $period);
+
+        if ($format === 'json') {
+            // Import with idScheme=CODE, or UID where UIDs were entered as the codes.
+            // A non-standard "unmapped" key lists what was left out; DHIS2 ignores it.
+            return response()->json(array_filter([
+                'dataSet' => $dataset->dhis2_code,
+                'period' => str_replace('-', '', $period),
+                'completeDate' => now()->toDateString(),
+                'dataValues' => $rows,
+            ], fn ($v) => $v !== null) + ['unmapped' => $unmapped], 200, ['Content-Disposition' => 'attachment; filename="'.$name.'.json"'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['dataelement', 'period', 'orgunit', 'categoryoptioncombo', 'attributeoptioncombo', 'value', 'storedby', 'lastupdated', 'comment', 'followup']);
+            foreach ($rows as $row) {
+                fputcsv($out, [$row['dataElement'], $row['period'], $row['orgUnit'], $row['categoryOptionCombo'], '', $row['value'], 'edutrustpay', now()->toDateString(), '', 'false']);
+            }
+            fclose($out);
+        }, $name.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function show(Request $request, IndicatorDataset $dataset)
@@ -196,6 +375,8 @@ class IndicatorController extends Controller
             'bodies' => Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get(),
             'institutions' => Institution::query()->where('is_active', true)->orderBy('name')->get(),
             'currentBody' => $body,
+            'rules' => $dataset->validationRules()->with(['left', 'right'])->get(),
+            'breaches' => $this->indicators->completeness($dataset, $period)['submissions']->map(fn ($s) => count($this->indicators->violations($s, $dataset))),
         ]);
     }
 
@@ -283,6 +464,7 @@ class IndicatorController extends Controller
             'disaggregation' => ['required', Rule::in(Indicators::DISAGGREGATIONS)],
             'rule' => ['nullable', 'json'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
+            'dhis2_code' => ['nullable', 'string', 'max:64'],
         ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as OPD.NEW.')]);
 
         $rule = $data['rule'] ?? null ? json_decode($data['rule'], true) : null;
@@ -293,6 +475,7 @@ class IndicatorController extends Controller
 
         return [
             'code' => $data['code'],
+            'dhis2_code' => $data['dhis2_code'] ?? null,
             'name_en' => $data['name_en'],
             'name_fr' => $data['name_fr'],
             'section_en' => $data['section_en'] ?? null,
@@ -339,6 +522,7 @@ class IndicatorController extends Controller
             'completeness' => $this->indicators->completeness($dataset, $period),
             'focus' => $focus,
             'byFacility' => $byFacility,
+            'levels' => BodyContext::currentBody() ? $this->indicators->byLevel($dataset, $period, $institutions, BodyContext::currentBody()) : collect(),
         ]);
     }
 
@@ -500,7 +684,11 @@ class IndicatorController extends Controller
             'institution' => $institution->name, 'dataset' => $dataset->code, 'period' => $period, 'status' => $submission->status,
         ]);
 
+        $broken = collect($this->indicators->violations($submission, $dataset))
+            ->map(fn ($v) => $v['rule']->sentence().' ('.IndicatorController::plain($v['left']).' / '.IndicatorController::plain($v['right']).')')->all();
+
         return redirect()->route('body.indicators.entry', ['dataset' => $dataset, 'institution' => $institution, 'period' => $period])
+            ->with('broken', $broken)
             ->with('success', $submission->status === 'complete'
                 ? __('Saved for :month. Every figure is filled in.', ['month' => period_text($period)])
                 : __('Saved for :month. Some figures are still empty and show as "not recorded"; come back to fill them in.', ['month' => period_text($period)]));

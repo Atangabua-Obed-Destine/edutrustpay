@@ -184,4 +184,103 @@ class IndicatorsTest extends TestCase
         // Another facility is out of its sight altogether: refused or not even found.
         $this->assertContains($this->get(route('body.indicators.entry', ['dataset' => $chs, 'institution' => $this->clinic, 'period' => '2026-11']))->status(), [403, 404]);
     }
+
+    private function typeIn(IndicatorDataset $dataset, Institution $institution, array $byCode)
+    {
+        $ids = $dataset->indicators()->pluck('id', 'code');
+        $v = [];
+        foreach ($byCode as $code => $value) {
+            $v[$ids[$code]] = $value;
+        }
+
+        return $this->post(route('body.indicators.entry.save', ['dataset' => $dataset, 'institution' => $institution, 'period' => '2026-11']), ['v' => $v]);
+    }
+
+    public function test_figures_that_break_a_check_are_saved_and_flagged_never_refused(): void
+    {
+        $chs = $this->loadStarter();
+        $sentences = $chs->validationRules()->with(['left', 'right'])->get()->map->sentence()->all();
+        $this->assertCount(10, $sentences);
+        $this->assertTrue(collect($sentences)->contains(fn ($s) => str_contains($s, 'Babies born under 2.5 kg')), 'Low birth weight against live births.');
+        $this->assertFalse($chs->validationRules()->whereHas('left', fn ($q) => $q->where('code', 'MAT.LIVEBIRTH'))->exists(), 'Live births may pass deliveries: twins.');
+
+        $this->typeIn($chs, $this->clinic, ['MAL.TESTED' => '5', 'MAL.POS' => '9'])
+            ->assertRedirect()->assertSessionHas('broken', fn ($lines) => count($lines) === 1 && str_contains($lines[0], '(9 / 5)'));
+        $this->assertSame(1, IndicatorSubmission::withoutGlobalScopes()->count(), 'Saved all the same.');
+
+        $this->get(route('body.indicators.show', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()->assertSee('1 check broken');
+
+        // The director adds and removes a check of his own; both are audited.
+        $ids = $chs->indicators()->pluck('id', 'code');
+        $this->post(route('body.indicators.rules.store', $chs), ['left_indicator_id' => $ids['HOSP.REFOUT'], 'operator' => '<=', 'right_indicator_id' => $ids['OPD.ALL']])->assertRedirect();
+        $rule = $chs->validationRules()->latest('id')->first();
+        $this->assertSame($ids['HOSP.REFOUT'], $rule->left_indicator_id);
+        $this->delete(route('body.indicators.rules.destroy', [$chs, $rule]))->assertRedirect();
+        $this->assertSame(10, $chs->validationRules()->count());
+        $this->assertSame(2, \App\Models\AuditLog::whereIn('action', ['indicator.rule_added', 'indicator.rule_removed'])->count());
+    }
+
+    public function test_on_time_counts_only_once_a_due_day_is_set(): void
+    {
+        $chs = $this->loadStarter();
+        $this->assertNull($chs->due_day, 'Unset until the service or the district states it.');
+        $this->assertNull($chs->deadline('2026-11'));
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-08 10:00'));
+        $this->typeIn($chs, $this->clinic, ['OPD.NEW' => '3']);
+        $this->get(route('body.indicators.show', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Set a due day on the dataset')->assertDontSee('late');
+
+        $chs->update(['due_day' => 5]);
+        $this->get(route('body.indicators.show', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()
+            ->assertSee('on time 0%')->assertSee('late');
+        $chs->update(['due_day' => 10]);
+        $this->assertSame(1, app(\App\Services\IndicatorService::class)->completeness($chs->fresh(), '2026-11')['on_time']);
+    }
+
+    public function test_the_dhis2_export_uses_only_codes_someone_entered(): void
+    {
+        $chs = $this->loadStarter();
+        $this->typeIn($chs, $this->clinic, ['OPD.ALL' => ['m' => '4', 'f' => '6', 'x' => ''], 'MAL.POS' => '2']);
+
+        // No codes yet: nothing exported, and the page says what is missing.
+        $json = $this->get(route('body.indicators.dhis2', ['dataset' => $chs, 'format' => 'json', 'period' => '2026-11']))->assertOk()->json();
+        $this->assertSame([], $json['dataValues']);
+        $this->assertSame(['Njinikom Health Centre'], $json['unmapped']['orgUnits']);
+        $this->get(route('body.indicators.report', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Codes are never guessed')->assertSee('Reporting rate 1 of 2');
+
+        $this->clinic->update(['dhis2_code' => 'OU_NJINIKOM']);
+        $chs->indicators()->where('code', 'MAL.POS')->update(['dhis2_code' => 'DE_MAL_POS']);
+        $chs->indicators()->where('code', 'OPD.ALL')->update(['dhis2_code' => 'DE_OPD_ALL']);
+        $chs->update(['dhis2_code' => 'DS_CHS', 'dhis2_coc_map' => ['f' => 'COC_F']]);
+
+        $json = $this->get(route('body.indicators.dhis2', ['dataset' => $chs, 'format' => 'json', 'period' => '2026-11']))->assertOk()->json();
+        $this->assertSame('DS_CHS', $json['dataSet']);
+        $this->assertSame('202611', $json['period']);
+        $this->assertEqualsCanonicalizing([
+            ['dataElement' => 'DE_MAL_POS', 'period' => '202611', 'orgUnit' => 'OU_NJINIKOM', 'categoryOptionCombo' => '', 'value' => '2'],
+            ['dataElement' => 'DE_OPD_ALL', 'period' => '202611', 'orgUnit' => 'OU_NJINIKOM', 'categoryOptionCombo' => 'COC_F', 'value' => '6'],
+        ], $json['dataValues']);
+        $this->assertEqualsCanonicalizing(['m', 'x'], $json['unmapped']['cells'], 'Cells nobody mapped are left out.');
+
+        $csv = $this->get(route('body.indicators.dhis2', ['dataset' => $chs, 'format' => 'csv', 'period' => '2026-11']))->assertOk()->streamedContent();
+        $this->assertStringStartsWith('dataelement,period,orgunit,categoryoptioncombo,attributeoptioncombo,value,', $csv);
+        $this->assertStringContainsString('DE_MAL_POS,202611,OU_NJINIKOM,,,2,edutrustpay', $csv);
+
+        // The report for one facility only.
+        $this->get(route('body.indicators.report', ['dataset' => $chs, 'period' => '2026-11', 'unit' => 'i'.$this->hospital->id]))->assertOk()
+            ->assertSee('St Blaise Hospital')->assertSee('Reporting rate 0 of 1');
+    }
+
+    public function test_totals_are_shown_by_level_under_the_director(): void
+    {
+        $deanery = Body::create(['name' => 'Wum Deanery', 'type' => 'health_services', 'parent_body_id' => $this->body->id]);
+        $this->clinic->update(['body_id' => $deanery->id]);
+        $chs = $this->loadStarter();
+        $this->typeIn($chs, $this->clinic, ['OPD.ALL' => ['m' => '4', 'f' => '6', 'x' => '0']]);
+
+        $this->get(route('body.indicators.results', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()
+            ->assertSee('By level')->assertSee('Wum Deanery')->assertSee('Directly under Catholic Health Service');
+    }
 }

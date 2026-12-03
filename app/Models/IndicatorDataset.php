@@ -16,11 +16,11 @@ class IndicatorDataset extends Model
     use Auditable;
     use BelongsToBody;
 
-    protected $fillable = ['body_id', 'code', 'name_en', 'name_fr', 'period_type', 'is_active'];
+    protected $fillable = ['body_id', 'code', 'name_en', 'name_fr', 'period_type', 'dhis2_code', 'due_day', 'dhis2_coc_map', 'is_active'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'due_day' => 'integer', 'dhis2_coc_map' => 'array'];
     }
 
     public function indicators()
@@ -31,6 +31,40 @@ class IndicatorDataset extends Model
     public function assignments()
     {
         return $this->hasMany(IndicatorDatasetAssignment::class);
+    }
+
+    public function validationRules()
+    {
+        return $this->hasMany(IndicatorValidationRule::class);
+    }
+
+    /**
+     * The DHIS2 category option combo for one of our cells ("m.lt1"), only as
+     * entered in the dataset's map: never guessed. A value with no breakdown
+     * takes the map's "default" if given, else none, which DHIS2 reads as its
+     * default combo. Null for a cell nobody has mapped.
+     */
+    public function dhis2Coc(?string $cell): ?string
+    {
+        $map = $this->dhis2_coc_map ?? [];
+
+        if ($cell === null) {
+            return filled($map['default'] ?? null) ? (string) $map['default'] : '';
+        }
+
+        return filled($map[$cell] ?? null) ? (string) $map[$cell] : null;
+    }
+
+    /** When a month's figures are due: the due day of the following month, end of day. Null while no due day is set. */
+    public function deadline(string $period): ?\Illuminate\Support\Carbon
+    {
+        if (! $this->due_day) {
+            return null;
+        }
+
+        $next = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $period.'-01')->addMonthNoOverflow();
+
+        return $next->setDay(min(max(1, (int) $this->due_day), $next->daysInMonth))->endOfDay();
     }
 
     public function submissions()

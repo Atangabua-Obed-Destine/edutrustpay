@@ -11,6 +11,7 @@
                class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
         @if ($focus)<input type="hidden" name="indicator" value="{{ $focus->id }}">@endif
     </form>
+    <a href="{{ route('body.indicators.report', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Data set report') }}</a>
     <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel (CSV)') }}</a>
 @endsection
 
@@ -81,6 +82,34 @@
             </tbody>
         </table>
     </div>
+
+    @if ($levels->count() > 1)
+        <section class="mb-8">
+            <h2 class="mb-2 font-serif text-lg text-ink">{{ __('By level') }}</h2>
+            <div class="overflow-x-auto rounded border border-rule">
+                <table class="min-w-full divide-y divide-rule text-sm">
+                    <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                        <tr>
+                            <th class="px-4 py-2 font-semibold">{{ __('Indicator') }}</th>
+                            @foreach ($levels as $level)
+                                <th class="px-4 py-2 text-right font-semibold">{{ $level->name }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-rule bg-surface">
+                        @foreach ($indicators->where('value_type', 'integer') as $ind)
+                            <tr>
+                                <td class="px-4 py-2 text-ink-soft">{{ $ind->name() }}</td>
+                                @foreach ($levels as $level)
+                                    <td class="px-4 py-2 text-right tabular-nums">{{ isset($level->totals[$ind->id]) ? $show($level->totals[$ind->id]['total']) : '—' }}</td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    @endif
 
     @if ($focus)
         <section id="by-facility" class="scroll-mt-4">

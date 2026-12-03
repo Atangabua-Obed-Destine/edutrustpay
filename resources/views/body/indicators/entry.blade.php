@@ -20,6 +20,15 @@
     @endphp
     <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), $institution->name => null]" />
 
+    @if (session('broken'))
+        <div class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <p class="font-semibold">{{ __('Saved, but these figures break a check. Please look again:') }}</p>
+            <ul class="mt-1 list-inside list-disc">
+                @foreach (session('broken') as $line)<li>{{ $line }}</li>@endforeach
+            </ul>
+        </div>
+    @endif
+
     @if ($current)
         <p class="mb-4 rounded border border-rule bg-surface px-4 py-2 text-sm text-ink-soft">
             {{ $current->channel === 'report'

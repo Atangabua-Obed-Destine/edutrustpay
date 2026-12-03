@@ -22,6 +22,22 @@
             <x-input name="name_fr" :value="old('name_fr', $dataset->name_fr)" required />
         </x-field>
 
+        <div class="grid gap-4 sm:grid-cols-2">
+            <x-field name="due_day" :label="__('Due by day')" :hint="__('Of the following month, as the service or the district states it. Reports that arrive by then count as on time. Leave empty until it is known.')">
+                <x-input name="due_day" type="number" min="1" max="28" :value="old('due_day', $dataset->due_day)" />
+            </x-field>
+            <x-field name="dhis2_code" :label="__('DHIS2 data set code')" :hint="__('Optional. Used in DHIS2 exports.')">
+                <x-input name="dhis2_code" :value="old('dhis2_code', $dataset->dhis2_code)" />
+            </x-field>
+        </div>
+
+        <details>
+            <summary class="cursor-pointer text-sm text-ink-soft">{{ __('DHIS2 category option combos (advanced)') }}</summary>
+            <x-field name="dhis2_coc_map" :label="__('Our cells to DHIS2 codes')" class="mt-2" :hint="__('JSON, such as {&quot;m.lt1&quot;: &quot;M_LT1&quot;, &quot;f.1_4&quot;: &quot;F_1_4&quot;}, with the codes from the district or national DHIS2 team. A cell left out is not exported.')">
+                <textarea name="dhis2_coc_map" id="dhis2_coc_map" rows="4" class="w-full rounded border border-rule-strong bg-surface px-3 py-2 font-mono text-xs">{{ old('dhis2_coc_map', $dataset->dhis2_coc_map ? json_encode($dataset->dhis2_coc_map, JSON_PRETTY_PRINT) : '') }}</textarea>
+            </x-field>
+        </details>
+
         <label class="flex items-center gap-2 text-sm text-ink-soft">
             <input type="hidden" name="is_active" value="0">
             <input type="checkbox" name="is_active" value="1" @checked(old('is_active', $dataset->is_active ?? true)) class="rounded border-rule-strong">

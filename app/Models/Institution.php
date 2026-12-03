@@ -26,7 +26,7 @@ class Institution extends Model
     use BelongsToBody;
 
     protected $fillable = [
-        'body_id', 'uuid', 'name', 'slug', 'type', 'system', 'endpoint',
+        'body_id', 'uuid', 'name', 'dhis2_code', 'slug', 'type', 'system', 'endpoint',
         'connectivity_mode', 'contract_version', 'city', 'contact_name',
         'contact_email', 'contact_phone', 'not_reporting_days', 'fiscal_year_start_month', 'live_from',
         'last_report_at', 'last_heartbeat_at', 'last_period_received', 'is_active',

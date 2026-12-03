@@ -276,13 +276,147 @@ class IndicatorService
             ->get()
             ->keyBy('institution_id');
 
+        // On time is judged on when the month was FIRST sent, as DHIS2 does: a
+        // correction made later does not turn an on-time report into a late one.
+        $first = IndicatorSubmission::withoutGlobalScopes()
+            ->where('indicator_dataset_id', $dataset->id)
+            ->where('period', $period)
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->groupBy('institution_id')
+            ->selectRaw('institution_id, MIN(submitted_at) as first_at')
+            ->pluck('first_at', 'institution_id')
+            ->map(fn ($at) => \Illuminate\Support\Carbon::parse($at));
+
+        $deadline = $dataset->deadline($period);
+
         return [
             'institutions' => $institutions,
             'submissions' => $submissions,
             'complete' => $submissions->where('status', 'complete')->count(),
             'partial' => $submissions->where('status', 'partial')->count(),
             'missing' => $institutions->count() - $submissions->count(),
+            'first' => $first,
+            'deadline' => $deadline,
+            'on_time' => $deadline ? $first->filter(fn ($at) => $at->lte($deadline))->count() : null,
         ];
+    }
+
+    /**
+     * The dataset's validation rules a submission breaks.
+     *
+     * @return list<array{rule: \App\Models\IndicatorValidationRule, left: string, right: string}>
+     */
+    public function violations(IndicatorSubmission $submission, ?IndicatorDataset $dataset = null): array
+    {
+        $dataset ??= $submission->dataset;
+        $values = $submission->values()->get()->keyBy('indicator_id');
+        $broken = [];
+
+        foreach ($dataset->validationRules()->where('is_active', true)->with(['left', 'right'])->get() as $rule) {
+            $left = $values->get($rule->left_indicator_id)?->value;
+            $right = $values->get($rule->right_indicator_id)?->value;
+
+            if ($rule->holds($left, $right) === false) {
+                $broken[] = ['rule' => $rule, 'left' => (string) $left, 'right' => (string) $right];
+            }
+        }
+
+        return $broken;
+    }
+
+    /**
+     * Totals grouped by the bodies directly beneath one body, as DHIS2 rolls
+     * figures up its org-unit levels: a province sees each diocese, a diocese
+     * each deanery. Facilities directly under the body make a group of their own.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return Collection<int, object{name: string, institutions: Collection, totals: array}>
+     */
+    public function byLevel(IndicatorDataset $dataset, string $period, Collection $institutions, Body $under): Collection
+    {
+        $children = Body::withoutGlobalScopes()->where('parent_body_id', $under->id)->orderBy('name')->get();
+
+        $groups = $children->map(fn (Body $child) => (object) [
+            'name' => $child->name,
+            'institutions' => $institutions->filter(fn (Institution $i) => Body::withoutGlobalScopes()->where('id', $i->body_id)->where('path', 'like', $child->path.'%')->exists()),
+        ])->push((object) [
+            'name' => __('Directly under :name', ['name' => $under->name]),
+            'institutions' => $institutions->where('body_id', $under->id),
+        ])->filter(fn ($g) => $g->institutions->isNotEmpty())->values();
+
+        return $groups->map(fn ($g) => (object) [
+            'name' => $g->name,
+            'institutions' => $g->institutions,
+            'totals' => $this->totals($dataset, $period, $g->institutions->pluck('id')),
+        ]);
+    }
+
+    /**
+     * The month's values as DHIS2 data values: one per data element, org unit
+     * and category option combo, using only DHIS2 codes someone has entered.
+     * Anything without one is left out and listed, never guessed; a missing
+     * value is left out too, as DHIS2 stores no blanks.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return array{rows: list<array{dataElement: string, period: string, orgUnit: string, categoryOptionCombo: string, value: string}>, unmapped: array{orgUnits: list<string>, dataElements: list<string>, cells: list<string>}}
+     */
+    public function dhis2Values(IndicatorDataset $dataset, string $period, Collection $institutions): array
+    {
+        $indicators = $dataset->indicators()->get()->keyBy('id');
+        $dhisPeriod = str_replace('-', '', $period);
+        $rows = [];
+        // What was left out because nobody has entered its DHIS2 code: never guessed.
+        $unmapped = ['orgUnits' => [], 'dataElements' => [], 'cells' => []];
+
+        $submissions = IndicatorSubmission::withoutGlobalScopes()->with('values')
+            ->where('indicator_dataset_id', $dataset->id)->where('period', $period)->where('is_current', true)
+            ->whereIn('institution_id', $institutions->pluck('id'))->get();
+
+        $plain = fn ($v) => str_contains((string) $v, '.') ? rtrim(rtrim((string) $v, '0'), '.') : (string) $v;
+
+        foreach ($submissions as $submission) {
+            $institution = $institutions->firstWhere('id', $submission->institution_id);
+
+            if (blank($institution->dhis2_code)) {
+                $unmapped['orgUnits'][$institution->id] = $institution->name;
+
+                continue;
+            }
+
+            foreach ($submission->values as $value) {
+                $indicator = $indicators->get($value->indicator_id);
+
+                if (! $indicator || $value->value === null) {
+                    continue;
+                }
+
+                if (blank($indicator->dhis2_code)) {
+                    $unmapped['dataElements'][$indicator->id] = $indicator->code;
+
+                    continue;
+                }
+
+                $row = ['dataElement' => $indicator->dhis2_code, 'period' => $dhisPeriod, 'orgUnit' => $institution->dhis2_code];
+
+                if ($value->by) {
+                    foreach ($value->by as $cell => $cellValue) {
+                        $coc = $dataset->dhis2Coc((string) $cell);
+
+                        if ($coc === null) {
+                            $unmapped['cells'][$cell] = $cell;
+
+                            continue;
+                        }
+
+                        $rows[] = $row + ['categoryOptionCombo' => $coc, 'value' => $plain($cellValue)];
+                    }
+                } else {
+                    $rows[] = $row + ['categoryOptionCombo' => $dataset->dhis2Coc(null), 'value' => $plain($value->value)];
+                }
+            }
+        }
+
+        return ['rows' => $rows, 'unmapped' => array_map(fn ($list) => array_values($list), $unmapped)];
     }
 
     /**

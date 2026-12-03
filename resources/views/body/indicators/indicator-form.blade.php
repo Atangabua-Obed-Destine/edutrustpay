@@ -22,6 +22,9 @@
             <x-field name="sort_order" :label="__('Order on the form')">
                 <x-input name="sort_order" type="number" min="0" :value="old('sort_order', $indicator->sort_order)" />
             </x-field>
+            <x-field name="dhis2_code" :label="__('DHIS2 data element code')" :hint="__('Optional. Used in DHIS2 exports.')" class="sm:col-span-2">
+                <x-input name="dhis2_code" :value="old('dhis2_code', $indicator->dhis2_code)" />
+            </x-field>
             <x-field name="name_en" :label="__('Name in English')" required>
                 <x-input name="name_en" :value="old('name_en', $indicator->name_en)" required />
             </x-field>

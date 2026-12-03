@@ -23,7 +23,18 @@
     {{-- Who has reported, and who to call. --}}
     <section class="mb-8">
         <h2 class="mb-1 font-serif text-lg text-ink">{{ __(':reported of :expected have reported for :month', ['reported' => $c['complete'] + $c['partial'], 'expected' => $expected, 'month' => period_text($period)]) }}</h2>
-        <p class="mb-3 text-sm text-ink-muted">{{ __('"With gaps" means some figures were sent as not recorded. Nothing missing is ever counted as zero.') }}</p>
+        @php
+            $rate = $expected ? round(($c['complete'] + $c['partial']) / $expected * 100) : 0;
+            $onTimeRate = $expected && $c['deadline'] ? round($c['on_time'] / $expected * 100) : 0;
+        @endphp
+        <p class="mb-3 text-sm text-ink-muted">
+            @if ($c['deadline'])
+                {{ __('Reporting rate :rate%, on time :ontime% (due by :due).', ['rate' => $rate, 'ontime' => $onTimeRate, 'due' => $c['deadline']->toFormattedDateString()]) }}
+            @else
+                {{ __('Reporting rate :rate%. Set a due day on the dataset to see which came on time.', ['rate' => $rate]) }}
+            @endif
+            {{ __('"With gaps" means some figures were sent as not recorded. Nothing missing is ever counted as zero.') }}
+        </p>
 
         @if ($expected === 0)
             <p class="text-sm text-amber-800">{{ __('Nobody reports this dataset yet. Choose who does below.') }}</p>
@@ -53,6 +64,12 @@
                                     @endif
                                     @if ($s)
                                         <span class="ml-1 text-xs text-ink-muted">{{ $s->channel === 'console' ? __('typed in here') : __('sent by its system') }}, {{ $s->submitted_at?->diffForHumans() }}</span>
+                                        @if ($c['deadline'] && isset($c['first'][$institution->id]) && $c['first'][$institution->id]->gt($c['deadline']))
+                                            <span class="ml-1 rounded bg-surface-sunk px-1.5 py-0.5 text-xs text-ink-muted">{{ __('late') }}</span>
+                                        @endif
+                                        @if (($breaches[$institution->id] ?? 0) > 0)
+                                            <span class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800" title="{{ __('Figures that break a check below') }}">{{ trans_choice('{1}1 check broken|[2,*]:count checks broken', $breaches[$institution->id], ['count' => $breaches[$institution->id]]) }}</span>
+                                        @endif
                                     @endif
                                 </td>
                                 <td class="px-4 py-2 text-ink-soft">
@@ -121,6 +138,39 @@
                 </tbody>
             </table>
         </div>
+    </section>
+
+    {{-- Validation rules, DHIS2-style. --}}
+    <section class="mb-8">
+        <h2 class="mb-1 font-serif text-lg text-ink">{{ __('Checks') }}</h2>
+        <p class="mb-3 text-sm text-ink-muted">{{ __('Each month\'s figures are checked against these. A broken check is a figure to ask the facility about, not proof of a mistake.') }}</p>
+        @if ($rules->isEmpty())
+            <p class="text-sm italic text-ink-muted">{{ __('No checks yet.') }}</p>
+        @else
+            <ul class="divide-y divide-rule rounded border border-rule bg-surface text-sm">
+                @foreach ($rules as $rule)
+                    <li class="flex items-center justify-between gap-3 px-4 py-2">
+                        <span class="text-ink-soft">{{ $rule->sentence() }}</span>
+                        @if ($owned && auth()->user()->can('indicator.manage'))
+                            <form method="POST" action="{{ route('body.indicators.rules.destroy', [$dataset, $rule]) }}">
+                                @csrf @method('DELETE')
+                                <button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button>
+                            </form>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+        @if ($owned && auth()->user()->can('indicator.manage') && $dataset->indicators->count() > 1)
+            @php $options = $dataset->indicators->mapWithKeys(fn ($i) => [$i->id => $i->code.' · '.$i->name()])->all(); @endphp
+            <form method="POST" action="{{ route('body.indicators.rules.store', $dataset) }}" class="mt-3 flex flex-wrap items-end gap-2 text-sm">
+                @csrf
+                <x-select name="left_indicator_id" :options="$options" class="max-w-xs" />
+                <x-select name="operator" :options="collect(\App\Models\IndicatorValidationRule::OPERATORS)->map(fn ($w) => __($w))->all()" class="w-36" />
+                <x-select name="right_indicator_id" :options="$options" class="max-w-xs" />
+                <button class="rounded border border-rule-strong px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Add check') }}</button>
+            </form>
+        @endif
     </section>
 
     {{-- Who reports it. --}}

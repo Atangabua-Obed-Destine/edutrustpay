@@ -38,6 +38,7 @@ class InstitutionRequest extends FormRequest
             // typo that goes unnoticed until the institution's reports bounce.
             'contract_version' => ['required', Rule::in(ContractVersion::SUPPORTED)],
             'city' => ['nullable', 'string', 'max:100'],
+            'dhis2_code' => ['nullable', 'string', 'max:64'],
             'contact_name' => ['nullable', 'string', 'max:191'],
             'contact_email' => ['nullable', 'email', 'max:191'],
             'contact_phone' => ['nullable', 'string', 'max:30'],

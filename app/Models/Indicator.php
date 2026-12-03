@@ -15,7 +15,7 @@ class Indicator extends Model
     use Auditable;
 
     protected $fillable = [
-        'indicator_dataset_id', 'code', 'name_en', 'name_fr', 'section_en', 'section_fr',
+        'indicator_dataset_id', 'code', 'dhis2_code', 'name_en', 'name_fr', 'section_en', 'section_fr',
         'value_type', 'scale', 'disaggregation', 'rule', 'sort_order', 'is_active',
     ];
 

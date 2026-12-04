@@ -16,7 +16,7 @@ class Indicator extends Model
 
     protected $fillable = [
         'indicator_dataset_id', 'code', 'dhis2_code', 'name_en', 'name_fr', 'section_en', 'section_fr',
-        'value_type', 'scale', 'disaggregation', 'breakdown', 'options', 'frequency', 'rule', 'sort_order', 'is_active',
+        'value_type', 'scale', 'disaggregation', 'breakdown', 'options', 'frequency', 'rule', 'starter_fingerprint', 'sort_order', 'is_active',
     ];
 
     protected function casts(): array
@@ -161,6 +161,12 @@ class Indicator extends Model
     public function section(): ?string
     {
         return app()->getLocale() === 'fr' ? ($this->section_fr ?: $this->section_en) : $this->section_en;
+    }
+
+    /** What the line is, as a facility would see it: changes when anything it carries changes. */
+    public function fingerprint(): string
+    {
+        return 'sha256:'.hash('sha256', \EdutrustPay\Contract\Canonical::encode($this->toCatalogue()));
     }
 
     /** The indicator as the contract's catalogue carries it. */

@@ -454,6 +454,8 @@ class IndicatorsTest extends TestCase
         // Served to a 1.7 facility once assigned, with a catalogue both sides accept.
         IndicatorDatasetAssignment::create(['indicator_dataset_id' => $sets[0]->id, 'institution_id' => $this->hospital->id]);
         $this->hospital->update(['contract_version' => '1.7']);
+        $this->assertSame([], $this->pullCatalogue()['datasets'], 'Some of its lines are counted with 1.8 rules.');
+        $this->hospital->update(['contract_version' => '1.8']);
         $catalogue = $this->pullCatalogue();
         $this->assertSame(['RMA2-2026'], array_column($catalogue['datasets'], 'code'));
         $this->assertSame([], Indicators::catalogueErrors($catalogue['datasets']));
@@ -462,6 +464,47 @@ class IndicatorsTest extends TestCase
         $this->get(route('body.indicators.entry', ['dataset' => $sets[0], 'institution' => $this->hospital, 'period' => '2026-11']))->assertOk();
         $this->get(route('body.indicators.report', ['dataset' => $sets[0], 'period' => '2026-11']))->assertOk();
         $this->get(route('body.indicators.show', $sets[1]))->assertOk();
+    }
+
+    public function test_a_revised_ministry_set_updates_only_untouched_lines_and_never_deletes(): void
+    {
+        $this->as('education_secretary');
+        $this->post(route('body.indicators.starter'), ['set' => 'rma2-2026']);
+        $rma = IndicatorDataset::withoutGlobalScopes()->where('code', 'RMA2-2026')->sole();
+        $this->assertSame('rma2-2026', $rma->starter);
+        $this->get(route('body.indicators.index'))->assertSee('Check the Ministry RMA for changes');
+        $this->get(route('body.indicators.starter.update', 'rma2-2026'))->assertOk()->assertSee('Nothing to change');
+
+        // Since loading: the director renamed one line and added his own; one line got figures; another vanished from his copy.
+        $lines = $rma->indicators()->get()->keyBy('code');
+        $lines['II.01']->update(['name_en' => 'All consultations (our wording)']);
+        $lines['III.04']->update(['rule' => ['rule_version' => 2, 'kind' => 'none']]);
+        $lines['III.03']->delete();
+        $rma->indicators()->create(['code' => 'OWN.1', 'name_en' => 'Our own', 'name_fr' => 'La nôtre', 'value_type' => 'integer', 'disaggregation' => 'none']);
+        // Pretend the set changed for two untouched lines, one of which has figures sent with a different form.
+        $lines['III.06']->forceFill(['name_en' => 'Old wording', 'starter_fingerprint' => null])->save();
+        $lines['III.06']->forceFill(['starter_fingerprint' => $lines['III.06']->fresh()->fingerprint()])->save();
+        $v5 = $lines['VI.05'];
+        $v5->forceFill(['frequency' => 'quarterly'])->save();
+        $v5->forceFill(['starter_fingerprint' => $v5->fresh()->fingerprint()])->save();
+        app(\App\Services\IndicatorService::class)->record($this->hospital, $rma, '2026-11', ['VI.05' => ['value' => 3, 'by' => null, 'reason' => null, 'source' => 'manual']], 'console');
+
+        $this->get(route('body.indicators.starter.update', 'rma2-2026'))->assertOk()
+            ->assertSee('Lines to add (1)')->assertSee('III.03')
+            ->assertSee('Lines to update (1)')->assertSee('III.06')
+            ->assertSeeInOrder(['Left as they are here', 'II.01', 'changed here'])->assertSee('figures already sent, so its form stays');
+
+        $this->post(route('body.indicators.starter.apply', 'rma2-2026'))->assertRedirect()
+            ->assertSessionHas('success', 'Updated from the Ministry\'s set: 1 lines added, 1 updated, 3 left as they are here.');
+
+        $after = $rma->indicators()->get()->keyBy('code');
+        $this->assertSame('All consultations (our wording)', $after['II.01']->name_en);
+        $this->assertSame('none', $after['III.04']->rule['kind']);
+        $this->assertTrue($after->has('III.03'), 'Put back, as the set has it.');
+        $this->assertTrue($after->has('OWN.1'), 'His own line stays.');
+        $this->assertNotSame('Old wording', $after['III.06']->name_en);
+        $this->assertSame('quarterly', $after['VI.05']->frequency, 'Figures were sent: its form stays.');
+        $this->get(route('body.indicators.starter.update', 'rma2-2026'))->assertDontSee('Lines to update');
     }
 
     public function test_totals_are_shown_by_level_under_the_director(): void

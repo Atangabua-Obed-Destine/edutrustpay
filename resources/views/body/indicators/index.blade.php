@@ -39,6 +39,9 @@
             <p class="text-sm text-ink-soft">{{ __('For :month. A facility that has not reported is listed by name on its dataset, with who to call.', ['month' => period_text($period)]) }}</p>
             @if ($canManage)
                 <div class="flex flex-wrap items-center gap-2">
+                    @if ($datasets->contains(fn ($row) => $row->dataset->starter === 'rma2-2026'))
+                        <a href="{{ route('body.indicators.starter.update', 'rma2-2026') }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Check the Ministry RMA for changes') }}</a>
+                    @endif
                     @if (! $datasets->contains(fn ($row) => $row->dataset->code === 'RMA2-2026'))
                         <form method="POST" action="{{ route('body.indicators.starter') }}">
                             @csrf

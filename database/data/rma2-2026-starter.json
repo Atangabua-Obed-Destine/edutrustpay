@@ -1250,7 +1250,9 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "antenatal_visits",
+      "visit": "all",
+      "from_weeks": 28
      },
      "breakdown": {
       "sex": false,
@@ -1310,7 +1312,9 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "antenatal_visits",
+      "visit": "all",
+      "bp_high": true
      },
      "breakdown": {
       "sex": false,
@@ -1424,13 +1428,19 @@
      "code": "III.06",
      "section_en": "III.1.1 Antenatal care",
      "section_fr": "III.1.1 Consultations prénatales",
-     "name_en": "Women with haemoglobin measured at ANC1 or 2",
-     "name_fr": "Femmes ayant fait le taux d'hémoglobine en CPN1 ou 2",
+     "name_en": "Pregnant women whose haemoglobin was measured",
+     "name_fr": "Femmes enceintes ayant fait le taux d'hémoglobine",
      "value_type": "integer",
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "hb",
+      "result": "any",
+      "measure": "patients",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -1490,7 +1500,13 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "sp_iptp",
+      "measure": "patients",
+      "dose": "1",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -1550,7 +1566,13 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "sp_iptp",
+      "measure": "patients",
+      "dose": "2",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -1610,7 +1632,13 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "sp_iptp",
+      "measure": "patients",
+      "dose": "3",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -1670,7 +1698,13 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "sp_iptp",
+      "measure": "patients",
+      "dose": "4p",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -1730,7 +1764,12 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "llin",
+      "measure": "patients",
+      "who": {
+       "pregnant": true
+      }
      },
      "breakdown": {
       "sex": false,
@@ -5042,13 +5081,20 @@
      "code": "III.N14",
      "section_en": "III.2 Newborn",
      "section_fr": "III.2 Santé du nouveau-né",
-     "name_en": "Sick newborns received",
-     "name_fr": "Nouveau-nés malades reçus",
+     "name_en": "Sick newborns received (consultations in the first 28 days)",
+     "name_fr": "Nouveau-nés malades reçus (consultations avant 28 jours)",
      "value_type": "integer",
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "consultations",
+      "case": "all",
+      "who": {
+       "age_to": [
+        28,
+        "d"
+       ]
+      }
      },
      "breakdown": {
       "sex": true,
@@ -5066,7 +5112,13 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "referrals_out",
+      "who": {
+       "age_to": [
+        28,
+        "d"
+       ]
+      }
      },
      "breakdown": {
       "sex": true,
@@ -8211,7 +8263,17 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "act",
+      "measure": "patients",
+      "icd10_prefixes": [
+       "B50",
+       "B51",
+       "B52",
+       "B53",
+       "B54"
+      ],
+      "free": true
      },
      "breakdown": {
       "sex": true,
@@ -8249,7 +8311,17 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "dispensing",
+      "product_tag": "antimalarial_injectable",
+      "measure": "patients",
+      "icd10_prefixes": [
+       "B50",
+       "B51",
+       "B52",
+       "B53",
+       "B54"
+      ],
+      "free": true
      },
      "breakdown": {
       "sex": true,
@@ -8527,7 +8599,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_rdt",
+      "result": "positive",
+      "measure": "tests",
+      "species": "pf"
      },
      "breakdown": {
       "sex": false,
@@ -8565,7 +8641,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_rdt",
+      "result": "positive",
+      "measure": "tests",
+      "species": "pf_mixed"
      },
      "breakdown": {
       "sex": false,
@@ -8603,7 +8683,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_rdt",
+      "result": "positive",
+      "measure": "tests",
+      "species": "non_pf"
      },
      "breakdown": {
       "sex": false,
@@ -8682,7 +8766,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_microscopy",
+      "result": "positive",
+      "measure": "tests",
+      "species": "pf"
      },
      "breakdown": {
       "sex": false,
@@ -8720,7 +8808,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_microscopy",
+      "result": "positive",
+      "measure": "tests",
+      "species": "vivax"
      },
      "breakdown": {
       "sex": false,
@@ -8758,7 +8850,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_microscopy",
+      "result": "positive",
+      "measure": "tests",
+      "species": "malariae"
      },
      "breakdown": {
       "sex": false,
@@ -8796,7 +8892,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_microscopy",
+      "result": "positive",
+      "measure": "tests",
+      "species": "ovale"
      },
      "breakdown": {
       "sex": false,
@@ -8834,7 +8934,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "malaria_microscopy",
+      "result": "positive",
+      "measure": "tests",
+      "species": "mixed"
      },
      "breakdown": {
       "sex": false,
@@ -10244,7 +10348,11 @@
      "disaggregation": "custom",
      "rule": {
       "rule_version": 2,
-      "kind": "none"
+      "kind": "lab_tests",
+      "test_tag": "hb",
+      "result": "any",
+      "measure": "patients",
+      "value_below": 9
      },
      "breakdown": {
       "sex": true,

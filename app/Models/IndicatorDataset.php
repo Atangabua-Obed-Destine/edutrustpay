@@ -16,7 +16,7 @@ class IndicatorDataset extends Model
     use Auditable;
     use BelongsToBody;
 
-    protected $fillable = ['body_id', 'code', 'name_en', 'name_fr', 'period_type', 'dhis2_code', 'due_day', 'dhis2_coc_map', 'is_active'];
+    protected $fillable = ['body_id', 'code', 'starter', 'name_en', 'name_fr', 'period_type', 'dhis2_code', 'due_day', 'dhis2_coc_map', 'is_active'];
 
     protected function casts(): array
     {

@@ -167,11 +167,11 @@ class IndicatorController extends Controller
         $seed = json_decode((string) file_get_contents(database_path('data/'.$starter['file'])), true);
         $made = 0;
 
-        DB::transaction(function () use ($seed, $starter, $body, &$made) {
+        DB::transaction(function () use ($seed, $starter, $body, $which, &$made) {
         foreach (array_values(array_filter($seed['datasets'], fn ($set) => ! in_array($set['code'], $starter['skip'], true))) as $i => $set) {
             $dataset = IndicatorDataset::withoutGlobalScopes()->firstOrCreate(
                 ['body_id' => $body->id, 'code' => $set['code']],
-                ['name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'due_day' => $starter['due_day'], 'is_active' => true]
+                ['starter' => $which, 'name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'due_day' => $starter['due_day'], 'is_active' => true]
             );
 
             if (! $dataset->wasRecentlyCreated) {
@@ -181,24 +181,7 @@ class IndicatorController extends Controller
             $made++;
 
             foreach ($set['indicators'] as $order => $row) {
-                Indicator::create([
-                    'indicator_dataset_id' => $dataset->id,
-                    'code' => $row['code'],
-                    'name_en' => $row['name_en'],
-                    'name_fr' => $row['name_fr'],
-                    'section_en' => $row['section_en'] ?? null,
-                    'section_fr' => $row['section_fr'] ?? null,
-                    'value_type' => $row['value_type'],
-                    'scale' => $row['value_type'] === 'number' ? (int) ($row['scale'] ?? 0) : null,
-                    'disaggregation' => $row['disaggregation'],
-                    'breakdown' => $row['disaggregation'] === 'custom' ? self::normalBreakdown($row['breakdown'] ?? []) : null,
-                    'options' => $row['value_type'] === 'option' ? ($row['options'] ?? []) : null,
-                    'frequency' => $row['frequency'] ?? 'monthly',
-                    'dhis2_code' => $row['dhis2_code'] ?? null,
-                    'rule' => $row['rule'] ?? null,
-                    'sort_order' => ($order + 1) * 10,
-                    'is_active' => true,
-                ]);
+                self::createStarterLine($dataset, $row, ($order + 1) * 10);
             }
 
             // The service-wide set goes to everyone; a project set waits to be assigned.
@@ -223,6 +206,143 @@ class IndicatorController extends Controller
         return redirect()->route('body.indicators.index')->with('success', $made
             ? __('The starter datasets are loaded. The monthly statistics go to every facility; assign the project set to the facilities running it.')
             : __('The starter datasets are already here.'));
+    }
+
+    /** A starter row as an indicator's attributes. */
+    private static function starterAttributes(array $row): array
+    {
+        return [
+            'code' => $row['code'],
+            'name_en' => $row['name_en'],
+            'name_fr' => $row['name_fr'],
+            'section_en' => $row['section_en'] ?? null,
+            'section_fr' => $row['section_fr'] ?? null,
+            'value_type' => $row['value_type'],
+            'scale' => $row['value_type'] === 'number' ? (int) ($row['scale'] ?? 0) : null,
+            'disaggregation' => $row['disaggregation'],
+            'breakdown' => $row['disaggregation'] === 'custom' ? self::normalBreakdown($row['breakdown'] ?? []) : null,
+            'options' => $row['value_type'] === 'option' ? ($row['options'] ?? []) : null,
+            'frequency' => $row['frequency'] ?? 'monthly',
+            'rule' => $row['rule'] ?? null,
+        ];
+    }
+
+    /** A starter line, remembering how it looked so a later revision knows whether it was edited. */
+    private static function createStarterLine(IndicatorDataset $dataset, array $row, int $order): Indicator
+    {
+        $attributes = self::starterAttributes($row);
+
+        return Indicator::create($attributes + [
+            'indicator_dataset_id' => $dataset->id,
+            'dhis2_code' => $row['dhis2_code'] ?? null,
+            'starter_fingerprint' => (new Indicator($attributes))->fingerprint(),
+            'sort_order' => $order,
+            'is_active' => true,
+        ]);
+    }
+
+    /** What changes a line's shape: figures already sent are read by it. */
+    private const SHAPE = ['value_type', 'scale', 'disaggregation', 'breakdown', 'options', 'frequency'];
+
+    /**
+     * What a revised starter would change in this body: datasets and lines
+     * to add, lines to update (only those the director has not edited), and
+     * lines kept as they are. Nothing is ever deleted.
+     *
+     * @return array{new_datasets: list<array>, add: list<array>, update: list<array>, kept: list<array>, unchanged: int}
+     */
+    private function starterPlan(\App\Models\Body $body, string $which): array
+    {
+        $starter = self::STARTERS[$which];
+        $seed = json_decode((string) file_get_contents(database_path('data/'.$starter['file'])), true);
+        $plan = ['new_datasets' => [], 'add' => [], 'update' => [], 'kept' => [], 'unchanged' => 0];
+
+        foreach ($seed['datasets'] as $set) {
+            if (in_array($set['code'], $starter['skip'], true)) {
+                continue;
+            }
+
+            $dataset = IndicatorDataset::withoutGlobalScopes()->where('body_id', $body->id)->where('code', $set['code'])->with('indicators')->first();
+
+            if (! $dataset) {
+                $plan['new_datasets'][] = ['set' => $set, 'count' => count($set['indicators'])];
+
+                continue;
+            }
+
+            if ($dataset->starter !== $which) {
+                $plan['kept'][] = ['dataset' => $dataset, 'line' => null, 'why' => __('built here, not loaded from this set')];
+
+                continue;
+            }
+
+            $lines = $dataset->indicators->keyBy('code');
+
+            foreach ($set['indicators'] as $row) {
+                $wanted = new Indicator(self::starterAttributes($row));
+                $line = $lines->get($row['code']);
+
+                if (! $line) {
+                    $plan['add'][] = ['dataset' => $dataset, 'row' => $row];
+                } elseif ($line->fingerprint() === $wanted->fingerprint()) {
+                    $plan['unchanged']++;
+                } elseif ($line->starter_fingerprint !== $line->fingerprint()) {
+                    $plan['kept'][] = ['dataset' => $dataset, 'line' => $line, 'why' => __('changed here')];
+                } else {
+                    $changed = array_values(array_filter(array_keys(self::starterAttributes($row)), fn ($f) => $line->{$f} != $wanted->{$f}));
+                    $shape = array_intersect($changed, self::SHAPE);
+
+                    if ($shape && \App\Models\IndicatorValue::where('indicator_id', $line->id)->exists()) {
+                        $plan['kept'][] = ['dataset' => $dataset, 'line' => $line, 'why' => __('figures already sent, so its form stays')];
+                    } else {
+                        $plan['update'][] = ['dataset' => $dataset, 'line' => $line, 'row' => $row, 'changed' => $changed];
+                    }
+                }
+            }
+        }
+
+        return $plan;
+    }
+
+    public function starterUpdate(string $set)
+    {
+        $body = BodyContext::currentBody();
+        abort_unless($body && isset(self::STARTERS[$set]), 404);
+
+        return view('body.indicators.starter-update', ['set' => $set, 'plan' => $this->starterPlan($body, $set)]);
+    }
+
+    public function applyStarterUpdate(string $set)
+    {
+        $body = BodyContext::currentBody();
+        abort_unless($body && isset(self::STARTERS[$set]), 404);
+        $plan = $this->starterPlan($body, $set);
+
+        DB::transaction(function () use ($plan, $body, $set) {
+            foreach ($plan['new_datasets'] as $new) {
+                $dataset = IndicatorDataset::withoutGlobalScopes()->create(['body_id' => $body->id, 'code' => $new['set']['code'], 'starter' => $set, 'name_en' => $new['set']['name_en'], 'name_fr' => $new['set']['name_fr'], 'period_type' => $new['set']['period_type'] ?? 'monthly', 'due_day' => self::STARTERS[$set]['due_day'], 'is_active' => true]);
+                foreach ($new['set']['indicators'] as $order => $row) {
+                    self::createStarterLine($dataset, $row, ($order + 1) * 10);
+                }
+            }
+
+            foreach ($plan['add'] as $add) {
+                self::createStarterLine($add['dataset'], $add['row'], (int) $add['dataset']->indicators()->max('sort_order') + 10);
+            }
+
+            foreach ($plan['update'] as $update) {
+                $attributes = self::starterAttributes($update['row']);
+                $update['line']->update($attributes + ['starter_fingerprint' => (new Indicator($attributes))->fingerprint()]);
+            }
+        });
+
+        AuditLog::log('indicator.starter_updated', IndicatorDataset::class, null, null, [
+            'set' => $set, 'datasets_added' => count($plan['new_datasets']), 'lines_added' => count($plan['add']), 'lines_updated' => count($plan['update']), 'lines_kept' => count($plan['kept']),
+        ]);
+
+        return redirect()->route('body.indicators.index')->with('success', __('Updated from the Ministry\'s set: :added lines added, :updated updated, :kept left as they are here.', [
+            'added' => count($plan['add']) + collect($plan['new_datasets'])->sum('count'), 'updated' => count($plan['update']), 'kept' => count($plan['kept']),
+        ]));
     }
 
     /**

@@ -245,6 +245,8 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             Route::get('new', [$c, 'create'])->name('create');
             Route::post('/', [$c, 'store'])->name('store');
             Route::post('starter', [$c, 'starter'])->name('starter');
+            Route::get('starter/{set}/update', [$c, 'starterUpdate'])->whereIn('set', ['chs', 'rma2-2026'])->name('starter.update');
+            Route::post('starter/{set}/update', [$c, 'applyStarterUpdate'])->whereIn('set', ['chs', 'rma2-2026'])->name('starter.apply');
             Route::get('{dataset}/edit', [$c, 'edit'])->name('edit');
             Route::put('{dataset}', [$c, 'update'])->name('update');
             Route::post('{dataset}/assign', [$c, 'assign'])->name('assign');

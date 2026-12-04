@@ -176,6 +176,10 @@ class IndicatorController extends Controller
                     'value_type' => $row['value_type'],
                     'scale' => $row['value_type'] === 'number' ? (int) ($row['scale'] ?? 0) : null,
                     'disaggregation' => $row['disaggregation'],
+                    'breakdown' => $row['disaggregation'] === 'custom' ? self::normalBreakdown($row['breakdown'] ?? []) : null,
+                    'options' => $row['value_type'] === 'option' ? ($row['options'] ?? []) : null,
+                    'frequency' => $row['frequency'] ?? 'monthly',
+                    'dhis2_code' => $row['dhis2_code'] ?? null,
                     'rule' => $row['rule'] ?? null,
                     'sort_order' => ($order + 1) * 10,
                     'is_active' => true,
@@ -219,7 +223,8 @@ class IndicatorController extends Controller
     public function storeRule(Request $request, IndicatorDataset $dataset)
     {
         $this->ownedOrAbort($dataset);
-        $ids = $dataset->indicators()->pluck('id')->all();
+        // A check compares figures; an option is not a figure.
+        $ids = $dataset->indicators()->where('value_type', '!=', 'option')->pluck('id')->all();
 
         $data = $request->validate([
             'left_indicator_id' => ['required', 'integer', Rule::in($ids)],
@@ -442,7 +447,13 @@ class IndicatorController extends Controller
 
         // Once reported, the code and the shape of a value stay: old figures are read by them.
         if ($indicator->exists && \App\Models\IndicatorValue::where('indicator_id', $indicator->id)->exists()) {
-            unset($data['code'], $data['value_type'], $data['disaggregation']);
+            unset($data['code'], $data['value_type'], $data['disaggregation'], $data['breakdown'], $data['frequency']);
+
+            // Options may be renamed or added to, never taken away: old answers are read by them.
+            $kept = array_column($data['options'] ?? [], 'code');
+            if ($indicator->value_type === 'option' && array_diff(array_column($indicator->options ?? [], 'code'), $kept)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['options' => __('Facilities have answered with these options, so each one stays. You may rename them or add more.')]);
+            }
         }
 
         $indicator->update($data);
@@ -462,15 +473,65 @@ class IndicatorController extends Controller
             'value_type' => ['required', Rule::in(Indicators::VALUE_TYPES)],
             'scale' => ['nullable', 'required_if:value_type,number', 'integer', 'min:0', 'max:'.Indicators::MAX_SCALE],
             'disaggregation' => ['required', Rule::in(Indicators::DISAGGREGATIONS)],
+            'by_sex' => ['nullable', 'boolean'],
+            'by_pregnancy' => ['nullable', 'boolean'],
+            'age_groups' => ['nullable', 'string', 'max:2000'],
+            'options' => ['nullable', 'required_if:value_type,option', 'string', 'max:4000'],
+            'frequency' => ['nullable', Rule::in(Indicators::FREQUENCIES)],
             'rule' => ['nullable', 'json'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'dhis2_code' => ['nullable', 'string', 'max:64'],
         ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as OPD.NEW.')]);
 
         $rule = $data['rule'] ?? null ? json_decode($data['rule'], true) : null;
+        $fail = fn (string $field, string $message) => throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);
 
         if ($rule !== null && (! is_array($rule) || ! is_int($rule['rule_version'] ?? null))) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['rule' => __('A rule is a JSON object with a "rule_version", such as {"rule_version": 1, "kind": "none"}.')]);
+            $fail('rule', __('A rule is a JSON object with a "rule_version", such as {"rule_version": 2, "kind": "none"}.'));
+        }
+
+        $breakdown = null;
+
+        if ($data['disaggregation'] === 'custom') {
+            try {
+                $breakdown = self::normalBreakdown(['sex' => $request->boolean('by_sex'), 'pregnancy' => $request->boolean('by_pregnancy'), 'age_groups' => self::parseAgeGroups((string) ($data['age_groups'] ?? ''))]);
+            } catch (\InvalidArgumentException $e) {
+                $fail('age_groups', $e->getMessage());
+            }
+
+            if ($errors = Indicators::breakdownErrors($breakdown)) {
+                $fail('age_groups', implode(' ', $errors));
+            }
+
+            if ($data['value_type'] !== 'integer') {
+                $fail('disaggregation', __('Only a count can be broken down its own way.'));
+            }
+        }
+
+        $options = null;
+
+        if ($data['value_type'] === 'option') {
+            $options = [];
+            foreach (preg_split('/\R/', trim((string) $data['options'])) as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                if (! preg_match('/^\s*([a-z][a-z0-9_]{0,31})\s*:\s*([^\/]+?)\s*\/\s*(.+?)\s*$/', $line, $m)) {
+                    $fail('options', __('Write each option as code: English / French, such as functional: Functional / Fonctionnel.'));
+                }
+                $options[] = ['code' => $m[1], 'name_en' => $m[2], 'name_fr' => $m[3]];
+            }
+            $codes = array_column($options, 'code');
+            if (count($codes) < Indicators::MIN_OPTIONS || count($codes) > Indicators::MAX_OPTIONS || count(array_unique($codes)) !== count($codes)) {
+                $fail('options', __('Give :min to :max options, each with its own code.', ['min' => Indicators::MIN_OPTIONS, 'max' => Indicators::MAX_OPTIONS]));
+            }
+            if ($data['disaggregation'] !== 'none') {
+                $fail('disaggregation', __('A choice of options is not broken down.'));
+            }
+        }
+
+        if ($ruleErrors = Indicators::ruleErrors($rule, $data['value_type'], $data['disaggregation'] !== 'none')) {
+            $fail('rule', __('The rule :errors', ['errors' => implode(' ', $ruleErrors)]));
         }
 
         return [
@@ -483,10 +544,74 @@ class IndicatorController extends Controller
             'value_type' => $data['value_type'],
             'scale' => $data['value_type'] === 'number' ? (int) $data['scale'] : null,
             'disaggregation' => $data['disaggregation'],
+            'breakdown' => $breakdown,
+            'options' => $options,
+            'frequency' => $data['frequency'] ?? 'monthly',
             'rule' => $rule,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active', true),
         ];
+    }
+
+    /** A custom breakdown with all three keys, so the same breakdown always hashes the same. */
+    public static function normalBreakdown(array $breakdown): array
+    {
+        return [
+            'age_groups' => array_values(array_map(fn ($g) => ['from' => $g['from'], 'key' => $g['key'], 'to' => $g['to'] ?? null], $breakdown['age_groups'] ?? [])),
+            'pregnancy' => (bool) ($breakdown['pregnancy'] ?? false),
+            'sex' => (bool) ($breakdown['sex'] ?? false),
+        ];
+    }
+
+    /**
+     * Age groups as forms print them, one per line: "0-59m", "5-14y",
+     * "18m-4y", "<15y", "15y+". The upper figure is included, as on paper:
+     * 5-14y is from 5 years to before 15.
+     *
+     * @return list<array{key: string, from: array{0: int, 1: string}, to: ?array{0: int, 1: string}}>
+     */
+    public static function parseAgeGroups(string $text): array
+    {
+        $groups = [];
+
+        foreach (preg_split('/[\r\n,;]+/', $text) as $line) {
+            $line = strtolower(str_replace([' ', '–', '—'], ['', '-', '-'], $line));
+
+            if ($line === '') {
+                continue;
+            }
+
+            // "≥50y" and ">=50y" as forms print them: 50 years and over.
+            if (preg_match('/^(≥|>=)(.+)$/u', $line, $m)) {
+                $line = $m[2].'+';
+            }
+
+            if (preg_match('/^(\d+)([dmy])\+$/', $line, $m)) {
+                $groups[] = ['key' => $m[1].$m[2].'p', 'from' => [(int) $m[1], $m[2]], 'to' => null];
+            } elseif (preg_match('/^<(\d+)([dmy])$/', $line, $m)) {
+                $groups[] = ['key' => 'lt'.$m[1].$m[2], 'from' => [0, $m[2]], 'to' => [(int) $m[1], $m[2]]];
+            } elseif (preg_match('/^(\d+)([dmy])?-(\d+)([dmy])$/', $line, $m)) {
+                $ua = $m[2] !== '' ? $m[2] : $m[4];
+                $key = $ua === $m[4] ? $m[1].'_'.$m[3].$m[4] : $m[1].$ua.'_'.$m[3].$m[4];
+                $groups[] = ['key' => $key, 'from' => [(int) $m[1], $ua], 'to' => [(int) $m[3] + 1, $m[4]]];
+            } else {
+                throw new \InvalidArgumentException(__('":line" is not an age group. Write one per line, such as 0-59m, 5-14y, 18m-4y, <15y or 15y+ (d days, m months, y years).', ['line' => $line]));
+            }
+        }
+
+        return $groups;
+    }
+
+    /** Age groups back as text for the form. */
+    public static function ageGroupsText(?array $breakdown): string
+    {
+        return collect($breakdown['age_groups'] ?? [])->map(function ($g) {
+            if ($g['to'] === null) {
+                return $g['from'][0].$g['from'][1].'+';
+            }
+
+            return $g['from'][0].$g['from'][1].'-'.($g['to'][0] - 1).$g['to'][1];
+        })->implode("\n");
     }
 
     /**
@@ -549,7 +674,7 @@ class IndicatorController extends Controller
             $header = ['Facility', 'Status'];
             foreach ($indicators as $ind) {
                 $header[] = $ind->code.' '.$ind->name_en;
-                foreach (Indicators::cells($ind->disaggregation) as $cell) {
+                foreach ($ind->cells() as $cell) {
                     $header[] = $ind->code.' '.$cell;
                 }
             }
@@ -562,8 +687,8 @@ class IndicatorController extends Controller
 
                 foreach ($indicators as $ind) {
                     $v = $values->get($ind->id);
-                    $row[] = $v ? ($v->value === null ? '('.$v->reason.')' : self::plain($v->value)) : '';
-                    foreach (Indicators::cells($ind->disaggregation) as $cell) {
+                    $row[] = $v ? ($v->option ?? ($v->value === null ? '('.$v->reason.')' : self::plain($v->value))) : '';
+                    foreach ($ind->cells() as $cell) {
                         $row[] = $v && $v->by !== null ? self::plain((string) ($v->by[$cell] ?? '')) : '';
                     }
                 }
@@ -620,12 +745,26 @@ class IndicatorController extends Controller
         $errors = [];
 
         foreach ($dataset->indicators()->where('is_active', true)->get() as $ind) {
-            $cells = Indicators::cells($ind->disaggregation);
+            // A quarterly line is filled only in a quarter's last month.
+            if (! $ind->isDue($period)) {
+                continue;
+            }
+
+            $cells = $ind->cells();
             $raw = $request->input('v.'.$ind->id);
             $missing = $request->input('missing.'.$ind->id);
 
             if ($missing === 'not_recorded' || $missing === 'not_applicable') {
                 $values[$ind->code] = ['value' => null, 'by' => null, 'reason' => $missing, 'source' => 'manual'];
+
+                continue;
+            }
+
+            if ($ind->value_type === 'option') {
+                $chosen = is_string($raw) && in_array($raw, array_column($ind->options ?? [], 'code'), true) ? $raw : null;
+                $values[$ind->code] = $chosen === null
+                    ? ['value' => null, 'by' => null, 'reason' => 'not_recorded', 'source' => 'manual']
+                    : ['value' => $chosen, 'by' => null, 'reason' => null, 'source' => 'manual'];
 
                 continue;
             }

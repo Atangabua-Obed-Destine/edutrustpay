@@ -60,62 +60,57 @@
             @if ($section !== '')
                 <h2 class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ $section }}</h2>
             @endif
-            <div class="overflow-x-auto rounded border border-rule">
-                <table class="min-w-full divide-y divide-rule text-sm">
-                    <thead class="bg-surface-sunk text-xs text-ink-muted">
-                        <tr>
-                            <th class="px-3 py-1.5 text-left font-semibold">{{ __('Data element') }}</th>
-                            <th class="px-2 py-1.5 font-semibold"></th>
-                            @foreach ($bands as $label)
-                                <th class="px-2 py-1.5 text-right font-semibold">{{ $label }}</th>
-                            @endforeach
-                            <th class="px-3 py-1.5 text-right font-semibold">{{ __('Total') }}</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-rule bg-surface">
-                        @foreach ($group as $ind)
-                            @php
-                                $t = $totals[$ind->id] ?? null;
-                                $by = $t['by'] ?? [];
-                                $rows = match ($ind->disaggregation) {
-                                    'sex_age' => array_keys($sexes),
-                                    'sex' => array_keys($sexes),
-                                    default => [null],
-                                };
-                            @endphp
-                            @foreach ($rows as $r => $sex)
-                                <tr>
-                                    @if ($r === 0)
-                                        <td class="px-3 py-1.5 align-top text-ink-soft" rowspan="{{ count($rows) }}">{{ $ind->name() }}@if ($ind->dhis2_code)<span class="block font-mono text-[11px] text-ink-muted">{{ $ind->dhis2_code }}</span>@endif</td>
-                                    @endif
-                                    <td class="px-2 py-1.5 text-xs text-ink-muted">{{ $sex !== null ? $sexes[$sex] : '' }}</td>
-                                    @foreach (array_keys($bands) as $band)
-                                        <td class="px-2 py-1.5 text-right tabular-nums">
-                                            @if ($ind->disaggregation === 'sex_age')
-                                                {{ $show($by[$sex.'.'.$band] ?? null) }}
-                                            @elseif ($ind->disaggregation === 'age' && $r === 0)
-                                                {{ $show($by[$band] ?? null) }}
+            <div class="divide-y divide-rule rounded border border-rule bg-surface text-sm">
+                @foreach ($group as $ind)
+                    @php
+                        $t = $totals[$ind->id] ?? null;
+                        $by = $t['by'] ?? [];
+                        $grid = $ind->grid();
+                    @endphp
+                    <div class="px-3 py-2">
+                        <div class="flex flex-wrap items-baseline justify-between gap-2">
+                            <p class="text-ink-soft">
+                                {{ $ind->name() }}
+                                @if ($ind->dhis2_code)<span class="ml-1 font-mono text-[11px] text-ink-muted">{{ $ind->dhis2_code }}</span>@endif
+                                @if (! $ind->isDue($period))<span class="ml-1 text-xs text-ink-muted">· {{ __('quarterly: not due this month') }}</span>@elseif (($ind->frequency ?? 'monthly') === 'quarterly')<span class="ml-1 text-xs text-ink-muted">· {{ __('for the quarter') }}</span>@endif
+                            </p>
+                            <p class="font-semibold tabular-nums">
+                                @if ($ind->value_type === 'option')
+                                    <span class="text-xs font-normal text-ink-soft">
+                                        @forelse ($t['options'] ?? [] as $code => $n)
+                                            {{ $ind->optionName($code) }} <span class="font-semibold text-ink">{{ $n }}</span>@if (! $loop->last) · @endif
+                                        @empty — @endforelse
+                                    </span>
+                                @elseif ($ind->value_type === 'number')
+                                    <span class="text-xs font-normal text-ink-muted">{{ __('per facility') }}</span>
+                                @else
+                                    {{ $t ? $show($t['total']) : '' }}
+                                @endif
+                            </p>
+                        </div>
+                        @if ($grid['cols'] && $ind->value_type === 'integer')
+                            <div class="mt-1 overflow-x-auto">
+                                <table class="text-xs">
+                                    <tr class="text-ink-muted">
+                                        @if (count($grid['rows']) > 1)<td class="pr-2"></td>@endif
+                                        @foreach ($grid['cols'] as $label)<td class="px-2 text-right">{{ $label }}</td>@endforeach
+                                        @if (count($grid['rows']) > 1)<td class="px-2 text-right">{{ __('Total') }}</td>@endif
+                                    </tr>
+                                    @foreach ($grid['rows'] as $row => $rowLabel)
+                                        @php $cellsHere = array_map(fn ($col) => ($grid['key'])((string) $row, (string) $col), array_keys($grid['cols'])); @endphp
+                                        <tr>
+                                            @if (count($grid['rows']) > 1)<td class="pr-2 text-ink-muted">{{ $rowLabel }}</td>@endif
+                                            @foreach ($cellsHere as $cell)<td class="px-2 text-right tabular-nums">{{ $show($by[$cell] ?? null) }}</td>@endforeach
+                                            @if (count($grid['rows']) > 1)
+                                                <td class="px-2 text-right tabular-nums">{{ $by ? $show(collect($cellsHere)->reduce(fn ($c, $k) => bcadd($c, (string) ($by[$k] ?? '0'), 6), '0')) : '' }}</td>
                                             @endif
-                                        </td>
+                                        </tr>
                                     @endforeach
-                                    <td class="px-3 py-1.5 text-right font-semibold tabular-nums">
-                                        @if ($ind->disaggregation === 'sex' || $ind->disaggregation === 'sex_age')
-                                            @php
-                                                $sum = $ind->disaggregation === 'sex' ? ($by[$sex] ?? null) : collect(array_keys($bands))->reduce(fn ($c, $b) => isset($by[$sex.'.'.$b]) ? bcadd($c ?? '0', (string) $by[$sex.'.'.$b], 6) : $c, null);
-                                            @endphp
-                                            <span class="font-normal">{{ $show($sum) }}</span>
-                                            @if ($r === count($rows) - 1)<span class="block border-t border-rule">{{ $t ? $show($t['total']) : '' }}</span>@endif
-                                        @elseif ($ind->value_type === 'number')
-                                            <span class="text-xs font-normal text-ink-muted">{{ __('per facility') }}</span>
-                                        @else
-                                            {{ $t ? $show($t['total']) : '' }}
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                        @endforeach
-                    </tbody>
-                </table>
+                                </table>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
             </div>
         </section>
     @endforeach

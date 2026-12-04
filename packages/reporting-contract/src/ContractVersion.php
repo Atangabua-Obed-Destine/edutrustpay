@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.6';
+    public const CURRENT = '1.7';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -36,6 +36,9 @@ final class ContractVersion
 
     /** Indicators a body defines, and the signed catalogue request. */
     public const INDICATORS_FROM = '1.6';
+
+    /** Indicators broken down their own way, options, quarterly lines, registered rule kinds. */
+    public const BREAKDOWNS_FROM = '1.7';
 
     public static function supports(string $version): bool
     {

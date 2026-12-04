@@ -1,21 +1,21 @@
 {
     "name": "health-indicators",
     "description": "A mission hospital reporting its assigned indicators (1.6): CHS-MONTHLY complete with sex and sex-by-age breakdowns and a decimal rate, GF-MALARIA partial with a value not recorded.",
-    "contract_version": "1.6",
+    "contract_version": "1.7",
     "signing": {
         "note": "The secret below is a published test vector, not a credential.",
         "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
         "timestamp": "2026-09-02T08:15:00Z",
         "signature_base": "timestamp . \".\" . canonical_json",
-        "signature": "sha256=0556e317913689464af2d3a80e697afb63b7d17334548801b22887a4e1361803"
+        "signature": "sha256=df21639b61d169e644887673e0dab405111d9bbfd40d85d2ff1e3b959340d95c"
     },
     "expected_warnings": [],
-    "canonical_json": "{\"capabilities\":[\"indicators\"],\"contract_version\":\"1.6\",\"currency\":\"XAF\",\"generated_at\":\"2026-12-01T03:10:00Z\",\"institution_ref\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"operational\":{\"indicators\":{\"catalogue_version\":\"sha256:04eaa85c7ad8205e6a1a41cdd877e161c9527cee32762fe65e6a840dff77202c\",\"datasets\":{\"CHS-MONTHLY\":{\"status\":\"complete\",\"values\":{\"FIN.OCCUPANCY\":{\"by\":null,\"reason\":null,\"source\":\"auto\",\"value\":\"72.4\"},\"HIV.TESTED\":{\"by\":{\"f\":50,\"m\":31,\"x\":2},\"reason\":null,\"source\":\"auto\",\"value\":83},\"OPD.NEW\":{\"by\":{\"f.15_24\":71,\"f.1_4\":57,\"f.25_59\":112,\"f.5_14\":52,\"f.60p\":36,\"f.lt1\":19,\"f.unknown\":0,\"m.15_24\":39,\"m.1_4\":61,\"m.25_59\":88,\"m.5_14\":48,\"m.60p\":31,\"m.lt1\":22,\"m.unknown\":0,\"x.15_24\":0,\"x.1_4\":0,\"x.25_59\":0,\"x.5_14\":0,\"x.60p\":0,\"x.lt1\":0,\"x.unknown\":4},\"reason\":null,\"source\":\"auto\",\"value\":640}}},\"GF-MALARIA\":{\"status\":\"partial\",\"values\":{\"GF.MAL.LLIN\":{\"by\":null,\"reason\":\"not_recorded\",\"source\":\"manual\",\"value\":null},\"GF.MAL.U5CASES\":{\"by\":{\"f\":22,\"m\":25,\"x\":0},\"reason\":null,\"source\":\"auto\",\"value\":47}}}}}},\"period\":\"2026-11\",\"sequence\":1,\"status\":\"final\"}",
+    "canonical_json": "{\"capabilities\":[\"indicators\"],\"contract_version\":\"1.7\",\"currency\":\"XAF\",\"generated_at\":\"2026-12-01T03:10:00Z\",\"institution_ref\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"operational\":{\"indicators\":{\"catalogue_version\":\"sha256:04eaa85c7ad8205e6a1a41cdd877e161c9527cee32762fe65e6a840dff77202c\",\"datasets\":{\"CHS-MONTHLY\":{\"status\":\"complete\",\"values\":{\"FIN.OCCUPANCY\":{\"by\":null,\"reason\":null,\"source\":\"auto\",\"value\":\"72.4\"},\"HIV.TESTED\":{\"by\":{\"f\":50,\"m\":31,\"x\":2},\"reason\":null,\"source\":\"auto\",\"value\":83},\"OPD.NEW\":{\"by\":{\"f.15_24\":71,\"f.1_4\":57,\"f.25_59\":112,\"f.5_14\":52,\"f.60p\":36,\"f.lt1\":19,\"f.unknown\":0,\"m.15_24\":39,\"m.1_4\":61,\"m.25_59\":88,\"m.5_14\":48,\"m.60p\":31,\"m.lt1\":22,\"m.unknown\":0,\"x.15_24\":0,\"x.1_4\":0,\"x.25_59\":0,\"x.5_14\":0,\"x.60p\":0,\"x.lt1\":0,\"x.unknown\":4},\"reason\":null,\"source\":\"auto\",\"value\":640}}},\"GF-MALARIA\":{\"status\":\"partial\",\"values\":{\"GF.MAL.LLIN\":{\"by\":null,\"reason\":\"not_recorded\",\"source\":\"manual\",\"value\":null},\"GF.MAL.U5CASES\":{\"by\":{\"f\":22,\"m\":25,\"x\":0},\"reason\":null,\"source\":\"auto\",\"value\":47}}}}}},\"period\":\"2026-11\",\"sequence\":1,\"status\":\"final\"}",
     "payload": {
         "capabilities": [
             "indicators"
         ],
-        "contract_version": "1.6",
+        "contract_version": "1.7",
         "currency": "XAF",
         "generated_at": "2026-12-01T03:10:00Z",
         "institution_ref": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",

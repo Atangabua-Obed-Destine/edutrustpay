@@ -125,7 +125,7 @@
                             <tr class="{{ $ind->is_active ? '' : 'opacity-50' }}">
                                 <td class="px-4 py-2 font-mono text-xs text-ink-muted">{{ $ind->code }}</td>
                                 <td class="px-4 py-2 text-ink-soft">{{ $ind->name() }}@if ($ind->value_type === 'number') <span class="text-xs text-ink-muted">({{ __(':n decimals', ['n' => $ind->scale]) }})</span>@endif</td>
-                                <td class="px-4 py-2 text-ink-muted">{{ ['none' => '—', 'sex' => __('sex'), 'age' => __('age'), 'sex_age' => __('sex and age')][$ind->disaggregation] }}</td>
+                                <td class="px-4 py-2 text-ink-muted">{{ $ind->breakdownText() }}@if (($ind->frequency ?? 'monthly') === 'quarterly') <span class="text-xs">· {{ __('quarterly') }}</span>@endif</td>
                                 <td class="px-4 py-2 text-xs text-ink-muted">{{ ($ind->rule['kind'] ?? 'none') === 'none' ? __('typed in') : __('from the records') }}</td>
                                 <td class="px-4 py-2 text-right">
                                     @if ($owned && auth()->user()->can('indicator.manage'))
@@ -162,7 +162,7 @@
             </ul>
         @endif
         @if ($owned && auth()->user()->can('indicator.manage') && $dataset->indicators->count() > 1)
-            @php $options = $dataset->indicators->mapWithKeys(fn ($i) => [$i->id => $i->code.' · '.$i->name()])->all(); @endphp
+            @php $options = $dataset->indicators->where('value_type', '!=', 'option')->mapWithKeys(fn ($i) => [$i->id => $i->code.' · '.$i->name()])->all(); @endphp
             <form method="POST" action="{{ route('body.indicators.rules.store', $dataset) }}" class="mt-3 flex flex-wrap items-end gap-2 text-sm">
                 @csrf
                 <x-select name="left_indicator_id" :options="$options" class="max-w-xs" />

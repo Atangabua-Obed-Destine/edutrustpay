@@ -11,6 +11,7 @@ use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\User;
 use EdutrustPay\Contract\Canonical;
+use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,14 @@ class IndicatorService
      */
     public function catalogueFor(Institution $institution): array
     {
-        $datasets = $this->datasetsFor($institution)->map(fn (IndicatorDataset $d) => [
+        // A dataset using what arrived in 1.7 (own breakdowns, options,
+        // quarterly lines, registered rule kinds) goes only to an institution
+        // recorded at 1.7 or later: an older one could not read it.
+        $modern = version_compare((string) ($institution->contract_version ?: '1.0'), ContractVersion::BREAKDOWNS_FROM, '>=');
+
+        $datasets = $this->datasetsFor($institution)
+            ->filter(fn (IndicatorDataset $d) => $modern || ! $d->indicators->contains(fn ($i) => Indicators::needsBreakdownsVersion($i->toCatalogue())))
+            ->map(fn (IndicatorDataset $d) => [
             'code' => $d->code,
             'indicators' => $d->indicators->map->toCatalogue()->values()->all(),
             'name_en' => $d->name_en,
@@ -124,9 +132,29 @@ class IndicatorService
                     continue;
                 }
 
+                if (! Indicators::isDue($indicator['frequency'] ?? 'monthly', (string) ($payload['period'] ?? ''))) {
+                    $errors[] = sprintf('%s is quarterly: it is sent only in March, June, September and December.', $where);
+
+                    continue;
+                }
+
                 $value = $entry['value'] ?? null;
 
                 if ($value === null) {
+                    continue;
+                }
+
+                if ($indicator['value_type'] === 'option') {
+                    if (! in_array($value, array_column($indicator['options'] ?? [], 'code'), true)) {
+                        $errors[] = sprintf('%s is one of %s.', $where, implode(', ', array_column($indicator['options'] ?? [], 'code')));
+                    }
+
+                    continue;
+                }
+
+                if (Indicators::isOption($value)) {
+                    $errors[] = sprintf('%s is a figure, not an option.', $where);
+
                     continue;
                 }
 
@@ -144,13 +172,19 @@ class IndicatorService
 
                 $by = $entry['by'] ?? null;
                 $expected = $indicator['disaggregation'];
+                $cells = Indicators::cells($expected, $indicator['breakdown'] ?? null);
+                $sent = array_map('strval', array_keys((array) $by));
+                sort($sent);
+                $want = $cells;
+                sort($want);
+                $words = $expected === 'custom' ? 'its own cells ('.implode(', ', $cells).')' : str_replace('_', ' and ', $expected);
 
                 if ($expected === 'none' && $by !== null) {
                     $errors[] = sprintf('%s has no breakdown.', $where);
                 } elseif ($expected !== 'none' && $by === null) {
-                    $errors[] = sprintf('%s needs its breakdown by %s.', $where, str_replace('_', ' and ', $expected));
-                } elseif ($by !== null && Indicators::disaggregationOf(array_map('strval', array_keys((array) $by))) !== $expected) {
-                    $errors[] = sprintf('%s is broken down by %s, not as sent.', $where, str_replace('_', ' and ', $expected));
+                    $errors[] = sprintf('%s needs its breakdown by %s.', $where, $words);
+                } elseif ($by !== null && $sent !== $want) {
+                    $errors[] = sprintf('%s is broken down by %s, not as sent.', $where, $words);
                 }
             }
         }
@@ -245,10 +279,13 @@ class IndicatorService
                     continue;
                 }
 
+                $isOption = $indicator->value_type === 'option';
+
                 IndicatorValue::create([
                     'indicator_submission_id' => $submission->id,
                     'indicator_id' => $indicator->id,
-                    'value' => $entry['value'] === null ? null : (string) $entry['value'],
+                    'value' => $entry['value'] === null || $isOption ? null : (string) $entry['value'],
+                    'option' => $isOption && $entry['value'] !== null ? (string) $entry['value'] : null,
                     'by' => $entry['by'],
                     'reason' => $entry['value'] === null ? ($entry['reason'] ?? 'not_recorded') : null,
                     'source' => $entry['source'] ?? 'manual',
@@ -386,7 +423,7 @@ class IndicatorService
             foreach ($submission->values as $value) {
                 $indicator = $indicators->get($value->indicator_id);
 
-                if (! $indicator || $value->value === null) {
+                if (! $indicator || ! $value->isPresent()) {
                     continue;
                 }
 
@@ -396,7 +433,8 @@ class IndicatorService
                     continue;
                 }
 
-                $row = ['dataElement' => $indicator->dhis2_code, 'period' => $dhisPeriod, 'orgUnit' => $institution->dhis2_code];
+                // A quarterly line covers the quarter: DHIS2 names it 2026Q4.
+                $row = ['dataElement' => $indicator->dhis2_code, 'period' => ($indicator->frequency ?? 'monthly') === 'quarterly' ? substr($period, 0, 4).'Q'.intdiv((int) substr($period, 5, 2) + 2, 3) : $dhisPeriod, 'orgUnit' => $institution->dhis2_code];
 
                 if ($value->by) {
                     foreach ($value->by as $cell => $cellValue) {
@@ -411,7 +449,7 @@ class IndicatorService
                         $rows[] = $row + ['categoryOptionCombo' => $coc, 'value' => $plain($cellValue)];
                     }
                 } else {
-                    $rows[] = $row + ['categoryOptionCombo' => $dataset->dhis2Coc(null), 'value' => $plain($value->value)];
+                    $rows[] = $row + ['categoryOptionCombo' => $dataset->dhis2Coc(null), 'value' => $value->option ?? $plain($value->value)];
                 }
             }
         }
@@ -440,6 +478,15 @@ class IndicatorService
         $totals = [];
 
         foreach ($values as $indicatorId => $rows) {
+            // An option is counted, not added: how many said "functional".
+            $chosen = $rows->whereNotNull('option');
+
+            if ($chosen->isNotEmpty()) {
+                $totals[$indicatorId] = ['total' => null, 'by' => null, 'options' => $chosen->countBy('option')->all(), 'reported' => $chosen->count(), 'missing' => $rows->count() - $chosen->count()];
+
+                continue;
+            }
+
             $present = $rows->whereNotNull('value');
             $total = $present->isEmpty() ? null : $present->reduce(fn ($carry, $r) => bcadd($carry, (string) $r->value, 6), '0');
 
@@ -450,7 +497,7 @@ class IndicatorService
                 }
             }
 
-            $totals[$indicatorId] = ['total' => $total, 'by' => $by, 'reported' => $present->count(), 'missing' => $rows->count() - $present->count()];
+            $totals[$indicatorId] = ['total' => $total, 'by' => $by, 'options' => null, 'reported' => $present->count(), 'missing' => $rows->count() - $present->count()];
         }
 
         return $totals;

@@ -48,9 +48,15 @@
                     @foreach ($group as $ind)
                         @php
                             $saved = $values->get($ind->id);
-                            $cells = \EdutrustPay\Contract\Indicators::cells($ind->disaggregation);
-                            $missing = old('missing.'.$ind->id, $saved && $saved->value === null ? $saved->reason : '');
+                            $cells = $ind->cells();
+                            $missing = old('missing.'.$ind->id, $saved && ! $saved->isPresent() ? $saved->reason : '');
+                            $grid = $ind->grid();
+                            $cellValue = fn (string $cell) => old('v.'.$ind->id.'.'.$cell, $saved && $saved->by ? $plain((string) ($saved->by[$cell] ?? '')) : '');
                         @endphp
+                        @if (! $ind->isDue($period))
+                            <p class="text-sm text-ink-muted"><span class="font-medium text-ink-soft">{{ $ind->name() }}</span> · {{ __('quarterly: filled in March, June, September and December') }}</p>
+                            @continue
+                        @endif
                         <div>
                             <div class="flex flex-wrap items-baseline justify-between gap-2">
                                 <label class="text-sm font-medium text-ink" for="v-{{ $ind->id }}">{{ $ind->name() }}</label>
@@ -62,31 +68,37 @@
                             </div>
                             @error('v.'.$ind->id)<p class="text-xs text-rose-700">{{ $message }}</p>@enderror
 
-                            @if ($cells === [])
+                            @if ($ind->value_type === 'option')
+                                <select id="v-{{ $ind->id }}" name="v[{{ $ind->id }}]" class="mt-1 {{ $input }} sm:max-w-xs">
+                                    <option value="">—</option>
+                                    @foreach ($ind->options ?? [] as $option)
+                                        <option value="{{ $option['code'] }}" @selected(old('v.'.$ind->id, $saved?->option) === $option['code'])>{{ $ind->optionName($option['code']) }}</option>
+                                    @endforeach
+                                </select>
+                            @elseif ($cells === [])
                                 <input id="v-{{ $ind->id }}" name="v[{{ $ind->id }}]" inputmode="{{ $ind->value_type === 'integer' ? 'numeric' : 'decimal' }}"
                                        value="{{ old('v.'.$ind->id, $saved ? $plain($saved->value) : '') }}" class="mt-1 {{ $input }} sm:max-w-[10rem]">
-                            @elseif ($ind->disaggregation === 'sex_age')
+                            @elseif (count($grid['rows']) > 1)
                                 <div class="mt-1 overflow-x-auto">
                                     <table class="text-xs">
-                                        <tr class="text-ink-muted"><td></td>@foreach ($bands as $label)<td class="px-1 text-center">{{ $label }}</td>@endforeach</tr>
-                                        @foreach ($sexes as $s => $sexLabel)
+                                        <tr class="text-ink-muted"><td></td>@foreach ($grid['cols'] as $label)<td class="px-1 text-center">{{ $label }}</td>@endforeach</tr>
+                                        @foreach ($grid['rows'] as $row => $rowLabel)
                                             <tr>
-                                                <td class="pr-2 text-ink-muted">{{ $sexLabel }}</td>
-                                                @foreach (array_keys($bands) as $band)
-                                                    <td class="px-0.5 py-0.5"><input name="v[{{ $ind->id }}][{{ $s }}.{{ $band }}]" inputmode="numeric" class="{{ $input }} w-14 min-w-[3.5rem]"
-                                                        value="{{ old('v.'.$ind->id.'.'.$s.'.'.$band, $saved && $saved->by ? $plain((string) ($saved->by[$s.'.'.$band] ?? '')) : '') }}"></td>
+                                                <td class="pr-2 text-ink-muted">{{ $rowLabel }}</td>
+                                                @foreach (array_keys($grid['cols']) as $col)
+                                                    @php $cell = ($grid['key'])($row, $col); @endphp
+                                                    <td class="px-0.5 py-0.5"><input name="v[{{ $ind->id }}][{{ $cell }}]" inputmode="numeric" class="{{ $input }} w-14 min-w-[3.5rem]" aria-label="{{ $rowLabel }}, {{ $grid['cols'][$col] }}" value="{{ $cellValue($cell) }}"></td>
                                                 @endforeach
                                             </tr>
                                         @endforeach
                                     </table>
                                 </div>
                             @else
-                                @php $labels = $ind->disaggregation === 'sex' ? $sexes : $bands; @endphp
                                 <div class="mt-1 flex flex-wrap gap-2">
-                                    @foreach ($labels as $key => $label)
+                                    @foreach ($grid['cols'] as $col => $label)
+                                        @php $cell = ($grid['key'])(array_key_first($grid['rows']), (string) $col); @endphp
                                         <label class="text-xs text-ink-muted">{{ $label }}
-                                            <input name="v[{{ $ind->id }}][{{ $key }}]" inputmode="numeric" class="mt-0.5 block {{ $input }} w-20"
-                                                   value="{{ old('v.'.$ind->id.'.'.$key, $saved && $saved->by ? $plain((string) ($saved->by[$key] ?? '')) : '') }}">
+                                            <input name="v[{{ $ind->id }}][{{ $cell }}]" inputmode="numeric" class="mt-0.5 block {{ $input }} w-20" value="{{ $cellValue($cell) }}">
                                         </label>
                                     @endforeach
                                 </div>

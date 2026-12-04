@@ -576,7 +576,7 @@ final class Validator
             if (version_compare($version, ContractVersion::INDICATORS_FROM, '<')) {
                 $this->errors[] = sprintf('operational.indicators arrived in contract %s; this report says %s.', ContractVersion::INDICATORS_FROM, $version);
             } else {
-                $this->checkIndicators($operational['indicators']);
+                $this->checkIndicators($operational['indicators'], version_compare($version, ContractVersion::BREAKDOWNS_FROM, '>='));
             }
         }
 
@@ -600,7 +600,7 @@ final class Validator
      *
      * @param  mixed  $block
      */
-    private function checkIndicators($block): void
+    private function checkIndicators($block, bool $breakdowns = false): void
     {
         if (! is_array($block) || ! is_string($block['catalogue_version'] ?? null) || preg_match('/^sha256:[0-9a-f]{64}$/', $block['catalogue_version']) !== 1
             || ! is_array($block['datasets'] ?? null)) {
@@ -646,6 +646,14 @@ final class Validator
                     continue;
                 }
 
+                if ($breakdowns && Indicators::isOption($value)) {
+                    if (($entry['reason'] ?? null) !== null || $by !== null) {
+                        $this->errors[] = sprintf('%s is an option, so it has no reason and no breakdown.', $where);
+                    }
+
+                    continue;
+                }
+
                 if (! Indicators::isValue($value) || ($entry['reason'] ?? null) !== null) {
                     $this->errors[] = sprintf('%s must be a whole number or a decimal string, never negative, never a float, with no reason.', $where);
 
@@ -656,7 +664,10 @@ final class Validator
                     continue;
                 }
 
-                if (! is_array($by) || Indicators::disaggregationOf(array_map('strval', array_keys($by))) === null) {
+                $keys = is_array($by) ? array_map('strval', array_keys($by)) : [];
+                $custom = $breakdowns && is_array($by) && is_int($value) && Indicators::isCustomSet($keys);
+
+                if (! is_array($by) || (Indicators::disaggregationOf($keys) === null && ! $custom)) {
                     $this->errors[] = sprintf('%s: a breakdown must have every cell of one disaggregation.', $where);
 
                     continue;

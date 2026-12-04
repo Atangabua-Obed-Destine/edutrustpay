@@ -313,7 +313,7 @@ $operational = [
             'type' => 'object',
             'additionalProperties' => false,
             'required' => ['catalogue_version', 'datasets'],
-            'description' => 'Since 1.6. Values of the indicators the body assigned, dataset by dataset, against the catalogue version they were filled with. Missing is null with a reason, never zero. A breakdown has every cell of one disaggregation and adds up to the value.',
+            'description' => 'Since 1.6. Values of the indicators the body assigned, dataset by dataset, against the catalogue version they were filled with. Missing is null with a reason, never zero. A breakdown has every cell of one disaggregation and adds up to the value. Since 1.7: custom breakdowns, option values, and quarterly lines sent only in a quarter\'s last month.',
             'properties' => [
                 'catalogue_version' => ['type' => 'string', 'pattern' => '^sha256:[0-9a-f]{64}$'],
                 'datasets' => [
@@ -331,8 +331,8 @@ $operational = [
                                     'additionalProperties' => false,
                                     'required' => ['value', 'by', 'reason', 'source'],
                                     'properties' => [
-                                        'value' => ['oneOf' => [['type' => 'integer', 'minimum' => 0], ['type' => 'string', 'pattern' => '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'], ['type' => 'null']]],
-                                        'by' => ['type' => ['object', 'null'], 'description' => 'Keys: m|f|x, lt1|1_4|5_14|15_24|25_59|60p|unknown, or both as m.lt1.'],
+                                        'value' => ['oneOf' => [['type' => 'integer', 'minimum' => 0], ['type' => 'string', 'pattern' => '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'], ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_]{0,31}$', 'description' => 'Since 1.7: an option code.'], ['type' => 'null']]],
+                                        'by' => ['type' => ['object', 'null'], 'description' => 'Keys: m|f|x, lt1|1_4|5_14|15_24|25_59|60p|unknown, or both as m.lt1. Since 1.7 also the indicator\'s own cells (sex.age_group.pregnancy, such as f.15_24y.p), as its catalogue lists them.'],
                                         'reason' => ['enum' => [null, 'not_recorded', 'not_applicable']],
                                         'source' => ['enum' => ['auto', 'manual']],
                                     ],

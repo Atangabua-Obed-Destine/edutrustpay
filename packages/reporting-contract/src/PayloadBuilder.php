@@ -897,8 +897,12 @@ final class PayloadBuilder
 
                     $partial = true;
                 } else {
-                    if (! Indicators::isValue($value) || $reason !== null) {
-                        throw new ContractException(sprintf('%s needs a whole number or a decimal string, never negative, never a float, and no reason.', $where));
+                    if (Indicators::isOption($value)) {
+                        if ($reason !== null || $by !== null) {
+                            throw new ContractException(sprintf('%s is an option, so it has no reason and no breakdown.', $where));
+                        }
+                    } elseif (! Indicators::isValue($value) || $reason !== null) {
+                        throw new ContractException(sprintf('%s needs a whole number, a decimal string or an option code, never negative, never a float, and no reason.', $where));
                     }
 
                     if ($by !== null) {
@@ -930,8 +934,13 @@ final class PayloadBuilder
      */
     private static function assertBreakdown($by, int|string $value, string $where): void
     {
-        if (! is_array($by) || Indicators::disaggregationOf(array_map('strval', array_keys($by))) === null) {
-            throw new ContractException(sprintf('%s: a breakdown must have every cell of one disaggregation (sex, age or sex_age), with "x" and "unknown" for what was not recorded.', $where));
+        $keys = is_array($by) ? array_map('strval', array_keys($by)) : [];
+        // Since 1.7 a breakdown may be the indicator's own ("custom"): whole
+        // numbers in cells such as "f.15_24y.p"; which cells, the catalogue says.
+        $custom = is_array($by) && is_int($value) && Indicators::isCustomSet($keys);
+
+        if (! is_array($by) || (Indicators::disaggregationOf($keys) === null && ! $custom)) {
+            throw new ContractException(sprintf('%s: a breakdown must have every cell of one disaggregation (sex, age or sex_age, or its own since 1.7), with "x" and "unknown" for what was not recorded.', $where));
         }
 
         foreach ($by as $cell => $cellValue) {

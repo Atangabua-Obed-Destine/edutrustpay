@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\VerifyInstitutionSignature as Sig;
 use App\Models\Body;
 use App\Models\IndicatorDataset;
+use App\Models\IndicatorDatasetAssignment;
 use App\Models\IndicatorSubmission;
 use App\Models\Institution;
 use App\Models\InstitutionCredential;
@@ -271,6 +272,149 @@ class IndicatorsTest extends TestCase
         // The report for one facility only.
         $this->get(route('body.indicators.report', ['dataset' => $chs, 'period' => '2026-11', 'unit' => 'i'.$this->hospital->id]))->assertOk()
             ->assertSee('St Blaise Hospital')->assertSee('Reporting rate 0 of 1');
+    }
+
+    public function test_age_groups_are_read_as_forms_print_them(): void
+    {
+        $c = \App\Http\Controllers\Body\IndicatorController::class;
+
+        $this->assertSame([
+            ['key' => '0_59m', 'from' => [0, 'm'], 'to' => [60, 'm']],
+            ['key' => '5_14y', 'from' => [5, 'y'], 'to' => [15, 'y']],
+            ['key' => '15yp', 'from' => [15, 'y'], 'to' => null],
+        ], $c::parseAgeGroups("0-59m\n5-14y\n15y+"));
+        $this->assertSame(['lt18m', '18m_4y', '50yp'], array_column($c::parseAgeGroups('<18m, 18m-4y, ≥50y'), 'key'));
+        $this->assertSame("0m-59m\n5y-14y\n15y+", $c::ageGroupsText(['age_groups' => $c::parseAgeGroups("0-59m\n5-14y\n15y+")]));
+        $this->assertSame([], \EdutrustPay\Contract\Indicators::breakdownErrors(['sex' => false, 'pregnancy' => false, 'age_groups' => $c::parseAgeGroups('<18m, 18m-4y, 5y-9y, 10y+')]));
+
+        $this->expectException(\InvalidArgumentException::class);
+        $c::parseAgeGroups('five to fourteen');
+    }
+
+    /** An RMA-style dataset built on the form: its own ages by sex, a choice, a quarterly line. */
+    private function rmaDataset(): IndicatorDataset
+    {
+        $this->as('education_secretary');
+        $this->post(route('body.indicators.store'), ['code' => 'RMA2', 'name_en' => 'Monthly activity report', 'name_fr' => 'Rapport mensuel', 'is_active' => '1'])->assertRedirect();
+        $rma = IndicatorDataset::withoutGlobalScopes()->where('code', 'RMA2')->sole();
+
+        $this->post(route('body.indicators.indicators.store', $rma), [
+            'code' => 'RMA.CONS', 'name_en' => 'New consultations', 'name_fr' => 'Nouvelles consultations', 'value_type' => 'integer',
+            'disaggregation' => 'custom', 'by_sex' => '1', 'by_pregnancy' => '0', 'age_groups' => "0-59m\n5-14y\n15y+", 'frequency' => 'monthly',
+            'rule' => '{"rule_version": 2, "kind": "consultations", "case": "new"}',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('body.indicators.indicators.store', $rma), [
+            'code' => 'RMA.LAB', 'name_en' => 'Laboratory', 'name_fr' => 'Laboratoire', 'value_type' => 'option', 'disaggregation' => 'none',
+            'options' => "functional: Functional / Fonctionnel\nnot_functional: Not functional / Non fonctionnel", 'frequency' => 'monthly',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $this->post(route('body.indicators.indicators.store', $rma), [
+            'code' => 'RMA.ART', 'name_en' => 'On antiretrovirals', 'name_fr' => 'Sous ARV', 'value_type' => 'integer', 'disaggregation' => 'sex', 'frequency' => 'quarterly',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // A rule the registry does not know, or a breakdown with a gap, is refused with the reason.
+        $this->post(route('body.indicators.indicators.store', $rma), ['code' => 'RMA.X', 'name_en' => 'x', 'name_fr' => 'x', 'value_type' => 'integer', 'disaggregation' => 'none', 'rule' => '{"rule_version": 2, "kind": "guess"}'])
+            ->assertSessionHasErrors(['rule' => 'The rule has an unknown rule kind "guess".']);
+        $this->post(route('body.indicators.indicators.store', $rma), ['code' => 'RMA.Y', 'name_en' => 'y', 'name_fr' => 'y', 'value_type' => 'integer', 'disaggregation' => 'custom', 'age_groups' => "0-4y\n6y+"])
+            ->assertSessionHasErrors('age_groups');
+
+        IndicatorDatasetAssignment::create(['indicator_dataset_id' => $rma->id, 'body_id' => $this->body->id]);
+
+        $this->get(route('body.indicators.indicators.create', $rma))->assertOk()->assertSee('Its own breakdown')->assertSee('antenatal_visits');
+        $this->get(route('body.indicators.indicators.edit', [$rma, $rma->indicators()->where('code', 'RMA.CONS')->sole()]))->assertOk()->assertSee("0m-59m\n5y-14y\n15y+", false);
+        $this->get(route('body.indicators.show', $rma))->assertOk()->assertSee('sex and age')->assertSee('one of 2 options')->assertSee('quarterly');
+
+        return $rma->fresh();
+    }
+
+    private function rmaReport(string $version, string $period, array $values): array
+    {
+        return PayloadBuilder::for($this->hospital->uuid, $period)
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->indicators($version, ['RMA2' => $values])
+            ->build();
+    }
+
+    public function test_a_1_7_dataset_reaches_only_an_institution_at_1_7_and_its_report_is_checked(): void
+    {
+        $rma = $this->rmaDataset();
+        $this->assertSame(['0_59m', '5_14y', '15yp'], array_column($rma->indicators->firstWhere('code', 'RMA.CONS')->breakdown['age_groups'], 'key'));
+
+        $this->hospital->update(['contract_version' => '1.6']);
+        $this->assertSame([], $this->pullCatalogue()['datasets'], 'A 1.6 system could not read it.');
+
+        $this->hospital->update(['contract_version' => '1.7']);
+        $catalogue = $this->pullCatalogue();
+        $this->assertSame([], Indicators::catalogueErrors($catalogue['datasets']));
+        $served = collect($catalogue['datasets'][0]['indicators'])->keyBy('code');
+        $this->assertSame('quarterly', $served['RMA.ART']['frequency']);
+        $this->assertSame(['functional', 'not_functional'], array_column($served['RMA.LAB']['options'], 'code'));
+        $this->assertCount(12, Indicators::cells('custom', $served['RMA.CONS']['breakdown']));
+        $this->assertArrayNotHasKey('frequency', $served['RMA.CONS'], 'Monthly is the default and is left out.');
+
+        $cons = array_fill_keys(Indicators::cells('custom', $served['RMA.CONS']['breakdown']), 0);
+        $cons['f.15yp'] = 30;
+        $cons['m.0_59m'] = 12;
+        $good = ['RMA.CONS' => ['value' => 42, 'by' => $cons, 'reason' => null, 'source' => 'auto'], 'RMA.LAB' => ['value' => 'functional', 'by' => null, 'reason' => null, 'source' => 'manual']];
+
+        // The quarterly line in November is refused; a choice not on the list too.
+        $this->send($this->rmaReport($catalogue['catalogue_version'], '2026-11', $good + ['RMA.ART' => ['value' => 5, 'by' => ['m' => 2, 'f' => 3, 'x' => 0], 'reason' => null, 'source' => 'manual']]))
+            ->assertStatus(422)->assertSee('quarterly');
+        $this->send($this->rmaReport($catalogue['catalogue_version'], '2026-11', ['RMA.LAB' => ['value' => 'closed', 'by' => null, 'reason' => null, 'source' => 'manual']]))
+            ->assertStatus(422)->assertSee('one of functional, not_functional');
+        $this->send($this->rmaReport($catalogue['catalogue_version'], '2026-11', ['RMA.CONS' => ['value' => 3, 'by' => ['m' => 1, 'f' => 2, 'x' => 0], 'reason' => null, 'source' => 'auto']]))
+            ->assertStatus(422)->assertSee('its own cells');
+
+        $this->send($this->rmaReport($catalogue['catalogue_version'], '2026-11', $good))->assertStatus(202);
+        $values = IndicatorSubmission::withoutGlobalScopes()->sole()->values->keyBy(fn ($v) => $v->indicator->code);
+        $this->assertSame('functional', $values['RMA.LAB']->option);
+        $this->assertNull($values['RMA.LAB']->value);
+        $this->assertSame(30, $values['RMA.CONS']->by['f.15yp']);
+
+        $this->as('education_secretary');
+        $this->get(route('body.indicators.results', ['dataset' => $rma, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Functional')->assertSee('0–59 months')->assertSee('15 years and over');
+        $this->get(route('body.indicators.report', ['dataset' => $rma, 'period' => '2026-11']))->assertOk()
+            ->assertSee('quarterly: not due this month')->assertSee('5–14 years');
+    }
+
+    public function test_a_1_7_dataset_is_typed_in_with_its_own_grid_a_choice_and_quarterly_lines(): void
+    {
+        $rma = $this->rmaDataset();
+        $ids = $rma->indicators->pluck('id', 'code');
+
+        $this->get(route('body.indicators.entry', ['dataset' => $rma, 'institution' => $this->clinic, 'period' => '2026-11']))->assertOk()
+            ->assertSee('quarterly: filled in March')->assertSee('name="v['.$ids['RMA.CONS'].'][f.5_14y]"', false)->assertSee('Not functional');
+
+        $this->post(route('body.indicators.entry.save', ['dataset' => $rma, 'institution' => $this->clinic, 'period' => '2026-12']), ['v' => [
+            $ids['RMA.CONS'] => ['m.0_59m' => '4', 'f.15yp' => '6'],
+            $ids['RMA.LAB'] => 'not_functional',
+            $ids['RMA.ART'] => ['m' => '7', 'f' => '9', 'x' => '0'],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+
+        $values = IndicatorSubmission::withoutGlobalScopes()->sole()->values->keyBy(fn ($v) => $v->indicator->code);
+        $this->assertSame('10', \App\Http\Controllers\Body\IndicatorController::plain($values['RMA.CONS']->value));
+        $this->assertCount(12, $values['RMA.CONS']->by);
+        $this->assertSame('not_functional', $values['RMA.LAB']->option);
+        $this->assertSame('16', \App\Http\Controllers\Body\IndicatorController::plain($values['RMA.ART']->value), 'Due in December.');
+
+        // The DHIS2 export gives the quarterly line the quarter, and the choice its code.
+        $this->clinic->update(['dhis2_code' => 'OU_NJ']);
+        $rma->indicators()->where('code', 'RMA.ART')->update(['dhis2_code' => 'DE_ART']);
+        $rma->indicators()->where('code', 'RMA.LAB')->update(['dhis2_code' => 'DE_LAB']);
+        $rma->update(['dhis2_coc_map' => ['f' => 'F']]);
+        $json = $this->get(route('body.indicators.dhis2', ['dataset' => $rma, 'format' => 'json', 'period' => '2026-12']))->assertOk()->json();
+        $this->assertEqualsCanonicalizing([
+            ['dataElement' => 'DE_LAB', 'period' => '202612', 'orgUnit' => 'OU_NJ', 'categoryOptionCombo' => '', 'value' => 'not_functional'],
+            ['dataElement' => 'DE_ART', 'period' => '2026Q4', 'orgUnit' => 'OU_NJ', 'categoryOptionCombo' => 'F', 'value' => '9'],
+        ], $json['dataValues']);
+
+        // Answered options stay; renaming and adding are fine.
+        $lab = $rma->indicators->firstWhere('code', 'RMA.LAB');
+        $this->put(route('body.indicators.indicators.update', [$rma, $lab]), ['code' => 'RMA.LAB', 'name_en' => 'Laboratory', 'name_fr' => 'Laboratoire', 'value_type' => 'option', 'disaggregation' => 'none', 'options' => "functional: Working / Fonctionnel\nclosed: Closed / Fermé"])
+            ->assertSessionHasErrors('options');
+        $this->put(route('body.indicators.indicators.update', [$rma, $lab]), ['code' => 'RMA.LAB', 'name_en' => 'Laboratory', 'name_fr' => 'Laboratoire', 'value_type' => 'option', 'disaggregation' => 'none', 'options' => "functional: Working / Fonctionnel\nnot_functional: Not working / Non fonctionnel\nclosed: Closed / Fermé"])
+            ->assertSessionHasNoErrors();
+        $this->assertCount(3, $lab->fresh()->options);
     }
 
     public function test_totals_are_shown_by_level_under_the_director(): void

@@ -54,15 +54,26 @@
                         <tr class="{{ $focus?->id === $ind->id ? 'bg-accent/5' : '' }}">
                             <td class="px-4 py-2 text-ink-soft">
                                 {{ $ind->name() }}
+                                @if (($ind->frequency ?? 'monthly') === 'quarterly')
+                                    <span class="ml-1 rounded bg-surface-sunk px-1.5 py-0.5 text-[11px] text-ink-muted">{{ __('quarterly') }}</span>
+                                @endif
                                 @if ($t && $t['by'])
                                     <details class="mt-1 text-xs">
-                                        <summary class="cursor-pointer text-ink-muted">{{ __('by :what', ['what' => ['sex' => __('sex'), 'age' => __('age'), 'sex_age' => __('sex and age')][$ind->disaggregation] ?? '']) }}</summary>
-                                        @include('body.indicators.partials.breakdown', ['by' => $t['by'], 'disaggregation' => $ind->disaggregation, 'show' => $show])
+                                        <summary class="cursor-pointer text-ink-muted">{{ __('by :what', ['what' => $ind->breakdownText()]) }}</summary>
+                                        @include('body.indicators.partials.breakdown', ['by' => $t['by'], 'indicator' => $ind, 'show' => $show])
                                     </details>
                                 @endif
                             </td>
                             <td class="px-4 py-2 text-right font-semibold tabular-nums">
-                                @if ($isRate)
+                                @if ($ind->value_type === 'option')
+                                    <span class="text-xs font-normal text-ink-soft">
+                                        @forelse ($t['options'] ?? [] as $code => $n)
+                                            {{ $ind->optionName($code) }} <span class="font-semibold tabular-nums text-ink">{{ $n }}</span>@if (! $loop->last) · @endif
+                                        @empty
+                                            —
+                                        @endforelse
+                                    </span>
+                                @elseif ($isRate)
                                     <span class="text-xs font-normal text-ink-muted">{{ __('per facility') }}</span>
                                 @else
                                     {{ $t ? $show($t['total']) : '—' }}
@@ -131,12 +142,14 @@
                                 <td class="px-4 py-2 text-right tabular-nums">
                                     @if (! $v)
                                         <span class="text-xs italic text-ink-muted">{{ __('not reported') }}</span>
+                                    @elseif ($v->option !== null)
+                                        <span class="font-semibold">{{ $focus->optionName($v->option) }}</span>
                                     @elseif ($v->value === null)
                                         <span class="text-xs italic text-amber-800">{{ $v->reason === 'not_applicable' ? __('does not apply') : __('not recorded') }}</span>
                                     @else
                                         <span class="font-semibold">{{ $show($v->value) }}</span>
                                         @if ($v->by)
-                                            @include('body.indicators.partials.breakdown', ['by' => $v->by, 'disaggregation' => $focus->disaggregation, 'show' => $show])
+                                            @include('body.indicators.partials.breakdown', ['by' => $v->by, 'indicator' => $focus, 'show' => $show])
                                         @endif
                                     @endif
                                 </td>

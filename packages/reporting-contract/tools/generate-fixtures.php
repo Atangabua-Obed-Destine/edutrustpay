@@ -327,6 +327,54 @@ $fixtures['health-indicators'] = [
 ];
 
 /*
+ * A district hospital filling part of the Ministry's RMA (1.7): consultations
+ * by sex and the RMA's own age groups, malaria by age and pregnancy, maternal
+ * deaths by the mother's age, a service "functional" or not, and a quarterly
+ * HIV line, sent in December as the quarter ends. Built against the catalogue
+ * in rma-indicators-catalogue.json.
+ */
+$rmaCatalogue = [
+    [
+        'code' => 'RMA2-SAMPLE', 'name_en' => 'Monthly activity report (sample)', 'name_fr' => 'Rapport mensuel d’activités (extrait)', 'period_type' => 'monthly',
+        'indicators' => [
+            ['code' => 'RMA.CONS.NEW', 'name_en' => 'New consultations', 'name_fr' => 'Nouvelles consultations', 'section_en' => 'Activities', 'section_fr' => 'Activités', 'value_type' => 'integer', 'disaggregation' => 'custom',
+                'breakdown' => ['sex' => true, 'age_groups' => [['key' => '0_59m', 'from' => [0, 'm'], 'to' => [60, 'm']], ['key' => '5_14y', 'from' => [5, 'y'], 'to' => [15, 'y']], ['key' => '15yp', 'from' => [15, 'y'], 'to' => null]], 'pregnancy' => false],
+                'rule' => ['rule_version' => 2, 'kind' => 'consultations', 'case' => 'new']],
+            ['code' => 'RMA.MAL.CONF', 'name_en' => 'Confirmed malaria cases', 'name_fr' => 'Cas de paludisme confirmés', 'section_en' => 'Malaria', 'section_fr' => 'Paludisme', 'value_type' => 'integer', 'disaggregation' => 'custom',
+                'breakdown' => ['sex' => false, 'age_groups' => [['key' => '0_4y', 'from' => [0, 'y'], 'to' => [5, 'y']], ['key' => '5yp', 'from' => [5, 'y'], 'to' => null]], 'pregnancy' => true],
+                'rule' => ['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'B51', 'B52', 'B53', 'B54'], 'case' => 'new', 'certainty' => 'confirmed']],
+            ['code' => 'RMA.DTH.MAT', 'name_en' => 'Maternal deaths', 'name_fr' => 'Décès maternels', 'section_en' => 'Deaths', 'section_fr' => 'Décès', 'value_type' => 'integer', 'disaggregation' => 'custom',
+                'breakdown' => ['sex' => false, 'age_groups' => [['key' => 'lt15y', 'from' => [0, 'y'], 'to' => [15, 'y']], ['key' => '15_19y', 'from' => [15, 'y'], 'to' => [20, 'y']], ['key' => '20_24y', 'from' => [20, 'y'], 'to' => [25, 'y']], ['key' => '25_44y', 'from' => [25, 'y'], 'to' => [45, 'y']], ['key' => '45yp', 'from' => [45, 'y'], 'to' => null]], 'pregnancy' => false],
+                'rule' => ['rule_version' => 2, 'kind' => 'deaths', 'group' => 'maternal']],
+            ['code' => 'RMA.SVC.LAB', 'name_en' => 'Laboratory', 'name_fr' => 'Laboratoire', 'section_en' => 'Services', 'section_fr' => 'Services', 'value_type' => 'option', 'disaggregation' => 'none',
+                'options' => [['code' => 'functional', 'name_en' => 'Functional', 'name_fr' => 'Fonctionnel'], ['code' => 'not_functional', 'name_en' => 'Not functional', 'name_fr' => 'Non fonctionnel'], ['code' => 'not_applicable', 'name_en' => 'Not applicable', 'name_fr' => 'Non applicable']],
+                'rule' => ['rule_version' => 2, 'kind' => 'none']],
+            ['code' => 'RMA.HIV.ART', 'name_en' => 'People on antiretroviral treatment', 'name_fr' => 'Personnes sous traitement antirétroviral', 'section_en' => 'HIV', 'section_fr' => 'VIH', 'value_type' => 'integer', 'disaggregation' => 'sex', 'frequency' => 'quarterly',
+                'rule' => ['rule_version' => 2, 'kind' => 'none']],
+        ],
+    ],
+];
+$rmaVersion = Indicators::catalogueVersion($rmaCatalogue);
+
+$fixtures['rma-indicators'] = [
+    'description' => 'A district hospital filling part of the RMA (1.7): its own age groups by sex, age by pregnancy, the mother\'s age, an option, and a quarterly line sent in the quarter\'s last month.',
+    'builder' => static fn (): array => PayloadBuilder::for(TestVectors::INSTITUTION_REF_3, '2026-12')
+        ->status('final')
+        ->sequence(1)
+        ->generatedAt('2027-01-03T03:10:00Z')
+        ->indicators($rmaVersion, [
+            'RMA2-SAMPLE' => [
+                'RMA.CONS.NEW' => ['value' => 412, 'by' => ['m.0_59m' => 61, 'm.5_14y' => 40, 'm.15yp' => 88, 'm.unknown' => 2, 'f.0_59m' => 58, 'f.5_14y' => 44, 'f.15yp' => 117, 'f.unknown' => 0, 'x.0_59m' => 0, 'x.5_14y' => 0, 'x.15yp' => 1, 'x.unknown' => 1], 'reason' => null, 'source' => 'auto'],
+                'RMA.MAL.CONF' => ['value' => 96, 'by' => ['0_4y.p' => 0, '0_4y.np' => 38, '0_4y.x' => 0, '5yp.p' => 9, '5yp.np' => 47, '5yp.x' => 1, 'unknown.p' => 0, 'unknown.np' => 0, 'unknown.x' => 1], 'reason' => null, 'source' => 'auto'],
+                'RMA.DTH.MAT' => ['value' => 1, 'by' => ['lt15y' => 0, '15_19y' => 0, '20_24y' => 0, '25_44y' => 1, '45yp' => 0, 'unknown' => 0], 'reason' => null, 'source' => 'auto'],
+                'RMA.SVC.LAB' => ['value' => 'functional', 'by' => null, 'reason' => null, 'source' => 'manual'],
+                'RMA.HIV.ART' => ['value' => 230, 'by' => ['m' => 88, 'f' => 141, 'x' => 1], 'reason' => null, 'source' => 'manual'],
+            ],
+        ])
+        ->build(),
+];
+
+/*
  * 7. A dormant month. Exercises the empty-map case: group maps must serialise
  *    as {} and not [], or a truthful report fails schema validation.
  */
@@ -398,12 +446,11 @@ foreach ($fixtures as $name => $spec) {
  * The response body is the catalogue below; its version is the hash of it.
  */
 $target = Indicators::signedTarget('GET', Indicators::CATALOGUE_PATH);
-$catalogueBody = Canonical::encode(['catalogue_version' => $catalogueVersion, 'datasets' => $indicatorCatalogue]);
-file_put_contents(
-    $out.'/indicators-catalogue.json',
-    json_encode([
-        'name' => 'indicators-catalogue',
-        'description' => 'GET /api/v1/indicators: the signed request and the catalogue it returns. health-indicators.json was filled against this catalogue_version.',
+$writeCatalogue = static function (string $name, string $description, array $datasets, string $version) use ($out, $target): void {
+    $catalogueBody = Canonical::encode(['catalogue_version' => $version, 'datasets' => $datasets]);
+    file_put_contents($out.'/'.$name.'.json', json_encode([
+        'name' => $name,
+        'description' => $description,
         'request' => [
             'method' => 'GET',
             'path' => Indicators::CATALOGUE_PATH,
@@ -413,13 +460,22 @@ file_put_contents(
             'secret' => TestVectors::SECRET,
             'signature' => Signer::signRaw($target, TestVectors::TIMESTAMP, TestVectors::SECRET),
         ],
-        'catalogue_version' => $catalogueVersion,
-        'catalogue_errors' => Indicators::catalogueErrors($indicatorCatalogue),
+        'catalogue_version' => $version,
+        'catalogue_errors' => Indicators::catalogueErrors($datasets),
+        'cells' => array_merge(...array_map(fn (array $d) => array_merge(...array_map(fn (array $i) => [$d['code'].'/'.$i['code'] => Indicators::cells($i['disaggregation'], $i['breakdown'] ?? null)], $d['indicators'])), $datasets)),
         'response_canonical_json' => $catalogueBody,
         'response' => json_decode($catalogueBody, true),
-    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n"
-);
-printf("%-22s %s\n", 'indicators-catalogue', $catalogueVersion);
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)."\n");
+
+    if (Indicators::catalogueErrors($datasets) !== []) {
+        fwrite(STDERR, "CATALOGUE $name IS INVALID:\n  ".implode("\n  ", Indicators::catalogueErrors($datasets))."\n");
+        exit(1);
+    }
+
+    printf("%-22s %s\n", $name, $version);
+};
+$writeCatalogue('indicators-catalogue', 'GET /api/v1/indicators: the signed request and the catalogue it returns (1.6). health-indicators.json was filled against this catalogue_version.', $indicatorCatalogue, $catalogueVersion);
+$writeCatalogue('rma-indicators-catalogue', 'GET /api/v1/indicators (1.7): a catalogue with custom breakdowns, an option and a quarterly line, served to an institution at 1.7 or later. "cells" lists every cell each indicator has, in order. rma-indicators.json was filled against it.', $rmaCatalogue, $rmaVersion);
 
 file_put_contents($out.'/index.json', json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 

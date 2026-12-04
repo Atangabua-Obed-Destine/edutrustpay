@@ -794,6 +794,107 @@ final class ContractTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // Indicators: own breakdowns, options, quarterly lines, rule kinds (1.7)
+    // ---------------------------------------------------------------
+
+    private const RMA_AGES = [['key' => '0_59m', 'from' => [0, 'm'], 'to' => [60, 'm']], ['key' => '5_14y', 'from' => [5, 'y'], 'to' => [15, 'y']], ['key' => '15yp', 'from' => [15, 'y'], 'to' => null]];
+
+    public function test_a_custom_breakdown_has_its_cells_in_order(): void
+    {
+        $this->assertSame(
+            ['m.0_59m', 'm.5_14y', 'm.15yp', 'm.unknown', 'f.0_59m', 'f.5_14y', 'f.15yp', 'f.unknown', 'x.0_59m', 'x.5_14y', 'x.15yp', 'x.unknown'],
+            Indicators::cells('custom', ['sex' => true, 'age_groups' => self::RMA_AGES, 'pregnancy' => false])
+        );
+        $this->assertSame(['p', 'np', 'x'], Indicators::cells('custom', ['sex' => false, 'age_groups' => [], 'pregnancy' => true]));
+        $this->assertCount(3 * 4 * 3, Indicators::cells('custom', ['sex' => true, 'age_groups' => self::RMA_AGES, 'pregnancy' => true]));
+        $this->assertSame([], Indicators::breakdownErrors(['sex' => true, 'age_groups' => self::RMA_AGES, 'pregnancy' => false]));
+        $this->assertSame([], Indicators::breakdownErrors(['age_groups' => [['key' => '0_27d', 'from' => [0, 'd'], 'to' => [28, 'd']], ['key' => '28d_11m', 'from' => [28, 'd'], 'to' => [12, 'm']], ['key' => '1yp', 'from' => [1, 'y'], 'to' => null]]]));
+    }
+
+    public function test_age_groups_that_leave_gaps_or_overlap_are_refused(): void
+    {
+        $errorsFor = fn (array $groups) => implode(' ', Indicators::breakdownErrors(['sex' => false, 'age_groups' => $groups, 'pregnancy' => false]));
+
+        $this->assertStringContainsString('must start at 0', $errorsFor([['key' => 'a', 'from' => [1, 'y'], 'to' => null]]));
+        $this->assertStringContainsString('where the one before it ends', $errorsFor([['key' => 'a', 'from' => [0, 'y'], 'to' => [5, 'y']], ['key' => 'b', 'from' => [6, 'y'], 'to' => null]]));
+        $this->assertStringContainsString('Only the last age group may be open', $errorsFor([['key' => 'a', 'from' => [0, 'y'], 'to' => null], ['key' => 'b', 'from' => [5, 'y'], 'to' => null]]));
+        $this->assertStringContainsString('must end after it starts', $errorsFor([['key' => 'a', 'from' => [0, 'y'], 'to' => [0, 'y']]]));
+        $this->assertStringContainsString('not "unknown"', $errorsFor([['key' => 'unknown', 'from' => [0, 'y'], 'to' => null]]));
+        $this->assertStringContainsString('appears twice', $errorsFor([['key' => 'a', 'from' => [0, 'y'], 'to' => [5, 'y']], ['key' => 'a', 'from' => [5, 'y'], 'to' => null]]));
+        $this->assertStringContainsString('at least one of', implode(' ', Indicators::breakdownErrors(['sex' => false, 'age_groups' => [], 'pregnancy' => false])));
+        $this->assertStringContainsString('more than 20 groups', $errorsFor(array_map(fn ($i) => ['key' => 'a'.$i, 'from' => [$i * 5, 'y'], 'to' => $i === 20 ? null : [($i + 1) * 5, 'y']], range(0, 20))));
+    }
+
+    public function test_rules_of_version_2_are_checked_against_the_registry(): void
+    {
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'O', 'B50.0'], 'case' => 'new']));
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 1, 'kind' => 'anything', 'whatever' => true]), 'Version 1 stays free-form.');
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'stock', 'product_tag' => 'act.adult', 'measure' => 'closing'], 'number'));
+
+        $text = fn (array $rule, string $type = 'integer', bool $by = false) => implode(' ', Indicators::ruleErrors($rule, $type, $by));
+        $this->assertStringContainsString('unknown rule kind "guess"', $text(['rule_version' => 2, 'kind' => 'guess']));
+        $this->assertStringContainsString('needs the rule parameter case', $text(['rule_version' => 2, 'kind' => 'consultations']));
+        $this->assertStringContainsString('bad rule parameter icd10_prefixes', $text(['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['malaria'], 'case' => 'new']));
+        $this->assertStringContainsString('does not take', $text(['rule_version' => 2, 'kind' => 'surgeries', 'size' => 'major', 'kind_of' => 'x']));
+        $this->assertStringContainsString('counts number', $text(['rule_version' => 2, 'kind' => 'avg_stay']));
+        $this->assertStringContainsString('cannot be', $text(['rule_version' => 2, 'kind' => 'bed_days'], 'integer', true));
+        $this->assertStringContainsString('bad rule parameter test_tag', $text(['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'Malaria RDT', 'result' => 'any']));
+    }
+
+    public function test_options_and_quarterly_lines_are_declared_properly(): void
+    {
+        $catalogue = fn (array $indicator) => implode(' ', Indicators::catalogueErrors([['code' => 'RMA', 'name_en' => 'x', 'name_fr' => 'x', 'period_type' => 'monthly', 'indicators' => [$indicator + ['code' => 'A', 'name_en' => 'a', 'name_fr' => 'a', 'rule' => null]]]]));
+
+        $this->assertSame('', $catalogue(['value_type' => 'option', 'disaggregation' => 'none', 'options' => [['code' => 'yes', 'name_en' => 'Yes', 'name_fr' => 'Oui'], ['code' => 'no', 'name_en' => 'No', 'name_fr' => 'Non']]]));
+        $this->assertStringContainsString('needs 2 to 20 options', $catalogue(['value_type' => 'option', 'disaggregation' => 'none', 'options' => [['code' => 'yes', 'name_en' => 'Yes', 'name_fr' => 'Oui']]]));
+        $this->assertStringContainsString('not broken down', $catalogue(['value_type' => 'option', 'disaggregation' => 'sex', 'options' => [['code' => 'yes', 'name_en' => 'Yes', 'name_fr' => 'Oui'], ['code' => 'no', 'name_en' => 'No', 'name_fr' => 'Non']]]));
+        $this->assertStringContainsString('so it is a whole number', $catalogue(['value_type' => 'number', 'scale' => 1, 'disaggregation' => 'custom', 'breakdown' => ['sex' => true]]));
+        $this->assertStringContainsString('unknown frequency', $catalogue(['value_type' => 'integer', 'disaggregation' => 'none', 'frequency' => 'weekly']));
+
+        $this->assertTrue(Indicators::isDue('quarterly', '2026-12'));
+        $this->assertFalse(Indicators::isDue('quarterly', '2026-11'));
+        $this->assertTrue(Indicators::isDue('monthly', '2026-11'));
+        $this->assertFalse(Indicators::needsBreakdownsVersion(['value_type' => 'integer', 'disaggregation' => 'sex', 'rule' => ['rule_version' => 1]]));
+        $this->assertTrue(Indicators::needsBreakdownsVersion(['value_type' => 'integer', 'disaggregation' => 'none', 'frequency' => 'quarterly']));
+    }
+
+    public function test_custom_cells_and_options_travel_from_1_7_and_are_refused_before(): void
+    {
+        $values = [
+            'RMA.CONS' => ['value' => 6, 'by' => ['0_4y.p' => 0, '0_4y.np' => 2, '0_4y.x' => 0, '5yp.p' => 1, '5yp.np' => 3, '5yp.x' => 0, 'unknown.p' => 0, 'unknown.np' => 0, 'unknown.x' => 0], 'reason' => null, 'source' => 'auto'],
+            'RMA.LAB' => ['value' => 'functional', 'by' => null, 'reason' => null, 'source' => 'manual'],
+        ];
+        $payload = Canonical::decode(Canonical::encode($this->indicatorReport($values)));
+        $this->assertSame([], (new Validator())->validate($payload)['errors']);
+
+        $payload['contract_version'] = '1.6';
+        $errors = implode(' ', (new Validator())->validate($payload)['errors']);
+        $this->assertStringContainsString('RMA.CONS: a breakdown must have every cell', $errors);
+        $this->assertStringContainsString('RMA.LAB must be a whole number', $errors);
+
+        // A grid with a part missing is not a breakdown: no "x" for pregnancy not recorded.
+        $this->expectException(ContractException::class);
+        $this->indicatorReport(['RMA.CONS' => ['value' => 3, 'by' => ['0_4y.p' => 1, '0_4y.np' => 2, 'unknown.p' => 0, 'unknown.np' => 0], 'reason' => null, 'source' => 'auto']]);
+    }
+
+    public function test_the_rma_fixture_was_filled_against_its_catalogue(): void
+    {
+        $catalogue = json_decode((string) file_get_contents(__DIR__.'/../fixtures/rma-indicators-catalogue.json'), true);
+        $rma = json_decode((string) file_get_contents(__DIR__.'/../fixtures/rma-indicators.json'), true);
+
+        $this->assertSame([], $catalogue['catalogue_errors']);
+        $this->assertSame($catalogue['catalogue_version'], Indicators::catalogueVersion($catalogue['response']['datasets']));
+        $this->assertSame($catalogue['catalogue_version'], $rma['payload']['operational']['indicators']['catalogue_version']);
+        $this->assertSame('1.7', $rma['contract_version']);
+
+        foreach ($catalogue['response']['datasets'][0]['indicators'] as $indicator) {
+            $sent = $rma['payload']['operational']['indicators']['datasets']['RMA2-SAMPLE']['values'][$indicator['code']];
+            $cells = Indicators::cells($indicator['disaggregation'], $indicator['breakdown'] ?? null);
+            $this->assertEqualsCanonicalizing($cells, array_keys($sent['by'] ?? []), $indicator['code']);
+        }
+    }
+
+    // ---------------------------------------------------------------
     // Accept and warn, do not reject
     // ---------------------------------------------------------------
 

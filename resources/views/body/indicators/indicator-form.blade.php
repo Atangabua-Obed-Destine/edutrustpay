@@ -84,7 +84,7 @@
                 @endforeach
             </ul>
             <p class="mt-2">{{ __('For example {"rule_version": 2, "kind": "lab_tests", "test_tag": "malaria", "result": "positive"}. A tag is a word you choose; each facility matches its own tests, products or roles to it.') }}</p>
-            <p class="mt-1">{{ __('"who" counts only some people: {"sex": "f", "age_from": [15, "y"], "age_to": [50, "y"], "pregnant": true}, any of them. Newborns referred: {"rule_version": 2, "kind": "referrals_out", "who": {"age_to": [28, "d"]}}. These need a facility on contract 1.8.') }}</p>
+            <p class="mt-1">{{ __('"who" counts only some people: {"sex": "f", "age_from": [15, "y"], "age_to": [50, "y"], "pregnant": true}, any of them. Newborns referred: {"rule_version": 2, "kind": "referrals_out", "who": {"age_to": [28, "d"]} }. These need a facility on contract 1.8.') }}</p>
         </details>
 
         <label class="flex items-center gap-2 text-sm text-ink-soft">

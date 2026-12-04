@@ -55,7 +55,7 @@
 
                 <x-field name="type" :label="__('Type')" required
                          :hint="__('Decides which rules apply and which parts of the report can. A hospital, pharmacy or shop has no pupils, so enrolment and school fees show as “n/a” for it, not as missing.')">
-                    <x-select name="type" :selected="$institution->type" :options="\App\Support\InstitutionType::grouped()" />
+                    <x-select name="type" :selected="$institution->type" :options="\App\Support\InstitutionType::grouped(request()->routeIs('body.*') ? \App\Support\Sector::types(\App\Support\Sector::ofBody($home)) : null)" />
                 </x-field>
 
                 <x-field name="system" :label="__('Accounting system')" required

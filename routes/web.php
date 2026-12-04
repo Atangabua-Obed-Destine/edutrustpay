@@ -89,6 +89,14 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
 
     Route::get('/', BodyDashboard::class)->name('dashboard');
 
+    // A body over schools and health works in one panel at a time.
+    Route::post('panel/{panel}', function (string $panel) {
+        abort_unless(\App\Support\Sector::hasPanels(), 404);
+        request()->session()->put(\App\Support\Sector::sessionKey(), $panel);
+
+        return redirect()->route('body.dashboard');
+    })->whereIn('panel', [\App\Support\Sector::SCHOOLS, \App\Support\Sector::HEALTH])->name('panel');
+
     // Open to everyone in the body: it explains the console, and shows each
     // person only the pages they can open.
     Route::get('guide', [GuideController::class, 'show'])->name('guide');
@@ -113,16 +121,18 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             ->where('period', '[0-9]{4}-[0-9]{2}')
             ->name('institutions.monthly');
         Route::get('institutions/{institution}/budget', [BodyBudgetSheetController::class, 'show'])
+            ->middleware('permission:finance.view')
             ->name('institutions.budget');
         Route::get('institutions/{institution}/daybook', [BodyDaybookController::class, 'show'])
-            ->middleware('permission:daybook.view')
+            ->middleware(['permission:daybook.view', 'permission:finance.view'])
             ->name('institutions.daybook');
         // The same rows as the pages, as files for Excel, with the same permissions.
         Route::get('institutions/{institution}/daybook.csv', [\App\Http\Controllers\Body\ExportController::class, 'daybook'])
-            ->middleware('permission:daybook.view')->name('institutions.daybook.csv');
+            ->middleware(['permission:daybook.view', 'permission:finance.view'])->name('institutions.daybook.csv');
         Route::get('institutions/{institution}/staff.csv', [\App\Http\Controllers\Body\ExportController::class, 'staff'])
             ->middleware('permission:staff.view')->name('institutions.staff.csv');
         Route::get('institutions/{institution}/budget.csv', [\App\Http\Controllers\Body\ExportController::class, 'budget'])
+            ->middleware('permission:finance.view')
             ->name('institutions.budget.csv');
         Route::post('institutions/{institution}/notes', [\App\Http\Controllers\Body\InstitutionNoteController::class, 'store'])
             ->middleware('permission:institution.note')->name('institutions.notes.store');
@@ -154,7 +164,7 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
      * reason to exist for an Education Secretary.
      */
     Route::get('daybook/compare', [BodyDaybookController::class, 'compare'])
-        ->middleware('permission:daybook.compare')
+        ->middleware(['permission:daybook.compare', 'permission:finance.view'])
         ->name('daybook.compare');
 
     Route::prefix('compliance')->name('compliance.')->group(function () {
@@ -222,7 +232,7 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::delete('roles/{role}', [RoleController::class, 'destroy'])->middleware('permission:role.manage')->name('roles.destroy');
     });
 
-    Route::middleware('permission:consolidation.view')->group(function () {
+    Route::middleware(['permission:consolidation.view', 'permission:finance.view'])->group(function () {
         Route::get('consolidation', [ConsolidationController::class, 'show'])->name('consolidation');
         // Every school's budget on its totals, side by side. Its lines stay on its own budget page.
         Route::get('budgets', [\App\Http\Controllers\Body\BudgetCompareController::class, 'index'])->name('budgets.compare');

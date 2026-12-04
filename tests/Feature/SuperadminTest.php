@@ -54,6 +54,7 @@ class SuperadminTest extends TestCase
             ->post(route('admin.bodies.store'), [
                 'name' => 'Archdiocese of Bamenda',
                 'type' => 'archdiocese',
+                'sector' => 'both',
                 'country' => 'Cameroon',
                 'fiscal_year_start_month' => 1,
                 'currency' => 'XAF',
@@ -83,6 +84,7 @@ class SuperadminTest extends TestCase
             ->post(route('admin.bodies.store'), [
                 'name' => 'Regional Delegation for the Northwest',
                 'type' => 'Regional Delegation',
+                'sector' => 'schools',
                 'country' => 'Cameroon',
                 'fiscal_year_start_month' => 1,
                 'currency' => 'XAF',
@@ -105,6 +107,7 @@ class SuperadminTest extends TestCase
         $this->actingAsOperator()
             ->post(route('admin.bodies.store'), [
                 'name' => 'Bamenda Health Board',
+                'sector' => 'health',
                 'country' => 'Cameroon',
                 'fiscal_year_start_month' => 1,
                 'currency' => 'XAF',
@@ -114,6 +117,24 @@ class SuperadminTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertNull(Body::where('name', 'Bamenda Health Board')->value('type'));
+        $this->assertSame('health', Body::where('name', 'Bamenda Health Board')->value('sector'));
+    }
+
+    /** What it manages is not optional at the top: it decides the whole console. */
+    public function test_a_top_level_body_must_say_what_it_manages_and_a_body_inside_inherits(): void
+    {
+        $this->actingAsOperator()->post(route('admin.bodies.store'), [
+            'name' => 'Unsure Board', 'country' => 'Cameroon', 'fiscal_year_start_month' => 1, 'currency' => 'XAF',
+        ])->assertSessionHasErrors('sector');
+
+        $chs = Body::create(['name' => 'Catholic Health Service', 'sector' => 'health', 'country' => 'Cameroon', 'currency' => 'XAF', 'fiscal_year_start_month' => 1])->fresh();
+        $this->actingAsOperator()->post(route('admin.bodies.store'), [
+            'name' => 'Wum Health District', 'parent_body_id' => $chs->id, 'country' => 'Cameroon', 'fiscal_year_start_month' => 1, 'currency' => 'XAF',
+        ])->assertSessionHasNoErrors();
+
+        $district = Body::where('name', 'Wum Health District')->sole();
+        $this->assertNull($district->sector);
+        $this->assertSame('health', \App\Support\Sector::ofBody($district));
     }
 
     public function test_a_nested_body_gets_the_right_path_and_depth(): void

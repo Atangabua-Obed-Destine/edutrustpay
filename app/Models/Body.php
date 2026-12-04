@@ -28,7 +28,7 @@ class Body extends Model
     protected $table = 'bodies';
 
     protected $fillable = [
-        'parent_body_id', 'name', 'slug', 'dhis2_code', 'type', 'description', 'logo_path', 'accent_colour',
+        'parent_body_id', 'name', 'slug', 'dhis2_code', 'type', 'sector', 'description', 'logo_path', 'accent_colour',
         'path', 'depth', 'address', 'city', 'region', 'country', 'phone',
         'email', 'website', 'fiscal_year_start_month', 'currency',
         'not_reporting_days', 'is_active',

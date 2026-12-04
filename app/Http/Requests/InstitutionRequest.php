@@ -29,7 +29,15 @@ class InstitutionRequest extends FormRequest
 
             // The type decides the edition, and the edition decides which
             // capabilities are even applicable — a business has no enrolment.
-            'type' => ['required', Rule::in(\App\Support\InstitutionType::all())],
+            'type' => ['required', Rule::in(\App\Support\InstitutionType::all()), function (string $attribute, $value, \Closure $fail) {
+                // A health service holds health facilities, a school board schools: never a mix-up.
+                $body = \App\Models\Body::find($this->input('body_id'));
+                $sector = \App\Support\Sector::ofBody($body);
+
+                if ($body && ! in_array($value, \App\Support\Sector::types($sector), true)) {
+                    $fail(__(':body manages :what, so it cannot hold this type of institution. Change what the body manages first if this is right.', ['body' => $body->name, 'what' => mb_strtolower(\App\Support\Sector::options()[$sector])]));
+                }
+            }],
             'system' => ['required', Rule::in(['edutrustshsm', 'paxhitestbed', 'posinnova'])],
 
             'endpoint' => ['nullable', 'url', 'max:191'],

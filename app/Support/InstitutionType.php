@@ -49,15 +49,15 @@ final class InstitutionType
      *
      * @return array<string, array<string, string>>
      */
-    public static function grouped(): array
+    public static function grouped(?array $only = null): array
     {
-        $options = self::options();
+        $options = $only === null ? self::options() : array_intersect_key(self::options(), array_flip($only));
 
-        return [
+        return array_filter([
             __('Schools') => array_intersect_key($options, array_flip([self::PRIMARY, self::SECONDARY, self::HIGHER])),
-            __('Health') => [self::HEALTH => $options[self::HEALTH]],
-            __('Business') => [self::BUSINESS => $options[self::BUSINESS]],
-        ];
+            __('Health') => array_intersect_key($options, [self::HEALTH => true]),
+            __('Business') => array_intersect_key($options, [self::BUSINESS => true]),
+        ]);
     }
 
     /**

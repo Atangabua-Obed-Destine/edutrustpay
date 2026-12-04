@@ -42,7 +42,8 @@ class HealthFacilityTest extends TestCase
         BodyContext::flush();
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
 
-        $this->body = Body::create(['name' => 'Archdiocese of Bamenda', 'type' => 'archdiocese']);
+        // Over both a school and a hospital: it works in separate panels.
+        $this->body = Body::create(['name' => 'Archdiocese of Bamenda', 'type' => 'archdiocese', 'sector' => 'both']);
 
         foreach (['hospital' => ['St Blaise Hospital', 'health', 'posinnova'], 'school' => ['St Jerome', 'school_secondary', 'edutrustshsm']] as $key => [$name, $type, $system]) {
             $this->{$key} = Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => $name, 'type' => $type, 'system' => $system]);
@@ -105,13 +106,16 @@ class HealthFacilityTest extends TestCase
         ], $json)->assertStatus(202);
     }
 
-    private function asDirector(): self
+    private function asDirector(string $panel = 'health'): self
     {
-        $user = User::create(['body_id' => $this->body->id, 'name' => 'Health Director', 'email' => 'hd@example.test', 'password' => 'password', 'role' => 'education_secretary']);
+        $user = User::firstOrCreate(['email' => 'hd@example.test'], ['body_id' => $this->body->id, 'name' => 'Health Director', 'password' => 'password', 'role' => 'education_secretary']);
         $user->roles()->sync([Role::where('name', 'education_secretary')->value('id')]);
 
         $this->actingAs($user);
         BodyContext::flush();
+        if ($this->body->fresh()->sector === 'both') {
+            $this->post(route('body.panel', $panel))->assertRedirect(route('body.dashboard'));
+        }
 
         return $this;
     }
@@ -187,8 +191,19 @@ class HealthFacilityTest extends TestCase
             ->assertSeeInOrder(['St Blaise Hospital', 'Measles', '3 005', '312', '70%', '9', '1 maternal', '95', '37% caesarean', '1', '2 000 000', '700 000 over 90 days', '37 500'], false)
             ->assertSeeInOrder(['Outpatient visits, October 2026', '3 005', 'Notifiable: Measles.'], false)
             ->assertSeeInOrder(['Owed by insurers', '2 000 000'], false)
-            // The school still has its fee table, and the hospital is not in it.
-            ->assertSee('Fees for the school year, as at the end of October 2026');
+            // The Health panel has no school in it, and no fees.
+            ->assertDontSee('St Jerome')
+            ->assertDontSee('Fees for the school year');
+
+        // The Schools panel has the school and its fees, and no hospital.
+        $this->asDirector('schools')
+            ->get(route('body.dashboard', ['period' => '2026-10']))
+            ->assertOk()
+            ->assertSee('Fees for the school year, as at the end of October 2026')
+            ->assertSee('St Jerome')
+            ->assertDontSee('St Blaise Hospital')
+            ->assertDontSee('Health facilities in October 2026');
+        $this->get(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']))->assertNotFound();
 
         // No health part, rule or section for a school.
         $this->assertSame(0, Finding::withoutBodyScope()->where('institution_id', $this->school->id)->whereIn('rule', ['notifiable_disease', 'cash_shortfall'])->count());
@@ -213,6 +228,7 @@ class HealthFacilityTest extends TestCase
     public function test_a_health_director_never_reads_school_on_any_of_their_pages(): void
     {
         $this->school->delete();
+        $this->body->update(['sector' => 'health']);
         $this->push('hospital', $this->hospitalReport());
         $this->asDirector();
 

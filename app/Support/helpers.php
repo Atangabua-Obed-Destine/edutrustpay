@@ -87,6 +87,17 @@ if (! function_exists('institution_words')) {
             return app('institution.words');
         }
 
+        // In a body's console the words follow what it manages, not a guess.
+        if (\App\Support\BodyContext::isActive() && \App\Support\BodyContext::currentBody()) {
+            $words = institution_words_for(\App\Support\Sector::panel() === \App\Support\Sector::HEALTH ? \EdutrustPay\Contract\Capability::HEALTH_TYPE : 'school');
+
+            if (! app()->runningInConsole()) {
+                app()->instance('institution.words', $words);
+            }
+
+            return $words;
+        }
+
         try {
             $types = collect(\App\Models\Institution::query()->distinct()->pluck('type'));
         } catch (\Throwable) {

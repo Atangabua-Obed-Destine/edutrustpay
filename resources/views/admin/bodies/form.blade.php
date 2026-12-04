@@ -44,6 +44,13 @@
                     </datalist>
                 </x-field>
 
+                <x-field name="sector" :label="__('What it manages')" class="sm:col-span-2"
+                         :hint="__('Decides its whole console: its menu, overview, words, and which institutions it may hold. A body over both works in separate Schools and Health panels, never mixed. Inside another body, leave empty to inherit.')">
+                    <x-select name="sector" :selected="$body->sector ?? ($body->exists && ! $body->parent_body_id ? \App\Support\Sector::inferred($body) : null)"
+                              :placeholder="__('— same as the body it sits inside —')"
+                              :options="\App\Support\Sector::options()" />
+                </x-field>
+
                 <x-field name="parent_body_id" :label="__('Sits inside')"
                          :hint="__('Leave empty for a top-level body. A deanery sees its own institutions; the body above it sees everything beneath.')">
                     <x-select name="parent_body_id" :selected="$body->parent_body_id"

@@ -182,6 +182,10 @@ class DaybookTest extends TestCase
         $this->as($user);
 
         $this->get(route('body.institutions.daybook', $this->school))->assertForbidden();
+        // A daybook is money: comparing them also needs "See the money".
+        $this->get(route('body.daybook.compare', ['from' => '2026-10', 'to' => '2026-10']))->assertForbidden();
+        $role->permissions()->attach(\App\Models\Permission::where('name', 'finance.view')->value('id'));
+        $this->as($user->fresh());
         $this->get(route('body.daybook.compare', ['from' => '2026-10', 'to' => '2026-10']))
             ->assertOk()
             ->assertSee('150 000')

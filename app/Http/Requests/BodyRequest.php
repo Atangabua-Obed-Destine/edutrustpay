@@ -31,6 +31,9 @@ class BodyRequest extends FormRequest
              * them. See the migration that opened this up.
              */
             'type' => ['nullable', 'string', 'max:60'],
+            // What it manages decides its whole console. A top-level body must
+            // say; a body inside another may leave it empty to inherit.
+            'sector' => ['nullable', 'required_without:parent_body_id', Rule::in(array_keys(\App\Support\Sector::options()))],
             'parent_body_id' => ['nullable', 'exists:bodies,id'],
             'description' => ['nullable', 'string', 'max:2000'],
             'city' => ['nullable', 'string', 'max:100'],

@@ -42,6 +42,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'Settings' => ['view', 'update'],
         // Statistics: see the figures, define the indicators, type figures in for a facility.
         'Indicator' => ['view', 'manage', 'enter'],
+        'Finance' => ['view'],
     ];
 
     /**
@@ -69,6 +70,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'daybook.view', 'daybook.compare',
                 'staff.view',
                 'indicator.view',
+                'finance.view',
             ],
         ],
         'education_secretary' => [
@@ -82,6 +84,21 @@ class RolesAndPermissionsSeeder extends Seeder
                 'consolidation.view', 'consolidation.export',
                 'audit.view',
                 'daybook.view', 'daybook.compare',
+                'staff.view',
+                'compliance.view', 'compliance.manage', 'compliance.follow_up', 'compliance.waive',
+                'indicator.view', 'indicator.manage', 'indicator.enter',
+                'finance.view',
+            ],
+        ],
+        'health_coordinator' => [
+            'display' => 'Health Coordinator',
+            'description' => 'Oversees the health facilities: their statistics, their monthly reports and what needs looking into. Sees the money only if also given "See the money". A starting point you can copy and adjust.',
+            'permissions' => [
+                'institution.note',
+                'body.view', 'institution.view', 'capability.view',
+                'report.view', 'report.export',
+                'finding.view', 'finding.resolve',
+                'audit.view',
                 'staff.view',
                 'compliance.view', 'compliance.manage', 'compliance.follow_up', 'compliance.waive',
                 'indicator.view', 'indicator.manage', 'indicator.enter',
@@ -108,6 +125,7 @@ class RolesAndPermissionsSeeder extends Seeder
                 'daybook.view', 'daybook.compare',
                 'staff.view',
                 'indicator.view',
+                'finance.view',
             ],
         ],
         'institution_liaison' => [
@@ -165,6 +183,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'audit.view' => 'See who did what',
         'settings.view' => 'See settings',
         'settings.update' => 'Change settings',
+        'finance.view' => 'See the money: cash, ledgers, fees, budgets and insurers',
     ];
 
     public function run(): void

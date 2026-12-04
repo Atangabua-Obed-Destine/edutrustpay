@@ -57,6 +57,8 @@ class BodyManagementTest extends TestCase
 
     public function test_the_form_offers_each_school_level_and_health_apart_from_other_businesses(): void
     {
+        $this->bamenda->update(['sector' => 'both']);
+
         $this->as($this->admin)->get(route('body.manage.institutions.create'))
             ->assertOk()
             ->assertSeeInOrder(['Schools', 'Nursery / Primary school', 'Secondary / High school', 'University / Higher institute',
@@ -71,6 +73,22 @@ class BodyManagementTest extends TestCase
         // The old combined type cannot say which level a school is.
         $this->as($this->admin)->post(route('body.manage.institutions.store'), ['name' => 'Old', 'type' => 'school_basic'] + $this->school($this->bamenda))
             ->assertSessionHasErrors('type');
+    }
+
+    public function test_a_body_holds_only_what_it_manages_so_nothing_is_mixed_up(): void
+    {
+        $this->bamenda->update(['sector' => 'schools']);
+
+        $this->as($this->admin)->get(route('body.manage.institutions.create'))
+            ->assertOk()->assertSee('Secondary / High school')->assertDontSee('Hospital / Health centre / Pharmacy');
+        $this->as($this->admin)->post(route('body.manage.institutions.store'), ['name' => 'St Blaise', 'type' => 'health'] + $this->school($this->bamenda))
+            ->assertSessionHasErrors(['type' => 'Diocese of Bamenda manages schools, so it cannot hold this type of institution. Change what the body manages first if this is right.']);
+
+        $this->bamenda->update(['sector' => 'health']);
+        $this->as($this->admin)->get(route('body.manage.institutions.create'))
+            ->assertOk()->assertSee('Hospital / Health centre / Pharmacy')->assertDontSee('Secondary / High school');
+        $this->as($this->admin)->post(route('body.manage.institutions.store'), ['name' => 'St Blaise', 'type' => 'health'] + $this->school($this->bamenda))
+            ->assertSessionHasNoErrors();
     }
 
     public function test_a_body_with_no_parts_is_never_asked_which_body(): void

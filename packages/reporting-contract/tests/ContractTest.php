@@ -877,6 +877,29 @@ final class ContractTest extends TestCase
         $this->indicatorReport(['RMA.CONS' => ['value' => 3, 'by' => ['0_4y.p' => 1, '0_4y.np' => 2, 'unknown.p' => 0, 'unknown.np' => 0], 'reason' => null, 'source' => 'auto']]);
     }
 
+    public function test_rule_parameters_of_1_8_are_checked_and_raise_the_version_needed(): void
+    {
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'referrals_out', 'who' => ['age_to' => [28, 'd']]]));
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'hb', 'result' => 'any', 'value_below' => '9.5', 'who' => ['sex' => 'f', 'age_from' => [15, 'y'], 'pregnant' => true]]));
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'dispensing', 'product_tag' => 'sp_iptp', 'measure' => 'patients', 'dose' => '4p', 'free' => true]));
+        $this->assertSame([], Indicators::ruleErrors(['rule_version' => 2, 'kind' => 'antenatal_visits', 'visit' => 'all', 'from_weeks' => 28, 'bp_high' => true]));
+
+        $text = fn (array $rule) => implode(' ', Indicators::ruleErrors($rule));
+        $this->assertStringContainsString('who.sex is m or f', $text(['rule_version' => 2, 'kind' => 'consultations', 'case' => 'all', 'who' => ['sex' => 'x']]));
+        $this->assertStringContainsString('who does not take colour', $text(['rule_version' => 2, 'kind' => 'consultations', 'case' => 'all', 'who' => ['colour' => 'red']]));
+        $this->assertStringContainsString('comes after', $text(['rule_version' => 2, 'kind' => 'deaths', 'group' => 'all', 'who' => ['age_from' => [5, 'y'], 'age_to' => [5, 'y']]]));
+        $this->assertStringContainsString('decimal string', $text(['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'hb', 'result' => 'any', 'value_below' => 9.5]));
+        $this->assertStringContainsString('does not take', $text(['rule_version' => 2, 'kind' => 'stock', 'product_tag' => 'act', 'measure' => 'closing', 'who' => ['sex' => 'f']]));
+
+        $this->assertSame('1.6', Indicators::minimumVersion(['value_type' => 'integer', 'disaggregation' => 'sex', 'rule' => ['rule_version' => 1, 'kind' => 'anything', 'who' => 'x']]));
+        $this->assertSame('1.7', Indicators::minimumVersion(['value_type' => 'integer', 'disaggregation' => 'none', 'rule' => ['rule_version' => 2, 'kind' => 'referrals_out']]));
+        $this->assertSame('1.8', Indicators::minimumVersion(['value_type' => 'integer', 'disaggregation' => 'none', 'rule' => ['rule_version' => 2, 'kind' => 'referrals_out', 'who' => ['age_to' => [28, 'd']]]]));
+
+        $fixture = json_decode((string) file_get_contents(__DIR__.'/../fixtures/rules-catalogue.json'), true);
+        $this->assertSame([], $fixture['catalogue_errors']);
+        $this->assertSame(['1.8'], array_values(array_unique(array_map([Indicators::class, 'minimumVersion'], $fixture['response']['datasets'][0]['indicators']))));
+    }
+
     public function test_the_rma_fixture_was_filled_against_its_catalogue(): void
     {
         $catalogue = json_decode((string) file_get_contents(__DIR__.'/../fixtures/rma-indicators-catalogue.json'), true);
@@ -885,7 +908,7 @@ final class ContractTest extends TestCase
         $this->assertSame([], $catalogue['catalogue_errors']);
         $this->assertSame($catalogue['catalogue_version'], Indicators::catalogueVersion($catalogue['response']['datasets']));
         $this->assertSame($catalogue['catalogue_version'], $rma['payload']['operational']['indicators']['catalogue_version']);
-        $this->assertSame('1.7', $rma['contract_version']);
+        $this->assertTrue(version_compare($rma['contract_version'], '1.7', '>='));
 
         foreach ($catalogue['response']['datasets'][0]['indicators'] as $indicator) {
             $sent = $rma['payload']['operational']['indicators']['datasets']['RMA2-SAMPLE']['values'][$indicator['code']];

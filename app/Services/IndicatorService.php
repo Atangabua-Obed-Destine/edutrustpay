@@ -11,7 +11,6 @@ use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\User;
 use EdutrustPay\Contract\Canonical;
-use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -65,13 +64,15 @@ class IndicatorService
      */
     public function catalogueFor(Institution $institution): array
     {
-        // A dataset using what arrived in 1.7 (own breakdowns, options,
-        // quarterly lines, registered rule kinds) goes only to an institution
-        // recorded at 1.7 or later: an older one could not read it.
-        $modern = version_compare((string) ($institution->contract_version ?: '1.0'), ContractVersion::BREAKDOWNS_FROM, '>=');
+        // A dataset goes only to an institution recorded at a version that
+        // can read all of it: 1.7 for own breakdowns, options, quarterly
+        // lines and registered rules, 1.8 for the later rule parameters.
+        // Whoever calls this speaks 1.6 at least: the catalogue arrived then.
+        $speaks = (string) ($institution->contract_version ?: '1.0');
+        $speaks = version_compare($speaks, '1.6', '<') ? '1.6' : $speaks;
 
         $datasets = $this->datasetsFor($institution)
-            ->filter(fn (IndicatorDataset $d) => $modern || ! $d->indicators->contains(fn ($i) => Indicators::needsBreakdownsVersion($i->toCatalogue())))
+            ->filter(fn (IndicatorDataset $d) => ! $d->indicators->contains(fn ($i) => version_compare(Indicators::minimumVersion($i->toCatalogue()), $speaks, '>')))
             ->map(fn (IndicatorDataset $d) => [
             'code' => $d->code,
             'indicators' => $d->indicators->map->toCatalogue()->values()->all(),

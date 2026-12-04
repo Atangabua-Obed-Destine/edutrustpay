@@ -475,6 +475,26 @@ $writeCatalogue = static function (string $name, string $description, array $dat
     printf("%-22s %s\n", $name, $version);
 };
 $writeCatalogue('indicators-catalogue', 'GET /api/v1/indicators: the signed request and the catalogue it returns (1.6). health-indicators.json was filled against this catalogue_version.', $indicatorCatalogue, $catalogueVersion);
+$rulesCatalogue = [
+    [
+        'code' => 'RMA2-RULES', 'name_en' => 'RMA lines counted from records (sample)', 'name_fr' => 'Lignes du RMA comptées depuis les dossiers (extrait)', 'period_type' => 'monthly',
+        'indicators' => [
+            ['code' => 'III.N14', 'name_en' => 'Newborns referred', 'name_fr' => 'Nouveau-nés référés', 'section_en' => 'Newborns', 'section_fr' => 'Nouveau-nés', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'referrals_out', 'who' => ['age_to' => [28, 'd']]]],
+            ['code' => 'III.07.1', 'name_en' => 'IPTp1 given', 'name_fr' => 'TPIp1 administré', 'section_en' => 'Antenatal care', 'section_fr' => 'Consultations prénatales', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'dispensing', 'product_tag' => 'sp_iptp', 'measure' => 'patients', 'dose' => '1', 'who' => ['pregnant' => true]]],
+            ['code' => 'III.04', 'name_en' => 'Antenatal visits in the third trimester', 'name_fr' => 'CPN au troisième trimestre', 'section_en' => 'Antenatal care', 'section_fr' => 'Consultations prénatales', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'antenatal_visits', 'visit' => 'all', 'from_weeks' => 28]],
+            ['code' => 'VI.05', 'name_en' => 'Anaemia detected (Hb under 9 g/dl)', 'name_fr' => 'Anémie dépistée (Hb inférieure à 9 g/dl)', 'section_en' => 'Laboratory', 'section_fr' => 'Laboratoire', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'hb', 'result' => 'any', 'value_below' => '9', 'who' => ['pregnant' => true]]],
+            ['code' => 'V3.15', 'name_en' => 'Microscopy positive for P. falciparum', 'name_fr' => 'Goutte épaisse positive à P. falciparum', 'section_en' => 'Malaria', 'section_fr' => 'Paludisme', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'malaria_microscopy', 'result' => 'positive', 'species' => 'pf']],
+            ['code' => 'V3.08', 'name_en' => 'Malaria treated free of charge', 'name_fr' => 'Paludisme traité gratuitement', 'section_en' => 'Malaria', 'section_fr' => 'Paludisme', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'dispensing', 'product_tag' => 'act', 'measure' => 'patients', 'free' => true]],
+        ],
+    ],
+];
+$writeCatalogue('rules-catalogue', 'GET /api/v1/indicators (1.8): rules using the parameters that came in 1.8 (who, value_below, species, from_weeks, dose, free), served to an institution at 1.8 or later. Reports are unchanged.', $rulesCatalogue, Indicators::catalogueVersion($rulesCatalogue));
 $writeCatalogue('rma-indicators-catalogue', 'GET /api/v1/indicators (1.7): a catalogue with custom breakdowns, an option and a quarterly line, served to an institution at 1.7 or later. "cells" lists every cell each indicator has, in order. rma-indicators.json was filled against it.', $rmaCatalogue, $rmaVersion);
 
 file_put_contents($out.'/index.json', json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");

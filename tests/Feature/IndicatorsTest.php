@@ -417,6 +417,27 @@ class IndicatorsTest extends TestCase
         $this->assertCount(3, $lab->fresh()->options);
     }
 
+    public function test_a_rule_with_a_1_8_parameter_reaches_only_an_institution_at_1_8(): void
+    {
+        $rma = $this->rmaDataset();
+        $this->post(route('body.indicators.indicators.store', $rma), [
+            'code' => 'III.N14', 'name_en' => 'Newborns referred', 'name_fr' => 'Nouveau-nés référés', 'value_type' => 'integer', 'disaggregation' => 'none',
+            'rule' => '{"rule_version": 2, "kind": "referrals_out", "who": {"age_to": [28, "d"]}}',
+        ])->assertSessionHasNoErrors();
+        $this->post(route('body.indicators.indicators.store', $rma), [
+            'code' => 'III.BAD', 'name_en' => 'x', 'name_fr' => 'x', 'value_type' => 'integer', 'disaggregation' => 'none',
+            'rule' => '{"rule_version": 2, "kind": "referrals_out", "who": {"sex": "x"}}',
+        ])->assertSessionHasErrors('rule');
+
+        $this->hospital->update(['contract_version' => '1.7']);
+        $this->assertSame([], $this->pullCatalogue()['datasets'], 'A 1.7 system would refuse the "who" it cannot read.');
+
+        $this->hospital->update(['contract_version' => '1.8']);
+        $catalogue = $this->pullCatalogue();
+        $this->assertSame(['RMA2'], array_column($catalogue['datasets'], 'code'));
+        $this->assertSame([], Indicators::catalogueErrors($catalogue['datasets']));
+    }
+
     public function test_the_ministry_rma_2026_loads_without_its_money_part_and_waits_to_be_assigned(): void
     {
         $this->as('education_secretary');

@@ -73,32 +73,43 @@ final class Indicators
      * Since 1.7, with rule_version 2: what a facility's system can count, and
      * the parameters each kind takes. Both sides check a rule against this,
      * so the console offers only what a facility can compute. A parameter is
-     * a list of allowed values, "tag", "icd10[]" or "int"; a "?" after its
-     * name makes it optional. "none" means typed in by hand.
+     * a list of allowed values, "tag", "icd10[]", "int", "bool", "number" (a
+     * whole number or a decimal string, never a float) or "who"; a "?" after
+     * its name makes it optional. "none" means typed in by hand.
+     *
+     * "who" narrows the people counted: {"sex": "m"|"f", "age_from": [n, u],
+     * "age_to": [n, u], "pregnant": true|false}, any of them; ages half-open
+     * and in completed units, as for age groups; pregnant is the visit's
+     * answer or an antenatal record open on the day.
+     *
+     * Since 1.8 (RULE_PARAMS_FROM): who, the lab test's value_below,
+     * value_at_least and species, the antenatal visit's from_weeks (at least
+     * n completed weeks) and bp_high (140/90 or above), and dispensing's free
+     * and dose (the nth time in the current pregnancy).
      *
      * @var array<string, array{params: array<string, string|list<string>>, value_types: list<string>, breakdown: bool}>
      */
     public const RULE_KINDS = [
-        'consultations' => ['params' => ['case' => ['all', 'new']], 'value_types' => ['integer'], 'breakdown' => true],
-        'diagnosis' => ['params' => ['icd10_prefixes' => 'icd10[]', 'setting?' => ['consultation', 'admission', 'any'], 'case' => ['all', 'new'], 'certainty?' => ['any', 'confirmed', 'suspected']], 'value_types' => ['integer'], 'breakdown' => true],
-        'lab_tests' => ['params' => ['test_tag' => 'tag', 'result' => ['any', 'positive', 'negative'], 'measure?' => ['tests', 'patients']], 'value_types' => ['integer'], 'breakdown' => true],
+        'consultations' => ['params' => ['case' => ['all', 'new'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'diagnosis' => ['params' => ['icd10_prefixes' => 'icd10[]', 'setting?' => ['consultation', 'admission', 'any'], 'case' => ['all', 'new'], 'certainty?' => ['any', 'confirmed', 'suspected'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'lab_tests' => ['params' => ['test_tag' => 'tag', 'result' => ['any', 'positive', 'negative'], 'measure?' => ['tests', 'patients'], 'value_below?' => 'number', 'value_at_least?' => 'number', 'species?' => ['pf', 'pf_mixed', 'non_pf', 'vivax', 'malariae', 'ovale', 'mixed'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'lab_activity' => ['params' => ['discipline_tag?' => 'tag', 'measure' => ['samples', 'exams', 'results']], 'value_types' => ['integer'], 'breakdown' => false],
-        'dispensing' => ['params' => ['product_tag' => 'tag', 'measure' => ['patients', 'quantity'], 'icd10_prefixes?' => 'icd10[]'], 'value_types' => ['integer'], 'breakdown' => true],
+        'dispensing' => ['params' => ['product_tag' => 'tag', 'measure' => ['patients', 'quantity'], 'icd10_prefixes?' => 'icd10[]', 'free?' => 'bool', 'dose?' => ['1', '2', '3', '4p'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'stock' => ['params' => ['product_tag' => 'tag', 'measure' => ['opening', 'received', 'consumed', 'losses', 'expiring_3m', 'cmm', 'closing', 'stockout_days']], 'value_types' => ['integer', 'number'], 'breakdown' => false],
-        'admissions' => ['params' => ['icd10_prefixes?' => 'icd10[]'], 'value_types' => ['integer'], 'breakdown' => true],
+        'admissions' => ['params' => ['icd10_prefixes?' => 'icd10[]', 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'avg_stay' => ['params' => [], 'value_types' => ['number'], 'breakdown' => false],
         'bed_days' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => false],
         'beds_available' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => false],
         'bed_occupancy' => ['params' => [], 'value_types' => ['number'], 'breakdown' => false],
-        'surgeries' => ['params' => ['size' => ['major', 'minor', 'all']], 'value_types' => ['integer'], 'breakdown' => true],
-        'referrals_out' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => true],
-        'emergencies' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => true],
-        'antenatal_visits' => ['params' => ['visit' => ['1', '2', '3', '4', '5p', 'all'], 'before_weeks?' => 'int'], 'value_types' => ['integer'], 'breakdown' => true],
+        'surgeries' => ['params' => ['size' => ['major', 'minor', 'all'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'referrals_out' => ['params' => ['who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'emergencies' => ['params' => ['who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'antenatal_visits' => ['params' => ['visit' => ['1', '2', '3', '4', '5p', 'all'], 'before_weeks?' => 'int', 'from_weeks?' => 'int', 'bp_high?' => 'bool'], 'value_types' => ['integer'], 'breakdown' => true],
         'deliveries' => ['params' => ['type' => ['all', 'caesarean', 'vaginal']], 'value_types' => ['integer'], 'breakdown' => true],
         'live_births' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => true],
         'stillbirths' => ['params' => ['type' => ['all', 'fresh', 'macerated']], 'value_types' => ['integer'], 'breakdown' => true],
         'low_birth_weight' => ['params' => [], 'value_types' => ['integer'], 'breakdown' => true],
-        'deaths' => ['params' => ['group' => ['all', 'under5', 'neonatal', 'maternal'], 'place?' => ['any', 'in_facility', 'arrived_dead'], 'neonatal_window?' => ['0_24h', '1_6d', '7_27d']], 'value_types' => ['integer'], 'breakdown' => true],
+        'deaths' => ['params' => ['group' => ['all', 'under5', 'neonatal', 'maternal'], 'place?' => ['any', 'in_facility', 'arrived_dead'], 'neonatal_window?' => ['0_24h', '1_6d', '7_27d'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'staff' => ['params' => ['category' => 'tag', 'measure' => ['in_post', 'joined', 'left', 'paid_state', 'paid_local']], 'value_types' => ['integer'], 'breakdown' => true],
         'finance' => ['params' => ['heading' => 'tag', 'flow' => ['receipts', 'expenses']], 'value_types' => ['integer', 'number'], 'breakdown' => false],
         'none' => ['params' => [], 'value_types' => ['integer', 'number', 'option'], 'breakdown' => true],
@@ -407,6 +418,9 @@ final class Indicators
                 is_array($type) => is_string($value) && in_array($value, $type, true),
                 $type === 'tag' => is_string($value) && preg_match(self::TAG, $value) === 1,
                 $type === 'int' => is_int($value) && $value >= 0,
+                $type === 'bool' => is_bool($value),
+                $type === 'number' => self::isValue($value),
+                $type === 'who' => self::whoErrors($value) === [],
                 $type === 'icd10[]' => is_array($value) && array_is_list($value) && $value !== []
                     && array_filter($value, fn ($p) => ! is_string($p) || preg_match(self::ICD10_PREFIX, $p) !== 1) === [],
                 default => false,
@@ -417,6 +431,9 @@ final class Indicators
                     is_array($type) => 'one of '.implode(', ', $type),
                     $type === 'tag' => 'a tag such as "malaria" (lower case)',
                     $type === 'int' => 'a whole number',
+                    $type === 'bool' => 'true or false',
+                    $type === 'number' => 'a whole number or a decimal string such as "9.5"',
+                    $type === 'who' => implode(' ', self::whoErrors($value)),
                     default => 'a list of ICD-10 codes or prefixes such as ["B50", "B54"]',
                 });
             }
@@ -426,6 +443,46 @@ final class Indicators
             if (! isset($known[$name])) {
                 $errors[] = sprintf('has a rule parameter %s the kind %s does not take.', $name, $kind);
             }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Problems with a "who" filter (1.8).
+     *
+     * @param  mixed  $who
+     * @return list<string>
+     */
+    public static function whoErrors($who): array
+    {
+        if (! is_array($who) || $who === [] || array_is_list($who)) {
+            return ['who is an object with any of sex, age_from, age_to and pregnant'];
+        }
+
+        $errors = [];
+
+        foreach (array_keys($who) as $key) {
+            if (! in_array($key, ['sex', 'age_from', 'age_to', 'pregnant'], true)) {
+                $errors[] = sprintf('who does not take %s', $key);
+            }
+        }
+
+        if (array_key_exists('sex', $who) && ! in_array($who['sex'], ['m', 'f'], true)) {
+            $errors[] = 'who.sex is m or f';
+        }
+
+        if (array_key_exists('pregnant', $who) && ! is_bool($who['pregnant'])) {
+            $errors[] = 'who.pregnant is true or false';
+        }
+
+        $from = array_key_exists('age_from', $who) ? self::bound($who['age_from']) : [0, 'm'];
+        $to = array_key_exists('age_to', $who) ? self::bound($who['age_to']) : null;
+
+        if ($from === null || (array_key_exists('age_to', $who) && $to === null)) {
+            $errors[] = 'who.age_from and who.age_to are [number, "d"|"m"|"y"]';
+        } elseif ($to !== null && $from[1] === $to[1] && $to[0] <= $from[0]) {
+            $errors[] = 'who.age_to comes after who.age_from';
         }
 
         return $errors;
@@ -443,6 +500,38 @@ final class Indicators
             || ($indicator['value_type'] ?? null) === 'option'
             || ($indicator['frequency'] ?? 'monthly') !== 'monthly'
             || (($indicator['rule']['rule_version'] ?? 1) === 2);
+    }
+
+    /**
+     * The rule parameters that arrived in 1.8, by kind: a catalogue using one
+     * goes only to an institution at 1.8 or later.
+     *
+     * @var array<string, list<string>>
+     */
+    public const PARAMS_FROM_1_8 = [
+        'consultations' => ['who'], 'diagnosis' => ['who'], 'admissions' => ['who'], 'surgeries' => ['who'],
+        'referrals_out' => ['who'], 'emergencies' => ['who'], 'deaths' => ['who'],
+        'lab_tests' => ['who', 'value_below', 'value_at_least', 'species'],
+        'dispensing' => ['who', 'free', 'dose'],
+        'antenatal_visits' => ['from_weeks', 'bp_high'],
+    ];
+
+    /**
+     * The lowest contract version that can read a catalogue indicator:
+     * 1.6, 1.7 for breakdowns, options, quarterly lines and registered
+     * rules, 1.8 for the rule parameters that came then.
+     *
+     * @param  array<string, mixed>  $indicator
+     */
+    public static function minimumVersion(array $indicator): string
+    {
+        $rule = is_array($indicator['rule'] ?? null) ? $indicator['rule'] : [];
+
+        if (($rule['rule_version'] ?? 1) === 2 && array_intersect(array_keys($rule), self::PARAMS_FROM_1_8[$rule['kind'] ?? ''] ?? []) !== []) {
+            return ContractVersion::RULE_PARAMS_FROM;
+        }
+
+        return self::needsBreakdownsVersion($indicator) ? ContractVersion::BREAKDOWNS_FROM : ContractVersion::INDICATORS_FROM;
     }
 
     /** Whether a quarterly line is due in a period (YYYY-MM): only in a quarter's last month. */

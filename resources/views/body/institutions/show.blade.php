@@ -57,7 +57,23 @@
     </section>
 
     {{-- 2. WHERE TO GO NEXT. --}}
-    <section class="mb-8 grid gap-3 sm:grid-cols-2 {{ auth()->user()->can('staff.view') ? 'xl:grid-cols-5' : 'xl:grid-cols-4' }}">
+    @php $isFacility = $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE; $seesMoney = auth()->user()->can('finance.view'); @endphp
+    <section class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        @if ($isFacility)
+            <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}#patients"
+               class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                <span class="font-serif text-base text-ink">{{ __('Patients and activity') }}</span>
+                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Visits, admissions, maternity, deaths, diagnoses and diseases to report.') }}</span>
+            </a>
+            @can('indicator.view')
+                <a href="{{ route('body.indicators.index', ['period' => $period]) }}"
+                   class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                    <span class="font-serif text-base text-ink">{{ __('Statistics (RMA, CHS)') }}</span>
+                    <span class="mt-0.5 block text-xs text-ink-muted">{{ __('The figures it sends for the Ministry\'s and the service\'s forms.') }}</span>
+                </a>
+            @endcan
+        @endif
+        @if ($seesMoney)
         @can('daybook.view')
             <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}"
                class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
@@ -70,6 +86,7 @@
             <span class="font-serif text-base text-ink">{{ __('Budget sheet') }}</span>
             <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Each budget line against what has been spent so far.') }}</span>
         </a>
+        @endif
         @can('staff.view')
             <a href="{{ route('body.institutions.staff', ['institution' => $institution, 'period' => $period]) }}"
                class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
@@ -77,11 +94,13 @@
                 <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Who is on the books, by name, department and post.') }}</span>
             </a>
         @endcan
+        @if ($seesMoney)
         <a href="{{ route('body.institutions.annual', $institution) }}?period={{ $period }}"
            class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
             <span class="font-serif text-base text-ink">{{ __('The year so far') }}</span>
-            <span class="mt-0.5 block text-xs text-ink-muted">{{ __('The months added up, in the shape the bursar reads.') }}</span>
+            <span class="mt-0.5 block text-xs text-ink-muted">{{ $isFacility ? __('The months\' money added up, in the shape the accountant reads.') : __('The months added up, in the shape the bursar reads.') }}</span>
         </a>
+        @endif
         <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}"
            class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
             <span class="font-serif text-base text-ink">{{ __('Everything sent for :month', ['month' => period_text($period)]) }}</span>
@@ -141,10 +160,10 @@
                 ];
         @endphp
         <div class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach (array_merge([
+            @foreach (! $seesMoney ? [] : array_merge([
                 ['surplus_deficit', __('Income less spending'), \EdutrustPay\Contract\Capability::LEDGER, null],
                 ['cash_closing', __('Cash at month end'), \EdutrustPay\Contract\Capability::LEDGER, null],
-            ], $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? [] : $feeTiles) as [$column, $label, $capability, $note])
+            ], $isFacility ? [] : $feeTiles) as [$column, $label, $capability, $note])
                 <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-xl font-semibold">
@@ -159,8 +178,8 @@
                 </div>
             @endforeach
 
-            {{-- A health facility: patients seen, and what insurers owe it. --}}
-            @if ($institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE)
+            {{-- A health facility: its patients, births and deaths, diseases and medicines. --}}
+            @if ($isFacility)
                 @php $ins = $healthMonth?->insuranceTotals(); @endphp
                 <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Outpatient visits') }}</p>
@@ -171,12 +190,39 @@
                     @endif
                 </div>
                 <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Deliveries') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->deliveries()) : __('doesn\'t send this') }}</p>
+                    @if ($healthMonth?->caesareanShare() !== null)
+                        <p class="mt-1 text-xs text-ink-muted">{{ __(':share% caesarean', ['share' => $healthMonth->caesareanShare()]) }}</p>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Deaths') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->count('deaths')) : __('doesn\'t send this') }}</p>
+                    @if (($healthMonth?->count('maternal_deaths') ?? 0) > 0)
+                        <p class="mt-1 text-xs font-semibold text-rose-700">{{ trans_choice('{1}1 maternal death|[2,*]:count maternal deaths', $healthMonth->count('maternal_deaths'), ['count' => $healthMonth->count('maternal_deaths')]) }}</p>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Diseases and medicines') }}</p>
+                    @if ($healthMonth?->activity || $healthMonth?->pharmacy)
+                        <p class="mt-1 text-sm {{ $healthMonth->notifiable() ? 'font-semibold text-rose-800' : 'text-ink-soft' }}">{{ $healthMonth->notifiable() ? collect($healthMonth->notifiable())->map(fn ($d) => $d['disease'].' ('.$d['cases'].')')->implode(', ') : __('No notifiable disease.') }}</p>
+                        @if ($healthMonth->pharmacy)
+                            <p class="mt-1 text-sm {{ $healthMonth->outOfStock() ? 'text-rose-800' : 'text-ink-soft' }}">{{ $healthMonth->outOfStock() ? __('Out of stock: :drugs', ['drugs' => implode(', ', $healthMonth->outOfStock())]) : __('No essential drug out.') }}</p>
+                        @endif
+                    @else
+                        <p class="mt-1 text-xl font-semibold">{{ __('doesn\'t send this') }}</p>
+                    @endif
+                </div>
+                @if ($seesMoney)
+                <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Owed by insurers') }}</p>
                     <p class="mt-1 text-xl font-semibold tabular-nums">{{ $ins ? money_text($ins['outstanding']->value()) : __('doesn\'t send this') }}</p>
                     @if ($ins && ! $ins['over_90']->isZero())
                         <p class="mt-1 text-xs text-rose-700">{{ __(':amount of it for over 90 days', ['amount' => money_text($ins['over_90']->value())]) }}</p>
                     @endif
                 </div>
+                @endif
             @endif
         </div>
     @endif
@@ -193,7 +239,7 @@
         </section>
     @endif
 
-    @if ($report)
+    @if ($report && $seesMoney)
         @php $classNames = $institution->accountClassNames(); @endphp
         {{--
             5. BY ACCOUNT CLASS.
@@ -270,6 +316,22 @@
         @endif
     @endif
 
+    @if ($isFacility && $healthTrend)
+        <section class="mb-8">
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Twelve months') }}</h2>
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach (['outpatients' => __('Outpatient visits'), 'admissions' => __('Admissions'), 'deliveries' => __('Deliveries'), 'deaths' => __('Deaths')] as $key => $label)
+                    <div class="rounded border border-rule bg-surface p-4">
+                        <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
+                        <x-sparkline :series="$healthTrend[$key]" :label="$label" :width="200" :height="40" />
+                    </div>
+                @endforeach
+            </div>
+            <p class="mt-2 text-xs text-ink-muted">{{ __('A gap is a month it did not send, not a month of zero.') }}</p>
+        </section>
+    @endif
+
+    @if ($seesMoney)
     {{-- 6. MONTH BY MONTH. A step change is a signal; a missing month is a gap, not a zero. --}}
     <section class="mb-8">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Income less spending, month by month') }}</h2>
@@ -304,6 +366,7 @@
         </div>
         <p class="mt-2 text-xs text-ink-muted">{{ __('Green is more income than spending, red the reverse. A dashed gap is a month with no figures, not a month of zero.') }}</p>
     </section>
+    @endif
 
     {{-- NOTES. Visits, calls and meetings, dated and signed, so the next person knows what was already asked. --}}
     <section id="notes" class="mb-8 scroll-mt-4">

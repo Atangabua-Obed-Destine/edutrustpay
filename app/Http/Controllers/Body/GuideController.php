@@ -18,6 +18,14 @@ class GuideController extends Controller
 {
     public function show(Request $request): View
     {
+        // A health console has its own guide: its round, its pages, its words.
+        if (\App\Support\Sector::isHealth()) {
+            return view('body.guide-health', [
+                'body' => BodyContext::chromeBody(),
+                'facilityCount' => Institution::query()->active()->count(),
+            ]);
+        }
+
         return view('body.guide', [
             'body' => BodyContext::chromeBody(),
             'schoolCount' => Institution::query()->active()->count(),

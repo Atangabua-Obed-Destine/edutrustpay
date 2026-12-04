@@ -73,7 +73,28 @@ class InstitutionController extends Controller
             'events' => $institution->syncEvents()->orderByDesc('id')->limit(6)->get(),
             'notes' => $institution->notes()->with('author')->limit(20)->get(),
             'drillThrough' => $drill->for($institution, $period),
+            // A health facility's year: its patients, births and deaths, month by month.
+            'healthTrend' => $institution->type === Capability::HEALTH_TYPE ? $this->healthTrend($institution, $period) : null,
         ]);
+    }
+
+    /** @return array<string, list<array{period: string, value: ?float}>> */
+    private function healthTrend(Institution $institution, string $period): array
+    {
+        $service = app(\App\Services\HealthOverviewService::class);
+        $months = $service->months($period);
+        $positions = $service->positions(collect([$institution]), $months);
+        $series = [];
+
+        foreach (['outpatients' => fn ($h) => $h->outpatients(), 'admissions' => fn ($h) => $h->count('admissions'), 'deliveries' => fn ($h) => $h->deliveries(), 'deaths' => fn ($h) => $h->count('deaths')] as $key => $read) {
+            $series[$key] = array_map(function ($month) use ($positions, $institution, $read) {
+                $h = $positions[$month][$institution->id] ?? null;
+
+                return ['period' => $month, 'value' => $h?->activity ? (float) $read($h) : null];
+            }, $months);
+        }
+
+        return $series;
     }
 
     /**

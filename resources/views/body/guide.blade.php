@@ -6,16 +6,17 @@
 @php
     $user = auth()->user();
     $one = __(':one', institution_words());
+    $money = $user->can('finance.view');
 
     // Each page is described only if this person can open it.
     $pages = array_values(array_filter([
         [__('Overview'), route('body.dashboard'), __('Where you land. The key figures, each :one\'s report for the month, what is worth asking about, and the money, :one by :one. Change the month at the top right.', institution_words()), true],
         [__('Compliance'), route('body.compliance.index'), __('Your rules, such as the fees each :one may charge, checked against what each :one reports. It shows which rule is out of line, at which :one, and by how much.', institution_words()), $user->can('compliance.view')],
         [__('To look into'), route('body.findings.index'), __('Things the system noticed and cannot explain, most serious first. Each one says what was seen and what to ask. Record the answer once you know what happened.'), $user->can('finding.view')],
-        [__('All :many together', institution_words()), route('body.consolidation'), __('Every :one\'s income, spending and cash added up for a month, with a version you can print or save as a PDF.', institution_words()), $user->can('consolidation.view')],
+        [__('All :many together', institution_words()), route('body.consolidation'), __('Every :one\'s income, spending and cash added up for a month, with a version you can print or save as a PDF.', institution_words()), $money && $user->can('consolidation.view')],
         [__('All institutions'), route('body.institutions.index'), __('The list of your :many. Open one for its own page: the month in full, the year so far, its budget sheet and its daybook.', institution_words()), $user->can('institution.view')],
-        [__('Budgets compared'), route('body.budgets.compare'), __('Every :one\'s budget for the year on its totals, side by side: income, spending and capital, budgeted against what has come in or gone out, and how much of the year has gone.', institution_words()), $user->can('consolidation.view')],
-        [__('Compare :many', institution_words()), route('body.daybook.compare'), __('The :many\' daybooks side by side, so you can see how each one spends on the same kind of thing.', institution_words()), $user->can('daybook.compare')],
+        [__('Budgets compared'), route('body.budgets.compare'), __('Every :one\'s budget for the year on its totals, side by side: income, spending and capital, budgeted against what has come in or gone out, and how much of the year has gone.', institution_words()), $money && $user->can('consolidation.view')],
+        [__('Compare :many', institution_words()), route('body.daybook.compare'), __('The :many\' daybooks side by side, so you can see how each one spends on the same kind of thing.', institution_words()), $money && $user->can('daybook.compare')],
         [__('What :many send', institution_words()), route('body.capabilities'), __('Which parts of the report each :one\'s system sends. :A_one that does not send a part shows "doesn\'t send this" there, never a zero.', institution_words()), $user->can('capability.view')],
         [__('People'), route('body.manage.users.index'), __('Who can sign in to this console, and what each person may see and do.'), $user->can('user.view')],
     ], fn ($page) => $page[3]));
@@ -68,7 +69,7 @@
                     : __('Open To look into, most serious first, and read what was seen. Recording the answer is for the people responsible for the money; you will see who answered and what they said.'), true],
                 [__('How is the money?'), $user->can('consolidation.view')
                     ? __('Open :a_one for its month, its year so far and its daybook, or All :many together for everything added up. Where a total leaves :a_one out, it says so.', institution_words())
-                    : __('Open :a_one for its month and its year so far.', institution_words()), true],
+                    : __('Open :a_one for its month and its year so far.', institution_words()), $money],
             ], fn ($step) => $step[2])) as $i => [$title, $text])
                 <li class="flex gap-4">
                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">{{ $i + 1 }}</span>

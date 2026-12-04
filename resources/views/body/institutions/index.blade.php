@@ -23,12 +23,12 @@
         <table class="min-w-full divide-y divide-rule text-sm">
             <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>
-                    <th class="px-4 py-2 font-semibold">{{ __('Institution') }}</th>
+                    <th class="px-4 py-2 font-semibold">{{ \Illuminate\Support\Str::ucfirst(institution_words()['one']) }}</th>
                     @if ($showPart)
                         <th class="px-4 py-2 font-semibold">{{ __('Part of') }}</th>
                     @endif
                     <th class="px-4 py-2 font-semibold">{{ __('Type') }}</th>
-                    <th class="px-4 py-2 font-semibold">{{ __('Accounting system') }}</th>
+                    <th class="px-4 py-2 font-semibold">{{ \App\Support\Sector::isHealth() ? __('Its system') : __('Accounting system') }}</th>
                     <th class="px-4 py-2 font-semibold">{{ __('Parts sent') }}</th>
                     <th class="px-4 py-2 font-semibold">{{ __('Latest month') }}</th>
                     <th class="px-4 py-2 font-semibold">{{ __('Sending') }}</th>

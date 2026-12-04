@@ -122,6 +122,7 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
          * institution's own bursar already reads.
          */
         Route::get('institutions/{institution}/year', [InstitutionController::class, 'annual'])
+            ->middleware('permission:finance.view')
             ->name('institutions.annual');
         Route::get('institutions/{institution}/return/{period}', [InstitutionController::class, 'monthly'])
             ->where('period', '[0-9]{4}-[0-9]{2}')

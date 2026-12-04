@@ -300,6 +300,20 @@ class HealthFacilityTest extends TestCase
             ->assertSeeInOrder(['Measles', '2'], false)->assertSee('Facilities that reported');
         $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()
             ->assertSee('Oxytocin 10 IU injection')->assertDontSee('Stock value');
+
+        // The facility's own page: its patients, births, deaths, diseases and medicines, and a year of them.
+        $this->get(route('body.institutions.show', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()
+            ->assertSeeInOrder(['Patients and activity', 'Statistics (RMA, CHS)'], false)
+            ->assertSeeInOrder(['Outpatient visits', '3 005', 'Deliveries', '95', '37% caesarean', 'Deaths', '9', '1 maternal death', 'Diseases and medicines', 'Measles (2)', 'Out of stock: Oxytocin 10 IU injection'], false)
+            ->assertSee('Twelve months')
+            ->assertDontSee('Income less spending')->assertDontSee('Owed by insurers')->assertDontSee('Budget sheet')->assertDontSee('By account class');
+        $this->get(route('body.institutions.annual', $this->hospital))->assertForbidden();
+
+        // Its own guide: its round and pages, no money.
+        $this->get(route('body.guide'))->assertOk()
+            ->assertSee('Has every facility reported?')->assertSee('Any disease to report?')->assertSee('the RMA is due in DHIS2 by the 5th')
+            ->assertDontSee('How is the money?')->assertDontSee('Budgets compared');
+        $this->get(route('body.institutions.index'))->assertOk()->assertSee('Health facility')->assertDontSee('Accounting system');
     }
 
     public function test_the_money_appears_for_a_role_given_it(): void
@@ -313,6 +327,9 @@ class HealthFacilityTest extends TestCase
         $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()->assertSeeInOrder(['Stock value', '10 000 000'], false);
         $this->get(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()->assertSee('Insurance claims');
         $this->get(route('body.consolidation', ['period' => '2026-10']))->assertOk();
+        $this->get(route('body.institutions.show', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()
+            ->assertSee('Owed by insurers')->assertSee('The year so far');
+        $this->get(route('body.guide'))->assertOk()->assertSee('How is the money?');
     }
 
     public function test_health_pages_are_not_part_of_a_schools_console(): void

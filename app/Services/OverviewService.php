@@ -61,6 +61,10 @@ class OverviewService
             ? __('No reports for :month yet.', ['month' => period_text($period)])
             : null;
 
+        // The money is given, not assumed: "See the money" (finance.view).
+        $money = (bool) auth()->user()?->can('finance.view');
+        $hasSchools = $hasSchools && $money;
+
         $reportHeadline = $this->reportHeadline($rows, $period, $one, $many);
         $ruleHeadline = $compliance === null ? null : $this->ruleHeadline($rows, $compliance, $one, $many);
         $issueHeadline = $this->issueHeadline($findingGroups);
@@ -80,8 +84,8 @@ class OverviewService
                 $hasSchools ? $this->moneyTile(__('Fees owed'), $collections['receivables'], $one, $many, '#fees',
                     collect($collections['rows'])->contains('basis', 'year') ? null : ($collections['ageing']['90_plus'] ?? null)) : null,
                 $health->isNotEmpty() ? $this->patientsTile($health, $period) : null,
-                $health->isNotEmpty() ? $this->insurersTile($health) : null,
-                $this->moneyTile(__('Income less spending, :month', ['month' => period_text($period)]), $position['surplus'], $one, $many,
+                $health->isNotEmpty() && $money ? $this->insurersTile($health) : null,
+                ! $money ? null : $this->moneyTile(__('Income less spending, :month', ['month' => period_text($period)]), $position['surplus'], $one, $many,
                     auth()->user()?->can('consolidation.view') ? route('body.consolidation', ['period' => $period]) : '#money'),
             ])),
         ];

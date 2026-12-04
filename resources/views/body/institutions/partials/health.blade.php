@@ -110,6 +110,7 @@
                 $expired = $health->pharmacyMoney('expired');
                 $expiredShare = $stock && (float) $stock->value() > 0 ? round((float) $expired->value() / (float) $stock->value() * 100, 1) : null;
             @endphp
+            @can('finance.view')
             <dl class="divide-y divide-rule text-sm">
                 <div class="flex items-baseline justify-between gap-4 py-2">
                     <dt class="text-ink-soft">{{ __('Stock value at month end') }}</dt>
@@ -133,6 +134,7 @@
                     <dd class="tabular-nums font-medium {{ ! $health->pharmacyMoney('adjustment_losses')->isZero() ? 'text-amber-800' : '' }}">{{ money_text($health->pharmacyMoney('adjustment_losses')->value()) }}</dd>
                 </div>
             </dl>
+            @endcan
             <p class="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ __('Essential drugs out of stock') }}</p>
             @if ($health->outOfStock() === [])
                 <p class="mt-1 text-sm text-ink-soft">{{ __('None.') }}</p>
@@ -146,6 +148,7 @@
         @endif
     </x-card>
 
+    @can('finance.view')
     <x-card :title="__('Insurance claims')" :subtitle="__('What insurers were billed and paid this month, and what they still owe.')">
         @if ($health?->insurers === null)
             <p class="text-sm italic text-ink-muted">{{ $notSent(__('its insurance claims')) }}</p>
@@ -192,8 +195,10 @@
             <p class="mt-3 text-xs text-ink-muted">{{ __('Submitted this month: :amount. Refused claims are worth asking about: usually missing papers or care the insurer does not cover.', ['amount' => money_text($ins['submitted']->value())]) }}</p>
         @endif
     </x-card>
+    @endcan
 </section>
 
+@can('finance.view')
 {{-- ── Cash and billing controls ── --}}
 <section class="mb-8">
     <x-card :title="__('Cash and billing controls')" :subtitle="__('Where money can leak in a facility: at the till, on receipts, in discounts and unpaid bills.')">
@@ -227,3 +232,4 @@
         @endif
     </x-card>
 </section>
+@endcan

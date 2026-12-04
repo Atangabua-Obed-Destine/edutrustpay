@@ -54,6 +54,15 @@ class Finding extends Model
     use Auditable;
     use BelongsToBody;
 
+    /**
+     * Rules about money: the books, cash, fees, insurers and billing. Shown
+     * only to those given "See the money" (finance.view), like the rest of it.
+     */
+    public const MONEY_RULES = [
+        'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
+        'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
+    ];
+
     public const OPEN = 'open';
 
     public const EXPLAINED = 'explained';

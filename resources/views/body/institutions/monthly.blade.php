@@ -103,6 +103,11 @@
             </div>
         @endif
 
+        @if ($isHealth)
+            @include('body.institutions.partials.health')
+        @endif
+
+        @can('finance.view')
         {{-- ══════════════════════════════════════════════════════════
              Money in and out, by account class.
              ══════════════════════════════════════════════════════════ --}}
@@ -189,9 +194,6 @@
             @endforeach
         </section>
 
-        @if ($isHealth)
-            @include('body.institutions.partials.health')
-        @endif
 
         @unless ($isHealth)
         {{-- ══════════════════════════════════════════════════════════
@@ -418,6 +420,8 @@
             </x-card>
         </section>
 
+        @endcan
+
         {{-- ══════════════════════════════════════════════════════════
              Who is there: students per class, and the staff by department
              and post. The names are on their own page, behind staff.view.
@@ -502,6 +506,7 @@
             </x-card>
         </section>
 
+        @can('finance.view')
         {{-- ══════════════════════════════════════════════════════════
              What is actually being charged, class by class. No student
              is named; this is the schedule as the school applies it.
@@ -591,6 +596,7 @@
                 @endif
             </x-card>
         </section>
+        @endcan
 
         @if ($findings->isNotEmpty())
             <section class="mb-8">

@@ -60,6 +60,11 @@ class BodyScope implements Scope
 
             $this->narrowToLiaisonInstitution($builder, $model);
             $this->narrowToPanel($builder, $model);
+
+            // Questions about money go to those given the money.
+            if ($model instanceof \App\Models\Finding && ! auth()->user()?->can('finance.view')) {
+                $builder->whereNotIn($model->qualifyColumn('rule'), \App\Models\Finding::MONEY_RULES);
+            }
         } finally {
             static::$resolving = false;
         }

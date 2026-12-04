@@ -63,6 +63,9 @@ class EndToEndRegressionTest extends TestCase
             'role' => 'body_admin',
             'body_id' => $this->institution->body_id,
         ]);
+        // The money section is what could print a false zero: it needs "See the money".
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $user->roles()->attach(\App\Models\Role::where('name', 'body_admin')->value('id'));
 
         $this->actingAs($user);
         BodyContext::flush();

@@ -34,6 +34,21 @@ class DashboardController extends Controller
     {
         $period = $this->resolvePeriod($request);
 
+        // A health console has its own overview: reporting, patients, births and
+        // deaths, disease alerts, medicines. Never the school one with parts hidden.
+        if (\App\Support\Sector::isHealth()) {
+            $facilities = Institution::query()->active()->orderBy('name')->get();
+            $findingGroups = Finding::grouped(Finding::query()->open()->with('institution')->get());
+
+            return view('body.dashboard-health', [
+                'period' => $period,
+                'periodOptions' => $this->periodOptions(),
+                'health' => app(\App\Services\HealthOverviewService::class)->build($facilities, $period),
+                'findingGroups' => $findingGroups,
+                'openFindingCount' => $findingGroups->count(),
+            ]);
+        }
+
         // Body-scoped by the global scope; no manual filtering, and none
         // possible to forget.
         $institutions = Institution::query()->active()->with('capabilities')->orderBy('name')->get();

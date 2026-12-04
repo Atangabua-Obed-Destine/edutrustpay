@@ -189,8 +189,11 @@ class HealthFacilityTest extends TestCase
             ->assertOk()
             ->assertSee('Health facilities in October 2026')
             ->assertSeeInOrder(['St Blaise Hospital', 'Measles', '3 005', '312', '70%', '9', '1 maternal', '95', '37% caesarean', '1', '2 000 000', '700 000 over 90 days', '37 500'], false)
-            ->assertSeeInOrder(['Outpatient visits, October 2026', '3 005', 'Notifiable: Measles.'], false)
-            ->assertSeeInOrder(['Owed by insurers', '2 000 000'], false)
+            // Its own overview: who reported, the service's figures, alerts, medicines.
+            ->assertSeeInOrder(['Reported for October 2026', '1', 'of 1', 'Disease alerts', 'Measles'], false)
+            ->assertSeeInOrder(['Across the service', 'Outpatient visits', '3 005', 'Maternal deaths', '1'], false)
+            ->assertSeeInOrder(['Disease alerts', 'Measles', 'St Blaise Hospital'], false)
+            ->assertSeeInOrder(['Insurers owe', 'Cash short'], false)
             // The Health panel has no school in it, and no fees.
             ->assertDontSee('St Jerome')
             ->assertDontSee('Fees for the school year');
@@ -259,5 +262,66 @@ class HealthFacilityTest extends TestCase
             preg_match_all('/[^.\n]{0,60}\bschools?\b[^.\n]{0,60}/i', $text, $found);
             $this->assertSame([], array_values(array_unique(array_map('trim', $found[0]))), 'School wording on '.$url);
         }
+    }
+
+    private function asRole(string $role): self
+    {
+        $user = User::firstOrCreate(['email' => $role.'@example.test'], ['body_id' => $this->body->id, 'name' => ucfirst($role), 'password' => 'password', 'role' => $role]);
+        $user->roles()->sync([Role::where('name', $role)->value('id')]);
+        $this->actingAs($user);
+        BodyContext::flush();
+
+        return $this;
+    }
+
+    public function test_a_health_coordinator_runs_the_health_console_without_the_money(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->push('hospital', $this->hospitalReport());
+        $this->asRole('health_coordinator');
+
+        $overview = $this->get(route('body.dashboard', ['period' => '2026-10']))->assertOk()
+            ->assertSee('Reported for October 2026')->assertSee('Disease alerts')->assertSee('Oxytocin 10 IU injection')
+            ->assertSee('Statistics (RMA, CHS)')->assertSee('Pharmacy and stock')
+            ->assertDontSee('Insurers owe')->assertDontSee('Cash short')->assertDontSee('Finances')
+            ->assertDontSee('Income less spending');
+        $this->assertStringNotContainsString('Signed in as Education Secretary', $overview->getContent());
+
+        $this->get(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()
+            ->assertSee('Patients in October 2026')->assertSee('Essential drugs out of stock')
+            ->assertDontSee('Money in and out')->assertDontSee('Insurance claims')->assertDontSee('Cash and billing controls')->assertDontSee('Stock value at month end');
+
+        foreach (['body.consolidation', 'body.daybook.compare', 'body.budgets.compare'] as $page) {
+            $this->get(route($page, ['period' => '2026-10']))->assertForbidden();
+        }
+
+        $this->get(route('body.health.diseases', ['period' => '2026-10']))->assertOk()
+            ->assertSeeInOrder(['Measles', '2'], false)->assertSee('Facilities that reported');
+        $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()
+            ->assertSee('Oxytocin 10 IU injection')->assertDontSee('Stock value');
+    }
+
+    public function test_the_money_appears_for_a_role_given_it(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->push('hospital', $this->hospitalReport());
+        $this->asRole('auditor');
+
+        $this->get(route('body.dashboard', ['period' => '2026-10']))->assertOk()->assertSee('Insurers owe')->assertSee('Finances');
+        $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()->assertSeeInOrder(['Stock value', '10 000 000'], false);
+        $this->get(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()->assertSee('Insurance claims');
+        $this->get(route('body.consolidation', ['period' => '2026-10']))->assertOk();
+    }
+
+    public function test_health_pages_are_not_part_of_a_schools_console(): void
+    {
+        $this->hospital->delete();
+        $this->body->update(['sector' => 'schools']);
+        $this->asRole('education_secretary');
+
+        $this->get(route('body.health.diseases'))->assertNotFound();
+        $this->get(route('body.dashboard'))->assertOk()->assertDontSee('Disease alerts')->assertDontSee('Pharmacy and stock');
     }
 }

@@ -54,6 +54,17 @@
             </x-nav-link>
         @endcan
 
+        @if ($isHealthPanel)
+            @can('institution.view')
+                <x-nav-link :href="route('body.health.diseases')" :active="request()->routeIs('body.health.diseases')">
+                    {{ __('Disease alerts') }}
+                </x-nav-link>
+                <x-nav-link :href="route('body.health.pharmacy')" :active="request()->routeIs('body.health.pharmacy')">
+                    {{ __('Pharmacy and stock') }}
+                </x-nav-link>
+            @endcan
+        @endif
+
         @can('capability.view')
             <x-nav-link :href="route('body.capabilities')" :active="request()->routeIs('body.capabilities')">
                 {{ __('What :many send', ['many' => $words['many']]) }}

@@ -97,6 +97,12 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         return redirect()->route('body.dashboard');
     })->whereIn('panel', [\App\Support\Sector::SCHOOLS, \App\Support\Sector::HEALTH])->name('panel');
 
+    // The health console's own pages.
+    Route::middleware('permission:institution.view')->prefix('health')->name('health.')->group(function () {
+        Route::get('diseases', [\App\Http\Controllers\Body\HealthController::class, 'diseases'])->name('diseases');
+        Route::get('pharmacy', [\App\Http\Controllers\Body\HealthController::class, 'pharmacy'])->name('pharmacy');
+    });
+
     // Open to everyone in the body: it explains the console, and shows each
     // person only the pages they can open.
     Route::get('guide', [GuideController::class, 'show'])->name('guide');

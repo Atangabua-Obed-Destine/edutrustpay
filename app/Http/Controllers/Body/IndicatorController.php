@@ -15,6 +15,7 @@ use App\Support\BodyContext;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
@@ -145,18 +146,32 @@ class IndicatorController extends Controller
      * Load the CHS starter datasets: the monthly statistics most health
      * services collect, and an example project set.
      */
-    public function starter()
+    /**
+     * The starter sets a body can load. The Ministry's RMA 2026 (district
+     * hospitals and CMAs, by the 5th) waits to be assigned to the facilities
+     * piloting it, and leaves out its money part (VIII.4): the director wants
+     * statistics, not finances, unless he decides otherwise.
+     */
+    private const STARTERS = [
+        'chs' => ['file' => 'chs-indicators-starter.json', 'skip' => [], 'due_day' => null, 'assign_first' => true],
+        'rma2-2026' => ['file' => 'rma2-2026-starter.json', 'skip' => ['RMA2-2026-FIN'], 'due_day' => 5, 'assign_first' => false],
+    ];
+
+    public function starter(Request $request)
     {
         $body = BodyContext::currentBody();
         abort_unless($body, 403);
 
-        $seed = json_decode((string) file_get_contents(database_path('data/chs-indicators-starter.json')), true);
+        $which = (string) $request->input('set', 'chs');
+        $starter = self::STARTERS[$which] ?? abort(404);
+        $seed = json_decode((string) file_get_contents(database_path('data/'.$starter['file'])), true);
         $made = 0;
 
-        foreach ($seed['datasets'] as $i => $set) {
+        DB::transaction(function () use ($seed, $starter, $body, &$made) {
+        foreach (array_values(array_filter($seed['datasets'], fn ($set) => ! in_array($set['code'], $starter['skip'], true))) as $i => $set) {
             $dataset = IndicatorDataset::withoutGlobalScopes()->firstOrCreate(
                 ['body_id' => $body->id, 'code' => $set['code']],
-                ['name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'is_active' => true]
+                ['name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'due_day' => $starter['due_day'], 'is_active' => true]
             );
 
             if (! $dataset->wasRecentlyCreated) {
@@ -187,11 +202,22 @@ class IndicatorController extends Controller
             }
 
             // The service-wide set goes to everyone; a project set waits to be assigned.
-            if ($i === 0) {
+            if ($i === 0 && $starter['assign_first']) {
                 IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $body->id]);
             }
 
             $this->starterRules($dataset);
+        }
+        });
+
+        if ($made) {
+            AuditLog::log('indicator.starter_loaded', IndicatorDataset::class, null, null, ['set' => $which, 'datasets' => $made]);
+        }
+
+        if ($which === 'rma2-2026') {
+            return redirect()->route('body.indicators.index')->with('success', $made
+                ? __('The Ministry\'s RMA 2026 is loaded: activities, mothers and newborns, causes, malaria, deaths, laboratory and staff, and the medicines and tracer products. Assign it to the facilities that will report it. Its money part is left out.')
+                : __('The RMA 2026 sets are already here.'));
         }
 
         return redirect()->route('body.indicators.index')->with('success', $made

@@ -24,6 +24,11 @@
                         @csrf
                         <button class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{{ __('Start with the CHS monthly set') }}</button>
                     </form>
+                    <form method="POST" action="{{ route('body.indicators.starter') }}">
+                        @csrf
+                        <input type="hidden" name="set" value="rma2-2026">
+                        <button class="rounded border border-rule-strong px-4 py-2 text-sm text-ink-soft hover:bg-surface-sunk" title="{{ __('Ministry monthly activity report for district hospitals and CMAs, 2026') }}">{{ __('Load the Ministry RMA 2026') }}</button>
+                    </form>
                     <a href="{{ route('body.indicators.create') }}" class="text-sm text-accent hover:underline">{{ __('or build your own') }}</a>
                 </div>
                 <p class="mt-3 text-xs text-ink-muted">{{ __('The starter set has 31 standard indicators (consultations, malaria, HIV, mothers and newborns, admissions, deaths, workforce) and an example Global Fund project set. Change anything afterwards.') }}</p>
@@ -33,7 +38,16 @@
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p class="text-sm text-ink-soft">{{ __('For :month. A facility that has not reported is listed by name on its dataset, with who to call.', ['month' => period_text($period)]) }}</p>
             @if ($canManage)
-                <a href="{{ route('body.indicators.create') }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('New dataset') }}</a>
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (! $datasets->contains(fn ($row) => $row->dataset->code === 'RMA2-2026'))
+                        <form method="POST" action="{{ route('body.indicators.starter') }}">
+                            @csrf
+                            <input type="hidden" name="set" value="rma2-2026">
+                            <button class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk" title="{{ __('Ministry monthly activity report for district hospitals and CMAs, 2026') }}">{{ __('Load the Ministry RMA 2026') }}</button>
+                        </form>
+                    @endif
+                    <a href="{{ route('body.indicators.create') }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('New dataset') }}</a>
+                </div>
             @endif
         </div>
 

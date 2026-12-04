@@ -417,6 +417,32 @@ class IndicatorsTest extends TestCase
         $this->assertCount(3, $lab->fresh()->options);
     }
 
+    public function test_the_ministry_rma_2026_loads_without_its_money_part_and_waits_to_be_assigned(): void
+    {
+        $this->as('education_secretary');
+        $this->get(route('body.indicators.index'))->assertOk()->assertSee('Load the Ministry RMA 2026');
+        $this->post(route('body.indicators.starter'), ['set' => 'rma2-2026'])->assertRedirect()->assertSessionHas('success');
+
+        $sets = IndicatorDataset::withoutGlobalScopes()->withCount('indicators')->orderBy('code')->get();
+        $this->assertSame(['RMA2-2026' => 312, 'RMA2-2026-MEDS' => 584], $sets->pluck('indicators_count', 'code')->all());
+        $this->assertSame([5, 5], $sets->pluck('due_day')->all(), 'Due in DHIS2 by the 5th.');
+        $this->assertCount(0, $sets[0]->assignedInstitutions(), 'It waits for the pilot facilities to be chosen.');
+        $this->post(route('body.indicators.starter'), ['set' => 'rma2-2026'])->assertSessionHas('success', 'The RMA 2026 sets are already here.');
+        $this->post(route('body.indicators.starter'), ['set' => 'nonsense'])->assertNotFound();
+
+        // Served to a 1.7 facility once assigned, with a catalogue both sides accept.
+        IndicatorDatasetAssignment::create(['indicator_dataset_id' => $sets[0]->id, 'institution_id' => $this->hospital->id]);
+        $this->hospital->update(['contract_version' => '1.7']);
+        $catalogue = $this->pullCatalogue();
+        $this->assertSame(['RMA2-2026'], array_column($catalogue['datasets'], 'code'));
+        $this->assertSame([], Indicators::catalogueErrors($catalogue['datasets']));
+
+        $this->as('education_secretary');
+        $this->get(route('body.indicators.entry', ['dataset' => $sets[0], 'institution' => $this->hospital, 'period' => '2026-11']))->assertOk();
+        $this->get(route('body.indicators.report', ['dataset' => $sets[0], 'period' => '2026-11']))->assertOk();
+        $this->get(route('body.indicators.show', $sets[1]))->assertOk();
+    }
+
     public function test_totals_are_shown_by_level_under_the_director(): void
     {
         $deanery = Body::create(['name' => 'Wum Deanery', 'type' => 'health_services', 'parent_body_id' => $this->body->id]);

@@ -88,6 +88,7 @@
                     <div class="mt-4 flex flex-wrap gap-4 text-sm">
                         <a href="{{ route('body.indicators.results', ['dataset' => $d, 'period' => $period]) }}" class="font-medium text-accent hover:underline">{{ __('Figures') }} →</a>
                         <a href="{{ route('body.indicators.show', ['dataset' => $d, 'period' => $period]) }}" class="text-ink-soft hover:underline">{{ __('Who has reported') }}</a>
+                        <a href="{{ route('body.indicators.analyse', ['dataset' => $d, 'period' => $period]) }}" class="text-ink-soft hover:underline">{{ __('Analyse') }}</a>
                     </div>
                 </div>
             @endforeach

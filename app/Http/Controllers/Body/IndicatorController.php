@@ -28,6 +28,8 @@ use Illuminate\Validation\Rule;
  */
 class IndicatorController extends Controller
 {
+    use Concerns\IndicatorAnalytics;
+
     public function __construct(private IndicatorService $indicators) {}
 
     /** The month most recently finished, unless one is chosen. */
@@ -183,6 +185,7 @@ class IndicatorController extends Controller
             foreach ($set['indicators'] as $order => $row) {
                 self::createStarterLine($dataset, $row, ($order + 1) * 10);
             }
+            \App\Models\ComputedIndicator::addUsual($dataset);
 
             // The service-wide set goes to everyone; a project set waits to be assigned.
             if ($i === 0 && $starter['assign_first']) {
@@ -324,6 +327,7 @@ class IndicatorController extends Controller
                 foreach ($new['set']['indicators'] as $order => $row) {
                     self::createStarterLine($dataset, $row, ($order + 1) * 10);
                 }
+                \App\Models\ComputedIndicator::addUsual($dataset);
             }
 
             foreach ($plan['add'] as $add) {

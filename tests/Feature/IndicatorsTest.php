@@ -507,6 +507,48 @@ class IndicatorsTest extends TestCase
         $this->get(route('body.indicators.starter.update', 'rma2-2026'))->assertDontSee('Lines to update');
     }
 
+    public function test_analyse_charts_any_line_or_rate_and_a_rate_is_never_an_average_of_rates(): void
+    {
+        $chs = $this->loadStarter();
+        $this->assertSame(7, \App\Models\ComputedIndicator::where('indicator_dataset_id', $chs->id)->count(), 'The usual indicators come with the starter.');
+        $rate = \App\Models\ComputedIndicator::where('indicator_dataset_id', $chs->id)->where('code', 'MAL_POS_RATE')->sole();
+
+        $record = app(\App\Services\IndicatorService::class);
+        $figures = fn (int $tested, int $pos) => ['MAL.TESTED' => ['value' => $tested, 'by' => null, 'reason' => null, 'source' => 'auto'], 'MAL.POS' => ['value' => $pos, 'by' => null, 'reason' => null, 'source' => 'auto']];
+        $record->record($this->hospital, $chs, '2026-11', $figures(100, 30), 'report');
+        $record->record($this->clinic, $chs, '2026-11', $figures(10, 9), 'console');
+        $record->record($this->hospital, $chs, '2026-10', $figures(80, 20), 'report');
+
+        $this->as('education_secretary');
+        $page = $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Malaria test positivity')->assertSee('<svg', false)
+            // 39 of 110, not the 60 an average of 30 and 90 would give.
+            ->assertSeeInOrder(['Total', '25.0', '35.5'], false)
+            ->assertSee('from 2 of 2 facilities');
+        $this->assertStringContainsString('Twelve months: 31.1, from 2 of 2 facilities.', $page->getContent(), '59 positives over 190 tests.');
+
+        // A line, compared facility by facility, and a month nobody reported left empty.
+        $tested = $chs->indicators()->where('code', 'MAL.TESTED')->value('id');
+        $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => 'i'.$tested, 'view' => 'units', 'period' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['St Blaise Hospital', '180', 'Njinikom Health Centre', '10'], false);
+        $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => 'i'.$tested, 'unit' => 'i'.$this->clinic->id, 'period' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['Njinikom Health Centre', '—', '10'], false);
+
+        // Reporting rates and the CSV behind the chart.
+        $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'view' => 'reporting', 'period' => '2026-11']))->assertOk()
+            ->assertSee('Who sent it, and when')->assertSeeInOrder(['Reported', '1/2', '2/2'], false);
+        $csv = $this->get(route('body.indicators.analyse.csv', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'period' => '2026-11']))->assertOk()->streamedContent();
+        $this->assertStringContainsString('"St Blaise Hospital",,', $csv);
+        $this->assertStringContainsString(',31.1', $csv);
+
+        // The director adds a rate of his own; lines it does not have are refused.
+        $this->post(route('body.indicators.computed.store', $chs), ['code' => 'X1', 'name_en' => 'x', 'name_fr' => 'x', 'numerator' => 'MAL.POS', 'denominator' => 'NOPE.1', 'factor' => 100])
+            ->assertSessionHasErrors(['denominator' => 'Not lines of this data set: NOPE.1']);
+        $this->post(route('body.indicators.computed.store', $chs), ['code' => 'SEVERE_SHARE', 'name_en' => 'Severe malaria share', 'name_fr' => 'Part du paludisme grave', 'numerator' => 'mal.severe', 'denominator' => 'MAL.CASES', 'factor' => 100])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['MAL.SEVERE'], \App\Models\ComputedIndicator::where('code', 'SEVERE_SHARE')->sole()->numerator);
+    }
+
     public function test_totals_are_shown_by_level_under_the_director(): void
     {
         $deanery = Body::create(['name' => 'Wum Deanery', 'type' => 'health_services', 'parent_body_id' => $this->body->id]);

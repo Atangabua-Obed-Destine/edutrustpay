@@ -1,0 +1,157 @@
+@props([
+    'type' => 'column',          // column | line | bar (horizontal, for comparing facilities)
+    'categories' => [],          // labels along the axis
+    'series' => [],              // [['name' => ..., 'values' => [float|null, ...]], ...]
+    'decimals' => 0,
+    'unit' => null,
+    'label' => null,             // what the chart shows, for screen readers
+])
+
+{{--
+    A chart drawn by hand in SVG, like the sparkline: no library, nothing to
+    download, readable on a weak connection and printable. The data's table
+    is always shown with it (identity is never colour alone, and three of the
+    four series colours sit under 3:1 against white).
+
+    Colours: the first four slots of the validated categorical palette, in
+    fixed order, so a series keeps its colour (checked for colour-blind
+    separation: worst adjacent ΔE 11.8). Text stays in the console's inks.
+
+    A month nobody reported is empty, never drawn at zero: a line breaks
+    there and a column is simply absent.
+--}}
+
+@php
+    $palette = ['#257de0', '#f47230', '#00b894', '#f2a600'];
+    $series = array_slice(array_values($series), 0, 4);
+    $categories = array_values($categories);
+    $n = count($categories);
+    $all = collect($series)->flatMap(fn ($s) => $s['values'])->filter(fn ($v) => $v !== null);
+    $fmt = fn ($v) => $v === null ? __('not reported') : number_format((float) $v, $decimals, '.', ' ').($unit && str_starts_with($unit, '%') ? '%' : '');
+
+    // A scale from zero to a round number above the largest value.
+    $max = max((float) ($all->max() ?? 0), 0.0);
+    $raw = $max > 0 ? $max / 4 : 1;
+    $mag = 10 ** floor(log10($raw));
+    $step = collect([1, 2, 2.5, 5, 10])->map(fn ($m) => $m * $mag)->first(fn ($s) => $s >= $raw) ?? 10 * $mag;
+    $top = $step * max(1, (int) ceil(($max ?: 1) / $step));
+    $ticks = range(0, (int) round($top / $step));
+
+    $horizontal = $type === 'bar';
+    $W = 720;
+    $padL = $horizontal ? 260 : 56;
+    $padR = $horizontal ? 70 : 16;
+    $padT = 12;
+    $rowH = 26;
+    $H = $horizontal ? $padT + max(1, $n) * $rowH + 28 : 260;
+    $padB = $horizontal ? 28 : 40;
+    $plotW = $W - $padL - $padR;
+    $plotH = $H - $padT - $padB;
+    $scale = fn ($v) => $top > 0 ? (float) $v / $top : 0;
+
+    // Rounded data end, square at the baseline.
+    $columnPath = function (float $x, float $w, float $h, float $base) {
+        $r = min(4, $w / 2, $h);
+        $y = $base - $h;
+        return "M{$x},{$base} V".($y + $r)." Q{$x},{$y} ".($x + $r).",{$y} H".($x + $w - $r)." Q".($x + $w).",{$y} ".($x + $w).",".($y + $r)." V{$base} Z";
+    };
+    $barPath = function (float $y, float $h, float $w, float $base) {
+        $r = min(4, $h / 2, $w);
+        $x = $base + $w;
+        return "M{$base},{$y} H".($x - $r)." Q{$x},{$y} {$x},".($y + $r)." V".($y + $h - $r)." Q{$x},".($y + $h)." ".($x - $r).",".($y + $h)." H{$base} Z";
+    };
+@endphp
+
+@if ($n === 0 || $all->isEmpty())
+    <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm text-ink-muted">{{ __('Nothing reported for this yet.') }}</p>
+@else
+    @if (count($series) > 1)
+        <ul class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
+            @foreach ($series as $k => $s)
+                <li class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background: {{ $palette[$k] }}"></span>{{ $s['name'] }}</li>
+            @endforeach
+        </ul>
+    @endif
+    <svg viewBox="0 0 {{ $W }} {{ $H }}" class="h-auto w-full" role="img" aria-label="{{ $label }}" style="font-family: inherit">
+        {{-- Recessive grid and scale. --}}
+        @foreach ($ticks as $t)
+            @php $v = $t * $step; @endphp
+            @if ($horizontal)
+                @php $x = $padL + $scale($v) * $plotW; @endphp
+                <line x1="{{ $x }}" y1="{{ $padT }}" x2="{{ $x }}" y2="{{ $H - $padB }}" stroke="#ded8cf" stroke-width="1" />
+                <text x="{{ $x }}" y="{{ $H - $padB + 16 }}" text-anchor="middle" font-size="11" fill="#6f8096">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+            @else
+                @php $y = $padT + $plotH - $scale($v) * $plotH; @endphp
+                <line x1="{{ $padL }}" y1="{{ $y }}" x2="{{ $W - $padR }}" y2="{{ $y }}" stroke="#ded8cf" stroke-width="1" />
+                <text x="{{ $padL - 8 }}" y="{{ $y + 4 }}" text-anchor="end" font-size="11" fill="#6f8096">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+            @endif
+        @endforeach
+
+        @if ($horizontal)
+            {{-- One row per facility, largest first; the value at the end of the bar. --}}
+            @foreach ($categories as $i => $cat)
+                @php $v = $series[0]['values'][$i] ?? null; $y = $padT + $i * $rowH + 5; $h = $rowH - 10; $w = $v === null ? 0 : $scale($v) * $plotW; @endphp
+                <g>
+                    <title>{{ $cat }}: {{ $fmt($v) }}</title>
+                    <rect x="0" y="{{ $padT + $i * $rowH }}" width="{{ $W }}" height="{{ $rowH }}" fill="transparent" />
+                    <text x="{{ $padL - 8 }}" y="{{ $y + $h / 2 + 4 }}" text-anchor="end" font-size="12" fill="#46566b">{{ \Illuminate\Support\Str::limit($cat, 40) }}</text>
+                    @if ($v !== null && $w > 0)
+                        <path d="{{ $barPath($y, $h, $w, $padL) }}" fill="{{ $palette[0] }}" />
+                    @endif
+                    <text x="{{ $padL + $w + 6 }}" y="{{ $y + $h / 2 + 4 }}" font-size="11" fill="{{ $v === null ? '#6f8096' : '#16202e' }}">{{ $v === null ? '—' : $fmt($v) }}</text>
+                </g>
+            @endforeach
+        @else
+            @php
+                $band = $plotW / $n;
+                $every = (int) ceil($n / 12);
+            @endphp
+            @foreach ($categories as $i => $cat)
+                @if ($i % $every === 0)
+                    <text x="{{ $padL + $band * ($i + 0.5) }}" y="{{ $H - $padB + 18 }}" text-anchor="middle" font-size="11" fill="#6f8096">{{ $cat }}</text>
+                @endif
+            @endforeach
+            <line x1="{{ $padL }}" y1="{{ $padT + $plotH }}" x2="{{ $W - $padR }}" y2="{{ $padT + $plotH }}" stroke="#c8c0b3" stroke-width="1" />
+
+            @if ($type === 'column')
+                @php $groupW = $band * 0.64; $barW = ($groupW - 2 * (count($series) - 1)) / count($series); @endphp
+                @foreach ($categories as $i => $cat)
+                    <g>
+                        <title>{{ $cat }}@foreach ($series as $s) · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach</title>
+                        <rect x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
+                        @foreach ($series as $k => $s)
+                            @php $v = $s['values'][$i] ?? null; $h = $v === null ? 0 : $scale($v) * $plotH; @endphp
+                            @if ($v !== null && $h > 0)
+                                <path d="{{ $columnPath($padL + $band * $i + ($band - $groupW) / 2 + $k * ($barW + 2), $barW, $h, $padT + $plotH) }}" fill="{{ $palette[$k] }}" />
+                            @endif
+                        @endforeach
+                    </g>
+                @endforeach
+            @else
+                @foreach ($series as $k => $s)
+                    @php
+                        $runs = [[]];
+                        foreach ($s['values'] as $i => $v) {
+                            if ($v === null) { $runs[] = []; continue; }
+                            $runs[count($runs) - 1][] = round($padL + $band * ($i + 0.5), 1).','.round($padT + $plotH - $scale($v) * $plotH, 1);
+                        }
+                    @endphp
+                    @foreach ($runs as $run)
+                        @if (count($run) > 1)
+                            <polyline points="{{ implode(' ', $run) }}" fill="none" stroke="{{ $palette[$k] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                        @endif
+                    @endforeach
+                    @foreach ($s['values'] as $i => $v)
+                        @if ($v !== null)
+                            <g>
+                                <title>{{ $categories[$i] }} · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($v) }}</title>
+                                <circle cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="10" fill="transparent" />
+                                <circle cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="4" fill="{{ $palette[$k] }}" stroke="#ffffff" stroke-width="2" />
+                            </g>
+                        @endif
+                    @endforeach
+                @endforeach
+            @endif
+        @endif
+    </svg>
+@endif

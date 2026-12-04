@@ -9,6 +9,7 @@
         <input type="month" id="period" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()"
                class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
     </form>
+    <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Analyse') }}</a>
     <a href="{{ route('body.indicators.results', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Figures') }}</a>
 @endsection
 

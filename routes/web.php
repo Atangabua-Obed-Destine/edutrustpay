@@ -256,6 +256,8 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             Route::get('{dataset}/results', [$c, 'results'])->name('results');
             Route::get('{dataset}/results.csv', [$c, 'export'])->name('export');
             Route::get('{dataset}/report', [$c, 'report'])->name('report');
+            Route::get('{dataset}/analyse', [$c, 'analyse'])->name('analyse');
+            Route::get('{dataset}/analyse.csv', [$c, 'analyseCsv'])->name('analyse.csv');
             Route::get('{dataset}/dhis2.{format}', [$c, 'dhis2'])->whereIn('format', ['json', 'csv'])->name('dhis2');
         });
         Route::middleware('permission:indicator.manage')->group(function () use ($c) {
@@ -272,6 +274,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             Route::get('{dataset}/indicators/{indicator}/edit', [$c, 'editIndicator'])->name('indicators.edit');
             Route::put('{dataset}/indicators/{indicator}', [$c, 'updateIndicator'])->name('indicators.update');
             Route::post('{dataset}/rules', [$c, 'storeRule'])->name('rules.store');
+            Route::post('{dataset}/computed', [$c, 'storeComputed'])->name('computed.store');
+            Route::post('{dataset}/computed/usual', [$c, 'usualComputed'])->name('computed.usual');
+            Route::delete('{dataset}/computed/{computed}', [$c, 'deleteComputed'])->name('computed.destroy');
             Route::delete('{dataset}/rules/{rule}', [$c, 'deleteRule'])->name('rules.destroy');
         });
         Route::middleware('permission:indicator.enter')->group(function () use ($c) {

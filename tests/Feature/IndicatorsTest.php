@@ -547,6 +547,10 @@ class IndicatorsTest extends TestCase
         $this->post(route('body.indicators.computed.store', $chs), ['code' => 'SEVERE_SHARE', 'name_en' => 'Severe malaria share', 'name_fr' => 'Part du paludisme grave', 'numerator' => 'mal.severe', 'denominator' => 'MAL.CASES', 'factor' => 100])
             ->assertSessionHasNoErrors();
         $this->assertSame(['MAL.SEVERE'], \App\Models\ComputedIndicator::where('code', 'SEVERE_SHARE')->sole()->numerator);
+
+        // A side of several lines is bracketed, so "a / b + c" is never shown for "a / (b + c)".
+        $sbr = new \App\Models\ComputedIndicator(['numerator' => ['V8.15'], 'denominator' => ['III.N01', 'V8.15'], 'factor' => 1000]);
+        $this->assertSame('V8.15 / (III.N01 + V8.15) × 1 000', $sbr->formula());
     }
 
     public function test_totals_are_shown_by_level_under_the_director(): void

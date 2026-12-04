@@ -67,6 +67,14 @@ class ComputedIndicator extends Model
         return app()->getLocale() === 'fr' ? ($this->unit_fr ?: $this->unit_en) : $this->unit_en;
     }
 
+    /** "(A + B) / (C + D) × 100": a side of several lines in brackets, so the sum is never misread. */
+    public function formula(): string
+    {
+        $side = fn (array $codes) => count($codes) > 1 ? '('.implode(' + ', $codes).')' : implode('', $codes);
+
+        return $side($this->numerator).' / '.$side($this->denominator).' × '.number_format($this->factor, 0, '.', ' ');
+    }
+
     /** The rate, or null when there is nothing to divide by. Exact until the last step. */
     public function rate(?string $numerator, ?string $denominator): ?float
     {

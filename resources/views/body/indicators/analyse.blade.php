@@ -73,7 +73,7 @@
                 @if ($view !== 'reporting')
                     <p class="text-xs text-ink-muted">
                         @if ($item->kind === 'computed')
-                            {{ __(':num over :den, times :factor.', ['num' => implode(' + ', $item->model->numerator), 'den' => implode(' + ', $item->model->denominator), 'factor' => number_format($item->model->factor, 0, '.', ' ')]) }}
+                            {{ $item->model->formula() }}
                         @elseif ($item->isRate)
                             {{ __('A rate each facility sends: the average of what was sent.') }}
                         @endif
@@ -192,7 +192,7 @@
                 @foreach ($computed as $c)
                     <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
                         <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'item' => 'c'.$c->id, 'period' => $period, 'unit' => $unit]) }}" class="text-ink hover:underline">{{ $c->name() }}</a>
-                        <span class="text-xs text-ink-muted">{{ implode(' + ', $c->numerator) }} / {{ implode(' + ', $c->denominator) }} × {{ number_format($c->factor, 0, '.', ' ') }}</span>
+                        <span class="text-xs text-ink-muted">{{ $c->formula() }}</span>
                         @if ($owned && auth()->user()->can('indicator.manage'))
                             <form method="POST" action="{{ route('body.indicators.computed.destroy', [$dataset, $c]) }}">@csrf @method('DELETE')<button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button></form>
                         @endif

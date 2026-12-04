@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.8';
+    public const CURRENT = '1.9';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -42,6 +42,13 @@ final class ContractVersion
 
     /** More rule parameters: who counts (sex, age, pregnancy), lab values and species, visit and dose details. No payload change. */
     public const RULE_PARAMS_FROM = '1.8';
+
+    /**
+     * Lines that add up other rules (kind "sum"), diagnoses with or without a
+     * test (test_tag and tested), and a closed month filed again when the
+     * indicator values confirmed for it change. No payload change.
+     */
+    public const SUMS_FROM = '1.9';
 
     public static function supports(string $version): bool
     {

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\VerifyInstitutionSignature as Sig;
 use App\Models\Body;
+use App\Models\Indicator;
 use App\Models\IndicatorDataset;
 use App\Models\IndicatorDatasetAssignment;
 use App\Models\IndicatorSubmission;
@@ -456,6 +457,8 @@ class IndicatorsTest extends TestCase
         $this->hospital->update(['contract_version' => '1.7']);
         $this->assertSame([], $this->pullCatalogue()['datasets'], 'Some of its lines are counted with 1.8 rules.');
         $this->hospital->update(['contract_version' => '1.8']);
+        $this->assertSame([], $this->pullCatalogue()['datasets'], 'Suspected malaria (V3.01) is a 1.9 sum.');
+        $this->hospital->update(['contract_version' => '1.9']);
         $catalogue = $this->pullCatalogue();
         $this->assertSame(['RMA2-2026'], array_column($catalogue['datasets'], 'code'));
         $this->assertSame([], Indicators::catalogueErrors($catalogue['datasets']));
@@ -464,6 +467,31 @@ class IndicatorsTest extends TestCase
         $this->get(route('body.indicators.entry', ['dataset' => $sets[0], 'institution' => $this->hospital, 'period' => '2026-11']))->assertOk();
         $this->get(route('body.indicators.report', ['dataset' => $sets[0], 'period' => '2026-11']))->assertOk();
         $this->get(route('body.indicators.show', $sets[1]))->assertOk();
+    }
+
+    public function test_the_1_9_revision_of_the_rma_reaches_a_copy_loaded_before_it(): void
+    {
+        $this->as('education_secretary');
+        $this->post(route('body.indicators.starter'), ['set' => 'rma2-2026']);
+        $lines = Indicator::withoutGlobalScopes()->whereIn('code', ['V3.01', 'VII4.18.OUT', 'VII4.19.OPEN', 'VII4.19.OUT'])->get()->keyBy('code');
+        $this->assertSame('sum', $lines['V3.01']->rule['kind']);
+        $this->assertSame('tracer.sulfadoxine_pyrimethamine_500_25_mg', $lines['VII4.18.OUT']->rule['product_tag']);
+        $this->assertSame('tracer.sulfadoxine_pyrimethamine_500_25_mg_2', $lines['VII4.19.OUT']->rule['product_tag'], 'SP for infants no longer shares the tag of SP for pregnant women.');
+
+        // As loaded before 1.9: V3.01 counted diagnoses, both SP lines shared a tag.
+        $old = function (Indicator $line, array $rule) {
+            $line->forceFill(['rule' => $rule])->save();
+            $line->forceFill(['starter_fingerprint' => $line->fresh()->fingerprint()])->save();
+        };
+        $old($lines['V3.01'], ['rule_version' => 2, 'kind' => 'diagnosis', 'case' => 'all', 'icd10_prefixes' => ['B50', 'B51', 'B52', 'B53', 'B54'], 'setting' => 'any']);
+        foreach (Indicator::withoutGlobalScopes()->where('code', 'like', 'VII4.19.%')->get() as $line) {
+            $old($line, ['product_tag' => 'tracer.sulfadoxine_pyrimethamine_500_25_mg'] + $line->rule);
+        }
+
+        $this->get(route('body.indicators.starter.update', 'rma2-2026'))->assertOk()->assertSee('Lines to update (9)')->assertSee('V3.01')->assertSee('VII4.19.CLOSE');
+        $this->post(route('body.indicators.starter.apply', 'rma2-2026'))->assertSessionHas('success', "Updated from the Ministry's set: 0 lines added, 9 updated, 0 left as they are here.");
+        $this->assertSame('sum', $lines['V3.01']->fresh()->rule['kind']);
+        $this->assertSame(8, Indicator::withoutGlobalScopes()->where('rule->product_tag', 'tracer.sulfadoxine_pyrimethamine_500_25_mg_2')->count());
     }
 
     public function test_a_revised_ministry_set_updates_only_untouched_lines_and_never_deletes(): void

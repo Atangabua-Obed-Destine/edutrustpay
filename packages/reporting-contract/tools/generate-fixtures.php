@@ -495,6 +495,21 @@ $rulesCatalogue = [
     ],
 ];
 $writeCatalogue('rules-catalogue', 'GET /api/v1/indicators (1.8): rules using the parameters that came in 1.8 (who, value_below, species, from_weeks, dose, free), served to an institution at 1.8 or later. Reports are unchanged.', $rulesCatalogue, Indicators::catalogueVersion($rulesCatalogue));
+$sumsCatalogue = [
+    [
+        'code' => 'RMA2-SUMS', 'name_en' => 'RMA lines that add up rules (sample)', 'name_fr' => 'Lignes du RMA qui additionnent des règles (extrait)', 'period_type' => 'monthly',
+        'indicators' => [
+            ['code' => 'V3.01', 'name_en' => 'Suspected malaria: tested, plus diagnosed without a test', 'name_fr' => 'Paludisme suspect : testés, plus diagnostiqués sans test', 'section_en' => 'Malaria', 'section_fr' => 'Paludisme', 'value_type' => 'integer', 'disaggregation' => 'sex',
+                'rule' => ['rule_version' => 2, 'kind' => 'sum', 'of' => [
+                    ['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'malaria_test', 'result' => 'any', 'measure' => 'patients'],
+                    ['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'B51', 'B52', 'B53', 'B54'], 'case' => 'all', 'setting' => 'any', 'test_tag' => 'malaria_test', 'tested' => 'no'],
+                ]]],
+            ['code' => 'V3.04', 'name_en' => 'Malaria treated without a test', 'name_fr' => 'Paludisme traité sans test', 'section_en' => 'Malaria', 'section_fr' => 'Paludisme', 'value_type' => 'integer', 'disaggregation' => 'none',
+                'rule' => ['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'B51', 'B52', 'B53', 'B54'], 'case' => 'new', 'test_tag' => 'malaria_test', 'tested' => 'no']],
+        ],
+    ],
+];
+$writeCatalogue('sums-catalogue', 'GET /api/v1/indicators (1.9): a "sum" line (each part a full rule, added up cell by cell) and a diagnosis counted only without a test, served to an institution at 1.9 or later. Reports are unchanged.', $sumsCatalogue, Indicators::catalogueVersion($sumsCatalogue));
 $writeCatalogue('rma-indicators-catalogue', 'GET /api/v1/indicators (1.7): a catalogue with custom breakdowns, an option and a quarterly line, served to an institution at 1.7 or later. "cells" lists every cell each indicator has, in order. rma-indicators.json was filled against it.', $rmaCatalogue, $rmaVersion);
 
 file_put_contents($out.'/index.json', json_encode($index, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");

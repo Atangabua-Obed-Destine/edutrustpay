@@ -48,7 +48,8 @@ final class Fingerprint
             $payload['operational']['pharmacy'],
             // A coordinator adding an indicator, or a catalogue changing, must not
             // make every closed month look changed and raise a finding each time.
-            // An open month is refiled when its indicators change.
+            // An open month is refiled when its indicators change; a closed one
+            // when the values confirmed for it change (since 1.9, below).
             $payload['operational']['indicators'],
             $payload['financial']['insurance'],
             // A school naming or renaming its account groups is not a change to
@@ -81,6 +82,14 @@ final class Fingerprint
      * The school's names for its account groups follow the same rule: an open
      * month carries a new name across, a closed month is left alone.
      *
+     * Since 1.9, a closed month is filed again when the indicator values sent
+     * for it change: a data set it now carries that it did not, or one whose
+     * values differ. The catalogue version is not compared, and a data set it
+     * no longer carries is no change (unassigning one withdraws nothing). So
+     * a closed month must carry the values as they were confirmed for it,
+     * frozen, never worked out again from today's catalogue or records: then
+     * they change only when someone corrects and confirms the month again.
+     *
      * @param  string  $filedJson  the report as it was last delivered
      * @param  array<string, mixed>  $payload  the report as it stands now
      */
@@ -94,11 +103,31 @@ final class Fingerprint
         }
 
         if (($filed['status'] ?? null) === 'final') {
-            return false;
+            return self::indicatorsChanged($filed, $current);
         }
 
         foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators']] as [$block, $key]) {
             if (json_encode($filed[$block][$key] ?? null) !== json_encode($current[$block][$key] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a data set's indicator values changed: one carried now and not
+     * before, or carried both times with different values.
+     *
+     * @param  array<string, mixed>  $filed
+     * @param  array<string, mixed>  $current
+     */
+    private static function indicatorsChanged(array $filed, array $current): bool
+    {
+        $was = $filed['operational']['indicators']['datasets'] ?? [];
+
+        foreach ($current['operational']['indicators']['datasets'] ?? [] as $code => $dataset) {
+            if (! array_key_exists($code, $was) || json_encode($was[$code]) !== json_encode($dataset)) {
                 return true;
             }
         }

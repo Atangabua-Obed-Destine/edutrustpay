@@ -74,7 +74,8 @@ final class Indicators
      * the parameters each kind takes. Both sides check a rule against this,
      * so the console offers only what a facility can compute. A parameter is
      * a list of allowed values, "tag", "icd10[]", "int", "bool", "number" (a
-     * whole number or a decimal string, never a float) or "who"; a "?" after
+     * whole number or a decimal string, never a float), "who" or "rules"
+     * (the parts of a sum); a "?" after
      * its name makes it optional. "none" means typed in by hand.
      *
      * "who" narrows the people counted: {"sex": "m"|"f", "age_from": [n, u],
@@ -87,11 +88,22 @@ final class Indicators
      * n completed weeks) and bp_high (140/90 or above), and dispensing's free
      * and dose (the nth time in the current pregnancy).
      *
+     * Since 1.9 (SUMS_FROM): a diagnosis counted only for patients who did
+     * (tested "yes") or did not (tested "no") have a test with test_tag in
+     * the same episode: on the same visit or, for a lab request with no
+     * visit, for the same patient within 3 days of the diagnosis. The two
+     * come together. And "sum": {"kind": "sum", "of": [rule, rule, ...]},
+     * 2 to MAX_SUM_PARTS full rule_version 2 rules of kinds that count
+     * people or events, added up cell by cell; each part fits the line's
+     * own value type and breakdown, and the parts must not overlap (count
+     * each person or event once). If any part cannot be worked out, the
+     * line is typed in by hand, like any other.
+     *
      * @var array<string, array{params: array<string, string|list<string>>, value_types: list<string>, breakdown: bool}>
      */
     public const RULE_KINDS = [
         'consultations' => ['params' => ['case' => ['all', 'new'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
-        'diagnosis' => ['params' => ['icd10_prefixes' => 'icd10[]', 'setting?' => ['consultation', 'admission', 'any'], 'case' => ['all', 'new'], 'certainty?' => ['any', 'confirmed', 'suspected'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
+        'diagnosis' => ['params' => ['icd10_prefixes' => 'icd10[]', 'setting?' => ['consultation', 'admission', 'any'], 'case' => ['all', 'new'], 'certainty?' => ['any', 'confirmed', 'suspected'], 'who?' => 'who', 'test_tag?' => 'tag', 'tested?' => ['yes', 'no']], 'value_types' => ['integer'], 'breakdown' => true],
         'lab_tests' => ['params' => ['test_tag' => 'tag', 'result' => ['any', 'positive', 'negative'], 'measure?' => ['tests', 'patients'], 'value_below?' => 'number', 'value_at_least?' => 'number', 'species?' => ['pf', 'pf_mixed', 'non_pf', 'vivax', 'malariae', 'ovale', 'mixed'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'lab_activity' => ['params' => ['discipline_tag?' => 'tag', 'measure' => ['samples', 'exams', 'results']], 'value_types' => ['integer'], 'breakdown' => false],
         'dispensing' => ['params' => ['product_tag' => 'tag', 'measure' => ['patients', 'quantity'], 'icd10_prefixes?' => 'icd10[]', 'free?' => 'bool', 'dose?' => ['1', '2', '3', '4p'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
@@ -112,6 +124,7 @@ final class Indicators
         'deaths' => ['params' => ['group' => ['all', 'under5', 'neonatal', 'maternal'], 'place?' => ['any', 'in_facility', 'arrived_dead'], 'neonatal_window?' => ['0_24h', '1_6d', '7_27d'], 'who?' => 'who'], 'value_types' => ['integer'], 'breakdown' => true],
         'staff' => ['params' => ['category' => 'tag', 'measure' => ['in_post', 'joined', 'left', 'paid_state', 'paid_local']], 'value_types' => ['integer'], 'breakdown' => true],
         'finance' => ['params' => ['heading' => 'tag', 'flow' => ['receipts', 'expenses']], 'value_types' => ['integer', 'number'], 'breakdown' => false],
+        'sum' => ['params' => ['of' => 'rules'], 'value_types' => ['integer'], 'breakdown' => true],
         'none' => ['params' => [], 'value_types' => ['integer', 'number', 'option'], 'breakdown' => true],
     ];
 
@@ -421,6 +434,7 @@ final class Indicators
                 $type === 'bool' => is_bool($value),
                 $type === 'number' => self::isValue($value),
                 $type === 'who' => self::whoErrors($value) === [],
+                $type === 'rules' => self::partsErrors($value, $valueType, $brokenDown) === [],
                 $type === 'icd10[]' => is_array($value) && array_is_list($value) && $value !== []
                     && array_filter($value, fn ($p) => ! is_string($p) || preg_match(self::ICD10_PREFIX, $p) !== 1) === [],
                 default => false,
@@ -434,6 +448,7 @@ final class Indicators
                     $type === 'bool' => 'true or false',
                     $type === 'number' => 'a whole number or a decimal string such as "9.5"',
                     $type === 'who' => implode(' ', self::whoErrors($value)),
+                    $type === 'rules' => implode(' ', self::partsErrors($value, $valueType, $brokenDown)),
                     default => 'a list of ICD-10 codes or prefixes such as ["B50", "B54"]',
                 });
             }
@@ -443,6 +458,10 @@ final class Indicators
             if (! isset($known[$name])) {
                 $errors[] = sprintf('has a rule parameter %s the kind %s does not take.', $name, $kind);
             }
+        }
+
+        if ($kind === 'diagnosis' && array_key_exists('test_tag', $rule) !== array_key_exists('tested', $rule)) {
+            $errors[] = 'has test_tag without tested, or tested without test_tag: they come together.';
         }
 
         return $errors;
@@ -488,6 +507,48 @@ final class Indicators
         return $errors;
     }
 
+    /** Since 1.9: the most rules one "sum" adds up. */
+    public const MAX_SUM_PARTS = 10;
+
+    /** Kinds a "sum" may not add: another sum, a line typed by hand, or one that is not a count. */
+    private const NOT_SUMMED = ['sum', 'none', 'avg_stay', 'bed_occupancy', 'finance'];
+
+    /**
+     * Problems with the parts of a "sum" (1.9): each a full rule_version 2
+     * rule fitting the line's own value type and breakdown.
+     *
+     * @param  mixed  $parts
+     * @return list<string>
+     */
+    public static function partsErrors($parts, string $valueType = 'integer', bool $brokenDown = false): array
+    {
+        if (! is_array($parts) || ! array_is_list($parts) || count($parts) < 2 || count($parts) > self::MAX_SUM_PARTS) {
+            return [sprintf('of is a list of 2 to %d rules', self::MAX_SUM_PARTS)];
+        }
+
+        $errors = [];
+
+        foreach ($parts as $n => $part) {
+            if (! is_array($part) || ($part['rule_version'] ?? null) !== 2) {
+                $errors[] = sprintf('of[%d] is a rule with rule_version 2', $n);
+
+                continue;
+            }
+
+            if (in_array($part['kind'] ?? null, self::NOT_SUMMED, true)) {
+                $errors[] = sprintf('of[%d] cannot be of kind %s', $n, $part['kind']);
+
+                continue;
+            }
+
+            foreach (self::ruleErrors($part, $valueType, $brokenDown) as $error) {
+                $errors[] = sprintf('of[%d] %s', $n, rtrim($error, '.'));
+            }
+        }
+
+        return $errors;
+    }
+
     /**
      * Whether a catalogue indicator uses anything that arrived in 1.7, and so
      * may only be served to an institution at 1.7 or later.
@@ -517,15 +578,29 @@ final class Indicators
     ];
 
     /**
+     * The rule parameters that arrived in 1.9, by kind; the kind "sum" too.
+     *
+     * @var array<string, list<string>>
+     */
+    public const PARAMS_FROM_1_9 = [
+        'diagnosis' => ['test_tag', 'tested'],
+    ];
+
+    /**
      * The lowest contract version that can read a catalogue indicator:
      * 1.6, 1.7 for breakdowns, options, quarterly lines and registered
-     * rules, 1.8 for the rule parameters that came then.
+     * rules, 1.8 for the rule parameters that came then, 1.9 for a sum or a
+     * diagnosis with or without a test.
      *
      * @param  array<string, mixed>  $indicator
      */
     public static function minimumVersion(array $indicator): string
     {
         $rule = is_array($indicator['rule'] ?? null) ? $indicator['rule'] : [];
+
+        if (($rule['rule_version'] ?? 1) === 2 && (($rule['kind'] ?? null) === 'sum' || array_intersect(array_keys($rule), self::PARAMS_FROM_1_9[$rule['kind'] ?? ''] ?? []) !== [])) {
+            return ContractVersion::SUMS_FROM;
+        }
 
         if (($rule['rule_version'] ?? 1) === 2 && array_intersect(array_keys($rule), self::PARAMS_FROM_1_8[$rule['kind'] ?? ''] ?? []) !== []) {
             return ContractVersion::RULE_PARAMS_FROM;

@@ -900,6 +900,52 @@ final class ContractTest extends TestCase
         $this->assertSame(['1.8'], array_values(array_unique(array_map([Indicators::class, 'minimumVersion'], $fixture['response']['datasets'][0]['indicators']))));
     }
 
+    public function test_a_sum_and_a_diagnosis_without_a_test_are_checked_and_need_1_9(): void
+    {
+        $tested = ['rule_version' => 2, 'kind' => 'lab_tests', 'test_tag' => 'malaria_test', 'result' => 'any', 'measure' => 'patients'];
+        $untested = ['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50', 'B54'], 'case' => 'all', 'test_tag' => 'malaria_test', 'tested' => 'no'];
+        $sum = ['rule_version' => 2, 'kind' => 'sum', 'of' => [$tested, $untested]];
+
+        $this->assertSame([], Indicators::ruleErrors($untested));
+        $this->assertSame([], Indicators::ruleErrors($sum, 'integer', true), 'Both parts can be broken down, so the sum can.');
+        $this->assertSame([], Indicators::ruleErrors($tested), 'lab_tests keeps its own test_tag, with no tested.');
+
+        $text = fn (array $rule, bool $brokenDown = false) => implode(' ', Indicators::ruleErrors($rule, 'integer', $brokenDown));
+        $this->assertStringContainsString('come together', $text(['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50'], 'case' => 'all', 'tested' => 'no']));
+        $this->assertStringContainsString('one of yes, no', $text(['tested' => 'maybe'] + $untested));
+        $this->assertStringContainsString('2 to 10 rules', $text(['rule_version' => 2, 'kind' => 'sum', 'of' => [$tested]]));
+        $this->assertStringContainsString('of[1] cannot be of kind sum', $text(['rule_version' => 2, 'kind' => 'sum', 'of' => [$tested, $sum]]));
+        $this->assertStringContainsString('of[0] is a rule with rule_version 2', $text(['rule_version' => 2, 'kind' => 'sum', 'of' => [['kind' => 'referrals_out'], $tested]]));
+        $this->assertStringContainsString('of[1] needs the rule parameter case', $text(['rule_version' => 2, 'kind' => 'sum', 'of' => [$tested, ['rule_version' => 2, 'kind' => 'diagnosis', 'icd10_prefixes' => ['B50']]]]));
+        $this->assertStringContainsString('of[1] is broken down, but the rule kind lab_activity cannot be', $text(['rule_version' => 2, 'kind' => 'sum', 'of' => [$tested, ['rule_version' => 2, 'kind' => 'lab_activity', 'measure' => 'exams']]], true));
+        $this->assertStringContainsString('is number, but the rule kind sum counts integer', implode(' ', Indicators::ruleErrors($sum, 'number')));
+
+        $line = fn (array $rule) => ['value_type' => 'integer', 'disaggregation' => 'none', 'rule' => $rule];
+        $this->assertSame('1.9', Indicators::minimumVersion($line($sum)));
+        $this->assertSame('1.9', Indicators::minimumVersion($line($untested)));
+        $this->assertSame('1.7', Indicators::minimumVersion($line($tested)));
+
+        $fixture = json_decode((string) file_get_contents(__DIR__.'/../fixtures/sums-catalogue.json'), true);
+        $this->assertSame([], $fixture['catalogue_errors']);
+        $this->assertSame(['1.9'], array_values(array_unique(array_map([Indicators::class, 'minimumVersion'], $fixture['response']['datasets'][0]['indicators']))));
+    }
+
+    public function test_a_closed_month_is_filed_again_when_its_confirmed_indicators_change(): void
+    {
+        $month = fn (string $status, array $datasets, string $catalogue = self::CATALOGUE_VERSION) => PayloadBuilder::for(TestVectors::INSTITUTION_REF, '2026-11')
+            ->status($status)->sequence(1)->generatedAt('2026-12-01T00:00:00Z')->currency('XAF')
+            ->indicators($catalogue, $datasets)->build();
+        $value = fn (int $n) => ['value' => $n, 'by' => null, 'reason' => null, 'source' => 'auto'];
+        $filed = Canonical::encode($month('final', ['RMA' => ['II.01' => $value(400)]]));
+
+        $this->assertFalse(Fingerprint::needsRefiling($filed, $month('final', ['RMA' => ['II.01' => $value(400)]])));
+        $this->assertTrue(Fingerprint::needsRefiling($filed, $month('final', ['RMA' => ['II.01' => $value(412)]])), 'Corrected and confirmed again: the console must hear of it.');
+        $this->assertTrue(Fingerprint::needsRefiling($filed, $month('final', ['RMA' => ['II.01' => $value(400)], 'CHS' => ['C.1' => $value(3)]])), 'A data set confirmed late for a closed month.');
+        $this->assertFalse(Fingerprint::needsRefiling($filed, $month('final', ['RMA' => ['II.01' => $value(400)]], 'sha256:'.str_repeat('1', 64))), 'A new catalogue alone changes nothing.');
+        $this->assertFalse(Fingerprint::needsRefiling($filed, $month('final', [])), 'A data set no longer carried withdraws nothing.');
+        $this->assertSame(Fingerprint::of(Canonical::decode($filed)), Fingerprint::of($month('final', ['RMA' => ['II.01' => $value(412)]])), 'The fingerprint itself still leaves the indicators out.');
+    }
+
     public function test_the_rma_fixture_was_filled_against_its_catalogue(): void
     {
         $catalogue = json_decode((string) file_get_contents(__DIR__.'/../fixtures/rma-indicators-catalogue.json'), true);

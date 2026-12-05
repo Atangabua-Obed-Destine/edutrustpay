@@ -40,6 +40,9 @@ class ReportIngestService
 
             $result = $this->resolveSupersession($report);
 
+            // The month's indicators, once this report is the one that counts.
+            app(IndicatorService::class)->recordFromReport($report->refresh());
+
             $this->observeCapabilities($report, $payload);
             $this->updateLiveness($report);
 
@@ -118,10 +121,26 @@ class ReportIngestService
             }
         }
 
+        // The fee position for the academic year, since contract 1.4. The rows
+        // stay in the payload; the headline amounts become columns so they can
+        // be added up across schools.
+        if (isset($operational['fees'])) {
+            $values['fee_session'] = mb_substr((string) $operational['fees']['session'], 0, 120);
+
+            foreach (['expected', 'collected', 'owed', 'overpaid'] as $key) {
+                $values['fees_'.$key] = $operational['fees'][$key];
+            }
+        }
+
         foreach (['ledger_hash', 'audit_events', 'reversals', 'backdated_entries'] as $key) {
             if (isset($integrity[$key])) {
                 $values[$key] = $integrity[$key];
             }
+        }
+
+        // The school's own names for its account groups, since contract 1.2.
+        if (isset($financial['group_names'])) {
+            $values['group_names'] = array_map(fn ($name) => mb_substr((string) $name, 0, 120), (array) $financial['group_names']);
         }
 
         $report->forceFill($values)->saveQuietly();
@@ -228,13 +247,7 @@ class ReportIngestService
             $report->institution_id,
             SyncEvent::RESTATED,
             $report->period,
-            sprintf(
-                'Period %s restated at sequence %d, superseding sequence %d (previously %s).',
-                $report->period,
-                $report->sequence,
-                $previous->sequence,
-                $previous->status
-            ),
+            \App\Support\EventText::restated($report->period, $report->sequence, $previous->sequence, $previous->status),
             [
                 'superseded_report_id' => $previous->id,
                 'superseded_sequence' => $previous->sequence,

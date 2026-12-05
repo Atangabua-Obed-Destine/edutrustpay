@@ -1,31 +1,62 @@
 @extends('layouts.console')
 
 @section('title', $institution->name)
-@section('subtitle', $institution->body->name . ' · ' . $institution->system . ' · ' . str_replace('_', ' ', $institution->type))
+@section('subtitle', $institution->body->name . ' · ' . \App\Support\InstitutionType::shortLabel($institution->type) . ' · ' . $institution->system)
+
+@php
+    $forOperator = request()->routeIs('admin.*');
+    $eventNames = [
+        'received' => __('Received'), 'rejected' => __('Refused'), 'restated' => __('Corrected'),
+        'heartbeat' => __('Checked in'), 'stale' => __('Gone quiet'), 'recovered' => __('Back in touch'),
+    ];
+@endphp
 
 @section('header-actions')
-    <a href="{{ route('admin.institutions.edit', $institution) }}"
-       class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
-        {{ __('Edit') }}
-    </a>
+    @unless (request()->routeIs('admin.*'))
+        <a href="{{ route('body.institutions.show', $institution) }}"
+           class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
+            {{ __('See its figures') }}
+        </a>
+    @endunless
+    @can('institution.update')
+        <a href="{{ manage_route('institutions.edit', $institution) }}"
+           class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
+            {{ __('Edit') }}
+        </a>
+    @endcan
 @endsection
 
 @section('content')
 
     <x-breadcrumb :items="[
-        __('Institutions') => route('admin.institutions.index'),
-        $institution->body->name => route('admin.bodies.show', $institution->body),
+        (request()->routeIs('admin.*') ? __('Institutions') : __('All institutions')) => manage_route('institutions.index'),
+        ...($forOperator ? [$institution->body->name => route('admin.bodies.show', $institution->body)] : []),
         $institution->name => null,
     ]" />
 
     @if ($checklist['blocking'])
-        {{-- Two steps decide whether any of the rest is worth anything, so they
-             are said out loud rather than left as unticked boxes among nine. --}}
+        {{-- Said out loud rather than left as an unticked box among nine: an
+             unmapped chart of accounts is what makes schools incomparable. --}}
         <div class="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3">
-            <p class="text-sm font-semibold text-amber-900">{{ __('Onboarding is not finished') }}</p>
+            <p class="text-sm font-semibold text-amber-900">{{ __('Setting up is not finished') }}</p>
             <p class="mt-1 text-sm text-amber-800">
-                {{ __('Still outstanding: :items. Until these are done, reports from here may arrive but cannot be consolidated meaningfully.', ['items' => implode('; ', $checklist['blocking'])]) }}
+                {{ __(':items still has to be done. Until it is, this school\'s figures may not compare fairly with other schools.', ['items' => implode('; ', $checklist['blocking'])]) }}
+                {{ trans_choice('{1}One getting-started step is still open; see the list below.|[2,*]:count getting-started steps are still open; see the list below.', $checklist['total'] - $checklist['complete'], ['count' => $checklist['total'] - $checklist['complete']]) }}
             </p>
+        </div>
+    @endif
+
+    @php
+        $budgetStart = $institution->budgetYearStartMonth();
+        $ownStart = $institution->fiscal_year_start_month;
+    @endphp
+    @if ($ownStart && $budgetStart && $ownStart !== $budgetStart)
+        {{-- Two years that disagree make "year so far" and the budget sheet add up different months. --}}
+        <div class="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {{ __('Its year is set to start in :own, but its budget year starts in :budget. "The year so far" adds up from :own, the budget sheet from :budget. If the budget year is right, clear "Its year starts in" on Edit.', [
+                'own' => \Carbon\Carbon::create(null, $ownStart, 1)->translatedFormat('F'),
+                'budget' => \Carbon\Carbon::create(null, $budgetStart, 1)->translatedFormat('F'),
+            ]) }}
         </div>
     @endif
 
@@ -33,9 +64,9 @@
         <div class="space-y-6 lg:col-span-2">
 
             {{-- CAPABILITIES: the most consequential screen in the operator area. --}}
-            <x-card :title="__('What this institution can report')"
-                    :subtitle="__('A capability not declared shows on the console as “not yet reporting”, never as zero. That is usually what you want.')">
-                <form method="POST" action="{{ route('admin.institutions.capabilities', $institution) }}">
+            <x-card :title="__('What its system sends')"
+                    :subtitle="__('Ticks itself as reports arrive. Tick a part ahead of time only if its system is expected to send it. Anything not sent shows as “doesn\'t send this”, never as zero.')">
+                <form method="POST" action="{{ manage_route('institutions.capabilities', $institution) }}">
                     @csrf @method('PUT')
 
                     <div class="grid gap-2 sm:grid-cols-2">
@@ -57,22 +88,22 @@
                                        class="mt-0.5 rounded border-rule-strong">
 
                                 <span class="min-w-0">
-                                    <span class="font-medium">{{ str_replace('_', ' ', $capability) }}</span>
+                                    <span class="font-medium">{{ \App\Support\CapabilityText::name($capability) }}</span>
 
                                     @if (! $isApplicable)
                                         <span class="block text-xs text-ink-muted">
-                                            {{ __('not applicable to a :type', ['type' => str_replace('_', ' ', $institution->type)]) }}
+                                            {{ __('not applicable to a :type', ['type' => mb_strtolower(\App\Support\InstitutionType::shortLabel($institution->type))]) }}
                                         </span>
                                     @elseif ($seen)
                                         {{-- Reports carrying it have already arrived. Un-ticking
                                              it would make this page disagree with the figures. --}}
                                         <span class="block text-xs text-emerald-700">
-                                            {{ __('reports received — cannot be removed here') }}
+                                            {{ __('being sent, so it stays ticked') }}
                                         </span>
                                         <input type="hidden" name="capabilities[]" value="{{ $capability }}">
                                     @elseif ($row)
                                         <span class="block text-xs text-amber-700">
-                                            {{ __('declared, nothing received yet') }}
+                                            {{ __('expected, nothing received yet') }}
                                         </span>
                                     @endif
                                 </span>
@@ -80,29 +111,32 @@
                         @endforeach
                     </div>
 
-                    <button type="submit"
-                            class="mt-4 rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">
-                        {{ __('Save capabilities') }}
-                    </button>
+                    @can('capability.declare')
+                        <button type="submit"
+                                class="mt-4 rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">
+                            {{ __('Save') }}
+                        </button>
+                    @endcan
                 </form>
             </x-card>
 
             {{-- CREDENTIALS --}}
-            <x-card :title="__('API credentials')"
-                    :subtitle="__('Rotation and revocation are one click. A departing bursar holding a live key is a real risk.')">
+            @can('credential.view')
+            <x-card :title="__('Connection keys')"
+                    :subtitle="__('The key its system uses to send reports here. When someone who held it leaves, replace it or revoke it: each takes one click.')">
                 @if ($credentials->isEmpty())
                     <p class="mb-3 text-sm text-ink-muted">
-                        {{ __('No credential yet. Until one is issued this institution cannot report, and on the console that looks the same as going quiet.') }}
+                        {{ __('No key yet. Until one is issued its system cannot send anything, and that looks the same as going quiet.') }}
                     </p>
                 @else
                     <div class="-mx-4 mb-4 overflow-x-auto">
                         <table class="min-w-full divide-y divide-rule text-sm">
                             <thead class="text-left text-xs uppercase tracking-wide text-ink-muted">
                                 <tr>
-                                    <th class="px-4 py-2 font-semibold">{{ __('Key id') }}</th>
+                                    <th class="px-4 py-2 font-semibold">{{ __('Key') }}</th>
                                     <th class="px-4 py-2 font-semibold">{{ __('Label') }}</th>
                                     <th class="px-4 py-2 font-semibold">{{ __('Last used') }}</th>
-                                    <th class="px-4 py-2 font-semibold">{{ __('Status') }}</th>
+                                    <th class="px-4 py-2 font-semibold">{{ __('State') }}</th>
                                     <th class="px-4 py-2"></th>
                                 </tr>
                             </thead>
@@ -115,7 +149,11 @@
                                             {{ $credential->last_used_at?->diffForHumans() ?? __('never') }}
                                         </td>
                                         <td class="px-4 py-2">
-                                            @if ($credential->isActive())
+                                            @if ($credential->isInGracePeriod())
+                                                <span class="text-xs text-amber-700" title="{{ $credential->revoked_reason }}">
+                                                    {{ __('replaced, works until :date', ['date' => $credential->graceEndsAt()->toDayDateTimeString()]) }}
+                                                </span>
+                                            @elseif ($credential->isActive())
                                                 <span class="text-xs text-emerald-700">{{ __('active') }}</span>
                                             @else
                                                 <span class="text-xs text-ink-muted" title="{{ $credential->revoked_reason }}">
@@ -126,15 +164,19 @@
                                         <td class="px-4 py-2 text-right">
                                             @if ($credential->isActive())
                                                 <div class="flex justify-end gap-2">
-                                                    <form method="POST" action="{{ route('admin.credentials.rotate', [$institution, $credential]) }}"
+                                                    @if (! $credential->isInGracePeriod() && auth()->user()->can('credential.rotate'))
+                                                    <form method="POST" action="{{ manage_route('credentials.rotate', [$institution, $credential]) }}"
                                                           data-confirm="{{ __('Issue a replacement key? The current one keeps working until you revoke it.') }}">
                                                         @csrf
-                                                        <button type="submit" class="text-xs text-ink-soft hover:underline">{{ __('Rotate') }}</button>
+                                                        <button type="submit" class="text-xs text-ink-soft hover:underline">{{ __('Replace') }}</button>
                                                     </form>
+                                                    @endif
+                                                    @can('credential.revoke')
                                                     <button type="button" class="text-xs text-rose-600 hover:underline"
                                                             onclick="document.getElementById('revoke-{{ $credential->id }}').hidden = false">
                                                         {{ __('Revoke') }}
                                                     </button>
+                                                    @endcan
                                                 </div>
                                             @endif
                                         </td>
@@ -143,7 +185,7 @@
                                     @if ($credential->isActive())
                                         <tr id="revoke-{{ $credential->id }}" hidden>
                                             <td colspan="5" class="bg-rose-50 px-4 py-3">
-                                                <form method="POST" action="{{ route('admin.credentials.revoke', [$institution, $credential]) }}"
+                                                <form method="POST" action="{{ manage_route('credentials.revoke', [$institution, $credential]) }}"
                                                       class="flex flex-wrap items-end gap-2">
                                                     @csrf
                                                     <div class="min-w-64 flex-1">
@@ -174,22 +216,27 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('admin.credentials.store', $institution) }}" class="flex flex-wrap items-end gap-2">
+                @can('credential.issue')
+                <form method="POST" action="{{ manage_route('credentials.store', $institution) }}" class="flex flex-wrap items-end gap-2">
                     @csrf
                     <div class="min-w-56 flex-1">
                         <label for="label" class="block text-xs text-ink-muted">{{ __('Label (optional)') }}</label>
-                        <input type="text" name="label" id="label" placeholder="{{ __('e.g. bursary server') }}"
+                        <input type="text" name="label" id="label" placeholder="{{ __('e.g. bursary computer') }}"
                                class="mt-1 w-full rounded border border-rule-strong px-3 py-1.5 text-sm">
                     </div>
                     <button type="submit" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">
-                        {{ __('Issue credential') }}
+                        {{ __('Issue a key') }}
                     </button>
                 </form>
+                @endcan
             </x-card>
+            @endcan
 
             {{-- ONBOARDING --}}
-            <x-card :title="__('Onboarding')"
-                    :subtitle="__(':done of :total complete. Visible to the body too.', ['done' => $checklist['complete'], 'total' => $checklist['total']])">
+            <x-card :title="__('Getting started')"
+                    :subtitle="$forOperator
+                        ? __(':done of :total complete. Visible to the body too.', ['done' => $checklist['complete'], 'total' => $checklist['total']])
+                        : __(':done of :total done.', ['done' => $checklist['complete'], 'total' => $checklist['total']])">
                 <div class="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-surface-sunk">
                     <div class="h-full rounded-full bg-emerald-500" style="width: {{ $checklist['percent'] }}%"></div>
                 </div>
@@ -197,8 +244,8 @@
                 <ul class="space-y-2">
                     @foreach ($checklist['steps'] as $step)
                         <li class="flex items-start gap-3 rounded border border-rule px-3 py-2">
-                            @if ($step->manual)
-                                <form method="POST" action="{{ route('admin.institutions.onboarding', $institution) }}" class="pt-0.5">
+                            @if ($step->manual && auth()->user()->can('institution.update'))
+                                <form method="POST" action="{{ manage_route('institutions.onboarding', $institution) }}" class="pt-0.5">
                                     @csrf
                                     <input type="hidden" name="step" value="{{ $step->key }}">
                                     <input type="hidden" name="done" value="{{ $step->done ? 0 : 1 }}">
@@ -230,7 +277,7 @@
                             </div>
 
                             @unless ($step->manual)
-                                <span class="text-[11px] text-ink-muted">{{ __('automatic') }}</span>
+                                <span class="text-[11px] text-ink-muted">{{ __('ticks itself') }}</span>
                             @endunless
                         </li>
                     @endforeach
@@ -239,34 +286,38 @@
         </div>
 
         <div class="space-y-6">
-            <x-card :title="__('Reporting reference')">
-                <p class="text-xs text-ink-muted">{{ __('The institution_ref its client must send.') }}</p>
+            <x-card :title="__('Its reference')">
+                <p class="text-xs text-ink-muted">{{ $forOperator ? __('The institution_ref its client must send.') : __('Its system sends this with every report, so the console knows whose report it is. Whoever sets up its system needs it, with the key.') }}</p>
                 <code id="etp-ref" class="mt-1 block break-all rounded bg-surface-sunk px-2 py-1.5 font-mono text-xs">{{ $institution->uuid }}</code>
                 <button type="button" data-copy="#etp-ref"
                         class="mt-2 text-xs text-ink-soft underline">{{ __('Copy reference') }}</button>
             </x-card>
 
-            <x-card :title="__('Reporting health')">
+            <x-card :title="__('Is it sending?')">
                 <dl class="space-y-2 text-sm">
                     <div class="flex justify-between gap-3">
                         <dt class="text-ink-muted">{{ __('Last report') }}</dt>
                         <dd class="text-right font-medium">{{ $institution->last_report_at?->diffForHumans() ?? __('never') }}</dd>
                     </div>
                     <div class="flex justify-between gap-3">
-                        <dt class="text-ink-muted">{{ __('Last heartbeat') }}</dt>
+                        <dt class="text-ink-muted">{{ __('Last check-in') }}</dt>
                         <dd class="text-right font-medium">{{ $institution->last_heartbeat_at?->diffForHumans() ?? __('never') }}</dd>
                     </div>
                     <div class="flex justify-between gap-3">
-                        <dt class="text-ink-muted">{{ __('Threshold') }}</dt>
+                        <dt class="text-ink-muted">{{ __('Warn after') }}</dt>
                         <dd class="text-right font-medium">{{ $institution->notReportingDays() }} {{ __('days') }}</dd>
                     </div>
                     <div class="flex justify-between gap-3">
-                        <dt class="text-ink-muted">{{ __('Status') }}</dt>
+                        <dt class="text-ink-muted">{{ __('State') }}</dt>
                         <dd class="text-right font-medium">
                             @if ($institution->isSilent())
-                                <span class="text-rose-600">{{ __('silent') }}</span>
+                                <span class="text-rose-600">{{ __('gone quiet') }}</span>
                             @else
-                                <span class="text-emerald-700">{{ __('current') }}</span>
+                                @if ($institution->last_report_at)
+                                    <span class="text-emerald-700">{{ __('up to date') }}</span>
+                                @else
+                                    <span class="text-amber-700">{{ __('nothing sent yet') }}</span>
+                                @endif
                             @endif
                         </dd>
                     </div>
@@ -274,13 +325,13 @@
             </x-card>
 
             @if ($recentReports->isNotEmpty())
-                <x-card :title="__('Recent periods')">
+                <x-card :title="__('Recent months')">
                     <ul class="space-y-1 text-sm">
                         @foreach ($recentReports as $report)
                             <li class="flex items-center justify-between">
-                                <span class="font-mono text-xs">{{ $report->period }}</span>
+                                <span class="text-xs">{{ period_text($report->period) }}</span>
                                 <span class="text-xs text-ink-muted">
-                                    {{ $report->status }}@if ($report->sequence > 1) · {{ __('seq :n', ['n' => $report->sequence]) }}@endif
+                                    {{ $report->status === 'final' ? __('closed') : __('still open') }}@if ($report->sequence > 1) · {{ __('version :n', ['n' => $report->sequence]) }}@endif
                                 </span>
                             </li>
                         @endforeach
@@ -294,7 +345,7 @@
                         @foreach ($events as $event)
                             <li>
                                 <span class="text-ink-muted">{{ $event->created_at?->diffForHumans() }}</span>
-                                <span class="ml-1 font-medium">{{ $event->type }}</span>
+                                <span class="ml-1 font-medium">{{ $eventNames[$event->type] ?? $event->type }}</span>
                                 <p class="text-ink-muted">{{ $event->summary }}</p>
                             </li>
                         @endforeach

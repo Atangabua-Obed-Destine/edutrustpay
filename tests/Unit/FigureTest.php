@@ -48,7 +48,7 @@ class FigureTest extends TestCase
         // "not yet reporting" will change; "not applicable" never will. A console
         // that rendered a pharmacy's enrolment as a gap that might close would
         // teach people to ignore the capability matrix.
-        $this->assertSame('not yet reporting', Figure::notCapable()->label());
+        $this->assertSame("doesn't send this", Figure::notCapable()->label());
         $this->assertSame('not applicable', Figure::notApplicable()->label());
         $this->assertSame('no report', Figure::notReported()->label());
     }
@@ -67,7 +67,7 @@ class FigureTest extends TestCase
         $this->assertFalse($aggregate->isComplete());
 
         $this->assertSame(
-            'Consolidated across 2 of 3 institutions. 1 not reporting.',
+            'Added up from 2 of 3 schools. Left out: St Joseph Primary ('.mb_strtolower(Figure::notCapable()->label()).').',
             $aggregate->coverageStatement()
         );
     }
@@ -102,7 +102,7 @@ class FigureTest extends TestCase
 
         $this->assertTrue($aggregate->isComplete());
         $this->assertTrue($aggregate->isUnqualified());
-        $this->assertSame('Consolidated across all 2 institutions.', $aggregate->coverageStatement());
+        $this->assertSame('Added up from all 2 schools.', $aggregate->coverageStatement());
     }
 
     public function test_a_stale_figure_still_counts_but_flags_the_total(): void
@@ -126,7 +126,7 @@ class FigureTest extends TestCase
         $aggregate = Figure::sum([]);
 
         $this->assertSame('0.00', $aggregate->total()->value());
-        $this->assertSame('No institutions reporting.', $aggregate->coverageStatement());
+        $this->assertSame('No schools to add up.', $aggregate->coverageStatement());
     }
 
     public function test_missing_labels_name_the_institutions_left_out(): void
@@ -138,7 +138,7 @@ class FigureTest extends TestCase
         ]);
 
         $this->assertSame(
-            ['Kumbo Hospital' => 'not yet reporting', 'St Joseph Primary' => 'no report'],
+            ['Kumbo Hospital' => "doesn't send this", 'St Joseph Primary' => 'no report'],
             $aggregate->missingLabels()
         );
     }

@@ -17,10 +17,45 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.0';
+    public const CURRENT = '1.10';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10'];
+
+    /** The version that added financial.group_names. */
+    public const GROUP_NAMES_FROM = '1.2';
+
+    /** Students per class, and the staff part, arrived together. */
+    public const STUDENTS_AND_STAFF_FROM = '1.3';
+
+    /** The fee position for the academic year. */
+    public const FEES_FROM = '1.4';
+
+    /** The four health facility parts: activity, pharmacy, insurance, controls. */
+    public const HEALTH_FROM = '1.5';
+
+    /** Indicators a body defines, and the signed catalogue request. */
+    public const INDICATORS_FROM = '1.6';
+
+    /** Indicators broken down their own way, options, quarterly lines, registered rule kinds. */
+    public const BREAKDOWNS_FROM = '1.7';
+
+    /** More rule parameters: who counts (sex, age, pregnancy), lab values and species, visit and dose details. No payload change. */
+    public const RULE_PARAMS_FROM = '1.8';
+
+    /**
+     * Lines that add up other rules (kind "sum"), diagnoses with or without a
+     * test (test_tag and tested), and a closed month filed again when the
+     * indicator values confirmed for it change. No payload change.
+     */
+    public const SUMS_FROM = '1.9';
+
+    /**
+     * The month day by day (capability "daily"): each day that has ended, with
+     * its money in and out, its patients and notifiable diseases, and the
+     * essential drugs out at its close. Still inside the monthly report.
+     */
+    public const DAILY_FROM = '1.10';
 
     public static function supports(string $version): bool
     {

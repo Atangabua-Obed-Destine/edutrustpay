@@ -166,7 +166,7 @@
                     {{ __('A body that holds institutions or other bodies cannot be deleted — nothing is deleted where money is concerned. Deactivate it instead, from Edit.') }}
                 </p>
                 <form method="POST" action="{{ route('admin.bodies.destroy', $body) }}" class="mt-3"
-                      data-confirm="{{ __('Delete :name? This cannot be undone.', ['name' => $body->name]) }}">
+                      data-confirm="{{ __('Delete :name? This cannot be undone.', ['name' => $body->name]) }}" data-confirm-danger data-confirm-ok="{{ __('Delete') }}">
                     @csrf @method('DELETE')
                     <button type="submit"
                             class="rounded border border-rose-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50">

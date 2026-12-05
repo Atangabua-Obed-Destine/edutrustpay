@@ -28,7 +28,7 @@ class Body extends Model
     protected $table = 'bodies';
 
     protected $fillable = [
-        'parent_body_id', 'name', 'slug', 'type', 'description', 'logo_path', 'accent_colour',
+        'parent_body_id', 'name', 'slug', 'dhis2_code', 'type', 'sector', 'description', 'logo_path', 'accent_colour',
         'path', 'depth', 'address', 'city', 'region', 'country', 'phone',
         'email', 'website', 'fiscal_year_start_month', 'currency',
         'not_reporting_days', 'is_active',
@@ -201,6 +201,16 @@ class Body extends Model
     /**
      * Indented name for a select box, so the tree is legible in a flat list.
      */
+    /**
+     * This body and those above it, from the materialised path.
+     *
+     * @return array<int, int>
+     */
+    public function pathIds(): array
+    {
+        return array_map('intval', array_values(array_filter(explode('/', (string) $this->path))));
+    }
+
     public function getIndentedNameAttribute(): string
     {
         return str_repeat('— ', $this->depth).$this->name;

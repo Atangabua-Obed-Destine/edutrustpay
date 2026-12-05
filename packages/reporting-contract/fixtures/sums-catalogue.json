@@ -1,0 +1,97 @@
+{
+    "name": "sums-catalogue",
+    "description": "GET /api/v1/indicators (1.9): a \"sum\" line (each part a full rule, added up cell by cell) and a diagnosis counted only without a test, served to an institution at 1.9 or later. Reports are unchanged.",
+    "request": {
+        "method": "GET",
+        "path": "/api/v1/indicators",
+        "signed_string": "GET /api/v1/indicators",
+        "signature_base": "timestamp . \".\" . signed_string",
+        "timestamp": "2026-09-02T08:15:00Z",
+        "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
+        "signature": "sha256=3f12b0ec8cbf2f701718005ac22a09eba822dbd00aa5b53ce76c4d8e8bdb43ef"
+    },
+    "catalogue_version": "sha256:633e26ecda3f55b3794d05d40586e28c4a8a5749b0236b53645f57412b26cd3e",
+    "catalogue_errors": [],
+    "cells": {
+        "RMA2-SUMS/V3.01": [
+            "m",
+            "f",
+            "x"
+        ],
+        "RMA2-SUMS/V3.04": []
+    },
+    "response_canonical_json": "{\"catalogue_version\":\"sha256:633e26ecda3f55b3794d05d40586e28c4a8a5749b0236b53645f57412b26cd3e\",\"datasets\":[{\"code\":\"RMA2-SUMS\",\"indicators\":[{\"code\":\"V3.01\",\"disaggregation\":\"sex\",\"name_en\":\"Suspected malaria: tested, plus diagnosed without a test\",\"name_fr\":\"Paludisme suspect : testés, plus diagnostiqués sans test\",\"rule\":{\"kind\":\"sum\",\"of\":[{\"kind\":\"lab_tests\",\"measure\":\"patients\",\"result\":\"any\",\"rule_version\":2,\"test_tag\":\"malaria_test\"},{\"case\":\"all\",\"icd10_prefixes\":[\"B50\",\"B51\",\"B52\",\"B53\",\"B54\"],\"kind\":\"diagnosis\",\"rule_version\":2,\"setting\":\"any\",\"test_tag\":\"malaria_test\",\"tested\":\"no\"}],\"rule_version\":2},\"section_en\":\"Malaria\",\"section_fr\":\"Paludisme\",\"value_type\":\"integer\"},{\"code\":\"V3.04\",\"disaggregation\":\"none\",\"name_en\":\"Malaria treated without a test\",\"name_fr\":\"Paludisme traité sans test\",\"rule\":{\"case\":\"new\",\"icd10_prefixes\":[\"B50\",\"B51\",\"B52\",\"B53\",\"B54\"],\"kind\":\"diagnosis\",\"rule_version\":2,\"test_tag\":\"malaria_test\",\"tested\":\"no\"},\"section_en\":\"Malaria\",\"section_fr\":\"Paludisme\",\"value_type\":\"integer\"}],\"name_en\":\"RMA lines that add up rules (sample)\",\"name_fr\":\"Lignes du RMA qui additionnent des règles (extrait)\",\"period_type\":\"monthly\"}]}",
+    "response": {
+        "catalogue_version": "sha256:633e26ecda3f55b3794d05d40586e28c4a8a5749b0236b53645f57412b26cd3e",
+        "datasets": [
+            {
+                "code": "RMA2-SUMS",
+                "indicators": [
+                    {
+                        "code": "V3.01",
+                        "disaggregation": "sex",
+                        "name_en": "Suspected malaria: tested, plus diagnosed without a test",
+                        "name_fr": "Paludisme suspect : testés, plus diagnostiqués sans test",
+                        "rule": {
+                            "kind": "sum",
+                            "of": [
+                                {
+                                    "kind": "lab_tests",
+                                    "measure": "patients",
+                                    "result": "any",
+                                    "rule_version": 2,
+                                    "test_tag": "malaria_test"
+                                },
+                                {
+                                    "case": "all",
+                                    "icd10_prefixes": [
+                                        "B50",
+                                        "B51",
+                                        "B52",
+                                        "B53",
+                                        "B54"
+                                    ],
+                                    "kind": "diagnosis",
+                                    "rule_version": 2,
+                                    "setting": "any",
+                                    "test_tag": "malaria_test",
+                                    "tested": "no"
+                                }
+                            ],
+                            "rule_version": 2
+                        },
+                        "section_en": "Malaria",
+                        "section_fr": "Paludisme",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "V3.04",
+                        "disaggregation": "none",
+                        "name_en": "Malaria treated without a test",
+                        "name_fr": "Paludisme traité sans test",
+                        "rule": {
+                            "case": "new",
+                            "icd10_prefixes": [
+                                "B50",
+                                "B51",
+                                "B52",
+                                "B53",
+                                "B54"
+                            ],
+                            "kind": "diagnosis",
+                            "rule_version": 2,
+                            "test_tag": "malaria_test",
+                            "tested": "no"
+                        },
+                        "section_en": "Malaria",
+                        "section_fr": "Paludisme",
+                        "value_type": "integer"
+                    }
+                ],
+                "name_en": "RMA lines that add up rules (sample)",
+                "name_fr": "Lignes du RMA qui additionnent des règles (extrait)",
+                "period_type": "monthly"
+            }
+        ]
+    }
+}

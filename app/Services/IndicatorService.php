@@ -462,6 +462,72 @@ class IndicatorService
     }
 
     /**
+     * Each indicator over several months, across the institutions that
+     * reported it: each institution's months are first read the way the line
+     * reads over time (Indicator::overTime: added up, the first or the last
+     * month, or the monthly average), then the institutions are added up.
+     * A rate each facility works out itself is not added up at all.
+     *
+     * @param  list<string>  $months
+     * @param  Collection<int, int>  $institutionIds
+     * @return array<int, array{total: ?string, by: ?array<string, string>, options: ?array<string, int>, reported: int, missing: int, over: string}>  by indicator id
+     */
+    public function totalsOver(IndicatorDataset $dataset, array $months, Collection $institutionIds): array
+    {
+        $indicators = $dataset->indicators()->get()->keyBy('id');
+        $values = IndicatorValue::query()
+            ->with(['submission' => fn ($q) => $q->withoutGlobalScopes()->select('id', 'institution_id', 'period')])
+            ->whereHas('submission', fn ($q) => $q->withoutGlobalScopes()
+                ->where('indicator_dataset_id', $dataset->id)
+                ->whereIn('period', $months)
+                ->where('is_current', true)
+                ->whereIn('institution_id', $institutionIds))
+            ->get()
+            ->groupBy('indicator_id');
+
+        $add = fn (?array $by, $row) => collect((array) $row->by)->reduce(fn ($carry, $v, $cell) => array_merge($carry ?? [], [$cell => bcadd($carry[$cell] ?? '0', (string) $v, 6)]), $by);
+        $totals = [];
+
+        foreach ($values as $indicatorId => $rows) {
+            $over = $indicators[$indicatorId]?->overTime() ?? 'sum';
+            $byInstitution = $rows->groupBy(fn ($r) => $r->submission->institution_id)->map(fn ($r) => $r->sortBy(fn ($v) => $v->submission->period)->values());
+            $answered = $byInstitution->map(fn ($r) => $r->filter(fn ($v) => $v->value !== null || $v->option !== null)->values())->filter(fn ($r) => $r->isNotEmpty());
+            $row = ['total' => null, 'by' => null, 'options' => null, 'reported' => $answered->count(), 'missing' => $byInstitution->count() - $answered->count(), 'over' => $over];
+
+            if ($over === 'rate') {
+                $totals[$indicatorId] = $row;
+
+                continue;
+            }
+
+            // Each institution's months, read as the line reads over time.
+            $picked = $answered->flatMap(fn ($r) => match ($over) {
+                'first' => [$r->first()],
+                'last' => [$r->last()],
+                default => $r->all(),
+            });
+
+            if ($picked->contains(fn ($v) => $v->option !== null)) {
+                $row['options'] = $picked->whereNotNull('option')->countBy('option')->all();
+                $totals[$indicatorId] = $row;
+
+                continue;
+            }
+
+            if ($over === 'average') {
+                $row['total'] = $answered->reduce(fn ($carry, $r) => bcadd($carry, bcdiv($r->reduce(fn ($c, $v) => bcadd($c, (string) $v->value, 6), '0'), (string) $r->count(), 6), 6), '0');
+            } else {
+                $row['total'] = $picked->isEmpty() ? null : $picked->reduce(fn ($carry, $v) => bcadd($carry, (string) $v->value, 6), '0');
+                $row['by'] = $picked->reduce($add, null);
+            }
+
+            $totals[$indicatorId] = $row;
+        }
+
+        return $totals;
+    }
+
+    /**
      * Each indicator added up across the institutions that reported it for a
      * month, with its breakdown added cell by cell and how many sent it.
      *

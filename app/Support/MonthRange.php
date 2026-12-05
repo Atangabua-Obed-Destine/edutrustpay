@@ -142,11 +142,14 @@ final class MonthRange
         $last = now()->startOfMonth()->subMonthNoOverflow();
         $back = fn (int $n) => $last->copy()->subMonthsNoOverflow($n - 1)->format('Y-m');
         $lastMonth = $last->format('Y-m');
+        $quarter = now()->startOfMonth()->firstOfQuarter();
 
         $presets = [
             'last_month' => ['label' => __('Last month'), 'from' => $lastMonth, 'to' => $lastMonth],
             'last_3' => ['label' => __('Last 3 months'), 'from' => $back(3), 'to' => $lastMonth],
             'last_6' => ['label' => __('Last 6 months'), 'from' => $back(6), 'to' => $lastMonth],
+            'this_quarter' => ['label' => __('This quarter so far'), 'from' => $quarter->format('Y-m'), 'to' => max($quarter->format('Y-m'), $lastMonth)],
+            'last_quarter' => ['label' => __('Last quarter'), 'from' => $quarter->copy()->subMonthsNoOverflow(3)->format('Y-m'), 'to' => $quarter->copy()->subMonthNoOverflow()->format('Y-m')],
             'last_12' => ['label' => __('Last 12 months'), 'from' => $back(12), 'to' => $lastMonth],
             'this_year' => ['label' => __('This year so far'), 'from' => now()->format('Y').'-01', 'to' => max(now()->format('Y').'-01', $lastMonth)],
             'last_year' => ['label' => __('Last year'), 'from' => (now()->year - 1).'-01', 'to' => (now()->year - 1).'-12'],

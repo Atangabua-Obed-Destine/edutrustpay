@@ -52,7 +52,7 @@ class AnalyticsService
     public function items(IndicatorDataset $dataset): Collection
     {
         $lines = $dataset->indicators()->where('is_active', true)->where('value_type', '!=', 'option')->get()
-            ->map(fn (Indicator $i) => (object) ['key' => 'i'.$i->id, 'kind' => 'line', 'model' => $i, 'name' => $i->code.' · '.$i->name(), 'section' => $i->section(), 'unit' => null, 'isRate' => $i->value_type === 'number']);
+            ->map(fn (Indicator $i) => (object) ['key' => 'i'.$i->id, 'kind' => 'line', 'model' => $i, 'name' => $i->code.' · '.$i->name(), 'section' => $i->section(), 'unit' => null, 'isRate' => $i->overTime() === 'rate', 'over' => $i->overTime()]);
         $computed = ComputedIndicator::where('indicator_dataset_id', $dataset->id)->orderBy('sort_order')->get()
             ->map(fn (ComputedIndicator $c) => (object) ['key' => 'c'.$c->id, 'kind' => 'computed', 'model' => $c, 'name' => $c->name(), 'section' => __('Computed indicators'), 'unit' => $c->unit(), 'isRate' => true]);
 
@@ -100,14 +100,29 @@ class AnalyticsService
                 return ['value' => $values ? round(array_sum($values) / count($values), 1) : null, 'from' => count($from), 'average' => true];
             }
 
+            // Each facility's months read as the line reads over time (closing
+            // stock is the last month's, opening the first's), then added up.
+            $over = $item->over ?? 'sum';
             $total = null;
             foreach ($institutionIds as $i) {
+                $mine = [];
                 foreach ($periods as $p) {
                     if (($v = $sum([$item->model->id], $i, $p)) !== null) {
-                        $total = bcadd($total ?? '0', $v, 6);
-                        $from[$i] = true;
+                        $mine[$p] = $v;
                     }
                 }
+                if ($mine === []) {
+                    continue;
+                }
+                ksort($mine);
+                $v = match ($over) {
+                    'first' => reset($mine),
+                    'last' => end($mine),
+                    'average' => bcdiv(array_reduce($mine, fn ($c, $x) => bcadd($c, $x, 6), '0'), (string) count($mine), 6),
+                    default => array_reduce($mine, fn ($c, $x) => bcadd($c, $x, 6), '0'),
+                };
+                $total = bcadd($total ?? '0', $v, 6);
+                $from[$i] = true;
             }
 
             return ['value' => $total === null ? null : (float) $total, 'from' => count($from)];

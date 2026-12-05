@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\VerifyInstitutionSignature as Sig;
 use App\Models\Body;
 use App\Models\Indicator;
+use App\Services\IndicatorService;
 use App\Models\IndicatorDataset;
 use App\Models\IndicatorDatasetAssignment;
 use App\Models\IndicatorSubmission;
@@ -261,6 +262,61 @@ class IndicatorsTest extends TestCase
             ->assertSee('on time 0%')->assertSee('late');
         $chs->update(['due_day' => 10]);
         $this->assertSame(1, app(\App\Services\IndicatorService::class)->completeness($chs->fresh(), '2026-11')['on_time']);
+    }
+
+    public function test_the_data_set_report_covers_several_months_each_line_read_as_it_counts(): void
+    {
+        $chs = $this->loadStarter();
+        $line = fn (string $code, string $type, array $rule) => $chs->indicators()->create(['code' => $code, 'name_en' => $code, 'name_fr' => $code, 'value_type' => $type, 'scale' => $type === 'number' ? 1 : null, 'disaggregation' => 'none', 'rule' => ['rule_version' => 1] + $rule, 'sort_order' => 900, 'is_active' => true]);
+        $line('ORS.OPEN', 'integer', ['kind' => 'stock', 'product_tag' => 'ors', 'measure' => 'opening']);
+        $line('ORS.CLOSE', 'integer', ['kind' => 'stock', 'product_tag' => 'ors', 'measure' => 'closing']);
+        $line('ORS.CMM', 'number', ['kind' => 'stock', 'product_tag' => 'ors', 'measure' => 'cmm']);
+        $line('BEDS', 'integer', ['kind' => 'beds_available']);
+
+        $record = app(IndicatorService::class);
+        $month = fn (int $cases, int $open, int $close, string $cmm, int $beds) => [
+            'MAL.POS' => ['value' => $cases, 'by' => null, 'reason' => null, 'source' => 'auto'],
+            'ORS.OPEN' => ['value' => $open, 'by' => null, 'reason' => null, 'source' => 'auto'],
+            'ORS.CLOSE' => ['value' => $close, 'by' => null, 'reason' => null, 'source' => 'auto'],
+            'ORS.CMM' => ['value' => $cmm, 'by' => null, 'reason' => null, 'source' => 'auto'],
+            'BEDS' => ['value' => $beds, 'by' => null, 'reason' => null, 'source' => 'auto'],
+        ];
+        $record->record($this->hospital, $chs->fresh(), '2026-09', $month(10, 100, 80, '20.0', 40), 'report');
+        $record->record($this->hospital, $chs->fresh(), '2026-10', $month(20, 80, 50, '30.0', 40), 'report');
+        $record->record($this->hospital, $chs->fresh(), '2026-11', $month(30, 50, 120, '40.0', 42), 'report');
+        $record->record($this->clinic, $chs->fresh(), '2026-11', $month(5, 10, 7, '3.0', 6), 'console');
+
+        $this->as('education_secretary');
+        $totals = fn (array $query) => $this->get(route('body.indicators.report', ['dataset' => $chs] + $query))->assertOk();
+        $value = fn (string $code, array $query) => app(IndicatorService::class)->totalsOver($chs, \App\Support\MonthRange::custom($query[0], $query[1])->months(), collect([$this->hospital->id, $this->clinic->id]))[$chs->indicators()->where('code', $code)->value('id')]['total'];
+
+        // September to November: cases added up; opening stock the first month's, closing the last's,
+        // the monthly consumption averaged, beds the last month's; each facility first, then added up.
+        $this->assertSame(65.0, (float) $value('MAL.POS', ['2026-09', '2026-11']));
+        $this->assertSame(110.0, (float) $value('ORS.OPEN', ['2026-09', '2026-11']), '100 at St Blaise in September, 10 at the clinic in November.');
+        $this->assertSame(127.0, (float) $value('ORS.CLOSE', ['2026-09', '2026-11']));
+        $this->assertSame(33.0, (float) $value('ORS.CMM', ['2026-09', '2026-11']), '(20 + 30 + 40) / 3 + 3.');
+        $this->assertSame(48.0, (float) $value('BEDS', ['2026-09', '2026-11']));
+
+        $totals(['range' => 'custom', 'from' => '2026-09', 'to' => '2026-11'])
+            ->assertSee('September 2026 – November 2026')
+            ->assertSee('Over 3 months, facilities sent 4 of the 6 monthly reports expected (67%).')
+            ->assertSee('at the end')->assertSee('at the start')->assertSee('monthly average')->assertSee('Last quarter');
+        // A link naming one month still opens that month alone.
+        $totals(['period' => '2026-11'])->assertSee('Reporting rate 2 of 2')->assertDontSee('Over 3 months');
+
+        // The DHIS2 export gives each month its own values, never a total.
+        $chs->update(['dhis2_code' => 'DS_CHS']);
+        $this->hospital->update(['dhis2_code' => 'OU_BLAISE']);
+        $chs->indicators()->where('code', 'MAL.POS')->update(['dhis2_code' => 'DE_MAL_POS']);
+        $json = $this->get(route('body.indicators.dhis2', ['dataset' => $chs, 'format' => 'json', 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11', 'unit' => 'i'.$this->hospital->id]))->assertOk()->json();
+        $this->assertArrayNotHasKey('period', $json);
+        $this->assertSame(['202609' => '10', '202610' => '20', '202611' => '30'], collect($json['dataValues'])->where('dataElement', 'DE_MAL_POS')->pluck('value', 'period')->all());
+
+        // Analyse reads closing stock the same way, not as twelve closings added up.
+        $close = 'i'.$chs->indicators()->where('code', 'ORS.CLOSE')->value('id');
+        $page = $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => $close, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']))->assertOk();
+        $this->assertStringContainsString('3 months: 127, from 2 of 2 facilities.', $page->getContent());
     }
 
     public function test_the_dhis2_export_uses_only_codes_someone_entered(): void

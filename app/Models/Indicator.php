@@ -148,6 +148,35 @@ class Indicator extends Model
         return \EdutrustPay\Contract\Indicators::isDue($this->frequency ?? 'monthly', $period);
     }
 
+    /**
+     * How the line reads over several months, from what it counts:
+     *   sum      what happened in each month, added up (cases, stock used);
+     *   first    where the months started (opening stock);
+     *   last     where they ended (closing stock, beds, staff in post, an answer);
+     *   average  a monthly level (average monthly consumption);
+     *   rate     a figure each facility works out itself, not added up.
+     */
+    public function overTime(): string
+    {
+        if ($this->value_type === 'option') {
+            return 'last';
+        }
+        $rule = (array) ($this->rule ?? []);
+        $kind = $rule['kind'] ?? 'none';
+        $measure = $rule['measure'] ?? null;
+
+        return match (true) {
+            $kind === 'stock' && $measure === 'opening' => 'first',
+            $kind === 'stock' && in_array($measure, ['closing', 'expiring_3m'], true) => 'last',
+            $kind === 'stock' && $measure === 'cmm' => 'average',
+            $kind === 'beds_available' => 'last',
+            $kind === 'staff' && in_array($measure, ['in_post', 'paid_state', 'paid_local'], true) => 'last',
+            in_array($kind, ['finance', 'stock'], true) => 'sum',
+            $this->value_type === 'number' => 'rate',
+            default => 'sum',
+        };
+    }
+
     public function dataset()
     {
         return $this->belongsTo(IndicatorDataset::class, 'indicator_dataset_id');

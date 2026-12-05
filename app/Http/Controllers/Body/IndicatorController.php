@@ -12,6 +12,7 @@ use App\Models\IndicatorSubmission;
 use App\Models\Institution;
 use App\Services\IndicatorService;
 use App\Support\BodyContext;
+use App\Support\MonthRange;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,20 @@ class IndicatorController extends Controller
     public function __construct(private IndicatorService $indicators) {}
 
     /** The month most recently finished, unless one is chosen. */
+    /**
+     * The months a report covers: a range picked as on Analyse, or the one
+     * month an older link (or the month button) names.
+     */
+    private function months(Request $request): MonthRange
+    {
+        if ($request->hasAny(['range', 'from', 'to'])) {
+            return MonthRange::fromRequest($request, 'last_month', BodyContext::currentBody()?->fiscal_year_start_month);
+        }
+        $period = $this->period($request);
+
+        return MonthRange::custom($period, $period);
+    }
+
     private function period(Request $request): string
     {
         $period = (string) $request->query('period', '');
@@ -444,23 +459,31 @@ class IndicatorController extends Controller
     public function report(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $period = $this->period($request);
+        $range = $this->months($request);
+        $months = $range->months();
+        $period = $range->to;
         [$unitName, $institutions] = $this->orgUnit($request, $dataset);
         $ids = $institutions->pluck('id');
 
+        // Reporting: facilities for one month; facility-months for several.
         $completeness = $this->indicators->completeness($dataset, $period);
-        $reported = $completeness['submissions']->keys()->intersect($ids);
+        $sent = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->whereIn('period', $months)
+            ->where('is_current', true)->whereIn('institution_id', $ids->all() ?: [0])->get(['institution_id', 'period'])
+            ->unique(fn ($s) => $s->institution_id.'|'.$s->period)->count();
 
         return view('body.indicators.report', [
             'dataset' => $dataset,
             'period' => $period,
+            'range' => $range,
+            'months' => $months,
+            'yearStart' => BodyContext::currentBody()?->fiscal_year_start_month,
             'unitName' => $unitName,
             'unit' => (string) $request->query('unit', ''),
             'indicators' => $dataset->indicators()->where('is_active', true)->get(),
-            'totals' => $this->indicators->totals($dataset, $period, $ids),
-            'expected' => $ids->count(),
-            'reported' => $reported->count(),
-            'onTime' => $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
+            'totals' => $this->indicators->totalsOver($dataset, $months, $ids),
+            'expected' => $ids->count() * count($months),
+            'reported' => $sent,
+            'onTime' => count($months) === 1 && $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
             'unmapped' => $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],
             'units' => $this->unitChoices($dataset),
         ]);
@@ -491,20 +514,31 @@ class IndicatorController extends Controller
     {
         $this->visibleOrAbort($dataset);
         abort_unless(in_array($format, ['json', 'csv'], true), 404);
-        $period = $this->period($request);
+        $range = $this->months($request);
+        $period = $range->to;
         [, $institutions] = $this->orgUnit($request, $dataset);
-        ['rows' => $rows, 'unmapped' => $unmapped] = $this->indicators->dhis2Values($dataset, $period, $institutions);
 
-        AuditLog::log('indicator.dhis2_exported', IndicatorDataset::class, $dataset->id, null, ['period' => $period, 'format' => $format, 'values' => count($rows)]);
+        // DHIS2 holds months: several months are exported as each month's values, never as a total.
+        $rows = [];
+        $unmapped = ['orgUnits' => [], 'dataElements' => [], 'cells' => []];
+        foreach ($range->months() as $month) {
+            $one = $this->indicators->dhis2Values($dataset, $month, $institutions);
+            $rows = array_merge($rows, $one['rows']);
+            foreach ($one['unmapped'] as $key => $list) {
+                $unmapped[$key] = array_values(array_unique(array_merge($unmapped[$key] ?? [], $list)));
+            }
+        }
 
-        $name = ($dataset->dhis2_code ?: $dataset->code).'-'.str_replace('-', '', $period);
+        AuditLog::log('indicator.dhis2_exported', IndicatorDataset::class, $dataset->id, null, ['from' => $range->from, 'period' => $period, 'format' => $format, 'values' => count($rows)]);
+
+        $name = ($dataset->dhis2_code ?: $dataset->code).'-'.($range->from === $period ? '' : str_replace('-', '', $range->from).'_').str_replace('-', '', $period);
 
         if ($format === 'json') {
             // Import with idScheme=CODE, or UID where UIDs were entered as the codes.
             // A non-standard "unmapped" key lists what was left out; DHIS2 ignores it.
             return response()->json(array_filter([
                 'dataSet' => $dataset->dhis2_code,
-                'period' => str_replace('-', '', $period),
+                'period' => $range->from === $period ? str_replace('-', '', $period) : null,
                 'completeDate' => now()->toDateString(),
                 'dataValues' => $rows,
             ], fn ($v) => $v !== null) + ['unmapped' => $unmapped], 200, ['Content-Disposition' => 'attachment; filename="'.$name.'.json"'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);

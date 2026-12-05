@@ -360,8 +360,12 @@ class IndicatorController extends Controller
         foreach ([
             ['MAL.POS', '<=', 'MAL.TESTED'], ['HIV.POS', '<=', 'HIV.TESTED'], ['MAT.CS', '<=', 'MAT.DELIV'],
             ['OPD.NEW', '<=', 'OPD.ALL'], ['DTH.MATERNAL', '<=', 'DTH.ALL'], ['DTH.U5', '<=', 'DTH.ALL'],
-            ['DTH.NEONATAL', '<=', 'DTH.U5'], ['MAL.SEVERE', '<=', 'MAL.CASES'], ['MAT.ANC4', '<=', 'MAT.ANC1'],
-            // Not live births against deliveries: twins break it.
+            ['DTH.NEONATAL', '<=', 'DTH.U5'], ['MAL.SEVERE', '<=', 'MAL.CASES'],
+            // Not live births against deliveries: twins break it. Not ANC4
+            // against ANC1 either: "4th visit or more" counts every later visit,
+            // by women whose first visit was months ago, so it is no part of
+            // this month's first visits. Compare them over a year, as the
+            // computed indicator "ANC4 against ANC1" does.
             ['MAT.LBW', '<=', 'MAT.LIVEBIRTH'],
         ] as [$left, $op, $right]) {
             if ($codes->has($left) && $codes->has($right)) {

@@ -224,7 +224,8 @@ class IndicatorsTest extends TestCase
     {
         $chs = $this->loadStarter();
         $sentences = $chs->validationRules()->with(['left', 'right'])->get()->map->sentence()->all();
-        $this->assertCount(10, $sentences);
+        $this->assertCount(9, $sentences);
+        $this->assertFalse($chs->validationRules()->whereHas('left', fn ($q) => $q->where('code', 'MAT.ANC4'))->exists(), 'ANC4 visits are no part of the same month\'s ANC1.');
         $this->assertTrue(collect($sentences)->contains(fn ($s) => str_contains($s, 'Babies born under 2.5 kg')), 'Low birth weight against live births.');
         $this->assertFalse($chs->validationRules()->whereHas('left', fn ($q) => $q->where('code', 'MAT.LIVEBIRTH'))->exists(), 'Live births may pass deliveries: twins.');
 
@@ -240,7 +241,7 @@ class IndicatorsTest extends TestCase
         $rule = $chs->validationRules()->latest('id')->first();
         $this->assertSame($ids['HOSP.REFOUT'], $rule->left_indicator_id);
         $this->delete(route('body.indicators.rules.destroy', [$chs, $rule]))->assertRedirect();
-        $this->assertSame(10, $chs->validationRules()->count());
+        $this->assertSame(9, $chs->validationRules()->count());
         $this->assertSame(2, \App\Models\AuditLog::whereIn('action', ['indicator.rule_added', 'indicator.rule_removed'])->count());
     }
 

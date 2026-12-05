@@ -197,6 +197,33 @@ class HealthFacilityTest extends TestCase
         $this->get(route('body.health.days'))->assertOk()->assertSee('Outpatient visits')->assertDontSee('Money in and out, each day');
     }
 
+    public function test_a_closed_month_sent_again_only_to_add_its_days_raises_nothing(): void
+    {
+        $closed = $this->hospitalReport();
+        $closed['status'] = 'final';
+        $this->push('hospital', $closed);
+        $before = Finding::withoutBodyScope()->where('institution_id', $this->hospital->id)->orderBy('id')->get(['id', 'rule', 'status'])->toArray();
+
+        // The same month again, its figures untouched, now carrying its 31 days.
+        $withDays = $closed;
+        $withDays['sequence'] = 2;
+        $withDays['contract_version'] = '1.10';
+        $withDays['capabilities'][] = 'daily';
+        $withDays['operational']['daily'] = ['days' => array_map(fn (int $d) => [
+            'admissions' => 10, 'date' => sprintf('2026-10-%02d', $d), 'deaths' => 0, 'deliveries' => 3, 'emergencies' => 4,
+            'maternal_deaths' => 0, 'notifiable' => [], 'outpatients' => 97, 'referrals_out' => 0,
+        ], range(1, 31)), 'parts' => ['patients']];
+        $this->push('hospital', $withDays);
+
+        $current = PeriodReport::withoutBodyScope()->where('period', '2026-10')->where('is_current', true)->sole();
+        $this->assertSame(2, $current->sequence, 'The days are on the report that counts.');
+        $this->assertSame($before, Finding::withoutBodyScope()->where('institution_id', $this->hospital->id)->orderBy('id')->get(['id', 'rule', 'status'])->toArray(), 'No finding raised, none repeated, none closed.');
+        $this->assertSame(0, Finding::withoutBodyScope()->where('rule', 'final_restated')->count());
+
+        $this->asDirector()->get(route('body.health.days', ['range' => 'custom', 'from' => '2026-10-01', 'to' => '2026-10-31', 'by' => 'week']))->assertOk()
+            ->assertSee('1 of 1 facilities send their days')->assertSee('3 007', false);
+    }
+
     public function test_a_hospital_report_is_accepted_with_its_four_parts(): void
     {
         $this->push('hospital', $this->hospitalReport());

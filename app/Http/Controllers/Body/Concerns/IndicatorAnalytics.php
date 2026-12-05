@@ -73,8 +73,13 @@ trait IndicatorAnalytics
                 $series = [['name' => $unitName, 'values' => array_map(fn ($t) => $t['value'], $total['months'])]];
             } else {
                 $parts = $split === 'level' ? $levels->map(fn ($l) => ['name' => $l->name, 'ids' => $l->ids]) : $institutions->sortBy('name')->map(fn ($i) => ['name' => $i->name, 'ids' => [$i->id]]);
+                // The chart draws those with figures, the most reported first: four
+                // facilities that sent nothing would leave it empty above a full table.
+                $parts = $parts->map(fn ($p) => $p + ['values' => array_map(fn ($m) => $value($p['ids'], [$m])['value'], $months)])
+                    ->filter(fn ($p) => collect($p['values'])->contains(fn ($v) => $v !== null))
+                    ->sortByDesc(fn ($p) => collect($p['values'])->filter(fn ($v) => $v !== null)->count())->values();
                 $tooMany = $parts->count() > 4;
-                $series = $parts->take(4)->map(fn ($p) => ['name' => $p['name'], 'values' => array_map(fn ($m) => $value($p['ids'], [$m])['value'], $months)])->values()->all();
+                $series = $parts->take(4)->map(fn ($p) => ['name' => $p['name'], 'values' => $p['values']])->values()->all();
                 $chartType = 'line';
             }
             if ($item?->isRate && $split === 'none') {

@@ -363,10 +363,10 @@ class ConsoleTest extends TestCase
 
     public function test_the_overview_welcomes_the_person_and_leads_with_the_key_figures(): void
     {
-        $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.dashboard'))
-            ->assertOk()
-            ->assertSee('Welcome,')
+        $page = $this->actingAsBodyUser('bursary_head', $this->bamenda)->get(route('body.dashboard'));
+        // Greeted as PosInnova greets: by the time of day.
+        $this->assertMatchesRegularExpression('/Good (morning|afternoon|evening),/', $page->getContent());
+        $page->assertOk()
             ->assertSee('How this console works')
             ->assertSeeInOrder(['Reports for', 'To look into', 'Fees collected so far', 'Fees owed', 'Income less spending', 'Start here'])
             // A total that leaves a school out says so beside the figure.

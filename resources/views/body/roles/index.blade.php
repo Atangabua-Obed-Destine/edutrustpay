@@ -42,7 +42,7 @@
                                     @if (in_array($role->id, $manageableIds, true))
                                         <a href="{{ route('body.manage.roles.edit', $role) }}" class="text-xs text-ink-soft hover:underline">{{ __('Edit') }}</a>
                                         <form method="POST" action="{{ route('body.manage.roles.destroy', $role) }}"
-                                              data-confirm="{{ __('Delete :name?', ['name' => $role->display_name]) }}">
+                                              data-confirm="{{ __('Delete :name?', ['name' => $role->display_name]) }}" data-confirm-danger data-confirm-ok="{{ __('Delete') }}">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="text-xs text-rose-600 hover:underline">{{ __('Delete') }}</button>
                                         </form>

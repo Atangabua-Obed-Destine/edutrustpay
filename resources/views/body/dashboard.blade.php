@@ -3,17 +3,18 @@
 @section('title', __('Overview'))
 @section('subtitle', period_text($period))
 
-@section('header-actions')
-    <x-print-button />
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-        <select name="period" id="period" onchange="this.form.submit()"
-                class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-            @foreach ($periodOptions as $option)
-                <option value="{{ $option }}" @selected($option === $period)>{{ period_text($option) }}</option>
-            @endforeach
-        </select>
-    </form>
+@section('hero')
+    @php $heroBody = \App\Support\BodyContext::currentBody(); $heroUser = auth()->user(); @endphp
+    @include('body.partials.hero', [
+        'line' => ($heroBody?->name).' · '.trans_choice('{0}no :many yet|{1}1 :one|[2,*]:count :many', $institutions->count(), ['count' => $institutions->count()] + institution_words()),
+        'actions' => array_values(array_filter([
+            $heroUser->can('compliance.view') ? ['label' => __('Compliance'), 'url' => route('body.compliance.index'), 'icon' => 'scale', 'primary' => true] : null,
+            $heroUser->can('finding.view') ? ['label' => __('To look into'), 'url' => route('body.findings.index'), 'icon' => 'zoom-question', 'badge' => $openFindingCount ?? null] : null,
+            $heroUser->can('finance.view') && $heroUser->can('consolidation.view') ? ['label' => __('All :many together', institution_words()), 'url' => route('body.consolidation'), 'icon' => 'coins'] : null,
+            $heroUser->can('indicator.view') ? ['label' => __('Statistics'), 'url' => route('body.indicators.index'), 'icon' => 'chart-bar'] : null,
+            ['label' => __('Print'), 'url' => null, 'icon' => 'printer', 'print' => true],
+        ])),
+    ])
 @endsection
 
 @php
@@ -47,28 +48,16 @@
         $showGuide = $user->guide_hidden_at === null;
     @endphp
 
-    <section class="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-        <div class="min-w-0">
-            <p class="font-serif text-xl leading-snug text-ink">{{ __('Welcome, :name', ['name' => $user->name]) }}</p>
-            <p class="mt-1 max-w-3xl text-sm text-ink-soft">
-                @if ($institutions->isEmpty())
-                    {{ __('This console will show you how each of your :many keeps its money and whether it follows your rules, once the first one is connected.', institution_words()) }}
-                @else
-                    {{ trans_choice(
-                        '{1}Here is how your :one stands for :month: whether its report arrived, whether it follows your rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow your rules, and what is worth asking about.',
-                        $institutions->count(),
-                        ['count' => $institutions->count(), 'one' => $overview->one, 'many' => $overview->many, 'month' => period_text($period)]
-                    ) }}
-                @endif
-            </p>
-        </div>
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            @if ($roleName)
-                <span class="text-ink-muted">{{ __('Signed in as :role', ['role' => $roleName]) }}</span>
-            @endif
-            <a href="{{ route('body.guide') }}" class="font-medium text-ink underline underline-offset-2 hover:text-ink-soft">{{ __('How this console works') }}</a>
-        </div>
-    </section>
+    @if ($institutions->isNotEmpty())
+        <p class="mb-5 max-w-3xl text-sm text-ink-soft">
+            {{ trans_choice(
+                '{1}Here is how your :one stands for :month: whether its report arrived, whether it follows your rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow your rules, and what is worth asking about.',
+                $institutions->count(),
+                ['count' => $institutions->count(), 'one' => $overview->one, 'many' => $overview->many, 'month' => period_text($period)]
+            ) }}
+            @if ($roleName)<span class="text-ink-muted">· {{ __('Signed in as :role', ['role' => $roleName]) }}</span>@endif
+        </p>
+    @endif
 
     @if ($institutions->isEmpty())
         <div class="mb-8 rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">

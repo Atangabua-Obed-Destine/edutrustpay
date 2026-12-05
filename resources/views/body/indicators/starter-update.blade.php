@@ -65,7 +65,7 @@
 
     <div class="flex items-center gap-3">
         @unless ($nothing)
-            <form method="POST" action="{{ route('body.indicators.starter.apply', $set) }}">
+            <form method="POST" action="{{ route('body.indicators.starter.apply', $set) }}" data-confirm="{{ __('The lines listed above change for every facility that reports this set. Lines changed here are left as they are, and nothing is deleted.') }}" data-confirm-title="{{ __('Apply the changes from the Ministry?') }}" data-confirm-ok="{{ __('Apply the changes') }}">
                 @csrf
                 <button class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{{ __('Apply these changes') }}</button>
             </form>

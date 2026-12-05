@@ -12,7 +12,7 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="h-full antialiased">
+<body class="h-full antialiased etp-desk">
 
 @php
     // chromeBody(), not currentBody(): the operator belongs to no body and must
@@ -47,59 +47,87 @@
     </div>
 @endif
 
-<div class="flex min-h-full">
+{{-- PosInnova's desktop window (resources/css/desk.css): on a wide screen the
+     menus live in a slate title bar and a status bar runs along the bottom;
+     a phone keeps its own menu below. --}}
+@php
+    $menu = \App\Support\ConsoleMenu::groups($openFindingCount ?? null);
+    $me = auth()->user();
+    $initials = collect(preg_split('/\s+/', trim($me->name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
+@endphp
+<header id="etp-titlebar" class="etp-desk-only no-print">
+    <a href="{{ $isOperator ? route('admin.dashboard') : route('body.dashboard') }}" class="etp-brand" title="{{ __('Overview') }}">
+        @if ($body?->logoUrl())
+            <img src="{{ $body->logoUrl() }}" alt="">
+        @else
+            <span class="etp-mono">{{ mb_substr($body?->name ?? platform_name(), 0, 1) }}</span>
+        @endif
+        <span class="etp-name">{{ $body?->name ?? platform_name() }}</span>
+        <span class="etp-dot" aria-hidden="true"></span>
+    </a>
 
-    {{-- ══════════════════════════════════════════════════════════════
-         Sidebar, carrying the body's own colour.
-         ══════════════════════════════════════════════════════════════ --}}
-    <aside class="no-print hidden w-64 shrink-0 flex-col bg-accent lg:flex">
-
-        {{-- The body's crest, where a product logo would normally sit.
-             An archdiocese's people know their crest, and a console wearing it
-             reads as their record rather than as somebody's software. Falls
-             back to a monogram, never to a grey placeholder. --}}
-        <div class="flex items-center gap-3 border-b border-white/15 px-5 py-4">
-            @if ($body?->logoUrl())
-                <img src="{{ $body->logoUrl() }}" alt=""
-                     class="h-9 w-9 shrink-0 rounded-sm bg-white/95 object-contain p-0.5">
-            @else
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-white/15 font-serif text-lg text-white">
-                    {{ mb_substr($body?->name ?? platform_name(), 0, 1) }}
-                </span>
-            @endif
-
-            <div class="min-w-0">
-                <p class="truncate font-serif text-[15px] leading-tight text-white">
-                    {{ $body?->name ?? platform_name() }}
-                </p>
-                <p class="truncate text-[11px] uppercase tracking-wider text-white/60">
-                    {{ $body?->type ?: ($isOperator ? __('Platform operator') : console_name()) }}
-                </p>
+    <nav class="etp-menubar" aria-label="{{ __('Menu') }}" data-etp-menubar>
+        @foreach ($menu as $group)
+            @php $here = collect($group['items'])->contains('active', true); $badge = collect($group['items'])->sum('badge'); @endphp
+            <div @class(['etp-mb-item', 'current' => $here])>
+                <button type="button" class="etp-mb-top" aria-haspopup="true" aria-expanded="false">
+                    {!! \App\Support\Icon::svg($group['icon'], '') !!}<span>{{ $group['label'] }}</span>
+                    @if ($badge)<span class="etp-mb-badge">{{ $badge }}</span>@endif
+                </button>
+                <div class="etp-mb-drop" role="menu">
+                    <p class="etp-mb-head">{{ $group['label'] }}</p>
+                    @foreach ($group['items'] as $item)
+                        <a href="{{ $item['url'] }}" role="menuitem" @class(['etp-mb-link', 'current' => $item['active']]) @if ($item['active']) aria-current="page" @endif>
+                            {!! \App\Support\Icon::svg($item['icon'], '') !!}<span>{{ $item['label'] }}</span>
+                            @if ($item['badge'])<span class="etp-mb-badge">{{ $item['badge'] }}</span>@endif
+                        </a>
+                    @endforeach
+                </div>
             </div>
-        </div>
+        @endforeach
+    </nav>
 
-        @include('layouts.partials.console-nav')
+    <span class="etp-tb-gap"></span>
 
-        <div class="border-t border-white/15 px-5 py-4 text-xs text-white/60">
-            <p class="truncate font-medium text-white/90">{{ auth()->user()->name }}</p>
-            <p class="truncate">{{ auth()->user()->email }}</p>
-            <div class="mt-2 flex items-center gap-3">
-                <a href="{{ route('account.password') }}" class="underline-offset-2 hover:text-white hover:underline">{{ __('Change password') }}</a>
-                <form method="POST" action="{{ route('logout') }}">
+    {{-- A body over both sectors works in one panel at a time: never mixed. --}}
+    @if (! $isOperator && \App\Support\Sector::hasPanels())
+        @php $sectorPanel = \App\Support\Sector::panel(); @endphp
+        <div class="etp-panel-switch" role="group" aria-label="{{ __('Panel') }}">
+            @foreach ([\App\Support\Sector::SCHOOLS => __('Schools'), \App\Support\Sector::HEALTH => __('Health')] as $panelKey => $panelLabel)
+                <form method="POST" action="{{ route('body.panel', $panelKey) }}">
                     @csrf
-                    <button type="submit" class="underline-offset-2 hover:text-white hover:underline">
-                        {{ __('Sign out') }}
-                    </button>
+                    <button @if ($sectorPanel === $panelKey) aria-current="true" @endif>{{ $panelLabel }}</button>
                 </form>
-            </div>
+            @endforeach
         </div>
-    </aside>
+    @endif
 
+    <button type="button" class="etp-tb-btn" data-etp-goto>
+        {!! \App\Support\Icon::svg('search', '') !!}<span>{{ __('Go to…') }}</span><kbd>Ctrl K</kbd>
+    </button>
+
+    <div class="etp-mb-item" data-etp-menubar-user>
+        <button type="button" class="etp-avatar" aria-haspopup="true" aria-expanded="false" title="{{ $me->name }}">{{ $initials ?: '?' }}</button>
+        <div class="etp-mb-drop etp-user-drop" role="menu">
+            <div class="etp-user-card">
+                <strong>{{ $me->name }}</strong>
+                <span>{{ $me->email }}</span>
+                @if ($me->roles->first()?->display_name)<span>{{ $me->roles->first()->display_name }}</span>@endif
+            </div>
+            <a href="{{ route('account.password') }}" class="etp-mb-link" role="menuitem">{!! \App\Support\Icon::svg('key', '') !!}<span>{{ __('Change password') }}</span></a>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="etp-mb-link as-button" role="menuitem">{!! \App\Support\Icon::svg('logout', '') !!}<span>{{ __('Sign out') }}</span></button>
+            </form>
+        </div>
+    </div>
+</header>
+
+<div class="flex min-h-full">
     <div class="flex min-w-0 flex-1 flex-col">
 
-        {{-- The sidebar is hidden below the large breakpoint, and without this a
-             phone had no navigation at all. --}}
-        <details class="no-print bg-accent text-white lg:hidden">
+        {{-- A phone has no title bar: its menu folds open here. --}}
+        <details class="etp-phone-only no-print bg-chrome text-white">
             <summary class="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-medium">
                 <span class="truncate">{{ $body?->name ?? platform_name() }}</span>
                 <span class="ml-3 shrink-0 text-xs text-white/70">{{ __('Menu') }}</span>
@@ -114,10 +142,15 @@
         {{-- Header. The accent rule beneath the title is the only place a body's
              colour touches the content area — enough to make the page theirs,
              not enough to colour the figures. --}}
-        <header class="border-b border-rule bg-surface px-6 pt-5">
+        {{-- A home page brings its own band (greeting, month, actions), PosInnova's
+             home; every other page has the plain header. --}}
+        @hasSection('hero')
+            @yield('hero')
+        @else
+        <header class="border-b border-rule bg-surface px-6 pt-5 lg:px-8">
             <div class="flex flex-wrap items-start justify-between gap-3">
                 <div class="min-w-0">
-                    <h1 class="truncate font-serif text-2xl leading-tight text-ink">@yield('title', __('Overview'))</h1>
+                    <h1 class="truncate font-serif text-[26px] leading-tight text-ink">@yield('title', __('Overview'))</h1>
                     @hasSection('subtitle')
                         <p class="mt-1 text-sm text-ink-soft">@yield('subtitle')</p>
                     @endif
@@ -126,10 +159,11 @@
                 <div class="no-print flex flex-wrap items-center gap-2">@yield('header-actions')</div>
             </div>
 
-            <div class="mt-4 h-1 w-16 rounded-full bg-accent"></div>
+            <div class="mt-4 h-1 w-14 rounded-full bg-accent"></div>
         </header>
+        @endif
 
-        <main class="flex-1 px-6 py-6">
+        <main class="flex-1 px-6 py-6 lg:px-8">
             {{-- Flash messages.
 
                  Class names are written out in full rather than interpolated.
@@ -146,7 +180,7 @@
 
             @foreach ($flashStyles as $key => $classes)
                 @if (session($key))
-                    <div class="mb-5 rounded border-l-4 px-4 py-3 text-sm {{ $classes }}">
+                    <div class="mb-5 rounded-lg border-l-4 px-4 py-3 text-sm shadow-sm {{ $classes }}">
                         {{ session($key) }}
                     </div>
                 @endif
@@ -158,12 +192,47 @@
             @yield('content')
         </main>
 
-        <footer class="border-t border-rule px-6 py-4 text-xs text-ink-muted">
+        <footer class="border-t border-rule px-6 py-4 text-xs text-ink-muted lg:px-8">
             <p class="hidden print:block">{{ __('Printed from :platform by :name on :date.', ['platform' => platform_name(), 'name' => auth()->user()?->name, 'date' => now()->translatedFormat('j F Y, H:i')]) }}</p>
             {{ __(':platform receives figures; it never holds funds and is never the authority on an institution\'s books.', ['platform' => platform_name()]) }}
         </footer>
     </div>
 </div>
+
+{{-- Status bar: connection, who and where, "Go to…", the time. --}}
+<footer id="etp-status" class="etp-desk-only no-print">
+    <span id="etp-conn" class="etp-sb-item" data-state="online"><span class="etp-dot"></span><span data-conn-text data-online="{{ __('Connected') }}" data-offline="{{ __('No connection: what you see may be out of date') }}">{{ __('Connected') }}</span></span>
+    @if ($body)<span class="etp-sb-item">{!! \App\Support\Icon::svg($body->sector === 'schools' ? 'school' : 'building-community', '') !!} {{ $body->name }}</span>@endif
+    <span class="etp-sb-item">{!! \App\Support\Icon::svg('user', '') !!} {{ $me->name }}</span>
+    <span class="etp-sb-gap"></span>
+    <button type="button" class="etp-sb-btn" data-etp-goto><kbd>Ctrl K</kbd> {{ __('Go to…') }}</button>
+    <span id="etp-clock" class="etp-sb-item" data-locale="{{ str_replace('_', '-', app()->getLocale()) }}"></span>
+</footer>
+
+{{-- "Go to…": every page in the menu and every institution, by typing. --}}
+<div id="etp-palette" hidden role="dialog" aria-modal="true" aria-label="{{ __('Go to…') }}">
+    <div class="etp-pal-box">
+        <label class="etp-pal-search">{!! \App\Support\Icon::svg('search', '') !!}<input type="text" autocomplete="off" spellcheck="false" placeholder="{{ __('A page or a name…') }}"></label>
+        <ul class="etp-pal-list" role="listbox"></ul>
+        <p class="etp-pal-hint">{{ __('↑ ↓ to choose · Enter to open · Esc to close') }}</p>
+    </div>
+</div>
+<script type="application/json" id="etp-destinations">{!! json_encode(\App\Support\ConsoleMenu::destinations(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
+<script type="application/json" id="etp-words">{!! json_encode(['nothing' => __('Nothing by that name.'), 'confirm' => __('Are you sure?'), 'ok' => __('Yes, go ahead'), 'cancel' => __('Cancel')], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
+
+{{-- The question before an action that cannot be taken back (data-confirm on a form). --}}
+<dialog id="etp-confirm" class="etp-dialog">
+    <form method="dialog">
+        <div class="etp-dialog-body">
+            <span class="etp-dialog-icon">{!! \App\Support\Icon::svg('alert-triangle', '') !!}</span>
+            <div><h3 data-title></h3><p data-text></p></div>
+        </div>
+        <div class="etp-dialog-row">
+            <button value="cancel" class="etp-btn" data-cancel></button>
+            <button value="ok" class="etp-btn primary" data-ok></button>
+        </div>
+    </form>
+</dialog>
 
 @stack('scripts')
 </body>

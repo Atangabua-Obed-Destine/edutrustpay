@@ -5,6 +5,7 @@
     'decimals' => 0,
     'unit' => null,
     'label' => null,             // what the chart shows, for screen readers
+    'width' => 720,              // the drawing's width: wider for a full-width chart, so its text stays its size
 ])
 
 {{--
@@ -19,6 +20,11 @@
 
     A month nobody reported is empty, never drawn at zero: a line breaks
     there and a column is simply absent.
+
+    Interactive like PosInnova's charts (resources/js/charts.js): each month
+    (or facility) is one hover zone with a guide line and a tooltip carrying
+    every series' value; the legend hides and shows a series; columns grow and
+    lines draw in. Without JavaScript the same words are in each zone's <title>.
 --}}
 
 @php
@@ -38,7 +44,7 @@
     $ticks = range(0, (int) round($top / $step));
 
     $horizontal = $type === 'bar';
-    $W = 720;
+    $W = (int) $width;
     $padL = $horizontal ? 260 : 56;
     $padR = $horizontal ? 70 : 16;
     $padT = 12;
@@ -65,25 +71,26 @@
 @if ($n === 0 || $all->isEmpty())
     <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm text-ink-muted">{{ __('Nothing reported for this yet.') }}</p>
 @else
+    <div data-etp-chart>
     @if (count($series) > 1)
-        <ul class="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft" aria-hidden="true">
+        <ul class="etp-legend mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
             @foreach ($series as $k => $s)
-                <li class="flex items-center gap-1.5"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background: {{ $palette[$k] }}"></span>{{ $s['name'] }}</li>
+                <li><button type="button" data-s="{{ $k }}" aria-pressed="true" title="{{ __('Show or hide') }}"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background: {{ $palette[$k] }}"></span>{{ $s['name'] }}</button></li>
             @endforeach
         </ul>
     @endif
-    <svg viewBox="0 0 {{ $W }} {{ $H }}" class="h-auto w-full" role="img" aria-label="{{ $label }}" style="font-family: inherit">
+    <svg viewBox="0 0 {{ $W }} {{ $H }}" class="etp-chart h-auto w-full" role="img" aria-label="{{ $label }}" style="font-family: inherit">
         {{-- Recessive grid and scale. --}}
         @foreach ($ticks as $t)
             @php $v = $t * $step; @endphp
             @if ($horizontal)
                 @php $x = $padL + $scale($v) * $plotW; @endphp
-                <line x1="{{ $x }}" y1="{{ $padT }}" x2="{{ $x }}" y2="{{ $H - $padB }}" stroke="#ded8cf" stroke-width="1" />
-                <text x="{{ $x }}" y="{{ $H - $padB + 16 }}" text-anchor="middle" font-size="11" fill="#6f8096">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+                <line x1="{{ $x }}" y1="{{ $padT }}" x2="{{ $x }}" y2="{{ $H - $padB }}" stroke="#eaecf0" stroke-width="1" />
+                <text x="{{ $x }}" y="{{ $H - $padB + 16 }}" text-anchor="middle" font-size="11" fill="#667085">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
             @else
                 @php $y = $padT + $plotH - $scale($v) * $plotH; @endphp
-                <line x1="{{ $padL }}" y1="{{ $y }}" x2="{{ $W - $padR }}" y2="{{ $y }}" stroke="#ded8cf" stroke-width="1" />
-                <text x="{{ $padL - 8 }}" y="{{ $y + 4 }}" text-anchor="end" font-size="11" fill="#6f8096">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+                <line x1="{{ $padL }}" y1="{{ $y }}" x2="{{ $W - $padR }}" y2="{{ $y }}" stroke="#eaecf0" stroke-width="1" />
+                <text x="{{ $padL - 8 }}" y="{{ $y + 4 }}" text-anchor="end" font-size="11" fill="#667085">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
             @endif
         @endforeach
 
@@ -91,14 +98,14 @@
             {{-- One row per facility, largest first; the value at the end of the bar. --}}
             @foreach ($categories as $i => $cat)
                 @php $v = $series[0]['values'][$i] ?? null; $y = $padT + $i * $rowH + 5; $h = $rowH - 10; $w = $v === null ? 0 : $scale($v) * $plotW; @endphp
-                <g>
+                <g data-tip="{{ $cat }}&#10;{{ $fmt($v) }}">
                     <title>{{ $cat }}: {{ $fmt($v) }}</title>
-                    <rect x="0" y="{{ $padT + $i * $rowH }}" width="{{ $W }}" height="{{ $rowH }}" fill="transparent" />
-                    <text x="{{ $padL - 8 }}" y="{{ $y + $h / 2 + 4 }}" text-anchor="end" font-size="12" fill="#46566b">{{ \Illuminate\Support\Str::limit($cat, 40) }}</text>
+                    <rect class="etp-band" x="0" y="{{ $padT + $i * $rowH }}" width="{{ $W }}" height="{{ $rowH }}" fill="transparent" />
+                    <text x="{{ $padL - 8 }}" y="{{ $y + $h / 2 + 4 }}" text-anchor="end" font-size="12" fill="#475467">{{ \Illuminate\Support\Str::limit($cat, 40) }}</text>
                     @if ($v !== null && $w > 0)
-                        <path d="{{ $barPath($y, $h, $w, $padL) }}" fill="{{ $palette[0] }}" />
+                        <path class="etp-grow-x" style="animation-delay: {{ $i * 35 }}ms" d="{{ $barPath($y, $h, $w, $padL) }}" fill="{{ $palette[0] }}" />
                     @endif
-                    <text x="{{ $padL + $w + 6 }}" y="{{ $y + $h / 2 + 4 }}" font-size="11" fill="{{ $v === null ? '#6f8096' : '#16202e' }}">{{ $v === null ? '—' : $fmt($v) }}</text>
+                    <text x="{{ $padL + $w + 6 }}" y="{{ $y + $h / 2 + 4 }}" font-size="11" fill="{{ $v === null ? '#667085' : '#101828' }}">{{ $v === null ? '—' : $fmt($v) }}</text>
                 </g>
             @endforeach
         @else
@@ -108,21 +115,21 @@
             @endphp
             @foreach ($categories as $i => $cat)
                 @if ($i % $every === 0)
-                    <text x="{{ $padL + $band * ($i + 0.5) }}" y="{{ $H - $padB + 18 }}" text-anchor="middle" font-size="11" fill="#6f8096">{{ $cat }}</text>
+                    <text x="{{ $padL + $band * ($i + 0.5) }}" y="{{ $H - $padB + 18 }}" text-anchor="middle" font-size="11" fill="#667085">{{ $cat }}</text>
                 @endif
             @endforeach
-            <line x1="{{ $padL }}" y1="{{ $padT + $plotH }}" x2="{{ $W - $padR }}" y2="{{ $padT + $plotH }}" stroke="#c8c0b3" stroke-width="1" />
+            <line x1="{{ $padL }}" y1="{{ $padT + $plotH }}" x2="{{ $W - $padR }}" y2="{{ $padT + $plotH }}" stroke="#d0d5dd" stroke-width="1" />
 
             @if ($type === 'column')
                 @php $groupW = $band * 0.64; $barW = ($groupW - 2 * (count($series) - 1)) / count($series); @endphp
                 @foreach ($categories as $i => $cat)
-                    <g>
+                    <g data-tip="{{ $cat }}@foreach ($series as $s)&#10;{{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach">
                         <title>{{ $cat }}@foreach ($series as $s) · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach</title>
-                        <rect x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
+                        <rect class="etp-band" x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
                         @foreach ($series as $k => $s)
                             @php $v = $s['values'][$i] ?? null; $h = $v === null ? 0 : $scale($v) * $plotH; @endphp
                             @if ($v !== null && $h > 0)
-                                <path d="{{ $columnPath($padL + $band * $i + ($band - $groupW) / 2 + $k * ($barW + 2), $barW, $h, $padT + $plotH) }}" fill="{{ $palette[$k] }}" />
+                                <path class="etp-grow" data-s="{{ $k }}" style="animation-delay: {{ $i * 30 }}ms" d="{{ $columnPath($padL + $band * $i + ($band - $groupW) / 2 + $k * ($barW + 2), $barW, $h, $padT + $plotH) }}" fill="{{ $palette[$k] }}" />
                             @endif
                         @endforeach
                     </g>
@@ -136,22 +143,29 @@
                             $runs[count($runs) - 1][] = round($padL + $band * ($i + 0.5), 1).','.round($padT + $plotH - $scale($v) * $plotH, 1);
                         }
                     @endphp
-                    @foreach ($runs as $run)
-                        @if (count($run) > 1)
-                            <polyline points="{{ implode(' ', $run) }}" fill="none" stroke="{{ $palette[$k] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-                        @endif
-                    @endforeach
-                    @foreach ($s['values'] as $i => $v)
-                        @if ($v !== null)
-                            <g>
-                                <title>{{ $categories[$i] }} · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($v) }}</title>
-                                <circle cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="10" fill="transparent" />
-                                <circle cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="4" fill="{{ $palette[$k] }}" stroke="#ffffff" stroke-width="2" />
-                            </g>
-                        @endif
-                    @endforeach
+                    <g data-s="{{ $k }}">
+                        @foreach ($runs as $run)
+                            @if (count($run) > 1)
+                                <polyline class="etp-draw" points="{{ implode(' ', $run) }}" fill="none" stroke="{{ $palette[$k] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                            @endif
+                        @endforeach
+                        @foreach ($s['values'] as $i => $v)
+                            @if ($v !== null)
+                                <circle class="etp-dot" cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="4" fill="{{ $palette[$k] }}" stroke="#ffffff" stroke-width="2" />
+                            @endif
+                        @endforeach
+                    </g>
+                @endforeach
+                {{-- One hover zone per month: a guide line and every series' value. --}}
+                @foreach ($categories as $i => $cat)
+                    <g data-tip="{{ $cat }}@foreach ($series as $s)&#10;{{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach">
+                        <title>{{ $cat }}@foreach ($series as $s) · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach</title>
+                        <rect class="etp-band" x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
+                        <line class="etp-guide" x1="{{ $padL + $band * ($i + 0.5) }}" y1="{{ $padT }}" x2="{{ $padL + $band * ($i + 0.5) }}" y2="{{ $padT + $plotH }}" />
+                    </g>
                 @endforeach
             @endif
         @endif
     </svg>
+    </div>
 @endif

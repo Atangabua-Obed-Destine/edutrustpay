@@ -73,18 +73,18 @@
                 @if ($view !== 'reporting')
                     <p class="text-xs text-ink-muted">
                         @if ($item->kind === 'computed')
-                            {{ $item->model->formula() }}
+                            <span class="rounded bg-surface-sunk px-1.5 py-0.5 font-mono ring-1 ring-rule">{{ $item->model->formula() }}</span> ·
                         @elseif ($item->isRate)
-                            {{ __('A rate each facility sends: the average of what was sent.') }}
+                            {{ __('A rate each facility sends: the average of what was sent.') }} ·
                         @endif
-                        {{ __('Twelve months: :value, from :n of :all facilities.', ['value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}
+                        <span class="font-semibold text-ink">{{ __('Twelve months: :value, from :n of :all facilities.', ['value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
                     </p>
                 @endif
             </div>
             @if ($tooMany)
-                <p class="mb-2 text-xs text-amber-800">{{ __('The chart shows the first four; every one is in the table below.') }}</p>
+                <p class="mb-2 text-xs text-amber-800">{{ __('The chart shows the four that reported most; every one is in the table below.') }}</p>
             @endif
-            <x-chart :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals"
+            <x-chart :width="1100" :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals"
                      :unit="$view === 'reporting' ? '%' : $item->unit" :label="$view === 'reporting' ? __('Reporting rate') : $item->name" />
             <p class="mt-2 text-xs text-ink-muted">{{ __('A month nobody reported is left empty, never drawn as zero. A rate for several facilities is worked out from their added-up figures, not by averaging their rates.') }}</p>
         </section>
@@ -194,7 +194,7 @@
                         <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'item' => 'c'.$c->id, 'period' => $period, 'unit' => $unit]) }}" class="text-ink hover:underline">{{ $c->name() }}</a>
                         <span class="text-xs text-ink-muted">{{ $c->formula() }}</span>
                         @if ($owned && auth()->user()->can('indicator.manage'))
-                            <form method="POST" action="{{ route('body.indicators.computed.destroy', [$dataset, $c]) }}">@csrf @method('DELETE')<button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button></form>
+                            <form method="POST" action="{{ route('body.indicators.computed.destroy', [$dataset, $c]) }}" data-confirm="{{ __('Remove :name? Its chart and table go with it; the figures it is worked out from stay.', ['name' => $c->name()]) }}" data-confirm-title="{{ __('Remove this indicator?') }}" data-confirm-ok="{{ __('Remove') }}" data-confirm-danger>@csrf @method('DELETE')<button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button></form>
                         @endif
                     </li>
                 @endforeach

@@ -153,7 +153,7 @@
                     <li class="flex items-center justify-between gap-3 px-4 py-2">
                         <span class="text-ink-soft">{{ $rule->sentence() }}</span>
                         @if ($owned && auth()->user()->can('indicator.manage'))
-                            <form method="POST" action="{{ route('body.indicators.rules.destroy', [$dataset, $rule]) }}">
+                            <form method="POST" action="{{ route('body.indicators.rules.destroy', [$dataset, $rule]) }}" data-confirm="{{ __('“:rule” will no longer be checked, on the months already in or on those to come.', ['rule' => $rule->sentence()]) }}" data-confirm-title="{{ __('Remove this check?') }}" data-confirm-ok="{{ __('Remove') }}" data-confirm-danger>
                                 @csrf @method('DELETE')
                                 <button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button>
                             </form>

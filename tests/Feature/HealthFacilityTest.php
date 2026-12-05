@@ -191,7 +191,7 @@ class HealthFacilityTest extends TestCase
             ->assertSeeInOrder(['St Blaise Hospital', 'Measles', '3 005', '312', '70%', '9', '1 maternal', '95', '37% caesarean', '1', '2 000 000', '700 000 over 90 days', '37 500'], false)
             // Its own overview: who reported, the service's figures, alerts, medicines.
             ->assertSeeInOrder(['Reported for October 2026', '1', 'of 1', 'Disease alerts', 'Measles'], false)
-            ->assertSeeInOrder(['Across the service', 'Outpatient visits', '3 005', 'Maternal deaths', '1'], false)
+            ->assertSeeInOrder(['Key figures', 'Outpatient visits', '3 005', 'Maternal deaths', '1'], false)
             ->assertSeeInOrder(['Disease alerts', 'Measles', 'St Blaise Hospital'], false)
             ->assertSeeInOrder(['Insurers owe', 'Cash short'], false)
             // The Health panel has no school in it, and no fees.

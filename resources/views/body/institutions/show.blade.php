@@ -17,18 +17,7 @@
 
 @section('header-actions')
     <x-print-button />
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-        <select name="period" id="period" onchange="this.form.submit()"
-                class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-            @foreach ($history as $row)
-                <option value="{{ $row->period }}" @selected($row->period === $period)>{{ period_text($row->period) }}</option>
-            @endforeach
-            @if ($history->doesntContain('period', $period))
-                <option value="{{ $period }}" selected>{{ period_text($period) }}</option>
-            @endif
-        </select>
-    </form>
+    <x-month-picker :period="$period" :options="$history" />
 
     @canany(['institution.update', 'capability.declare', 'credential.view'])
         <a href="{{ route('body.manage.institutions.show', $institution) }}"

@@ -12,18 +12,7 @@
 @section('subtitle', $institution->name . ' · ' . ($institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? __('financial year starting :month', ['month' => $yearStart]) : __('school year starting :month', ['month' => $yearStart])))
 
 @section('header-actions')
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Up to') }}</label>
-        <select name="period" id="period" onchange="this.form.submit()"
-                class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-            @foreach ($history as $row)
-                <option value="{{ $row->period }}" @selected($row->period === $period)>{{ period_text($row->period) }}</option>
-            @endforeach
-            @if ($history->doesntContain('period', $period))
-                <option value="{{ $period }}" selected>{{ $month }}</option>
-            @endif
-        </select>
-    </form>
+    <x-month-picker :period="$period" :options="$history" />
 
     <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}"
        class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">

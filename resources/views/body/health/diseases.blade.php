@@ -1,21 +1,18 @@
 @extends('layouts.console')
 
 @section('title', __('Disease alerts'))
-@section('subtitle', __('Notifiable diseases reported by the health facilities, over twelve months to :month', ['month' => period_text($period)]))
+@section('subtitle', __('Notifiable diseases reported by the health facilities, :range', ['range' => $range->span()]))
 
 @section('header-actions')
     <x-print-button />
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Up to') }}</label>
-        <input type="month" id="period" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()" class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-    </form>
+    <x-range-picker :range="$range" :year-start="$yearStart" />
 @endsection
 
 @section('content')
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">{{ __('Exact counts, as each facility sent them. A month a facility did not report is not counted as no cases: the line below the table says how many reported each month.') }}</p>
 
     @if ($grid === [])
-        <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">{{ __('No notifiable disease reported in these twelve months.') }}</p>
+        <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">{{ __('No notifiable disease reported in these months.') }}</p>
     @else
         <div class="overflow-x-auto rounded border border-rule">
             <table class="min-w-full divide-y divide-rule text-sm">

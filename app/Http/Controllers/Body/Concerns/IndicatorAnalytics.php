@@ -8,15 +8,15 @@ use App\Models\ComputedIndicator;
 use App\Models\IndicatorDataset;
 use App\Models\IndicatorSubmission;
 use App\Services\AnalyticsService;
-use App\Services\HealthOverviewService;
 use App\Support\BodyContext;
+use App\Support\MonthRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
  * Analyse: what a DHIS2 user does in the data visualiser. Pick a line or a
- * computed indicator, for any part of the service, over twelve months: a
+ * computed indicator, for any part of the service, over the months picked: a
  * chart over time, a chart comparing facilities or districts, the reporting
  * rates, and always the table behind it, to read, print or download.
  */
@@ -27,8 +27,10 @@ trait IndicatorAnalytics
     {
         $this->visibleOrAbort($dataset);
         $analytics = app(AnalyticsService::class);
-        $period = $this->period($request);
-        $months = app(HealthOverviewService::class)->months($period);
+        $yearStart = BodyContext::currentBody()?->fiscal_year_start_month;
+        $range = MonthRange::fromRequest($request, 'last_12', $yearStart);
+        $months = $range->months();
+        $period = $range->to;
         [$unitName, $institutions] = $this->orgUnit($request, $dataset);
         $ids = $institutions->pluck('id')->all();
 
@@ -111,7 +113,7 @@ trait IndicatorAnalytics
             $decimals = 0;
         }
 
-        return compact('dataset', 'period', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'label', 'levels')
+        return compact('dataset', 'period', 'range', 'yearStart', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'label', 'levels')
             + ['units' => $this->unitChoices($dataset)];
     }
 
@@ -127,14 +129,14 @@ trait IndicatorAnalytics
     public function analyseCsv(Request $request, IndicatorDataset $dataset)
     {
         $a = $this->analysis($request, $dataset);
-        AuditLog::log('indicator.analysis_exported', IndicatorDataset::class, $dataset->id, null, ['item' => $a['item']?->key, 'period' => $a['period']]);
+        AuditLog::log('indicator.analysis_exported', IndicatorDataset::class, $dataset->id, null, ['item' => $a['item']?->key, 'from' => $a['range']->from, 'period' => $a['period']]);
         $plain = fn ($v) => $v === null ? '' : (string) $v;
 
         return response()->streamDownload(function () use ($a, $plain) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF");
             fputcsv($out, [$a['item']?->name.($a['item']?->unit ? ' ('.$a['item']->unit.')' : ''), $a['unitName']]);
-            fputcsv($out, array_merge([__('Facility'), __('Level')], $a['months'], [__('Twelve months')]));
+            fputcsv($out, array_merge([__('Facility'), __('Level')], $a['months'], [$a['range']->length()]));
             foreach ($a['groups'] as $group) {
                 foreach ($group->rows as $row) {
                     fputcsv($out, array_merge([$row->institution->name, $group->name], array_map($plain, $row->months), [$plain($row->total)]));
@@ -145,7 +147,7 @@ trait IndicatorAnalytics
             }
             fputcsv($out, array_merge([__('Total'), ''], array_map(fn ($t) => $plain($t['value']), $a['total']['months']), [$plain($a['total']['range']['value'])]));
             fclose($out);
-        }, $a['dataset']->code.'-'.($a['item'] ? preg_replace('/[^A-Za-z0-9._-]/', '', $a['item']->key) : 'analysis').'-'.$a['period'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, $a['dataset']->code.'-'.($a['item'] ? preg_replace('/[^A-Za-z0-9._-]/', '', $a['item']->key) : 'analysis').'-'.($a['range']->from === $a['period'] ? '' : $a['range']->from.'_').$a['period'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function usualComputed(IndicatorDataset $dataset)

@@ -1,24 +1,11 @@
 @extends('layouts.console')
 
 @section('title', __('Compare :many', ['many' => institution_words()['many']]))
-@section('subtitle', __(':from to :to', ['from' => period_text($from), 'to' => period_text($to)]))
+@section('subtitle', $range->span())
 
 @section('header-actions')
     <x-print-button />
-    <form method="GET" class="flex flex-wrap items-center gap-2">
-        <label for="from" class="text-sm text-ink-muted">{{ __('From') }}</label>
-        <select name="from" id="from" onchange="this.form.submit()" class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-            @foreach ($monthOptions as $option)
-                <option value="{{ $option }}" @selected($option === $from)>{{ period_text($option) }}</option>
-            @endforeach
-        </select>
-        <label for="to" class="text-sm text-ink-muted">{{ __('to') }}</label>
-        <select name="to" id="to" onchange="this.form.submit()" class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-            @foreach ($monthOptions as $option)
-                <option value="{{ $option }}" @selected($option === $to)>{{ period_text($option) }}</option>
-            @endforeach
-        </select>
-    </form>
+    <x-range-picker :range="$range" :year-start="$yearStart" />
 @endsection
 
 @php

@@ -5,15 +5,7 @@
 
 @section('header-actions')
     <div class="flex items-center gap-2">
-        <form method="GET" class="flex items-center gap-2">
-            <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-            <select name="period" id="period" onchange="this.form.submit()"
-                    class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-                @foreach (collect(range(0, 17))->map(fn ($i) => now()->startOfMonth()->subMonths($i)->format('Y-m')) as $option)
-                    <option value="{{ $option }}" @selected($option === $period)>{{ period_text($option) }}</option>
-                @endforeach
-            </select>
-        </form>
+        <x-month-picker :period="$period" />
         @can('consolidation.export')
             <a href="{{ route('body.consolidation.export', ['period' => $period]) }}"
                class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">

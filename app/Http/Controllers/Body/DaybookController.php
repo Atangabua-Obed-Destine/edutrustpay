@@ -8,8 +8,9 @@ use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Institution;
 use App\Services\DaybookAnalysisService;
+use App\Support\BodyContext;
+use App\Support\MonthRange;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
  * Reading a school's daybook, and comparing schools by theirs.
@@ -74,21 +75,17 @@ class DaybookController extends Controller
 
     public function compare(Request $request, DaybookAnalysisService $analysis)
     {
-        $latest = now()->subMonth()->format('Y-m');
-        $to = $this->month($request->query('to')) ?? $latest;
-        $from = $this->month($request->query('from'))
-            ?? Carbon::createFromFormat('!Y-m', $to)->subMonths(5)->format('Y-m');
-
-        if ($from > $to) {
-            [$from, $to] = [$to, $from];
-        }
+        $yearStart = BodyContext::currentBody()?->fiscal_year_start_month;
+        $range = MonthRange::fromRequest($request, 'last_6', $yearStart);
+        [$from, $to] = [$range->from, $range->to];
 
         $institutions = Institution::query()->active()->orderBy('name')->get();
 
         return view('body.daybook.compare', [
             'from' => $from,
             'to' => $to,
-            'monthOptions' => collect(range(0, 23))->map(fn (int $i) => now()->startOfMonth()->subMonths($i + 1)->format('Y-m')),
+            'range' => $range,
+            'yearStart' => $yearStart,
             'comparison' => $analysis->compare($institutions, $from, $to),
             'budgetSheets' => \App\Models\BudgetSheet::query()->where('period', $to)->where('is_current', true)
                 ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id'),

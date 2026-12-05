@@ -9,17 +9,7 @@
         <a href="{{ route('body.institutions.staff.csv', ['institution' => $institution, 'period' => $period]) }}"
            class="no-print inline-flex items-center gap-1.5 rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Download for Excel') }}</a>
     @endif
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-        <select name="period" id="period" onchange="this.form.submit()" class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-            @unless ($months->contains($period))
-                <option value="{{ $period }}" selected>{{ period_text($period) }}</option>
-            @endunless
-            @foreach ($months as $month)
-                <option value="{{ $month }}" @selected($month === $period)>{{ period_text($month) }}</option>
-            @endforeach
-        </select>
-    </form>
+    <x-month-picker :period="$period" :options="$months" />
 @endsection
 
 @section('content')

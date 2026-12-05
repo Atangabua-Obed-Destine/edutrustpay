@@ -170,7 +170,36 @@ function initConfirm() {
     });
 }
 
+/* ── Month and range pickers: one open at a time, closed by a click away or Escape, kept on screen. ── */
+function initPickers() {
+    const pickers = [...document.querySelectorAll('details[data-etp-pick]')];
+    if (!pickers.length) return;
+
+    pickers.forEach((pick) => pick.addEventListener('toggle', () => {
+        if (!pick.open) return;
+        pickers.forEach((other) => { if (other !== pick) other.open = false; });
+        const drop = pick.querySelector('.etp-pick-drop');
+        if (!drop) return;
+        drop.style.left = drop.style.right = drop.style.width = '';
+        const room = document.documentElement.clientWidth - 16;
+        if (drop.offsetWidth > room) drop.style.width = room + 'px';
+        const box = drop.getBoundingClientRect();
+        const at = Math.min(Math.max(box.left, 8), 8 + room - box.width);
+        if (at !== box.left) {
+            drop.style.right = 'auto';
+            drop.style.left = (at - pick.getBoundingClientRect().left) + 'px';
+        }
+        drop.querySelector('.on, a')?.scrollIntoView({block: 'nearest'});
+    }));
+    document.addEventListener('click', (e) => pickers.forEach((pick) => { if (pick.open && !pick.contains(e.target)) pick.open = false; }));
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        pickers.forEach((pick) => { if (pick.open) { pick.open = false; pick.querySelector('summary')?.focus(); } });
+    });
+}
+
 initMenus();
 initPalette();
 initStatus();
 initConfirm();
+initPickers();

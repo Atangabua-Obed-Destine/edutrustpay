@@ -6,14 +6,14 @@
 @section('header-actions')
     <x-print-button />
     <form method="GET" class="flex flex-wrap items-center gap-2">
-        <select name="unit" onchange="this.form.submit()" class="max-w-[16rem] rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm" aria-label="{{ __('For') }}">
+        <select name="unit" onchange="this.form.submit()" class="h-[46px] max-w-[16rem] rounded-xl border border-rule-strong bg-surface px-3 text-sm shadow-sm" aria-label="{{ __('For') }}">
             @foreach ($units as $value => $label)
                 <option value="{{ $value }}" @selected($unit === (string) $value)>{{ $label }}</option>
             @endforeach
         </select>
-        <input type="month" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()"
-               class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm" aria-label="{{ __('Month') }}">
+        <input type="hidden" name="period" value="{{ $period }}">
     </form>
+    <x-month-picker :period="$period" />
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'json', 'period' => $period, 'unit' => $unit]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 JSON') }}</a>
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'csv', 'period' => $period, 'unit' => $unit]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 CSV') }}</a>
 @endsection

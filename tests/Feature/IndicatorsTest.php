@@ -576,7 +576,14 @@ class IndicatorsTest extends TestCase
             // 39 of 110, not the 60 an average of 30 and 90 would give.
             ->assertSeeInOrder(['Total', '25.0', '35.5'], false)
             ->assertSee('from 2 of 2 facilities');
-        $this->assertStringContainsString('Twelve months: 31.1, from 2 of 2 facilities.', $page->getContent(), '59 positives over 190 tests.');
+        $this->assertStringContainsString('12 months: 31.1, from 2 of 2 facilities.', $page->getContent(), '59 positives over 190 tests.');
+
+        // Months of one's own: November alone is 39 of 110, the two months 59 of 190.
+        $page = $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'range' => 'custom', 'from' => '2026-11', 'to' => '2026-11']))->assertOk();
+        $this->assertStringContainsString('1 month: 35.5, from 2 of 2 facilities.', $page->getContent());
+        $page = $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'range' => 'custom', 'from' => '2026-11', 'to' => '2026-10']))->assertOk()
+            ->assertSee('October 2026 – November 2026')->assertSee('Months of your own')->assertSee('Last 6 months');
+        $this->assertStringContainsString('2 months: 31.1, from 2 of 2 facilities.', $page->getContent(), 'A range given backwards is put the right way round.');
 
         // A line, compared facility by facility, and a month nobody reported left empty.
         $tested = $chs->indicators()->where('code', 'MAL.TESTED')->value('id');

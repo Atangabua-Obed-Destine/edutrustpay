@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Body;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Services\HealthOverviewService;
+use App\Support\BodyContext;
+use App\Support\MonthRange;
 use App\Support\Sector;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
@@ -12,7 +14,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * The health console's own pages: the diseases the authorities must be told
- * about, over a year, and the pharmacies' stock. Only in a health panel.
+ * about, over the months picked, and the pharmacies' stock. Only in a health panel.
  */
 class HealthController extends Controller
 {
@@ -34,9 +36,11 @@ class HealthController extends Controller
 
     public function diseases(Request $request)
     {
-        $period = $this->period($request);
         $facilities = $this->facilities();
-        $months = $this->health->months($period);
+        $yearStart = BodyContext::currentBody()?->fiscal_year_start_month;
+        $range = MonthRange::fromRequest($request, 'last_12', $yearStart);
+        $months = $range->months();
+        $period = $range->to;
         $positions = $this->health->positions($facilities, $months);
 
         // Disease by month: the cases and how many facilities reported them.
@@ -53,6 +57,8 @@ class HealthController extends Controller
 
         return view('body.health.diseases', [
             'period' => $period,
+            'range' => $range,
+            'yearStart' => $yearStart,
             'months' => $months,
             'grid' => $grid,
             'reportedBy' => array_map(fn ($byFacility) => count(array_filter($byFacility, fn ($h) => $h->activity !== null)), $positions),

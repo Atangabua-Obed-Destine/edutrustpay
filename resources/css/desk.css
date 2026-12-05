@@ -167,6 +167,40 @@
 @keyframes etp-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes etp-draw { to { stroke-dashoffset: 0; } }
 
+/* ── Month and range pickers: PosInnova's date button (components/month-picker, range-picker) ── */
+.etp-pick { position: relative; }
+.etp-pick > summary { list-style: none; }
+.etp-pick > summary::-webkit-details-marker { display: none; }
+.etp-pick-btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px;
+    border: 1px solid #d0d5dd; border-radius: 10px; background: #fff; font-size: 14px; cursor: pointer; white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .05); user-select: none;
+}
+.etp-pick-btn:hover { background: #f9fafb; }
+.etp-pick-btn.etp-pick-flat { border-color: transparent; box-shadow: none; border-radius: 8px; padding: 0 8px; }
+.etp-pick-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.etp-pick-chev { transition: transform .15s; }
+.etp-pick[open] .etp-pick-chev { transform: rotate(180deg); }
+.etp-pick-drop {
+    position: absolute; top: calc(100% + 8px); z-index: 40; min-width: min(17rem, calc(100vw - 16px)); max-height: min(70vh, 34rem); overflow-y: auto;
+    padding: 5px; background: #fff; color: #101828; border: 1px solid #d0d5dd; border-radius: 12px;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, .22); text-align: left; white-space: normal;
+}
+.etp-pick-item { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 8px; font-size: 14px; color: #101828; text-decoration: none; }
+.etp-pick-item span { white-space: nowrap; }
+.etp-pick-item small { font-size: 11.5px; color: #667085; text-align: right; }
+.etp-pick-item:hover, .etp-pick-item:focus { background: #f2f4f7; outline: none; }
+.etp-pick-item.on { background: var(--color-accent); color: #fff; font-weight: 600; }
+.etp-pick-item.on small { color: rgba(255, 255, 255, .8); }
+.etp-pick-head { padding: 8px 8px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
+.etp-pick-head.on { color: var(--color-accent); }
+.etp-pick-cell { display: flex; align-items: center; justify-content: center; height: 32px; border-radius: 7px; font-size: 13px; color: #101828; text-decoration: none; }
+a.etp-pick-cell:hover, a.etp-pick-cell:focus { background: #f2f4f7; outline: none; }
+.etp-pick-cell.on { background: var(--color-accent); color: #fff; font-weight: 600; }
+.etp-pick-cell.off { color: #d0d5dd; }
+.etp-pick-custom { margin-top: 4px; padding: 6px 6px 4px; border-top: 1px solid #eaecf0; }
+.etp-pick-custom .etp-pick-head { padding-left: 2px; }
+
 @media print {
     #etp-titlebar, #etp-status, #etp-palette, .etp-tip { display: none !important; }
     body.etp-desk { padding-bottom: 0; }

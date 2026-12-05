@@ -5,10 +5,7 @@
 
 @section('header-actions')
     <x-print-button />
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-        <input type="month" id="period" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" onchange="this.form.submit()" class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-    </form>
+    <x-month-picker :period="$period" />
 @endsection
 
 @section('content')

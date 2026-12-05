@@ -299,7 +299,12 @@ class HealthFacilityTest extends TestCase
         $this->get(route('body.health.diseases', ['period' => '2026-10']))->assertOk()
             ->assertSeeInOrder(['Measles', '2'], false)->assertSee('Facilities that reported');
         $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()
-            ->assertSee('Oxytocin 10 IU injection')->assertDontSee('Stock value');
+            ->assertSee('Oxytocin 10 IU injection')->assertDontSee('Stock value')
+            // The month button: a month either side, and the calendar under it.
+            ->assertSee('Month before: September 2026')->assertSee('Same month a year before')
+            ->assertSee(route('body.health.pharmacy', ['period' => '2025-10']), false);
+        $this->get(route('body.health.diseases', ['range' => 'custom', 'from' => '2026-10', 'to' => '2026-10']))->assertOk()
+            ->assertSee('October 2026')->assertSee('Last 3 months');
 
         // The facility's own page: its patients, births, deaths, diseases and medicines, and a year of them.
         $this->get(route('body.institutions.show', ['institution' => $this->hospital, 'period' => '2026-10']))->assertOk()

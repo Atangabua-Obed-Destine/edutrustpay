@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', __('Analyse: :name', ['name' => $dataset->name()]))
-@section('subtitle', __(':unit · twelve months to :month', ['unit' => $unitName, 'month' => period_text($period)]))
+@section('subtitle', $unitName.' · '.$range->span())
 
 @section('header-actions')
     <x-print-button />
@@ -19,7 +19,13 @@
     <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), __('Analyse') => null]" />
 
     {{-- The choices, in one row above the chart. --}}
-    <form method="GET" class="mb-5 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface p-3 print:hidden">
+    <div class="mb-5 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface p-3 print:hidden">
+    <form method="GET" class="contents">
+        @if ($range->key === 'custom')
+            <input type="hidden" name="range" value="custom"><input type="hidden" name="from" value="{{ $range->from }}"><input type="hidden" name="to" value="{{ $range->to }}">
+        @else
+            <input type="hidden" name="range" value="{{ $range->key }}">
+        @endif
         <label class="text-xs text-ink-muted">{{ __('What') }}
             <select name="item" class="mt-0.5 block max-w-md {{ $input }}" onchange="this.form.submit()" @disabled($view === 'reporting')>
                 @foreach ($items->groupBy(fn ($i) => $i->section ?? '') as $section => $group)
@@ -54,11 +60,12 @@
                 </select>
             </label>
         @endif
-        <label class="text-xs text-ink-muted">{{ __('Up to') }}
-            <input type="month" name="period" value="{{ $period }}" max="{{ now()->format('Y-m') }}" class="mt-0.5 block {{ $input }}" onchange="this.form.submit()">
-        </label>
         <noscript><button class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">{{ __('Show') }}</button></noscript>
     </form>
+        <div class="text-xs text-ink-muted">{{ __('Months') }}
+            <div class="mt-0.5"><x-range-picker :range="$range" :year-start="$yearStart" align="left" /></div>
+        </div>
+    </div>
 
     @if ($items->isEmpty())
         <p class="text-sm text-ink-muted">{{ __('This data set has no figures to chart yet.') }}</p>
@@ -77,7 +84,7 @@
                         @elseif ($item->isRate)
                             {{ __('A rate each facility sends: the average of what was sent.') }} ·
                         @endif
-                        <span class="font-semibold text-ink">{{ __('Twelve months: :value, from :n of :all facilities.', ['value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
+                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all facilities.', ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
                     </p>
                 @endif
             </div>
@@ -142,7 +149,7 @@
                             <tr>
                                 <th class="px-3 py-2 text-left font-semibold">{{ __('Facility') }}</th>
                                 @foreach ($months as $m)<th class="px-2 py-2 text-right font-semibold">{{ $label($m) }}</th>@endforeach
-                                <th class="px-3 py-2 text-right font-semibold">{{ __('12 months') }}</th>
+                                <th class="px-3 py-2 text-right font-semibold">{{ $range->length() }}</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-rule bg-surface">
@@ -191,7 +198,7 @@
             <ul class="divide-y divide-rule rounded border border-rule bg-surface text-sm">
                 @foreach ($computed as $c)
                     <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
-                        <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'item' => 'c'.$c->id, 'period' => $period, 'unit' => $unit]) }}" class="text-ink hover:underline">{{ $c->name() }}</a>
+                        <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'item' => 'c'.$c->id, 'unit' => $unit] + $range->query()) }}" class="text-ink hover:underline">{{ $c->name() }}</a>
                         <span class="text-xs text-ink-muted">{{ $c->formula() }}</span>
                         @if ($owned && auth()->user()->can('indicator.manage'))
                             <form method="POST" action="{{ route('body.indicators.computed.destroy', [$dataset, $c]) }}" data-confirm="{{ __('Remove :name? Its chart and table go with it; the figures it is worked out from stay.', ['name' => $c->name()]) }}" data-confirm-title="{{ __('Remove this indicator?') }}" data-confirm-ok="{{ __('Remove') }}" data-confirm-danger>@csrf @method('DELETE')<button class="text-xs text-ink-muted hover:text-rose-700 hover:underline">{{ __('Remove') }}</button></form>

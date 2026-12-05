@@ -8,7 +8,6 @@ use App\Support\DayRange;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -92,23 +91,21 @@ class DailyService
             $byInstitution[$institution->id] = (object) $row;
         }
 
-        // Notifiable diseases, day by day and week by week (Monday to Sunday).
+        // Notifiable diseases, case by case; grouped() adds them up by week or month.
         $cases = [];
         foreach ($byDay as $date => $sent) {
             foreach ($sent as $id => $day) {
                 foreach ((array) ($day['notifiable'] ?? []) as $case) {
                     $case = (array) $case;
-                    $cases[] = (object) ['date' => $date, 'week' => Carbon::createFromFormat('!Y-m-d', $date)->startOfWeek(Carbon::MONDAY)->format('Y-m-d'), 'disease' => (string) $case['disease'], 'cases' => (int) $case['cases'], 'institution' => $names[$id] ?? '?', 'institution_id' => $id];
+                    $cases[] = (object) ['date' => $date, 'disease' => (string) $case['disease'], 'cases' => (int) $case['cases'], 'institution' => $names[$id] ?? '?', 'institution_id' => $id];
                 }
             }
         }
-        $weeks = collect($days)->map(fn ($d) => Carbon::createFromFormat('!Y-m-d', $d)->startOfWeek(Carbon::MONDAY)->format('Y-m-d'))->unique()->values()->all();
         $diseases = collect($cases)->groupBy('disease')->map(fn ($rows, $disease) => (object) [
             'disease' => $disease,
             'total' => $rows->sum('cases'),
             'first' => $rows->min('date'),
             'last' => $rows->max('date'),
-            'weeks' => collect($weeks)->mapWithKeys(fn ($w) => [$w => $rows->where('week', $w)->sum('cases') ?: null])->all(),
             'at' => $rows->groupBy('institution')->map(fn ($r) => $r->sum('cases'))->sortDesc()->all(),
         ])->sortByDesc('last')->values();
 
@@ -133,9 +130,10 @@ class DailyService
             $stock[$id] = (object) ['institution' => $institutions->firstWhere('id', $id), 'on' => $last, 'out' => $since, 'restocked' => $wasOut];
         }
 
+        $grouped = fn (string $by) => $this->grouped($range->groups($by), $byDay, $totals, collect($cases));
+
         return (object) [
             'days' => $days,
-            'weeks' => $weeks,
             'byDay' => $byDay,
             'totals' => $totals,
             'byInstitution' => $byInstitution,
@@ -146,7 +144,37 @@ class DailyService
             'diseases' => $diseases,
             'cases' => collect($cases),
             'stock' => $stock,
+            'grouped' => $grouped,
             'sum' => fn (string $key) => ($vals = array_filter(array_column($totals, $key), fn ($v) => $v !== null)) ? array_sum($vals) : null,
         ];
+    }
+
+    /**
+     * The days added up group by group (a week, a month): each count over the
+     * days sent in it, and how many institutions sent at least one of them.
+     * A group nobody sent is empty, never zero.
+     *
+     * @param  list<array{key: string, label: string, days: list<string>}>  $groups
+     * @return list<array<string, mixed>>
+     */
+    private function grouped(array $groups, array $byDay, array $totals, Collection $cases): array
+    {
+        return array_map(function (array $group) use ($byDay, $totals, $cases) {
+            $rows = array_map(fn ($d) => $totals[$d], $group['days']);
+            $sent = fn (string $key) => array_filter($rows, fn ($r) => $r[$key] !== null);
+            $row = ['key' => $group['key'], 'label' => $group['label'], 'days' => $group['days']];
+            foreach (self::COUNTS as $key) {
+                $row[$key] = $sent($key) ? array_sum(array_column($sent($key), $key)) : null;
+            }
+            foreach (['money_in', 'money_out'] as $key) {
+                $row[$key] = $sent($key) ? Money::sum(array_map(fn ($r) => Money::of((string) $r[$key]), $sent($key)))->value() : null;
+            }
+            $who = collect($group['days'])->flatMap(fn ($d) => array_keys($byDay[$d]))->unique();
+            $row['from'] = $who->count();
+            $row['days_sent'] = count(array_filter($rows, fn ($r) => $r['from'] > 0 || $r['money_from'] > 0));
+            $row['diseases'] = $cases->whereIn('date', $group['days'])->groupBy('disease')->map(fn ($c) => $c->sum('cases'))->all();
+
+            return $row;
+        }, $groups);
     }
 }

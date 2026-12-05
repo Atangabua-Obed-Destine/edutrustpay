@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  */
 final class DayRange
 {
-    public const MAX_DAYS = 92;
+    public const MAX_DAYS = 366;
 
     /** What the picker's own-range fields are. */
     public const INPUT = 'date';
@@ -116,6 +116,37 @@ final class DayRange
         return new self($default, $preset['from'], $preset['to']);
     }
 
+    /** How the days can be shown: one by one, a week (Monday to Sunday) or a month at a time. */
+    public const GROUPS = ['day', 'week', 'month'];
+
+    /** The grouping that reads best for this many days, when none is asked for. */
+    public function defaultGroup(): string
+    {
+        return $this->count() <= 31 ? 'day' : ($this->count() <= 120 ? 'week' : 'month');
+    }
+
+    /**
+     * The days in groups: each with a key, a short label, and its days.
+     *
+     * @return list<array{key: string, label: string, days: list<string>}>
+     */
+    public function groups(string $by): array
+    {
+        $groups = [];
+        foreach ($this->days() as $day) {
+            $at = self::day($day);
+            [$key, $label] = match ($by) {
+                'week' => [$at->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d'), __('Week of :day', ['day' => $at->copy()->startOfWeek(Carbon::MONDAY)->translatedFormat('j M')])],
+                'month' => [$at->format('Y-m'), $at->translatedFormat('M Y')],
+                default => [$day, self::short($day)],
+            };
+            $groups[$key] ??= ['key' => $key, 'label' => $label, 'days' => []];
+            $groups[$key]['days'][] = $day;
+        }
+
+        return array_values($groups);
+    }
+
     /** A ready range by its name, "last_7" say. */
     public static function preset(string $key): self
     {
@@ -161,6 +192,9 @@ final class DayRange
             'this_month' => ['label' => __('This month so far'), 'from' => $first->format('Y-m-d'), 'to' => max($first->format('Y-m-d'), $y)],
             'last_30' => ['label' => __('Last 30 days'), 'from' => $back(30), 'to' => $y],
             'last_month' => ['label' => __('Last month'), 'from' => $lastMonth->format('Y-m-d'), 'to' => $lastMonth->copy()->endOfMonth()->format('Y-m-d')],
+            'last_90' => ['label' => __('Last 3 months'), 'from' => $back(91), 'to' => $y],
+            'this_year' => ['label' => __('This year so far'), 'from' => now()->format('Y').'-01-01', 'to' => max(now()->format('Y').'-01-01', $y)],
+            'last_365' => ['label' => __('Last 12 months'), 'from' => $back(365), 'to' => $y],
         ];
     }
 

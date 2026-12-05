@@ -76,11 +76,22 @@ class HealthController extends Controller
     {
         $facilities = $this->facilities();
         $range = DayRange::fromRequest($request);
+        $by = in_array($request->query('by'), DayRange::GROUPS, true) ? $request->query('by') : $range->defaultGroup();
+        $loaded = $daily->load($facilities, $range);
+
+        // The diseases table keeps to a readable width: days become weeks, weeks months.
+        $diseaseBy = $by;
+        while ($diseaseBy !== 'month' && count($range->groups($diseaseBy)) > 16) {
+            $diseaseBy = $diseaseBy === 'day' ? 'week' : 'month';
+        }
 
         return view('body.health.days', [
             'range' => $range,
+            'by' => $by,
+            'groups' => ($loaded->grouped)($by),
+            'diseaseGroups' => ($loaded->grouped)($diseaseBy),
             'facilities' => $facilities,
-            'daily' => $daily->load($facilities, $range),
+            'daily' => $loaded,
             'money' => $request->user()->can('finance.view'),
         ]);
     }

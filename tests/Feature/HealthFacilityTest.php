@@ -179,6 +179,13 @@ class HealthFacilityTest extends TestCase
             ->assertSee('410')->assertSee('No notifiable disease reported in these days.')
             ->assertSee('Out during these days, back since: Oxytocin 10 IU injection', false);
 
+        // The same days by week and by month: nothing is sent weekly, the weeks are added up from the days.
+        $this->get(route('body.health.days', ['range' => 'custom', 'from' => '2026-11-23', 'to' => '2026-12-05', 'by' => 'week']))->assertOk()
+            ->assertSee('Each week')->assertSee('Week of 30 Nov')->assertSeeInOrder(['Week of 30 Nov', '5 of 6', '1 of 1', '410'], false)
+            ->assertSeeInOrder(['Week of 23 Nov', '0 of 7', '0 of 1', '—'], false);
+        $this->get(route('body.health.days', ['range' => 'custom', 'from' => '2026-11-01', 'to' => '2026-12-05', 'by' => 'month']))->assertOk()
+            ->assertSee('Each month')->assertSeeInOrder(['Dec 2026', '5 of 5', '1 of 1', '410'], false);
+
         // Someone who may not see the books sees the patients, not the money.
         $role = Role::create(['name' => 'health_officer', 'display_name' => 'Health officer', 'body_id' => $this->body->id]);
         $role->permissions()->sync(\App\Models\Permission::whereIn('name', ['body.view', 'institution.view'])->pluck('id'));

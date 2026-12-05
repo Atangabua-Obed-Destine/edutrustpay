@@ -5,6 +5,11 @@
 
 @section('header-actions')
     <x-print-button />
+    <div class="no-print flex items-center gap-1 rounded-xl border border-rule-strong bg-surface p-1 shadow-sm" role="group" aria-label="{{ __('Show by') }}">
+        @foreach (['day' => __('By day'), 'week' => __('By week'), 'month' => __('By month')] as $value => $name)
+            <a href="{{ request()->fullUrlWithQuery(['by' => $value]) }}" @class(['rounded-lg px-3 py-1.5 text-sm font-semibold', 'bg-accent text-white' => $by === $value, 'text-ink-soft hover:bg-surface-sunk' => $by !== $value]) @if ($by === $value) aria-current="true" @endif>{{ $name }}</a>
+        @endforeach
+    </div>
     <x-range-picker :range="$range" />
 @endsection
 
@@ -15,8 +20,9 @@
         $patients = $d->sendsPatients !== [];
         $showMoney = $money && $d->sendsMoney !== [];
         $short = fn (string $day) => \App\Support\DayRange::short($day);
-        $series = fn (string $key) => array_map(fn ($row) => ['period' => $row['date'], 'value' => $row[$key]], array_values($d->totals));
-        $daysWith = fn (string $key) => count(array_filter($d->totals, fn ($row) => $row[$key] !== null));
+        $series = fn (string $key) => array_map(fn ($row) => ['period' => $row['key'], 'value' => $row[$key]], $groups);
+        $labels = array_column($groups, 'label');
+        $each = ['day' => __('Each day'), 'week' => __('Each week'), 'month' => __('Each month')];
         $from = fn () => trans_choice('{0}no facility sent these days|{1}from 1 facility|[2,*]from :count facilities', count(array_filter($d->byInstitution, fn ($r) => $r->outpatients !== null)), ['count' => count(array_filter($d->byInstitution, fn ($r) => $r->outpatients !== null))]);
         $charts = ['outpatients' => __('Outpatient visits'), 'admissions' => __('Admissions'), 'deliveries' => __('Deliveries'), 'deaths' => __('Deaths')];
         $card = 'rounded-2xl border border-rule bg-surface shadow-[0_1px_2px_rgba(16,24,40,.05)]';
@@ -66,8 +72,8 @@
             {{-- Notifiable diseases, week by week. --}}
             <section id="alerts" class="{{ $card }} mb-6 scroll-mt-16">
                 <div class="{{ $head }}" style="border-color: #f2f4f7">
-                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('bug', 'h-5 w-5 text-ink-soft') !!} {{ __('Notifiable diseases, week by week') }}</h2>
-                    <span class="text-xs text-ink-muted">{{ __('Weeks run Monday to Sunday. Exact counts.') }}</span>
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('bug', 'h-5 w-5 text-ink-soft') !!} {{ __('Notifiable diseases') }}</h2>
+                    <span class="text-xs text-ink-muted">{{ __('Exact counts, from the days sent. Weeks run Monday to Sunday.') }}</span>
                 </div>
                 @if ($d->diseases->isEmpty())
                     <p class="px-5 py-4 text-sm text-emerald-700">{{ __('No notifiable disease reported in these days.') }}</p>
@@ -77,7 +83,7 @@
                             <thead class="bg-surface-sunk text-left text-xs text-ink-muted">
                                 <tr>
                                     <th class="px-5 py-2 font-semibold">{{ __('Disease') }}</th>
-                                    @foreach ($d->weeks as $week)<th class="px-3 py-2 text-right font-semibold">{{ __('Week of :day', ['day' => $short($week)]) }}</th>@endforeach
+                                    @foreach ($diseaseGroups as $group)<th class="whitespace-nowrap px-3 py-2 text-right font-semibold">{{ $group['label'] }}</th>@endforeach
                                     <th class="px-3 py-2 text-right font-semibold">{{ __('Cases') }}</th>
                                     <th class="px-5 py-2 font-semibold">{{ __('Where') }}</th>
                                     <th class="px-5 py-2 font-semibold">{{ __('Last seen') }}</th>
@@ -87,7 +93,7 @@
                                 @foreach ($d->diseases as $disease)
                                     <tr class="bg-rose-50/40">
                                         <td class="px-5 py-2 font-semibold text-rose-800">{{ $disease->disease }}</td>
-                                        @foreach ($d->weeks as $week)<td class="px-3 py-2 text-right tabular-nums {{ $disease->weeks[$week] ? 'font-semibold text-rose-800' : 'text-ink-muted' }}">{{ $disease->weeks[$week] ?? '·' }}</td>@endforeach
+                                        @foreach ($diseaseGroups as $group)@php $n = $group['diseases'][$disease->disease] ?? null; @endphp<td class="px-3 py-2 text-right tabular-nums {{ $n ? 'font-semibold text-rose-800' : 'text-ink-muted' }}">{{ $n ?? '·' }}</td>@endforeach
                                         <td class="px-3 py-2 text-right font-bold tabular-nums text-ink">{{ $disease->total }}</td>
                                         <td class="px-5 py-2 text-ink-soft">{{ collect($disease->at)->map(fn ($n, $where) => $where.' ('.$n.')')->implode(', ') }}</td>
                                         <td class="whitespace-nowrap px-5 py-2 text-ink-soft">{{ $short($disease->last) }}</td>
@@ -107,7 +113,7 @@
             {{-- Day by day, to explore. --}}
             <section class="{{ $card }} mb-6" data-etp-tabs>
                 <div class="{{ $head }}" style="border-color: #f2f4f7">
-                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('activity', 'h-5 w-5 text-ink-soft') !!} {{ __('Each day') }}</h2>
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('activity', 'h-5 w-5 text-ink-soft') !!} {{ $each[$by] }}</h2>
                     <div class="flex flex-wrap gap-1 rounded-lg bg-surface-sunk p-1 ring-1 ring-rule" role="tablist">
                         @foreach ($charts as $key => $name)
                             <button type="button" role="tab" data-tab="{{ $key }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}" class="rounded-md px-3 py-1 text-[13px] font-semibold text-ink-soft aria-selected:bg-white aria-selected:text-ink aria-selected:shadow-sm">{{ $name }}</button>
@@ -117,10 +123,10 @@
                 <div class="px-5 py-4">
                     @foreach ($charts as $key => $name)
                         <div data-panel="{{ $key }}" @unless ($loop->first) hidden @endunless>
-                            <x-chart type="column" :width="1100" :categories="array_map($short, $d->days)" :series="[['name' => $name, 'values' => array_column(array_values($d->totals), $key)]]" :label="$name" />
+                            <x-chart type="column" :width="1100" :categories="$labels" :series="[['name' => $name, 'values' => array_column($groups, $key)]]" :label="$name" />
                         </div>
                     @endforeach
-                    <p class="mt-2 text-xs text-ink-muted">{{ __('Each day adds up the facilities that sent it; a day nobody sent is left empty, never drawn as zero.') }}</p>
+                    <p class="mt-2 text-xs text-ink-muted">{{ $by === 'day' ? __('Each day adds up the facilities that sent it; a day nobody sent is left empty, never drawn as zero.') : __('Each bar adds up the days the facilities sent in it; one nobody sent is left empty, never drawn as zero. The table below says how many days each holds.') }}</p>
                 </div>
             </section>
         @endif
@@ -128,12 +134,12 @@
         @if ($showMoney)
             <section class="{{ $card }} mb-6">
                 <div class="{{ $head }}" style="border-color: #f2f4f7">
-                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('cash', 'h-5 w-5 text-ink-soft') !!} {{ __('Money in and out, each day') }}</h2>
+                    <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('cash', 'h-5 w-5 text-ink-soft') !!} {{ $by === 'day' ? __('Money in and out, each day') : ($by === 'week' ? __('Money in and out, each week') : __('Money in and out, each month')) }}</h2>
                     <span class="text-sm text-ink-soft">{{ __('In :in · out :out', ['in' => money_text(($d->sum)('money_in')), 'out' => money_text(($d->sum)('money_out'))]) }} {{ config('platform.currency') }}</span>
                 </div>
                 <div class="px-5 py-4">
-                    <x-chart type="column" :width="1100" :categories="array_map($short, $d->days)" :unit="config('platform.currency')"
-                             :series="[['name' => __('Money in'), 'values' => array_map(fn ($v) => $v === null ? null : (float) $v, array_column(array_values($d->totals), 'money_in'))], ['name' => __('Money out'), 'values' => array_map(fn ($v) => $v === null ? null : (float) $v, array_column(array_values($d->totals), 'money_out'))]]"
+                    <x-chart type="column" :width="1100" :categories="$labels" :unit="config('platform.currency')"
+                             :series="[['name' => __('Money in'), 'values' => array_map(fn ($v) => $v === null ? null : (float) $v, array_column($groups, 'money_in'))], ['name' => __('Money out'), 'values' => array_map(fn ($v) => $v === null ? null : (float) $v, array_column($groups, 'money_out'))]]"
                              :label="__('Money in and out, each day')" />
                     <p class="mt-2 text-xs text-ink-muted">{{ __('Received and paid out that day, all tills and accounts together, as each facility sent it.') }}</p>
                 </div>
@@ -206,24 +212,26 @@
         {{-- Day by day, as a table to read or print. --}}
         <section class="{{ $card }} mb-6 overflow-hidden">
             <div class="{{ $head }}" style="border-color: #f2f4f7">
-                <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('list-numbers', 'h-5 w-5 text-ink-soft') !!} {{ __('The days in a table') }}</h2>
+                <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('list-numbers', 'h-5 w-5 text-ink-soft') !!} {{ $by === 'day' ? __('The days in a table') : ($by === 'week' ? __('The weeks in a table') : __('The months in a table')) }}</h2>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead class="bg-surface-sunk text-left text-xs text-ink-muted">
                         <tr>
-                            <th class="px-5 py-2 font-semibold">{{ __('Day') }}</th>
-                            <th class="px-3 py-2 font-semibold">{{ __('Facilities that sent it') }}</th>
+                            <th class="px-5 py-2 font-semibold">{{ $by === 'day' ? __('Day') : ($by === 'week' ? __('Week') : __('Month')) }}</th>
+                            @unless ($by === 'day')<th class="px-3 py-2 font-semibold">{{ __('Days sent') }}</th>@endunless
+                            <th class="px-3 py-2 font-semibold">{{ __('Facilities that sent') }}</th>
                             @if ($patients)@foreach (['outpatients' => __('Outpatient visits'), 'admissions' => __('Admissions'), 'deliveries' => __('Deliveries'), 'deaths' => __('Deaths'), 'maternal_deaths' => __('Maternal deaths'), 'emergencies' => __('Emergencies'), 'referrals_out' => __('Referred out')] as $name)<th class="px-3 py-2 text-right font-semibold">{{ $name }}</th>@endforeach @endif
                             @if ($showMoney)<th class="px-3 py-2 text-right font-semibold">{{ __('Money in') }}</th><th class="px-5 py-2 text-right font-semibold">{{ __('Money out') }}</th>@endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-rule">
-                        @foreach (array_reverse($d->totals) as $row)
-                            @php $weekend = in_array(\Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $row['date'])->dayOfWeekIso, [6, 7], true); @endphp
+                        @foreach (array_reverse($groups) as $row)
+                            @php $weekend = $by === 'day' && in_array(\Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $row['key'])->dayOfWeekIso, [6, 7], true); @endphp
                             <tr @class(['bg-surface-sunk/60' => $weekend])>
-                                <td class="whitespace-nowrap px-5 py-1.5 font-medium text-ink">{{ $short($row['date']) }}</td>
-                                <td class="px-3 py-1.5 tabular-nums {{ max($row['from'], $row['money_from']) < $d->senders->count() ? 'text-amber-700' : 'text-ink-soft' }}">{{ __(':n of :all', ['n' => max($row['from'], $row['money_from']), 'all' => $d->senders->count()]) }}</td>
+                                <td class="whitespace-nowrap px-5 py-1.5 font-medium text-ink">{{ $row['label'] }}</td>
+                                @unless ($by === 'day')<td class="px-3 py-1.5 tabular-nums {{ $row['days_sent'] < count($row['days']) ? 'text-amber-700' : 'text-ink-soft' }}">{{ __(':n of :all', ['n' => $row['days_sent'], 'all' => count($row['days'])]) }}</td>@endunless
+                                <td class="px-3 py-1.5 tabular-nums {{ $row['from'] < $d->senders->count() ? 'text-amber-700' : 'text-ink-soft' }}">{{ __(':n of :all', ['n' => $row['from'], 'all' => $d->senders->count()]) }}</td>
                                 @if ($patients)@foreach (\App\Services\DailyService::COUNTS as $key)<td class="px-3 py-1.5 text-right tabular-nums {{ $row[$key] === null ? 'text-ink-muted' : '' }} {{ $key === 'maternal_deaths' && $row[$key] ? 'font-bold text-rose-700' : '' }}">{{ count_text($row[$key]) }}</td>@endforeach @endif
                                 @if ($showMoney)<td class="px-3 py-1.5 text-right tabular-nums">{{ $row['money_in'] === null ? '—' : money_text($row['money_in']) }}</td><td class="px-5 py-1.5 text-right tabular-nums">{{ $row['money_out'] === null ? '—' : money_text($row['money_out']) }}</td>@endif
                             </tr>

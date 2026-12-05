@@ -51,6 +51,18 @@
         @endif
     </div>
 
+    @if ($ownLinks)
+        <div class="no-print mb-4 rounded border border-rule bg-surface px-5 py-3 text-sm">
+            <p class="font-semibold text-ink">{{ count($ownLinks) === 1 ? __('This form for these dates in the facility\'s own system') : __('This form for these dates in each facility\'s own system') }}</p>
+            <p class="mt-0.5 text-xs text-ink-muted">{{ __('Worked out there from every record, for any dates, including single days. It opens in a new tab under your own sign-in there, with the access the facility gave you.') }}</p>
+            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                @foreach ($ownLinks as $link)
+                    <a href="{{ $link->url }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-accent hover:underline">{{ $link->institution->name }} ↗</a>
+                @endforeach
+            </p>
+        </div>
+    @endif
+
     @if (array_filter($unmapped))
         <div class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden">
             <p class="font-semibold">{{ __('The DHIS2 export leaves out what has no DHIS2 code yet. Codes are never guessed; they come from the district or national DHIS2 team.') }}</p>

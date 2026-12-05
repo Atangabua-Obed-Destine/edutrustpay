@@ -486,7 +486,29 @@ class IndicatorController extends Controller
             'onTime' => count($months) === 1 && $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
             'unmapped' => $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],
             'units' => $this->unitChoices($dataset),
+            // The same form for the same dates in each facility's own system, where it has it.
+            'ownLinks' => $this->ownStatistics($dataset, $institutions, $range),
         ]);
+    }
+
+    /**
+     * Links to each facility's own statistics page for this data set and these
+     * months, where its system takes dates (PosInnova's oversight pages).
+     *
+     * @return list<object{institution: Institution, url: string}>
+     */
+    private function ownStatistics(IndicatorDataset $dataset, $institutions, MonthRange $range): array
+    {
+        $from = $range->from.'-01';
+        $to = min(Carbon::createFromFormat('!Y-m', $range->to)->endOfMonth()->format('Y-m-d'), now()->format('Y-m-d'));
+        $drill = app(\App\Services\DrillThroughService::class);
+
+        return $institutions->map(function (Institution $institution) use ($drill, $dataset, $from, $to) {
+            $link = collect($drill->between($institution, $from, $to, null, ['statistics']))
+                ->first(fn ($l) => str_contains($l->url, '/statistics/'.rawurlencode($dataset->code).'?'));
+
+            return $link ? (object) ['institution' => $institution, 'url' => $link->url] : null;
+        })->filter()->values()->all();
     }
 
     /** Bodies and facilities a report can be run for. */

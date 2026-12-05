@@ -188,6 +188,7 @@
                             <th class="px-3 py-2 font-semibold">{{ __('Last day sent') }}</th>
                             @if ($patients)@foreach ($charts as $name)<th class="px-3 py-2 text-right font-semibold">{{ $name }}</th>@endforeach @endif
                             @if ($showMoney)<th class="px-3 py-2 text-right font-semibold">{{ __('Money in') }}</th><th class="px-5 py-2 text-right font-semibold">{{ __('Money out') }}</th>@endif
+                            @if (array_filter($ownLinks))<th class="px-5 py-2 font-semibold">{{ __('In its own system') }}</th>@endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-rule">
@@ -201,6 +202,13 @@
                                     <td class="whitespace-nowrap px-3 py-2 text-ink-soft">{{ $row->last ? $short($row->last) : '—' }}</td>
                                     @if ($patients)@foreach ($charts as $key => $name)<td class="px-3 py-2 text-right tabular-nums">{{ count_text($row->{$key}) }}</td>@endforeach @endif
                                     @if ($showMoney)<td class="px-3 py-2 text-right tabular-nums">{{ $row->money_in === null ? '—' : money_text($row->money_in) }}</td><td class="px-5 py-2 text-right tabular-nums">{{ $row->money_out === null ? '—' : money_text($row->money_out) }}</td>@endif
+                                @endif
+                                @if (array_filter($ownLinks))
+                                    <td class="whitespace-nowrap px-5 py-2 text-xs">
+                                        @foreach ($ownLinks[$row->institution->id] ?? [] as $link)
+                                            <a href="{{ $link->url }}" target="_blank" rel="noopener noreferrer" class="mr-2 font-semibold text-accent hover:underline" title="{{ $link->blurb }}">{{ $link->label }} ↗</a>
+                                        @endforeach
+                                    </td>
                                 @endif
                             </tr>
                         @endforeach

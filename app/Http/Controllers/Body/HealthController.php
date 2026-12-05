@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Body;
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
 use App\Services\DailyService;
+use App\Services\DrillThroughService;
 use App\Services\HealthOverviewService;
 use App\Support\BodyContext;
 use App\Support\DayRange;
@@ -72,7 +73,7 @@ class HealthController extends Controller
      * Day by day: what facilities send for each day once it has ended (contract
      * 1.10). Money only for those who may see the books.
      */
-    public function days(Request $request, DailyService $daily)
+    public function days(Request $request, DailyService $daily, DrillThroughService $drill)
     {
         $facilities = $this->facilities();
         $range = DayRange::fromRequest($request);
@@ -93,6 +94,8 @@ class HealthController extends Controller
             'facilities' => $facilities,
             'daily' => $loaded,
             'money' => $request->user()->can('finance.view'),
+            // Each hospital's own pages for the same days, where its system has them.
+            'ownLinks' => $facilities->mapWithKeys(fn ($f) => [$f->id => $drill->between($f, $range->from, $range->to, null, ['activity', 'stock', 'money'])])->all(),
         ]);
     }
 

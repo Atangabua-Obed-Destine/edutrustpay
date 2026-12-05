@@ -26,7 +26,7 @@
                     {{ __('In the :one\'s own system (needs a login there)', institution_words_for($institution->type ?? null)) }}
                 </h2>
                 <p class="mt-0.5 text-xs text-ink-muted">
-                    {{ __('These open :institution\'s own system in a new tab, for anything beyond the daybook. You will sign in there, under your own name. If the figures there disagree with the ones above, the :one\'s own books are right.', institution_words_for($institution->type ?? null) +  [
+                    {{ __('These open :institution\'s own system in a new tab, for the detail behind these figures. You sign in there under your own name, with the access the :one gave you. If the figures there disagree with the ones above, the :one\'s own records are right.', institution_words_for($institution->type ?? null) +  [
                         'institution' => $institution->name,
                     ]) }}
                 </p>
@@ -65,13 +65,18 @@
             @endif
         </div>
     </section>
-@elseif ($institution->endpoint === null)
-    {{-- Say why there is nothing here, rather than showing nothing. An operator
-         reading this should know it is one field away, not unbuilt. --}}
+@elseif (($institution->system ?? 'none') === 'none')
+    {{-- No system at all: its figures are typed in here, so there is nowhere to go. --}}
     <section class="no-print rounded border border-dashed border-rule-strong bg-surface px-4 py-3">
-        <p class="text-sm text-ink-soft">{{ __('No link to :institution\'s own system', ['institution' => $institution->name]) }}</p>
+        <p class="text-sm text-ink-soft">{{ __(':institution has no computer system of its own', ['institution' => $institution->name]) }}</p>
+        <p class="mt-0.5 text-xs text-ink-muted">{{ __('Its figures are typed in on this console, so the detail behind them is in its paper registers.') }}</p>
+    </section>
+@elseif ($institution->endpoint === null)
+    {{-- Say why there is nothing here, rather than showing nothing. --}}
+    <section class="no-print rounded border border-dashed border-rule-strong bg-surface px-4 py-3">
+        <p class="text-sm text-ink-soft">{{ __('No link to :institution\'s own system yet', ['institution' => $institution->name]) }}</p>
         <p class="mt-0.5 text-xs text-ink-muted">
-            {{ __('This console holds no transaction detail by design. To reach it, the operator records this institution\'s system address when enrolling it — nothing is fetched from here, the link simply opens in your browser.') }}
+            {{ __('Its address in that system has not been recorded. An administrator adds it on the institution\'s settings (Address of its system); the link then simply opens in your browser, and nothing is fetched from here.') }}
         </p>
     </section>
 @endif

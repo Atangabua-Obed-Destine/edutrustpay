@@ -302,6 +302,12 @@ class IndicatorsTest extends TestCase
             ->assertSee('September 2026 – November 2026')
             ->assertSee('Over 3 months, facilities sent 4 of the 6 monthly reports expected (67%).')
             ->assertSee('at the end')->assertSee('at the start')->assertSee('monthly average')->assertSee('Last quarter');
+        // The same form for the same months, in the hospital's own system.
+        $this->hospital->update(['endpoint' => 'https://pos.innovakickstarter.com/oversight/15']);
+        $totals(['range' => 'custom', 'from' => '2026-09', 'to' => '2026-11'])
+            ->assertSee('This form for these dates in the facility')
+            ->assertSee('https://pos.innovakickstarter.com/oversight/15/statistics/CHS-MONTHLY?start_date=2026-09-01&amp;end_date=2026-11-30', false);
+
         // A link naming one month still opens that month alone.
         $totals(['period' => '2026-11'])->assertSee('Reporting rate 2 of 2')->assertDontSee('Over 3 months');
 

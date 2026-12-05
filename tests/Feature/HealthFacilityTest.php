@@ -162,6 +162,13 @@ class HealthFacilityTest extends TestCase
             ->assertSee('Money in and out, each day');
         $this->assertStringContainsString('340', $page->getContent(), '90 + 100 + 80 + 70 outpatient visits.');
 
+        // The same days in the hospital's own system, a click away.
+        $this->hospital->update(['endpoint' => 'https://pos.innovakickstarter.com/oversight/15']);
+        $this->get(route('body.health.days', ['range' => 'last_7']))->assertOk()
+            ->assertSee('In its own system')->assertSee('Patients, day by day ↗', false)
+            ->assertSee('https://pos.innovakickstarter.com/oversight/15/activity?start_date=2026-11-28&amp;end_date=2026-12-04', false)
+            ->assertSee('https://pos.innovakickstarter.com/oversight/15/stock?date=2026-12-04', false);
+
         // The overview: yesterday in a line, and the cholera before the month has closed.
         $this->get(route('body.dashboard'))->assertOk()
             ->assertSee('Yesterday')->assertSee('70 outpatient visits · 10 admissions · 3 deliveries · no death')

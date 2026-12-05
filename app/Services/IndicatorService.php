@@ -255,7 +255,10 @@ class IndicatorService
                 ->where('is_current', true)
                 ->update(['is_current' => false]);
 
-            $partial = collect($values)->contains(fn ($v) => $v['value'] === null);
+            // A gap is a figure not recorded. A line marked not applicable (a
+            // health post's bed occupancy) is answered, so it leaves the month
+            // complete; the value itself stays missing, never zero.
+            $partial = collect($values)->contains(fn ($v) => $v['value'] === null && ($v['reason'] ?? 'not_recorded') !== 'not_applicable');
 
             $submission = IndicatorSubmission::withoutGlobalScopes()->create([
                 'body_id' => $institution->body_id,

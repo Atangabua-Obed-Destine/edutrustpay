@@ -187,6 +187,28 @@ class IndicatorsTest extends TestCase
         $this->assertContains($this->get(route('body.indicators.entry', ['dataset' => $chs, 'institution' => $this->clinic, 'period' => '2026-11']))->status(), [403, 404]);
     }
 
+    public function test_a_line_marked_not_applicable_is_answered_and_leaves_the_month_complete(): void
+    {
+        $chs = $this->loadStarter();
+        $v = [];
+        $missing = [];
+        foreach ($chs->indicators()->get() as $line) {
+            if ($line->code === 'FIN.OCCUPANCY') {
+                $missing[$line->id] = 'not_applicable';
+            } else {
+                $v[$line->id] = $line->cells() === [] ? '0' : array_fill_keys($line->cells(), '0');
+            }
+        }
+
+        $this->post(route('body.indicators.entry.save', ['dataset' => $chs, 'institution' => $this->clinic, 'period' => '2026-11']), ['v' => $v, 'missing' => $missing])
+            ->assertSessionHas('success', 'Saved for November 2026. Every figure is filled in.');
+
+        $submission = IndicatorSubmission::withoutGlobalScopes()->where('institution_id', $this->clinic->id)->sole();
+        $this->assertSame('complete', $submission->status, 'No beds, so no occupancy rate: answered, not a gap.');
+        $occupancy = $submission->values->firstWhere('indicator.code', 'FIN.OCCUPANCY');
+        $this->assertSame([null, 'not_applicable'], [$occupancy->value, $occupancy->reason], 'Still missing, never zero.');
+    }
+
     private function typeIn(IndicatorDataset $dataset, Institution $institution, array $byCode)
     {
         $ids = $dataset->indicators()->pluck('id', 'code');

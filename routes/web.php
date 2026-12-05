@@ -101,6 +101,7 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
     Route::middleware('permission:institution.view')->prefix('health')->name('health.')->group(function () {
         Route::get('diseases', [\App\Http\Controllers\Body\HealthController::class, 'diseases'])->name('diseases');
         Route::get('pharmacy', [\App\Http\Controllers\Body\HealthController::class, 'pharmacy'])->name('pharmacy');
+        Route::get('days', [\App\Http\Controllers\Body\HealthController::class, 'days'])->name('days');
     });
 
     // Open to everyone in the body: it explains the console, and shows each

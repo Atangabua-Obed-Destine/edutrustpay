@@ -96,7 +96,9 @@ class HealthFacilityTest extends TestCase
     private function push(string $who, array $payload): void
     {
         $json = Canonical::encode($payload);
-        $timestamp = now()->toIso8601String();
+        // The signature is checked against the real clock, which a test that
+        // travels in time does not move.
+        $timestamp = gmdate('Y-m-d\TH:i:s\Z');
 
         $this->call('POST', '/api/v1/reports', [], [], [], [
             'HTTP_'.str_replace('-', '_', strtoupper(Sig::KEY_HEADER)) => $this->keys[$who]['credential']->key_id,
@@ -104,6 +106,13 @@ class HealthFacilityTest extends TestCase
             'HTTP_'.str_replace('-', '_', strtoupper(Sig::SIGNATURE_HEADER)) => Signer::signRaw($json, $timestamp, $this->keys[$who]['secret']),
             'CONTENT_TYPE' => 'application/json',
         ], $json)->assertStatus(202);
+    }
+
+    /** An institution's system is nobody signed in to the console. */
+    private function signOut(): void
+    {
+        $this->app['auth']->forgetGuards();
+        BodyContext::flush();
     }
 
     private function asDirector(string $panel = 'health'): self
@@ -118,6 +127,67 @@ class HealthFacilityTest extends TestCase
         }
 
         return $this;
+    }
+
+    public function test_a_hospital_sends_its_days_and_the_director_reads_them_day_by_day(): void
+    {
+        // A key issued after the clock moves, so it is in force on the day the test is set.
+        $this->travelTo('2026-12-05 09:00');
+        $this->keys['hospital'] = InstitutionCredential::issue($this->hospital, 'Days');
+        $this->asDirector()->get(route('body.health.days'))->assertOk()
+            ->assertSee('No facility sends its days yet')->assertSee('Last 7 days');
+
+        $m = fn (string $v) => Money::of($v);
+        $day = fn (string $date, int $opd, array $cases = [], array $out = []) => [
+            'date' => $date, 'money_in' => $m('500000.00'), 'money_out' => $m('120000.00'),
+            'outpatients' => $opd, 'admissions' => 10, 'deliveries' => 3, 'deaths' => 0, 'maternal_deaths' => 0, 'emergencies' => 4, 'referrals_out' => 1,
+            'notifiable' => $cases, 'out_of_stock' => $out,
+        ];
+        $report = fn (int $sequence, array $days) => PayloadBuilder::for($this->hospital->uuid, '2026-12')
+            ->status('provisional')->sequence($sequence)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->daily(['money', 'patients', 'stock'], $days)->build();
+
+        $this->signOut();
+        $this->push('hospital', $report(1, [
+            $day('2026-12-01', 90),
+            $day('2026-12-02', 100, [['disease' => 'Cholera', 'cases' => 3]]),
+            $day('2026-12-03', 80, [], ['Oxytocin 10 IU injection']),
+            $day('2026-12-04', 70, [], ['Oxytocin 10 IU injection']),
+        ]));
+
+        $page = $this->asDirector()->get(route('body.health.days', ['range' => 'last_7']))->assertOk()
+            ->assertSee('1 of 1 facilities send their days')->assertSee('4 of 7 days')
+            ->assertSee('Cholera')->assertSee('St Blaise Hospital (3)')
+            ->assertSee('Oxytocin 10 IU injection · out since Thu 3 Dec')
+            ->assertSee('Money in and out, each day');
+        $this->assertStringContainsString('340', $page->getContent(), '90 + 100 + 80 + 70 outpatient visits.');
+
+        // The overview: yesterday in a line, and the cholera before the month has closed.
+        $this->get(route('body.dashboard'))->assertOk()
+            ->assertSee('Yesterday')->assertSee('70 outpatient visits · 10 admissions · 3 deliveries · no death')
+            ->assertSee('Cholera in the last 7 days: 3 cases at St Blaise Hospital, last on Wed 2 Dec')->assertSee(route('body.health.days'));
+
+        // The next morning the month comes again with a day more, the 2nd corrected and the
+        // oxytocin back on the shelf: the latest report's days count.
+        $this->travelTo('2026-12-06 07:00');
+        $this->keys['hospital'] = InstitutionCredential::issue($this->hospital, 'Days again');
+        $this->signOut();
+        $this->push('hospital', $report(2, [
+            $day('2026-12-01', 90), $day('2026-12-02', 110), $day('2026-12-03', 80, [], ['Oxytocin 10 IU injection']), $day('2026-12-04', 70, [], ['Oxytocin 10 IU injection']), $day('2026-12-05', 60),
+        ]));
+        $this->asDirector()->get(route('body.health.days', ['range' => 'custom', 'from' => '2026-12-01', 'to' => '2026-12-05']))->assertOk()
+            ->assertSee('410')->assertSee('No notifiable disease reported in these days.')
+            ->assertSee('Out during these days, back since: Oxytocin 10 IU injection', false);
+
+        // Someone who may not see the books sees the patients, not the money.
+        $role = Role::create(['name' => 'health_officer', 'display_name' => 'Health officer', 'body_id' => $this->body->id]);
+        $role->permissions()->sync(\App\Models\Permission::whereIn('name', ['body.view', 'institution.view'])->pluck('id'));
+        $officer = User::create(['body_id' => $this->body->id, 'name' => 'Officer', 'email' => 'officer@example.test', 'password' => 'password', 'role' => 'health_officer']);
+        $officer->roles()->sync([$role->id]);
+        $this->actingAs($officer);
+        BodyContext::flush();
+        $this->post(route('body.panel', 'health'));
+        $this->get(route('body.health.days'))->assertOk()->assertSee('Outpatient visits')->assertDontSee('Money in and out, each day');
     }
 
     public function test_a_hospital_report_is_accepted_with_its_four_parts(): void

@@ -118,6 +118,17 @@ final class Capability
      */
     public const INDICATORS = 'indicators';
 
+    /**
+     * The month day by day, since contract 1.10: for each day of the month that
+     * has ended, the money received and paid out, and for a health facility its
+     * patients, the notifiable diseases seen (exactly) and the essential drugs
+     * out of stock at the day's close. An institution chooses which of the
+     * three parts it sends, and sends the same parts every day, so a part never
+     * missing on one day is read as nothing having happened. Counts only; no
+     * patient is named. See PayloadBuilder::daily().
+     */
+    public const DAILY = 'daily';
+
     /** The parts that only a health facility sends. */
     public const HEALTH_PARTS = [self::HEALTH_ACTIVITY, self::PHARMACY, self::INSURANCE, self::HEALTH_CONTROLS];
 
@@ -149,6 +160,7 @@ final class Capability
             self::INSURANCE,
             self::HEALTH_CONTROLS,
             self::INDICATORS,
+            self::DAILY,
         ];
     }
 
@@ -191,6 +203,7 @@ final class Capability
             self::INSURANCE => ['financial.insurance'],
             self::HEALTH_CONTROLS => ['operational.health_controls'],
             self::INDICATORS => ['operational.indicators'],
+            self::DAILY => ['operational.daily'],
             self::INTEGRITY => ['integrity'],
         ];
     }

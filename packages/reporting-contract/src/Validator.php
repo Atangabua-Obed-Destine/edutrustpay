@@ -580,6 +580,14 @@ final class Validator
             }
         }
 
+        if (array_key_exists('daily', $operational)) {
+            if (version_compare($version, ContractVersion::DAILY_FROM, '<')) {
+                $this->errors[] = sprintf('operational.daily arrived in contract %s; this report says %s.', ContractVersion::DAILY_FROM, $version);
+            } else {
+                $this->checkDaily($operational['daily'], $payload);
+            }
+        }
+
         foreach ($health as $key => [$section, $where, $check]) {
             if (! array_key_exists($key, $section)) {
                 continue;
@@ -589,6 +597,159 @@ final class Validator
                 $this->errors[] = sprintf('%s.%s arrived in contract %s; this report says %s.', $where, $key, ContractVersion::HEALTH_FROM, $version);
             } else {
                 $check($section[$key]);
+            }
+        }
+    }
+
+    /**
+     * The month day by day: the parts named once and carried by every day,
+     * each day of this month at most once and in order, none still to come.
+     * When a closed month carries every day and its patients part, the days
+     * should add up to the month: if they do not, say so.
+     *
+     * @param  mixed  $block
+     * @param  array<string, mixed>  $payload
+     */
+    private function checkDaily($block, array $payload): void
+    {
+        $parts = is_array($block) ? ($block['parts'] ?? null) : null;
+        $days = is_array($block) ? ($block['days'] ?? null) : null;
+
+        if (! is_array($block) || array_diff(array_keys($block), ['days', 'parts']) !== [] || ! is_array($parts) || ! array_is_list($parts) || $parts === []
+            || array_diff($parts, PayloadBuilder::DAILY_PARTS) !== [] || count($parts) !== count(array_unique($parts)) || ! is_array($days) || ! array_is_list($days)) {
+            $this->errors[] = sprintf('operational.daily must be {"parts": some of %s, "days": a list}.', implode(', ', PayloadBuilder::DAILY_PARTS));
+
+            return;
+        }
+
+        $period = (string) ($payload['period'] ?? '');
+        $latest = is_string($payload['generated_at'] ?? null) && strtotime($payload['generated_at']) !== false
+            ? gmdate('Y-m-d', (int) strtotime($payload['generated_at']) + 86400)
+            : null;
+        $keys = ['date'];
+        if (in_array('money', $parts, true)) {
+            $keys = array_merge($keys, ['money_in', 'money_out']);
+        }
+        if (in_array('patients', $parts, true)) {
+            $keys = array_merge($keys, PayloadBuilder::DAILY_PATIENT_COUNTS, ['notifiable']);
+        }
+        if (in_array('stock', $parts, true)) {
+            $keys[] = 'out_of_stock';
+        }
+        sort($keys);
+
+        $previous = '';
+        $sums = [];
+
+        foreach ($days as $i => $day) {
+            $where = sprintf('operational.daily.days[%d]', $i);
+            $date = is_array($day) ? ($day['date'] ?? null) : null;
+
+            if (! is_string($date) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1 || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || substr($date, 0, 7) !== $period) {
+                $this->errors[] = sprintf('%s needs a date in %s.', $where, $period);
+
+                continue;
+            }
+
+            if ($date <= $previous) {
+                $this->errors[] = sprintf('%s: the days must be in order, each once (%s after %s).', $where, $date, $previous);
+            }
+            $previous = $date;
+
+            if ($latest !== null && $date > $latest) {
+                $this->errors[] = sprintf('%s: %s has not come yet. Send only the days that have ended.', $where, $date);
+            }
+
+            $given = array_keys($day);
+            sort($given);
+            if ($given !== $keys) {
+                $this->errors[] = sprintf('%s carries %s; with the parts %s it must carry exactly %s.', $where, implode(', ', $given), implode(', ', $parts), implode(', ', $keys));
+
+                continue;
+            }
+
+            if (in_array('money', $parts, true)) {
+                foreach (['money_in', 'money_out'] as $key) {
+                    $this->checkMoneyString($day[$key], "$where.$key");
+                    if (is_string($day[$key]) && str_starts_with($day[$key], '-')) {
+                        $this->errors[] = sprintf('%s.%s cannot be negative.', $where, $key);
+                    }
+                }
+            }
+
+            if (in_array('patients', $parts, true)) {
+                foreach (PayloadBuilder::DAILY_PATIENT_COUNTS as $key) {
+                    if (! is_int($day[$key]) || $day[$key] < 0) {
+                        $this->errors[] = sprintf('%s.%s must be a whole number.', $where, $key);
+                    } else {
+                        $sums[$key] = ($sums[$key] ?? 0) + $day[$key];
+                    }
+                }
+
+                if (is_int($day['maternal_deaths']) && is_int($day['deaths']) && $day['maternal_deaths'] > $day['deaths']) {
+                    $this->errors[] = sprintf('%s: maternal deaths are more than all deaths.', $where);
+                }
+
+                $seen = [];
+                foreach (is_array($day['notifiable']) && array_is_list($day['notifiable']) ? $day['notifiable'] : [null] as $j => $row) {
+                    if (! is_array($row) || ! $this->isText($row['disease'] ?? null) || ! is_int($row['cases'] ?? null) || $row['cases'] < 1 || isset($seen[$row['disease']])) {
+                        $this->errors[] = sprintf('%s.notifiable[%d] needs a disease, once, and a number of cases of at least 1.', $where, $j);
+
+                        continue;
+                    }
+                    $seen[$row['disease']] = true;
+                    $sums['notifiable'][$row['disease']] = ($sums['notifiable'][$row['disease']] ?? 0) + $row['cases'];
+                }
+            }
+
+            if (in_array('stock', $parts, true)) {
+                if (! is_array($day['out_of_stock']) || ! array_is_list($day['out_of_stock']) || array_filter($day['out_of_stock'], fn ($n) => ! $this->isText($n)) !== []) {
+                    $this->errors[] = sprintf('%s.out_of_stock must be a list of drug names.', $where);
+                }
+            }
+        }
+
+        if (($payload['status'] ?? null) !== 'final' || preg_match('/^\d{4}-\d{2}$/', $period) !== 1) {
+            return;
+        }
+
+        $inMonth = (int) date('t', (int) strtotime($period.'-01'));
+        if (count($days) < $inMonth) {
+            $this->warn('daily_days_missing', sprintf('The closed month carries %d of its %d days.', count($days), $inMonth), ['days' => count($days), 'month_days' => $inMonth]);
+
+            return;
+        }
+
+        $month = $payload['operational']['health_activity'] ?? null;
+        if ($sums === [] || ! is_array($month)) {
+            return;
+        }
+
+        $expected = [
+            'outpatients' => ($month['outpatients_new'] ?? 0) + ($month['outpatients_returning'] ?? 0),
+            'admissions' => $month['admissions'] ?? null,
+            'deliveries' => ($month['deliveries_normal'] ?? 0) + ($month['deliveries_caesarean'] ?? 0),
+            'deaths' => $month['deaths'] ?? null,
+            'maternal_deaths' => $month['maternal_deaths'] ?? null,
+            'emergencies' => $month['emergencies'] ?? null,
+            'referrals_out' => $month['referrals_out'] ?? null,
+        ];
+        foreach ($expected as $key => $value) {
+            if (is_int($value) && isset($sums[$key]) && $sums[$key] !== $value) {
+                $this->warn('daily_differs_from_month', sprintf('The days add up to %d %s; the month says %d.', $sums[$key], str_replace('_', ' ', $key), $value), ['figure' => $key, 'days' => $sums[$key], 'month' => $value]);
+            }
+        }
+
+        $monthly = [];
+        foreach (is_array($month['notifiable'] ?? null) ? $month['notifiable'] : [] as $row) {
+            if (is_array($row) && is_string($row['disease'] ?? null) && is_int($row['cases'] ?? null)) {
+                $monthly[$row['disease']] = $row['cases'];
+            }
+        }
+        foreach (array_unique(array_merge(array_keys($monthly), array_keys($sums['notifiable'] ?? []))) as $disease) {
+            $fromDays = $sums['notifiable'][$disease] ?? 0;
+            if ($fromDays !== ($monthly[$disease] ?? 0)) {
+                $this->warn('daily_differs_from_month', sprintf('The days add up to %d cases of %s; the month says %d.', $fromDays, $disease, $monthly[$disease] ?? 0), ['figure' => 'notifiable', 'disease' => $disease, 'days' => $fromDays, 'month' => $monthly[$disease] ?? 0]);
             }
         }
     }

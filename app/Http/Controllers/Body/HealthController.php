@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Body;
 
 use App\Http\Controllers\Controller;
 use App\Models\Institution;
+use App\Services\DailyService;
 use App\Services\HealthOverviewService;
 use App\Support\BodyContext;
+use App\Support\DayRange;
 use App\Support\MonthRange;
 use App\Support\Sector;
 use EdutrustPay\Contract\Capability;
@@ -63,6 +65,23 @@ class HealthController extends Controller
             'grid' => $grid,
             'reportedBy' => array_map(fn ($byFacility) => count(array_filter($byFacility, fn ($h) => $h->activity !== null)), $positions),
             'facilityCount' => $facilities->count(),
+        ]);
+    }
+
+    /**
+     * Day by day: what facilities send for each day once it has ended (contract
+     * 1.10). Money only for those who may see the books.
+     */
+    public function days(Request $request, DailyService $daily)
+    {
+        $facilities = $this->facilities();
+        $range = DayRange::fromRequest($request);
+
+        return view('body.health.days', [
+            'range' => $range,
+            'facilities' => $facilities,
+            'daily' => $daily->load($facilities, $range),
+            'money' => $request->user()->can('finance.view'),
         ]);
     }
 

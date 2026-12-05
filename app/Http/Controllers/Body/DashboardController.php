@@ -44,6 +44,8 @@ class DashboardController extends Controller
                 'period' => $period,
                 'periodOptions' => $this->periodOptions(),
                 'health' => app(\App\Services\HealthOverviewService::class)->build($facilities, $period),
+                // The last seven days, from facilities that send theirs (contract 1.10).
+                'recent' => app(\App\Services\DailyService::class)->load($facilities->where('type', \EdutrustPay\Contract\Capability::HEALTH_TYPE)->values(), \App\Support\DayRange::preset('last_7')),
                 'findingGroups' => $findingGroups,
                 'openFindingCount' => $findingGroups->count(),
             ]);

@@ -296,6 +296,39 @@ $operational = [
                 ]
             ),
         ],
+        'daily' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['parts', 'days'],
+            'description' => 'Since 1.10. The month day by day: only days of this month that have ENDED, in order, each once. Every day carries exactly the parts named: money (money_in, money_out), patients (the counts below and notifiable diseases, exactly), stock (essential drugs out at the close of the day). A day left out was not sent; a day of zeros had nothing.',
+            'properties' => [
+                'parts' => ['type' => 'array', 'minItems' => 1, 'uniqueItems' => true, 'items' => ['enum' => \EdutrustPay\Contract\PayloadBuilder::DAILY_PARTS]],
+                'days' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['date'],
+                        'properties' => array_merge(
+                            ['date' => ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'], 'money_in' => $money, 'money_out' => $money],
+                            array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::DAILY_PATIENT_COUNTS, ['type' => 'integer', 'minimum' => 0]),
+                            [
+                                'notifiable' => [
+                                    'type' => 'array',
+                                    'items' => [
+                                        'type' => 'object',
+                                        'additionalProperties' => false,
+                                        'required' => ['disease', 'cases'],
+                                        'properties' => ['disease' => $text, 'cases' => ['type' => 'integer', 'minimum' => 1]],
+                                    ],
+                                ],
+                                'out_of_stock' => ['type' => 'array', 'items' => $text],
+                            ]
+                        ),
+                    ],
+                ],
+            ],
+        ],
         'pharmacy' => [
             'type' => 'object',
             'additionalProperties' => false,

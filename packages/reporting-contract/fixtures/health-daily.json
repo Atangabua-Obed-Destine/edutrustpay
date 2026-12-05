@@ -1,0 +1,118 @@
+{
+    "name": "health-daily",
+    "description": "The open month of a hospital with its days (1.10): money, patients with notifiable diseases, and drugs out at the close of each day, for the days that have ended.",
+    "contract_version": "1.10",
+    "signing": {
+        "note": "The secret below is a published test vector, not a credential.",
+        "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
+        "timestamp": "2026-09-02T08:15:00Z",
+        "signature_base": "timestamp . \".\" . canonical_json",
+        "signature": "sha256=67284595f3af2042d8f30cdc152c4149011a1d58497533b96802b6b478d44644"
+    },
+    "expected_warnings": [],
+    "canonical_json": "{\"capabilities\":[\"health_activity\",\"daily\"],\"contract_version\":\"1.10\",\"currency\":\"XAF\",\"generated_at\":\"2026-12-04T05:00:00Z\",\"institution_ref\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"operational\":{\"daily\":{\"days\":[{\"admissions\":11,\"date\":\"2026-12-01\",\"deaths\":0,\"deliveries\":3,\"emergencies\":5,\"maternal_deaths\":0,\"money_in\":\"612500.00\",\"money_out\":\"148000.00\",\"notifiable\":[],\"out_of_stock\":[],\"outpatients\":97,\"referrals_out\":1},{\"admissions\":9,\"date\":\"2026-12-02\",\"deaths\":1,\"deliveries\":4,\"emergencies\":6,\"maternal_deaths\":0,\"money_in\":\"587000.00\",\"money_out\":\"96500.00\",\"notifiable\":[{\"cases\":3,\"disease\":\"Cholera\"}],\"out_of_stock\":[],\"outpatients\":102,\"referrals_out\":0},{\"admissions\":11,\"date\":\"2026-12-03\",\"deaths\":0,\"deliveries\":2,\"emergencies\":3,\"maternal_deaths\":0,\"money_in\":\"498250.00\",\"money_out\":\"310000.00\",\"notifiable\":[],\"out_of_stock\":[\"Oxytocin 10 IU injection\"],\"outpatients\":86,\"referrals_out\":1}],\"parts\":[\"money\",\"patients\",\"stock\"]},\"health_activity\":{\"admissions\":31,\"bed_days\":171,\"beds\":80,\"consultations\":285,\"deaths\":1,\"deliveries_caesarean\":2,\"deliveries_normal\":7,\"discharges\":27,\"emergencies\":14,\"imaging\":37,\"lab_tests\":402,\"maternal_deaths\":0,\"notifiable\":[{\"cases\":3,\"disease\":\"Cholera\"}],\"outpatients_new\":118,\"outpatients_returning\":167,\"referrals_out\":2,\"top_diagnoses\":[{\"cases\":61,\"code\":\"B54\",\"fewer_than_5\":false,\"name\":\"Malaria, unspecified\"}]}},\"period\":\"2026-12\",\"sequence\":3,\"status\":\"provisional\"}",
+    "payload": {
+        "capabilities": [
+            "health_activity",
+            "daily"
+        ],
+        "contract_version": "1.10",
+        "currency": "XAF",
+        "generated_at": "2026-12-04T05:00:00Z",
+        "institution_ref": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "operational": {
+            "daily": {
+                "days": [
+                    {
+                        "admissions": 11,
+                        "date": "2026-12-01",
+                        "deaths": 0,
+                        "deliveries": 3,
+                        "emergencies": 5,
+                        "maternal_deaths": 0,
+                        "money_in": "612500.00",
+                        "money_out": "148000.00",
+                        "notifiable": [],
+                        "out_of_stock": [],
+                        "outpatients": 97,
+                        "referrals_out": 1
+                    },
+                    {
+                        "admissions": 9,
+                        "date": "2026-12-02",
+                        "deaths": 1,
+                        "deliveries": 4,
+                        "emergencies": 6,
+                        "maternal_deaths": 0,
+                        "money_in": "587000.00",
+                        "money_out": "96500.00",
+                        "notifiable": [
+                            {
+                                "cases": 3,
+                                "disease": "Cholera"
+                            }
+                        ],
+                        "out_of_stock": [],
+                        "outpatients": 102,
+                        "referrals_out": 0
+                    },
+                    {
+                        "admissions": 11,
+                        "date": "2026-12-03",
+                        "deaths": 0,
+                        "deliveries": 2,
+                        "emergencies": 3,
+                        "maternal_deaths": 0,
+                        "money_in": "498250.00",
+                        "money_out": "310000.00",
+                        "notifiable": [],
+                        "out_of_stock": [
+                            "Oxytocin 10 IU injection"
+                        ],
+                        "outpatients": 86,
+                        "referrals_out": 1
+                    }
+                ],
+                "parts": [
+                    "money",
+                    "patients",
+                    "stock"
+                ]
+            },
+            "health_activity": {
+                "admissions": 31,
+                "bed_days": 171,
+                "beds": 80,
+                "consultations": 285,
+                "deaths": 1,
+                "deliveries_caesarean": 2,
+                "deliveries_normal": 7,
+                "discharges": 27,
+                "emergencies": 14,
+                "imaging": 37,
+                "lab_tests": 402,
+                "maternal_deaths": 0,
+                "notifiable": [
+                    {
+                        "cases": 3,
+                        "disease": "Cholera"
+                    }
+                ],
+                "outpatients_new": 118,
+                "outpatients_returning": 167,
+                "referrals_out": 2,
+                "top_diagnoses": [
+                    {
+                        "cases": 61,
+                        "code": "B54",
+                        "fewer_than_5": false,
+                        "name": "Malaria, unspecified"
+                    }
+                ]
+            }
+        },
+        "period": "2026-12",
+        "sequence": 3,
+        "status": "provisional"
+    }
+}

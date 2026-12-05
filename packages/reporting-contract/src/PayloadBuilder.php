@@ -841,6 +841,149 @@ final class PayloadBuilder
     /** An ICD-10 code: a letter, two digits, and an optional subdivision. */
     public const ICD10 = '/^[A-Z][0-9]{2}(\.[0-9A-Z]{1,4})?$/';
 
+    /** The parts a day can carry. An institution sends the same ones every day. */
+    public const DAILY_PARTS = ['money', 'patients', 'stock'];
+
+    /** Every count in a day's "patients" part. */
+    public const DAILY_PATIENT_COUNTS = ['outpatients', 'admissions', 'deliveries', 'deaths', 'maternal_deaths', 'emergencies', 'referrals_out'];
+
+    /**
+     * The month day by day. Since contract 1.10.
+     *
+     * $parts names what every day carries, from DAILY_PARTS:
+     *   money     money_in and money_out: what was received and what was paid
+     *             out that day, all tills and accounts together;
+     *   patients  the counts in DAILY_PATIENT_COUNTS for that day (outpatients
+     *             is new and returning visits together, deliveries normal and
+     *             caesarean together), and notifiable: every notifiable disease
+     *             seen that day as ['disease' => name, 'cases' => count], exactly;
+     *   stock     out_of_stock: the essential drugs with none left at the day's
+     *             close, by the names the pharmacy part uses.
+     *
+     * $days: one row per day, ['date' => 'YYYY-MM-DD', ...its parts]. Only days
+     * of this report's month that have ENDED, in the institution's own time: a
+     * day still running would show half its patients and read as a quiet day.
+     * A day left out was not sent; a day sent with zeros had nothing. Send every
+     * day that has ended each time the month is sent; the console keeps the
+     * latest report's days for the month.
+     *
+     * @param  list<string>  $parts
+     * @param  list<array<string, mixed>>  $days
+     */
+    public function daily(array $parts, array $days): self
+    {
+        $parts = array_values(array_unique($parts));
+        sort($parts, SORT_STRING);
+
+        if ($parts === [] || array_diff($parts, self::DAILY_PARTS) !== []) {
+            throw new ContractException('daily carries one or more of the parts '.implode(', ', self::DAILY_PARTS).'.');
+        }
+
+        $clean = [];
+
+        foreach ($days as $day) {
+            $date = (string) ($day['date'] ?? '');
+
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1 || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || substr($date, 0, 7) !== $this->period) {
+                throw new ContractException(sprintf('"%s" is not a day of %s.', $date, $this->period));
+            }
+
+            if (isset($clean[$date])) {
+                throw new ContractException(sprintf('The day %s appears twice.', $date));
+            }
+
+            $given = array_values(array_diff(array_keys($day), ['date', 'money_in', 'money_out', 'notifiable', 'out_of_stock']));
+            $row = ['date' => $date];
+
+            if (in_array('money', $parts, true)) {
+                foreach (['money_in', 'money_out'] as $key) {
+                    if (! ($day[$key] ?? null) instanceof Money || $day[$key]->isNegative()) {
+                        throw new ContractException(sprintf('The day %s needs %s as an amount of at least zero.', $date, $key));
+                    }
+
+                    $row[$key] = $day[$key];
+                }
+            } elseif (isset($day['money_in']) || isset($day['money_out'])) {
+                throw new ContractException('Money for a day needs the "money" part.');
+            }
+
+            if (in_array('patients', $parts, true)) {
+                foreach (self::DAILY_PATIENT_COUNTS as $key) {
+                    if (! is_int($day[$key] ?? null) || $day[$key] < 0) {
+                        throw new ContractException(sprintf('The day %s needs "%s" as a whole number.', $date, $key));
+                    }
+
+                    $row[$key] = $day[$key];
+                }
+
+                if ($row['maternal_deaths'] > $row['deaths']) {
+                    throw new ContractException(sprintf('On %s, maternal deaths are more than all deaths.', $date));
+                }
+
+                $diseases = [];
+
+                foreach ($day['notifiable'] ?? [] as $case) {
+                    $disease = self::cleanText((string) ($case['disease'] ?? ''));
+                    $cases = $case['cases'] ?? null;
+
+                    if ($disease === '' || mb_strlen($disease) > self::TEXT_MAX || ! is_int($cases) || $cases < 0) {
+                        throw new ContractException(sprintf('Each notifiable disease on %s needs a name and a whole number of cases.', $date));
+                    }
+
+                    if (isset($diseases[$disease])) {
+                        throw new ContractException(sprintf('The notifiable disease "%s" appears twice on %s. Add its cases together.', $disease, $date));
+                    }
+
+                    if ($cases > 0) {
+                        $diseases[$disease] = ['cases' => $cases, 'disease' => $disease];
+                    }
+                }
+
+                ksort($diseases, SORT_STRING);
+                $row['notifiable'] = array_values($diseases);
+                $given = array_diff($given, self::DAILY_PATIENT_COUNTS);
+            } elseif (array_intersect(array_keys($day), array_merge(self::DAILY_PATIENT_COUNTS, ['notifiable'])) !== []) {
+                throw new ContractException('Patients for a day need the "patients" part.');
+            }
+
+            if (in_array('stock', $parts, true)) {
+                if (! is_array($day['out_of_stock'] ?? null)) {
+                    throw new ContractException(sprintf('The day %s needs out_of_stock, a list of drug names (empty when nothing ran out).', $date));
+                }
+
+                $names = [];
+
+                foreach ($day['out_of_stock'] as $name) {
+                    $name = self::cleanText((string) $name);
+
+                    if ($name === '' || mb_strlen($name) > self::TEXT_MAX) {
+                        throw new ContractException('Each drug out of stock needs a name of 1 to '.self::TEXT_MAX.' characters.');
+                    }
+
+                    $names[$name] = true;
+                }
+
+                $names = array_keys($names);
+                sort($names, SORT_STRING);
+                $row['out_of_stock'] = $names;
+            } elseif (isset($day['out_of_stock'])) {
+                throw new ContractException('Stock for a day needs the "stock" part.');
+            }
+
+            if ($given !== []) {
+                throw new ContractException(sprintf('A day carries only its date and its parts, not "%s".', implode('", "', $given)));
+            }
+
+            ksort($row, SORT_STRING);
+            $clean[$date] = $row;
+        }
+
+        ksort($clean, SORT_STRING);
+        $this->operational['daily'] = ['days' => array_values($clean), 'parts' => $parts];
+
+        return $this->declare(Capability::DAILY);
+    }
+
     /**
      * The values of the indicators assigned to this institution. Since 1.6.
      *

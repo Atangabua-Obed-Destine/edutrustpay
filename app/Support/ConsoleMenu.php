@@ -60,6 +60,7 @@ final class ConsoleMenu
             $units[] = $item($health ? __('Statistics (RMA, CHS)') : __('Statistics'), 'body.indicators.index', 'body.indicators.*', 'chart-bar');
         }
         if ($health && $user->can('institution.view')) {
+            $units[] = $item(__('Day by day'), 'body.health.days', 'body.health.days', 'calendar-event');
             $units[] = $item(__('Disease alerts'), 'body.health.diseases', 'body.health.diseases', 'bug');
             $units[] = $item(__('Pharmacy and stock'), 'body.health.pharmacy', 'body.health.pharmacy', 'pill');
         }

@@ -48,6 +48,7 @@
         'actions' => array_values(array_filter([
             $analyse ? ['label' => __('Analyse the statistics'), 'url' => route('body.indicators.analyse', ['dataset' => $analyse->dataset, 'period' => $period]), 'icon' => 'chart-bar', 'primary' => true] : null,
             $health->missing->isNotEmpty() ? ['label' => __('Who to call'), 'url' => '#reporting', 'icon' => 'phone', 'badge' => $health->missing->count()] : null,
+            $recent->senders->isNotEmpty() ? ['label' => __('Day by day'), 'url' => route('body.health.days'), 'icon' => 'calendar-event'] : null,
             ['label' => __('Disease alerts'), 'url' => route('body.health.diseases', ['period' => $period]), 'icon' => 'bug'],
             ['label' => __('Pharmacy and stock'), 'url' => route('body.health.pharmacy', ['period' => $period]), 'icon' => 'pill'],
             ['label' => __('Print'), 'url' => null, 'icon' => 'printer', 'print' => true],
@@ -70,6 +71,10 @@
             foreach ($health->alerts->take(3) as $alert) {
                 $needs[] = ['red', 'bug', __(':disease at :place: :n', ['disease' => $alert->disease, 'place' => $alert->institution->name, 'n' => trans_choice('{1}1 case|[2,*]:count cases', $alert->cases, ['count' => $alert->cases])]), '#alerts'];
             }
+            // Notifiable diseases sent day by day in the last week: known before the month closes.
+            foreach ($recent->diseases->take(3) as $disease) {
+                $needs[] = ['red', 'bug', __(':disease in the last 7 days: :n at :places, last on :day', ['disease' => $disease->disease, 'n' => trans_choice('{1}1 case|[2,*]:count cases', $disease->total, ['count' => $disease->total]), 'places' => implode(', ', array_keys($disease->at)), 'day' => \App\Support\DayRange::short($disease->last)]), route('body.health.days').'#alerts'];
+            }
             if ($health->stockouts->isNotEmpty()) {
                 $needs[] = ['red', 'pill', trans_choice('{1}1 essential drug out of stock|[2,*]:count essential drugs out of stock', $health->stockouts->count(), ['count' => $health->stockouts->count()]), '#stock'];
             }
@@ -85,6 +90,25 @@
                 <span class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-semibold ring-1 ring-inset {{ $tones['green'] }}">{!! \App\Support\Icon::svg('check', 'h-4 w-4') !!} {{ __('Nothing waiting on you for :month.', ['month' => period_text($period)]) }}</span>
             @endforelse
         </section>
+
+        {{-- YESTERDAY, from the facilities that send their days. --}}
+        @if ($recent->senders->isNotEmpty())
+            @php
+                $yesterday = end($recent->totals);
+                $bits = $yesterday['from'] ? [
+                    trans_choice('{1}1 outpatient visit|[2,*]:count outpatient visits', $yesterday['outpatients'], ['count' => count_text($yesterday['outpatients'])]),
+                    trans_choice('{1}1 admission|[2,*]:count admissions', $yesterday['admissions'], ['count' => $yesterday['admissions']]),
+                    trans_choice('{0}no delivery|{1}1 delivery|[2,*]:count deliveries', $yesterday['deliveries'], ['count' => $yesterday['deliveries']]),
+                    trans_choice('{0}no death|{1}1 death|[2,*]:count deaths', $yesterday['deaths'], ['count' => $yesterday['deaths']]),
+                ] : [];
+            @endphp
+            <a href="{{ route('body.health.days') }}" class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-rule bg-surface px-5 py-3.5 shadow-[0_1px_2px_rgba(16,24,40,.05)] transition hover:-translate-y-px hover:shadow-[0_6px_16px_rgba(16,24,40,.10)]">
+                <span class="flex items-center gap-2 text-sm font-bold text-ink">{!! \App\Support\Icon::svg('calendar-event', 'h-5 w-5 text-ink-soft') !!} {{ __('Yesterday') }} <span class="font-normal text-ink-muted">· {{ \App\Support\DayRange::short($yesterday['date']) }}</span></span>
+                <span class="text-sm text-ink">{{ $bits ? implode(' · ', $bits) : __('Not sent yet.') }}</span>
+                @if ($yesterday['maternal_deaths'])<span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800 ring-1 ring-rose-200">{{ trans_choice('{1}1 maternal death|[2,*]:count maternal deaths', $yesterday['maternal_deaths'], ['count' => $yesterday['maternal_deaths']]) }}</span>@endif
+                <span class="ml-auto text-xs text-ink-muted">{{ __('from :n of :all facilities that send their days', ['n' => $yesterday['from'], 'all' => $recent->senders->count()]) }} · <span class="font-semibold text-accent">{{ __('Day by day') }} →</span></span>
+            </a>
+        @endif
 
         {{-- 2. THE KEY FIGURES, each with its change and its year. --}}
         <section aria-label="{{ __('Key figures') }}" class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

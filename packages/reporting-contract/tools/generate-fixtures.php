@@ -378,6 +378,42 @@ $fixtures['rma-indicators'] = [
  * 7. A dormant month. Exercises the empty-map case: group maps must serialise
  *    as {} and not [], or a truthful report fails schema validation.
  */
+/*
+ * The month day by day (1.10): a hospital's open month sent on the morning of
+ * the 4th, carrying the three days that have ended. The 4th itself is not
+ * sent: it has not ended. Cholera seen on the 2nd, oxytocin out from the 3rd.
+ */
+$fixtures['health-daily'] = [
+    'description' => 'The open month of a hospital with its days (1.10): money, patients with notifiable diseases, and drugs out at the close of each day, for the days that have ended.',
+    'builder' => static fn (): array => PayloadBuilder::for(TestVectors::INSTITUTION_REF_3, '2026-12')
+        ->status('provisional')
+        ->sequence(3)
+        ->generatedAt('2026-12-04T05:00:00Z')
+        ->healthActivity(
+            [
+                'outpatients_new' => 118, 'outpatients_returning' => 167, 'consultations' => 285,
+                'admissions' => 31, 'discharges' => 27, 'deaths' => 1, 'maternal_deaths' => 0,
+                'beds' => 80, 'bed_days' => 171,
+                'deliveries_normal' => 7, 'deliveries_caesarean' => 2,
+                'referrals_out' => 2, 'emergencies' => 14, 'lab_tests' => 402, 'imaging' => 37,
+            ],
+            [['code' => 'B54', 'name' => 'Malaria, unspecified', 'cases' => 61]],
+            [['disease' => 'Cholera', 'cases' => 3]]
+        )
+        ->daily(['money', 'patients', 'stock'], [
+            ['date' => '2026-12-01', 'money_in' => $m('612500.00'), 'money_out' => $m('148000.00'),
+                'outpatients' => 97, 'admissions' => 11, 'deliveries' => 3, 'deaths' => 0, 'maternal_deaths' => 0, 'emergencies' => 5, 'referrals_out' => 1,
+                'notifiable' => [], 'out_of_stock' => []],
+            ['date' => '2026-12-02', 'money_in' => $m('587000.00'), 'money_out' => $m('96500.00'),
+                'outpatients' => 102, 'admissions' => 9, 'deliveries' => 4, 'deaths' => 1, 'maternal_deaths' => 0, 'emergencies' => 6, 'referrals_out' => 0,
+                'notifiable' => [['disease' => 'Cholera', 'cases' => 3]], 'out_of_stock' => []],
+            ['date' => '2026-12-03', 'money_in' => $m('498250.00'), 'money_out' => $m('310000.00'),
+                'outpatients' => 86, 'admissions' => 11, 'deliveries' => 2, 'deaths' => 0, 'maternal_deaths' => 0, 'emergencies' => 3, 'referrals_out' => 1,
+                'notifiable' => [], 'out_of_stock' => ['Oxytocin 10 IU injection']],
+        ])
+        ->build(),
+];
+
 $fixtures['empty-groups'] = [
     'description' => 'A dormant month: no income and no expenditure in any OHADA group. Group maps must serialise as {} not [].',
     'builder' => static fn (): array => PayloadBuilder::for(TestVectors::INSTITUTION_REF_2, '2026-05')

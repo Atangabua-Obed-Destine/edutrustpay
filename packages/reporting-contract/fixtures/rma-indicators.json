@@ -1,21 +1,21 @@
 {
     "name": "rma-indicators",
     "description": "A district hospital filling part of the RMA (1.7): its own age groups by sex, age by pregnancy, the mother's age, an option, and a quarterly line sent in the quarter's last month.",
-    "contract_version": "1.9",
+    "contract_version": "1.10",
     "signing": {
         "note": "The secret below is a published test vector, not a credential.",
         "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
         "timestamp": "2026-09-02T08:15:00Z",
         "signature_base": "timestamp . \".\" . canonical_json",
-        "signature": "sha256=c1d58e016550e52272121becdbf7c8edcf5b907ad53d065eff6f072beb4c01dc"
+        "signature": "sha256=e151134141591d2655edcb14e3d92cc14dd272923ca695af067c03ef34473f2c"
     },
     "expected_warnings": [],
-    "canonical_json": "{\"capabilities\":[\"indicators\"],\"contract_version\":\"1.9\",\"currency\":\"XAF\",\"generated_at\":\"2027-01-03T03:10:00Z\",\"institution_ref\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"operational\":{\"indicators\":{\"catalogue_version\":\"sha256:90f27c0deee308e488d338fb1d34e48309a9db393e5f91f28ce1725933d97199\",\"datasets\":{\"RMA2-SAMPLE\":{\"status\":\"complete\",\"values\":{\"RMA.CONS.NEW\":{\"by\":{\"f.0_59m\":58,\"f.15yp\":117,\"f.5_14y\":44,\"f.unknown\":0,\"m.0_59m\":61,\"m.15yp\":88,\"m.5_14y\":40,\"m.unknown\":2,\"x.0_59m\":0,\"x.15yp\":1,\"x.5_14y\":0,\"x.unknown\":1},\"reason\":null,\"source\":\"auto\",\"value\":412},\"RMA.DTH.MAT\":{\"by\":{\"15_19y\":0,\"20_24y\":0,\"25_44y\":1,\"45yp\":0,\"lt15y\":0,\"unknown\":0},\"reason\":null,\"source\":\"auto\",\"value\":1},\"RMA.HIV.ART\":{\"by\":{\"f\":141,\"m\":88,\"x\":1},\"reason\":null,\"source\":\"manual\",\"value\":230},\"RMA.MAL.CONF\":{\"by\":{\"0_4y.np\":38,\"0_4y.p\":0,\"0_4y.x\":0,\"5yp.np\":47,\"5yp.p\":9,\"5yp.x\":1,\"unknown.np\":0,\"unknown.p\":0,\"unknown.x\":1},\"reason\":null,\"source\":\"auto\",\"value\":96},\"RMA.SVC.LAB\":{\"by\":null,\"reason\":null,\"source\":\"manual\",\"value\":\"functional\"}}}}}},\"period\":\"2026-12\",\"sequence\":1,\"status\":\"final\"}",
+    "canonical_json": "{\"capabilities\":[\"indicators\"],\"contract_version\":\"1.10\",\"currency\":\"XAF\",\"generated_at\":\"2027-01-03T03:10:00Z\",\"institution_ref\":\"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\"operational\":{\"indicators\":{\"catalogue_version\":\"sha256:90f27c0deee308e488d338fb1d34e48309a9db393e5f91f28ce1725933d97199\",\"datasets\":{\"RMA2-SAMPLE\":{\"status\":\"complete\",\"values\":{\"RMA.CONS.NEW\":{\"by\":{\"f.0_59m\":58,\"f.15yp\":117,\"f.5_14y\":44,\"f.unknown\":0,\"m.0_59m\":61,\"m.15yp\":88,\"m.5_14y\":40,\"m.unknown\":2,\"x.0_59m\":0,\"x.15yp\":1,\"x.5_14y\":0,\"x.unknown\":1},\"reason\":null,\"source\":\"auto\",\"value\":412},\"RMA.DTH.MAT\":{\"by\":{\"15_19y\":0,\"20_24y\":0,\"25_44y\":1,\"45yp\":0,\"lt15y\":0,\"unknown\":0},\"reason\":null,\"source\":\"auto\",\"value\":1},\"RMA.HIV.ART\":{\"by\":{\"f\":141,\"m\":88,\"x\":1},\"reason\":null,\"source\":\"manual\",\"value\":230},\"RMA.MAL.CONF\":{\"by\":{\"0_4y.np\":38,\"0_4y.p\":0,\"0_4y.x\":0,\"5yp.np\":47,\"5yp.p\":9,\"5yp.x\":1,\"unknown.np\":0,\"unknown.p\":0,\"unknown.x\":1},\"reason\":null,\"source\":\"auto\",\"value\":96},\"RMA.SVC.LAB\":{\"by\":null,\"reason\":null,\"source\":\"manual\",\"value\":\"functional\"}}}}}},\"period\":\"2026-12\",\"sequence\":1,\"status\":\"final\"}",
     "payload": {
         "capabilities": [
             "indicators"
         ],
-        "contract_version": "1.9",
+        "contract_version": "1.10",
         "currency": "XAF",
         "generated_at": "2027-01-03T03:10:00Z",
         "institution_ref": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",

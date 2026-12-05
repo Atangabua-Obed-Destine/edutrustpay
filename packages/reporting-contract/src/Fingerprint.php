@@ -51,6 +51,11 @@ final class Fingerprint
             // An open month is refiled when its indicators change; a closed one
             // when the values confirmed for it change (since 1.9, below).
             $payload['operational']['indicators'],
+            // The days of a month (since 1.10) are compared on their own, below:
+            // a closed month must not be filed again only because the system
+            // learned to send its days, which would raise a finding for every
+            // month closed before the upgrade.
+            $payload['operational']['daily'],
             $payload['financial']['insurance'],
             // A school naming or renaming its account groups is not a change to
             // its figures. Counting it would refile every closed month the day
@@ -90,6 +95,10 @@ final class Fingerprint
      * frozen, never worked out again from today's catalogue or records: then
      * they change only when someone corrects and confirms the month again.
      *
+     * Since 1.10, an open month is filed again when its days change, which is
+     * every day as another one ends. A closed month is not filed again for its
+     * days alone: a day that changed changes the month's own figures too.
+     *
      * @param  string  $filedJson  the report as it was last delivered
      * @param  array<string, mixed>  $payload  the report as it stands now
      */
@@ -106,7 +115,7 @@ final class Fingerprint
             return self::indicatorsChanged($filed, $current);
         }
 
-        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators']] as [$block, $key]) {
+        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators'], ['operational', 'daily']] as [$block, $key]) {
             if (json_encode($filed[$block][$key] ?? null) !== json_encode($current[$block][$key] ?? null)) {
                 return true;
             }

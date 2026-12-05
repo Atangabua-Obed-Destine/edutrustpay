@@ -21,6 +21,9 @@ final class MonthRange
 {
     public const MAX_MONTHS = 36;
 
+    /** What the picker's own-range fields are. */
+    public const INPUT = 'month';
+
     private function __construct(
         public readonly string $key,
         public readonly string $from,
@@ -60,7 +63,23 @@ final class MonthRange
     /** "June 2026 – November 2026", or one month alone. */
     public function span(): string
     {
-        return $this->from === $this->to ? period_text($this->from) : period_text($this->from).' – '.period_text($this->to);
+        return self::spanOf($this->from, $this->to);
+    }
+
+    public static function spanOf(string $from, string $to): string
+    {
+        return $from === $to ? period_text($from) : period_text($from).' – '.period_text($to);
+    }
+
+    /** For the picker's list: the same, months being short enough. */
+    public static function shortSpanOf(string $from, string $to): string
+    {
+        return self::spanOf($from, $to);
+    }
+
+    public static function limitText(): string
+    {
+        return __('Up to :n months at a time.', ['n' => self::MAX_MONTHS]);
     }
 
     /** "12 months", "1 month": for a column or a total covering the range. */

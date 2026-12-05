@@ -34,6 +34,7 @@ final class CapabilityText
             Capability::PHARMACY => [__('Pharmacy'), __('Stock value, expired stock, stock expiring soon, losses on stock counts, and essential drugs out of stock.')],
             Capability::INSURANCE => [__('Insurance claims'), __('Per insurer: billed, paid and refused in the month, and what is still owed, by how long.')],
             Capability::HEALTH_CONTROLS => [__('Cash and billing controls'), __('Cash counts that came up short, voided receipts, discounts, unpaid emergency bills, and files opened after hours.')],
+            Capability::DAILY => [__('Day by day'), __('Each day once it has ended: money in and out, and for a health facility its patients, notifiable diseases and drugs out of stock. Counts only; no patient is named.')],
             Capability::FEES => [__('Fees for the year'), __('For the school year: what is expected, collected and still owed, class by class and fee by fee, and how many students have paid. No student is named.')],
         ];
     }

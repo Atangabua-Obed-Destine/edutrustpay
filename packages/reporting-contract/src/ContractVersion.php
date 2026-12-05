@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.9';
+    public const CURRENT = '1.10';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -49,6 +49,13 @@ final class ContractVersion
      * indicator values confirmed for it change. No payload change.
      */
     public const SUMS_FROM = '1.9';
+
+    /**
+     * The month day by day (capability "daily"): each day that has ended, with
+     * its money in and out, its patients and notifiable diseases, and the
+     * essential drugs out at its close. Still inside the monthly report.
+     */
+    public const DAILY_FROM = '1.10';
 
     public static function supports(string $version): bool
     {

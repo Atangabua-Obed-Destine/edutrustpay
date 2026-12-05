@@ -1196,6 +1196,123 @@ final class ContractTest extends TestCase
     }
 
     // ---------------------------------------------------------------
+    // The month day by day (1.10)
+    // ---------------------------------------------------------------
+
+    public function test_the_days_of_a_month_are_sent_in_order_with_the_same_parts_each_day(): void
+    {
+        $payload = $this->fixture('health-daily')['payload'];
+        $result = (new Validator())->validate($payload);
+
+        $this->assertTrue($result['valid'], implode("\n", $result['errors']));
+        $this->assertSame(['money', 'patients', 'stock'], $payload['operational']['daily']['parts']);
+        $this->assertSame(['2026-12-01', '2026-12-02', '2026-12-03'], array_column($payload['operational']['daily']['days'], 'date'));
+        $this->assertSame([['cases' => 3, 'disease' => 'Cholera']], $payload['operational']['daily']['days'][1]['notifiable']);
+        $this->assertSame('612500.00', $payload['operational']['daily']['days'][0]['money_in']);
+
+        // A day of another month, a day twice, a day out of order, a part missing on one day.
+        $bad = function (callable $change): array {
+            $p = $this->fixture('health-daily')['payload'];
+            $change($p['operational']['daily']['days']);
+
+            return (new Validator())->validate($p)['errors'];
+        };
+        $this->assertNotSame([], $bad(function (&$days) { $days[0]['date'] = '2026-11-30'; }));
+        $this->assertNotSame([], $bad(function (&$days) { $days[2]['date'] = '2026-12-02'; }));
+        $this->assertNotSame([], $bad(function (&$days) { $days = array_reverse($days); }));
+        $this->assertNotSame([], $bad(function (&$days) { unset($days[1]['out_of_stock']); }));
+        $this->assertNotSame([], $bad(function (&$days) { $days[1]['deaths'] = -1; }));
+        $this->assertNotSame([], $bad(function (&$days) { $days[1]['money_in'] = 587000; }));
+    }
+
+    public function test_a_day_that_has_not_come_is_refused(): void
+    {
+        $p = $this->fixture('health-daily')['payload'];
+        $p['operational']['daily']['days'][] = $p['operational']['daily']['days'][2];
+        $p['operational']['daily']['days'][3]['date'] = '2026-12-09';
+
+        $errors = (new Validator())->validate($p)['errors'];
+        $this->assertStringContainsString('has not come yet', implode(' ', $errors));
+    }
+
+    public function test_the_builder_keeps_the_days_to_the_parts_named_and_to_the_month(): void
+    {
+        $day = ['date' => '2026-12-01', 'money_in' => Money::of('10.00'), 'money_out' => Money::of('0.00')];
+        $builder = fn () => PayloadBuilder::for(TestVectors::INSTITUTION_REF_3, '2026-12')->generatedAt('2026-12-04T05:00:00Z');
+
+        $payload = $builder()->daily(['money'], [['date' => '2026-12-02'] + $day, $day])->build();
+        $this->assertSame(['daily'], $payload['capabilities']);
+        $this->assertSame(['2026-12-01', '2026-12-02'], array_column($payload['operational']['daily']['days'], 'date'), 'Put in order.');
+        $this->assertTrue((new Validator())->validate(Canonical::decode(Canonical::encode($payload)))['valid']);
+
+        foreach ([
+            fn () => $builder()->daily(['money'], [['date' => '2026-11-30'] + $day]),
+            fn () => $builder()->daily(['money'], [$day, $day]),
+            fn () => $builder()->daily(['money'], [$day + ['outpatients' => 4]]),
+            fn () => $builder()->daily(['weather'], [$day]),
+            fn () => $builder()->daily(['money', 'stock'], [$day]),
+        ] as $i => $call) {
+            try {
+                $call();
+                $this->fail("Case $i should have been refused.");
+            } catch (ContractException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function test_a_closed_month_whose_days_do_not_add_up_to_it_is_accepted_with_a_warning(): void
+    {
+        $p = $this->fixture('health-daily')['payload'];
+        $p['status'] = 'final';
+
+        $short = (new Validator())->validate($p);
+        $this->assertTrue($short['valid']);
+        $this->assertSame(['daily_days_missing'], array_column($short['warnings'], 'code'));
+
+        // Thirty-one days whose outpatients add up to 310 against a month of 285.
+        $first = $p['operational']['daily']['days'][0];
+        $p['operational']['daily']['days'] = [];
+        for ($d = 1; $d <= 31; $d++) {
+            $p['operational']['daily']['days'][] = ['date' => sprintf('2026-12-%02d', $d), 'outpatients' => 10, 'notifiable' => $d === 2 ? [['cases' => 3, 'disease' => 'Cholera']] : []] + $first;
+        }
+        $p['generated_at'] = '2027-01-01T05:00:00Z';
+
+        $result = (new Validator())->validate($p);
+        $this->assertTrue($result['valid'], implode("\n", $result['errors']));
+        $messages = implode(' ', array_column($result['warnings'], 'message'));
+        $this->assertStringContainsString('The days add up to 310 outpatients; the month says 285.', $messages);
+        $this->assertStringNotContainsString('Cholera', $messages, 'Its three cases agree.');
+    }
+
+    public function test_an_open_month_is_filed_again_as_each_day_ends_and_a_closed_one_is_not_for_its_days_alone(): void
+    {
+        $open = $this->fixture('health-daily')['payload'];
+        $filed = Canonical::encode($open);
+
+        $nextDay = $open;
+        $nextDay['operational']['daily']['days'][] = ['date' => '2026-12-04'] + $open['operational']['daily']['days'][0];
+        $this->assertTrue(Fingerprint::needsRefiling($filed, $nextDay));
+
+        $closed = $this->fixture('health-facility')['payload'];
+        $closed['status'] = 'final';
+        $withDays = $closed;
+        $withDays['contract_version'] = '1.10';
+        $withDays['capabilities'][] = 'daily';
+        $withDays['operational']['daily'] = ['days' => [], 'parts' => ['money']];
+        $this->assertFalse(Fingerprint::needsRefiling(Canonical::encode($closed), $withDays), 'Learning to send days refiles no closed month.');
+    }
+
+    public function test_days_arrived_in_1_10(): void
+    {
+        $p = $this->fixture('health-daily')['payload'];
+        $p['contract_version'] = '1.9';
+
+        $this->assertStringContainsString('operational.daily arrived in contract 1.10', implode(' ', (new Validator())->validate($p)['errors']));
+        $this->assertTrue(version_compare('1.10', '1.9', '>'), 'Versions compare as numbers, part by part.');
+    }
+
+    // ---------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------
 

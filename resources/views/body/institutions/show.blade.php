@@ -1,54 +1,128 @@
 @extends('layouts.console')
 
+@php
+    $eventNames = [
+        'received' => [__('Received'), 'bg-emerald-100 text-emerald-800'],
+        'rejected' => [__('Refused'), 'bg-rose-100 text-rose-800'],
+        'restated' => [__('Corrected'), 'bg-amber-100 text-amber-800'],
+        'heartbeat' => [__('Checked in'), 'bg-surface-sunk text-ink-soft'],
+        'stale' => [__('Gone quiet'), 'bg-amber-100 text-amber-800'],
+        'recovered' => [__('Back in touch'), 'bg-emerald-100 text-emerald-800'],
+    ];
+    $toneDot = ['good' => 'bg-emerald-500', 'warn' => 'bg-amber-500', 'bad' => 'bg-rose-600', 'muted' => 'bg-rule-strong'];
+@endphp
+
 @section('title', $institution->name)
-@section('subtitle', __(':system · :type · :body', [
-    'system' => $institution->system,
-    'type' => str_replace('_', ' ', $institution->type),
-    'body' => $institution->body->name,
-]))
+@section('subtitle', \App\Support\InstitutionType::shortLabel($institution->type).' · '.$institution->body->name)
 
 @section('header-actions')
-    <form method="GET" class="flex items-center gap-2">
-        <label for="period" class="text-sm text-ink-muted">{{ __('Month') }}</label>
-        <select name="period" id="period" onchange="this.form.submit()"
-                class="rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
-            @foreach ($history as $row)
-                <option value="{{ $row->period }}" @selected($row->period === $period)>{{ $row->period }}</option>
-            @endforeach
-            @if ($history->doesntContain('period', $period))
-                <option value="{{ $period }}" selected>{{ $period }}</option>
-            @endif
-        </select>
-    </form>
+    <x-print-button />
+    <x-month-picker :period="$period" :options="$history" />
 
-    {{-- Two depths below this page, and they answer different questions: what
-         exactly arrived for one month, and how the year stands so far. --}}
-    <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}"
-       class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
-        {{ __('Full return') }}
-    </a>
-
-    <a href="{{ route('body.institutions.annual', $institution) }}?period={{ $period }}"
-       class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-        {{ __('Year to date') }}
-    </a>
+    @canany(['institution.update', 'capability.declare', 'credential.view'])
+        <a href="{{ route('body.manage.institutions.show', $institution) }}"
+           class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
+            {{ __('Manage') }}
+        </a>
+    @endcanany
 @endsection
 
 @section('content')
 
-    @if (! $report)
-        <div class="mb-6 rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800
-                   ">
-            {{ __('No report has been received for :period. This is an absence of information, not a set of zeroes.', ['period' => $period]) }}
-        </div>
-    @else
+    {{-- 1. HOW IS THIS SCHOOL DOING, IN WORDS. --}}
+    <section class="mb-6 rounded border border-rule bg-surface px-5 py-4">
+        <ul class="space-y-2.5 text-[15px] leading-snug text-ink">
+            @foreach ($headlines as $line)
+                <li class="flex items-start gap-3">
+                    <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full {{ $toneDot[$line->tone] }}" aria-hidden="true"></span>
+                    @if ($line->href)
+                        <a href="{{ $line->href }}" class="underline-offset-2 hover:underline">{{ $line->text }}</a>
+                    @else
+                        <span>{{ $line->text }}</span>
+                    @endif
+                </li>
+            @endforeach
+        </ul>
+    </section>
 
-        {{-- Warnings raised by the contract validator at ingest. These were
-             ACCEPTED and stored, then turned into findings — never a reason to
-             refuse a report. --}}
+    {{-- 2. WHERE TO GO NEXT. --}}
+    @php $isFacility = $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE; $seesMoney = auth()->user()->can('finance.view'); @endphp
+    <section class="mb-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        @if ($isFacility)
+            <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}#patients"
+               class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                <span class="font-serif text-base text-ink">{{ __('Patients and activity') }}</span>
+                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Visits, admissions, maternity, deaths, diagnoses and diseases to report.') }}</span>
+            </a>
+            @can('indicator.view')
+                <a href="{{ route('body.indicators.index', ['period' => $period]) }}"
+                   class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                    <span class="font-serif text-base text-ink">{{ __('Statistics (RMA, CHS)') }}</span>
+                    <span class="mt-0.5 block text-xs text-ink-muted">{{ __('The figures it sends for the Ministry\'s and the service\'s forms.') }}</span>
+                </a>
+            @endcan
+        @endif
+        @if ($seesMoney)
+        @can('daybook.view')
+            <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}"
+               class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                <span class="font-serif text-base text-ink">{{ __('Daybook') }}</span>
+                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Every movement of money in the month, line by line.') }}</span>
+            </a>
+        @endcan
+        <a href="{{ route('body.institutions.budget', ['institution' => $institution, 'period' => $period]) }}"
+           class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+            <span class="font-serif text-base text-ink">{{ __('Budget sheet') }}</span>
+            <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Each budget line against what has been spent so far.') }}</span>
+        </a>
+        @endif
+        @can('staff.view')
+            <a href="{{ route('body.institutions.staff', ['institution' => $institution, 'period' => $period]) }}"
+               class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+                <span class="font-serif text-base text-ink">{{ __('Staff list') }}</span>
+                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Who is on the books, by name, department and post.') }}</span>
+            </a>
+        @endcan
+        @if ($seesMoney)
+        <a href="{{ route('body.institutions.annual', $institution) }}?period={{ $period }}"
+           class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+            <span class="font-serif text-base text-ink">{{ __('The year so far') }}</span>
+            <span class="mt-0.5 block text-xs text-ink-muted">{{ $isFacility ? __('The months\' money added up, in the shape the accountant reads.') : __('The months added up, in the shape the bursar reads.') }}</span>
+        </a>
+        @endif
+        <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}"
+           class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
+            <span class="font-serif text-base text-ink">{{ __('Everything sent for :month', ['month' => period_text($period)]) }}</span>
+            <span class="mt-0.5 block text-xs text-ink-muted">{{ __('The full monthly report, including what it does not send.') }}</span>
+        </a>
+    </section>
+    {{-- WHO TO CALL. The first step of every month is a call to a school that is quiet. --}}
+    <section class="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 rounded border border-rule bg-surface px-5 py-3 text-sm">
+        <span class="font-semibold text-ink">{{ __('Who to call') }}</span>
+        @if ($institution->contact_name || $institution->contact_phone || $institution->contact_email)
+            @if ($institution->contact_name)<span class="text-ink">{{ $institution->contact_name }}</span>@endif
+            @if ($institution->contact_phone)
+                <a href="tel:{{ preg_replace('/[^0-9+]/', '', $institution->contact_phone) }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_phone }}</a>
+            @endif
+            @if ($institution->contact_email)
+                <a href="mailto:{{ $institution->contact_email }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_email }}</a>
+            @endif
+        @else
+            <span class="italic text-ink-muted">{{ __('No contact recorded yet.') }}</span>
+            @can('institution.update')
+                <a href="{{ route('body.manage.institutions.edit', $institution) }}" class="text-accent underline-offset-2 hover:underline">{{ __('Add who to ring') }}</a>
+            @else
+                <span class="text-xs text-ink-muted">{{ __('An administrator can add one on the :one\'s setup page.', institution_words_for($institution->type ?? null)) }}</span>
+            @endcan
+        @endif
+    </section>
+
+
+    @if ($report)
+        {{-- Warnings raised at ingest. Accepted and stored, never a reason to refuse. --}}
         @if ($report->warningList())
             <div class="mb-6 rounded border border-rose-200 bg-rose-50 px-4 py-3">
-                <p class="text-sm font-semibold text-rose-900">{{ __('This report disagrees with itself') }}</p>
+                <p class="text-sm font-semibold text-rose-900">{{ __('Points to check in this report') }}</p>
                 <ul class="mt-1 space-y-1 text-sm text-rose-800">
                     @foreach ($report->warningList() as $warning)
                         <li>· {{ $warning['message'] }}</li>
@@ -57,93 +131,169 @@
             </div>
         @endif
 
-        @if (! empty($trend))
-            <div class="mb-6 rounded border border-rule bg-surface px-4 py-3">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <p class="text-[11px] uppercase tracking-wider text-ink-muted">{{ __('Surplus / deficit over twelve months') }}</p>
-                        <p class="mt-0.5 text-xs text-ink-muted">
-                            {{ __('A break in the line is a month that was never reported, not a month of zero.') }}
-                        </p>
-                    </div>
-                    <div class="text-accent">
-                        <x-sparkline :series="$trend" :width="320" :height="44"
-                                     :label="__('Surplus or deficit by month')" />
-                    </div>
-                </div>
-            </div>
-        @endif
-
-        <div class="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            @foreach ([
-                ['surplus_deficit', __('Surplus / deficit'), \EdutrustPay\Contract\Capability::LEDGER],
-                ['cash_closing', __('Cash at month end'), \EdutrustPay\Contract\Capability::LEDGER],
-                ['receivables_total', __('Receivables'), \EdutrustPay\Contract\Capability::RECEIVABLES],
-                ['budgeted', __('Budgeted'), \EdutrustPay\Contract\Capability::BUDGET],
-            ] as [$column, $label, $capability])
+        {{-- 3. THE MONTH IN FOUR FIGURES. Fees for the school year when the
+             school sends them; otherwise its running totals and the books. --}}
+        @php
+            $yearFees = \App\Support\FeePosition::fromReport($report);
+            $healthMonth = $institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? \App\Support\HealthPosition::fromReport($report) : null;
+            $feeTiles = $yearFees
+                ? [
+                    ['fees_collected', __('Fees collected, :session', ['session' => $yearFees->session]), \EdutrustPay\Contract\Capability::FEES,
+                        $yearFees->collectedShare() !== null ? __(':share% of :expected expected', ['share' => $yearFees->collectedShare(), 'expected' => money_text($yearFees->expected->value())]) : null],
+                    ['fees_owed', __('Fees still owed, :session', ['session' => $yearFees->session]), \EdutrustPay\Contract\Capability::FEES,
+                        $yearFees->students['not_paid'] > 0 ? trans_choice('{1}One student has paid nothing yet.|[2,*]:count students have paid nothing yet.', $yearFees->students['not_paid'], ['count' => number_format($yearFees->students['not_paid'])]) : null],
+                ]
+                : [
+                    ['collected', __('Fees collected so far'), \EdutrustPay\Contract\Capability::ENROLMENT, null],
+                    ['receivables_total', __('Fees owed'), \EdutrustPay\Contract\Capability::RECEIVABLES, null],
+                ];
+        @endphp
+        <div class="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            @foreach (! $seesMoney ? [] : array_merge([
+                ['surplus_deficit', __('Income less spending'), \EdutrustPay\Contract\Capability::LEDGER, null],
+                ['cash_closing', __('Cash at month end'), \EdutrustPay\Contract\Capability::LEDGER, null],
+            ], $isFacility ? [] : $feeTiles) as [$column, $label, $capability, $note])
                 <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-xl font-semibold">
                         <x-figure :figure="$report->figure($column, $capability)" />
                     </p>
+                    @if ($note)
+                        <p class="mt-1 text-xs text-ink-muted">{{ $note }}</p>
+                    @endif
+                    @if ($yearFees && in_array($column, ['fees_collected', 'fees_owed'], true))
+                        <a href="{{ route('body.institutions.monthly', ['institution' => $institution, 'period' => $period]) }}#fees" class="mt-1 inline-block text-xs text-accent hover:underline">{{ __('By class and by fee') }} →</a>
+                    @endif
                 </div>
             @endforeach
-        </div>
 
-        {{-- Drill-down stops at the OHADA group. Below that, the console links
-             out: EdutrustPay does not hold the rows (brief §13). --}}
-        <section class="mb-8 grid gap-6 lg:grid-cols-2">
-            @foreach ([['income', __('Income by OHADA group')], ['expenditure', __('Expenditure by OHADA group')]] as [$section, $heading])
-                <div>
-                    <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $heading }}</h2>
+            {{-- A health facility: its patients, births and deaths, diseases and medicines. --}}
+            @if ($isFacility)
+                @php $ins = $healthMonth?->insuranceTotals(); @endphp
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Outpatient visits') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->outpatients()) : __('doesn\'t send this') }}</p>
+                    @if ($healthMonth?->activity)
+                        <p class="mt-1 text-xs text-ink-muted">{{ __(':admissions admitted · :occupancy beds used', ['admissions' => count_text((int) $healthMonth->count('admissions')), 'occupancy' => $healthMonth->occupancy() !== null ? $healthMonth->occupancy().'%' : '—']) }}</p>
+                        <a href="{{ route('body.institutions.monthly', ['institution' => $institution, 'period' => $period]) }}#patients" class="mt-1 inline-block text-xs text-accent hover:underline">{{ __('Patients, diagnoses, pharmacy') }} →</a>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Deliveries') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->deliveries()) : __('doesn\'t send this') }}</p>
+                    @if ($healthMonth?->caesareanShare() !== null)
+                        <p class="mt-1 text-xs text-ink-muted">{{ __(':share% caesarean', ['share' => $healthMonth->caesareanShare()]) }}</p>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Deaths') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $healthMonth?->activity ? count_text($healthMonth->count('deaths')) : __('doesn\'t send this') }}</p>
+                    @if (($healthMonth?->count('maternal_deaths') ?? 0) > 0)
+                        <p class="mt-1 text-xs font-semibold text-rose-700">{{ trans_choice('{1}1 maternal death|[2,*]:count maternal deaths', $healthMonth->count('maternal_deaths'), ['count' => $healthMonth->count('maternal_deaths')]) }}</p>
+                    @endif
+                </div>
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Diseases and medicines') }}</p>
+                    @if ($healthMonth?->activity || $healthMonth?->pharmacy)
+                        <p class="mt-1 text-sm {{ $healthMonth->notifiable() ? 'font-semibold text-rose-800' : 'text-ink-soft' }}">{{ $healthMonth->notifiable() ? collect($healthMonth->notifiable())->map(fn ($d) => $d['disease'].' ('.$d['cases'].')')->implode(', ') : __('No notifiable disease.') }}</p>
+                        @if ($healthMonth->pharmacy)
+                            <p class="mt-1 text-sm {{ $healthMonth->outOfStock() ? 'text-rose-800' : 'text-ink-soft' }}">{{ $healthMonth->outOfStock() ? __('Out of stock: :drugs', ['drugs' => implode(', ', $healthMonth->outOfStock())]) : __('No essential drug out.') }}</p>
+                        @endif
+                    @else
+                        <p class="mt-1 text-xl font-semibold">{{ __('doesn\'t send this') }}</p>
+                    @endif
+                </div>
+                @if ($seesMoney)
+                <div class="rounded border border-rule bg-surface p-4">
+                    <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Owed by insurers') }}</p>
+                    <p class="mt-1 text-xl font-semibold tabular-nums">{{ $ins ? money_text($ins['outstanding']->value()) : __('doesn\'t send this') }}</p>
+                    @if ($ins && ! $ins['over_90']->isZero())
+                        <p class="mt-1 text-xs text-rose-700">{{ __(':amount of it for over 90 days', ['amount' => money_text($ins['over_90']->value())]) }}</p>
+                    @endif
+                </div>
+                @endif
+            @endif
+        </div>
+    @endif
+
+    {{-- 4. WHAT TO ASK THIS SCHOOL ABOUT. --}}
+    @if ($findingGroups->isNotEmpty())
+        <section class="mb-8">
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('To look into') }}</h2>
+            <div class="space-y-2">
+                @foreach ($findingGroups as $group)
+                    @include('body.partials.finding-compact', ['group' => $group])
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if ($report && $seesMoney)
+        @php $classNames = $institution->accountClassNames(); @endphp
+        {{--
+            5. BY ACCOUNT CLASS.
+
+            The report stops at the OHADA account class. Schools name and use the
+            classes in their own way (one may book tuition under 71, another under
+            70), so no name is invented here: the daybook and budget sheet say what
+            the money actually was.
+        --}}
+        <section class="mb-8">
+            <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('By account class') }}</h2>
+            <p class="mb-3 text-xs text-ink-muted">{{ __('OHADA account classes, as this :one\'s books group them: 70 to 79 are income, 60 to 69 spending. The names are the :one\'s own, from its chart of accounts. For what the money actually was, open the daybook or budget sheet.', institution_words_for($institution->type ?? null)) }}</p>
+            <div class="grid gap-6 lg:grid-cols-2">
+                @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$section, $heading])
+                    @php $sectionTotal = collect($$section)->sum(fn ($m) => (float) $m->value()); @endphp
                     <div class="overflow-hidden rounded border border-rule">
                         <table class="min-w-full divide-y divide-rule text-sm">
+                            <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                                <tr><th class="px-4 py-2 font-semibold" colspan="3">{{ $heading }}</th></tr>
+                            </thead>
                             <tbody class="divide-y divide-rule bg-surface">
                                 @forelse ($$section as $group => $money)
                                     <tr>
-                                        <td class="px-4 py-2 font-mono text-xs text-ink-muted">{{ $group }}</td>
-                                        <td class="px-4 py-2 text-right tabular-nums">{{ number_format((float) $money->value(), 0, '.', ' ') }}</td>
+                                        <td class="px-4 py-2 text-ink-soft">{{ class_label($group, $classNames[$group] ?? null) }}</td>
+                                        <td class="px-4 py-2 text-right tabular-nums">{{ money_text($money->value()) }}</td>
+                                        <td class="w-16 px-4 py-2 text-right text-xs tabular-nums text-ink-muted">{{ $sectionTotal > 0 ? round((float) $money->value() / $sectionTotal * 100).'%' : '' }}</td>
                                     </tr>
                                 @empty
-                                    <tr><td class="px-4 py-3 text-sm italic text-ink-muted">{{ __('Nothing reported in this section.') }}</td></tr>
+                                    <tr><td class="px-4 py-3 text-sm italic text-ink-muted">{{ __('Nothing recorded in :month.', ['month' => period_text($period)]) }}</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
-                </div>
-            @endforeach
+                @endforeach
+            </div>
         </section>
 
-        {{-- Restatements: superseded versions are RETAINED and stay visible.
-             That is the difference between restating and overwriting. --}}
+        {{-- Corrections are kept, never overwritten. Shown only when there were any. --}}
         @if ($versions->count() > 1)
             <section class="mb-8">
-                <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">
-                    {{ __('Versions of :period', ['period' => $period]) }}
-                </h2>
-                <div class="overflow-hidden rounded border border-amber-200">
-                    <table class="min-w-full divide-y divide-amber-200 text-sm">
-                        <thead class="bg-amber-50 text-left text-xs uppercase tracking-wide text-amber-800">
+                <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => period_text($period), 'count' => $versions->count()]) }}</h2>
+                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
+                <div class="overflow-x-auto rounded border border-rule">
+                    <table class="min-w-full divide-y divide-rule text-sm">
+                        <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
-                                <th class="px-4 py-2 font-semibold">{{ __('Sequence') }}</th>
-                                <th class="px-4 py-2 font-semibold">{{ __('Status') }}</th>
-                                <th class="px-4 py-2 font-semibold">{{ __('Generated') }}</th>
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Surplus') }}</th>
-                                <th class="px-4 py-2 font-semibold">{{ __('Standing') }}</th>
+                                <th class="px-4 py-2 font-semibold">{{ __('Version') }}</th>
+                                <th class="px-4 py-2 font-semibold">{{ __('Sent') }}</th>
+                                <th class="px-4 py-2 font-semibold">{{ __('The month was') }}</th>
+                                <th class="px-4 py-2 text-right font-semibold">{{ __('Income less spending') }}</th>
+                                <th class="px-4 py-2 font-semibold"></th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-amber-100 bg-surface">
+                        <tbody class="divide-y divide-rule bg-surface">
                             @foreach ($versions as $version)
                                 <tr>
                                     <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2">{{ $version->status }}</td>
                                     <td class="px-4 py-2 text-ink-muted">{{ $version->generated_at->toDayDateTimeString() }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit ?? '—' }}</td>
-                                    <td class="px-4 py-2">
+                                    <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
+                                    <td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>
+                                    <td class="px-4 py-2 text-xs">
                                         @if ($version->is_current)
-                                            <span class="text-xs font-medium text-emerald-700">{{ __('current') }}</span>
+                                            <span class="font-medium text-emerald-700">{{ __('in use') }}</span>
                                         @else
-                                            <span class="text-xs text-ink-muted">{{ __('superseded, retained') }}</span>
+                                            <span class="text-ink-muted">{{ __('replaced, kept') }}</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -155,11 +305,25 @@
         @endif
     @endif
 
-    {{-- Trend: a step change is a signal. --}}
+    @if ($isFacility && $healthTrend)
+        <section class="mb-8">
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Twelve months') }}</h2>
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                @foreach (['outpatients' => __('Outpatient visits'), 'admissions' => __('Admissions'), 'deliveries' => __('Deliveries'), 'deaths' => __('Deaths')] as $key => $label)
+                    <div class="rounded border border-rule bg-surface p-4">
+                        <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
+                        <x-sparkline :series="$healthTrend[$key]" :label="$label" :width="200" :height="40" />
+                    </div>
+                @endforeach
+            </div>
+            <p class="mt-2 text-xs text-ink-muted">{{ __('A gap is a month it did not send, not a month of zero.') }}</p>
+        </section>
+    @endif
+
+    @if ($seesMoney)
+    {{-- 6. MONTH BY MONTH. A step change is a signal; a missing month is a gap, not a zero. --}}
     <section class="mb-8">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">
-            {{ __('Surplus trend') }}
-        </h2>
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Income less spending, month by month') }}</h2>
         <div class="overflow-x-auto rounded border border-rule bg-surface p-4">
             <div class="flex min-w-max items-end gap-1">
                 @php
@@ -176,59 +340,97 @@
                     <div class="flex w-12 flex-col items-center gap-1">
                         <div class="flex h-20 w-full items-end justify-center">
                             @if ($has)
-                                <div @class([
-                                        'w-6 rounded-t',
-                                        'bg-emerald-400' => $value >= 0,
-                                        'bg-rose-400' => $value < 0,
-                                     ])
+                                <div @class(['w-6 rounded-t', 'bg-emerald-400' => $value >= 0, 'bg-rose-400' => $value < 0])
                                      style="height: {{ $height }}px"
-                                     title="{{ $point->period }}: {{ $point->figure->formatted() }}"></div>
+                                     title="{{ period_text($point->period) }}: {{ $point->figure->formatted() }}"></div>
                             @else
-                                {{-- A month with no report is a GAP, not a zero-height bar
-                                     sitting on the axis. A reader scanning this must not
-                                     mistake silence for a flat month. --}}
                                 <div class="w-6 border-b-2 border-dashed border-rule-strong"
-                                     title="{{ $point->period }}: {{ $point->figure->label() }}"></div>
+                                     title="{{ period_text($point->period) }}: {{ $point->figure->label() }}"></div>
                             @endif
                         </div>
-                        <span class="text-[10px] text-ink-muted">{{ substr($point->period, 2) }}</span>
+                        <span class="text-[10px] text-ink-muted">{{ \Carbon\Carbon::createFromFormat('!Y-m', $point->period)->translatedFormat('M y') }}</span>
                     </div>
                 @endforeach
             </div>
         </div>
+        <p class="mt-2 text-xs text-ink-muted">{{ __('Green is more income than spending, red the reverse. A dashed gap is a month with no figures, not a month of zero.') }}</p>
     </section>
+    @endif
 
-    {{-- The sync log: rejected pushes are as informative as accepted ones. --}}
-    <section>
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">
-            {{ __('Recent activity') }}
-        </h2>
-        <div class="overflow-hidden rounded border border-rule">
-            <table class="min-w-full divide-y divide-rule text-sm">
-                <tbody class="divide-y divide-rule bg-surface">
-                    @forelse ($events as $event)
-                        <tr>
-                            <td class="px-4 py-2 text-xs text-ink-muted">{{ $event->created_at?->diffForHumans() }}</td>
-                            <td class="px-4 py-2">
-                                <span @class([
-                                    'rounded px-1.5 py-0.5 text-[11px] font-medium',
-                                    'bg-emerald-100 text-emerald-800' => $event->type === 'received',
-                                    'bg-rose-100 text-rose-800' => $event->type === 'rejected',
-                                    'bg-amber-100 text-amber-800' => $event->type === 'restated',
-                                    'bg-surface-sunk text-ink-soft' => in_array($event->type, ['heartbeat', 'stale', 'recovered']),
-                                ])>{{ $event->type }}</span>
-                            </td>
-                            <td class="px-4 py-2 text-ink-soft">{{ $event->summary }}</td>
-                        </tr>
-                    @empty
-                        <tr><td class="px-4 py-3 text-sm italic text-ink-muted">{{ __('Nothing recorded yet.') }}</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
+    {{-- NOTES. Visits, calls and meetings, dated and signed, so the next person knows what was already asked. --}}
+    <section id="notes" class="mb-8 scroll-mt-4">
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Notes on this :one', institution_words_for($institution->type ?? null)) }}</h2>
+        <div class="grid gap-4 lg:grid-cols-3">
+            <div class="lg:col-span-2">
+                @if ($notes->isEmpty())
+                    <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">{{ __('No notes yet. Record your visits and calls here, so everyone sees what was already asked.') }}</p>
+                @else
+                    <ul class="divide-y divide-rule rounded border border-rule bg-surface">
+                        @foreach ($notes as $note)
+                            <li class="px-4 py-3 text-sm">
+                                <p class="text-xs text-ink-muted">
+                                    <span class="font-semibold text-ink">{{ $note->noted_on->translatedFormat('j M Y') }}</span>
+                                    · {{ $note->kindLabel() }} · {{ $note->author?->name ?? __('someone') }}
+                                </p>
+                                <p class="mt-1 whitespace-pre-line text-ink-soft">{{ $note->body }}</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </div>
+            @can('institution.note')
+                @unless (\App\Support\BodyContext::isImpersonating())
+                    <form method="POST" action="{{ route('body.institutions.notes.store', $institution) }}" class="no-print space-y-3 rounded border border-rule bg-surface p-4 text-sm">
+                        @csrf
+                        <p class="font-medium text-ink">{{ __('Add a note') }}</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="note-kind" class="block text-xs text-ink-muted">{{ __('What it was') }}</label>
+                                <select id="note-kind" name="kind" class="mt-1 w-full rounded border border-rule-strong bg-surface py-1.5 text-sm">
+                                    @foreach (\App\Models\InstitutionNote::KINDS as $key => $label)
+                                        <option value="{{ $key }}" @selected(old('kind', 'visit') === $key)>{{ __($label) }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div>
+                                <label for="note-date" class="block text-xs text-ink-muted">{{ __('When') }}</label>
+                                <input id="note-date" type="date" name="noted_on" value="{{ old('noted_on', now()->toDateString()) }}" max="{{ now()->toDateString() }}" class="mt-1 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="note-body" class="block text-xs text-ink-muted">{{ __('What happened, and what was agreed') }}</label>
+                            <textarea id="note-body" name="body" rows="4" required minlength="3" class="mt-1 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">{{ old('body') }}</textarea>
+                            @error('body')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                        </div>
+                        <button type="submit" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Save note') }}</button>
+                        <p class="text-xs text-ink-muted">{{ __('Notes are kept with your name and never deleted.') }}</p>
+                    </form>
+                @endunless
+            @endcan
         </div>
     </section>
 
-    <section class="mt-8">
+    {{-- 7. WHAT HAS ARRIVED FROM THIS SCHOOL. Refusals matter as much as arrivals. --}}
+    <section class="mb-8">
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Recently from this :one', institution_words_for($institution->type ?? null)) }}</h2>
+        {{-- A list, not a table: on a phone the time and badge sit above the sentence instead of squeezing it. --}}
+        <ul class="divide-y divide-rule rounded border border-rule bg-surface text-sm">
+            @forelse ($events as $event)
+                @php [$eventLabel, $eventClass] = $eventNames[$event->type] ?? [ucfirst($event->type), 'bg-surface-sunk text-ink-soft']; @endphp
+                <li class="flex flex-col gap-1 px-4 py-2 sm:flex-row sm:items-baseline sm:gap-4">
+                    <div class="flex shrink-0 items-baseline gap-3 sm:w-52">
+                        <span class="whitespace-nowrap text-xs text-ink-muted sm:w-24" title="{{ $event->created_at?->toDayDateTimeString() }}">{{ $event->created_at?->diffForHumans() }}</span>
+                        <span class="whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium {{ $eventClass }}">{{ $eventLabel }}</span>
+                    </div>
+                    <p class="text-ink-soft">{{ $event->summary }}</p>
+                </li>
+            @empty
+                <li class="px-4 py-3 text-sm italic text-ink-muted">{{ __('Nothing recorded yet.') }}</li>
+            @endforelse
+        </ul>
+    </section>
+
+    <section>
         <x-drill-through :links="$drillThrough" :institution="$institution" :period="$period" />
     </section>
 

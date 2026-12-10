@@ -17,9 +17,7 @@ use Illuminate\Support\Str;
  * should have to make on the day they go live.
  *
  * The password is NOT 'password'. It comes from config('platform.operator'),
- * or is generated and printed once. Read through config rather than env()
- * directly, because this console runs with its configuration CACHED and a
- * stray env() call would then silently return null - see config/platform.php.
+ * or is generated and printed once.
  * A seeded default credential on a system holding
  * an archdiocese's consolidated finances is the kind of thing that survives
  * unnoticed into production for years.
@@ -29,6 +27,15 @@ class PlatformSeeder extends Seeder
     public function run(): void
     {
         $this->call(RolesAndPermissionsSeeder::class);
+
+        // Installed through `edutrustpay:install`, the operator made their own
+        // account on the setup page. Seeding again must not add a second one
+        // with a default email and a printed password.
+        if (User::where('role', 'super_admin')->exists()) {
+            $this->command?->info('An operator account already exists; none added.');
+
+            return;
+        }
 
         $email = config('platform.operator.email');
         $existing = User::where('email', $email)->first();

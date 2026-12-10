@@ -94,7 +94,7 @@ class VerifyInstitutionSignature
          */
         if (! $credential
             || ! $credential->institution
-            || ! Signer::verifyRaw($request->getContent(), $timestamp, $signature, $credential->secret())) {
+            || ! Signer::verifyRaw($this->signed($request), $timestamp, $signature, $credential->secret())) {
             $this->recordRejection($credential, $request);
 
             return $this->deny('invalid_signature', 'Key id or signature is not valid.');
@@ -131,7 +131,7 @@ class VerifyInstitutionSignature
             $credential->institution_id,
             SyncEvent::REJECTED,
             null,
-            'Signature verification failed.',
+            \App\Support\EventText::badSignature(),
             ['key_id' => $credential->key_id, 'path' => $request->path()]
         );
     }
@@ -145,5 +145,17 @@ class VerifyInstitutionSignature
             // out of date even on a failed request (brief §8).
             'contract_version' => ContractVersion::CURRENT,
         ], 401);
+    }
+
+    /**
+     * What the client signed: the raw body, or for a GET, which has none, the
+     * method and path ("GET /api/v1/indicators"), so a captured request cannot be
+     * replayed against another path. See EdutrustPay\Contract\Indicators.
+     */
+    private function signed(Request $request): string
+    {
+        return $request->isMethod('GET')
+            ? \EdutrustPay\Contract\Indicators::signedTarget('GET', '/'.ltrim($request->path(), '/'))
+            : $request->getContent();
     }
 }

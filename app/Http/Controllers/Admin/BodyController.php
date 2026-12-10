@@ -53,6 +53,11 @@ class BodyController extends Controller
     {
         $data = $this->withCrest($request, $request->validated());
 
+        // A top-level body gets its own address from its name unless one was given.
+        if (\App\Support\BodyHost::enabled() && empty($data['subdomain']) && empty($data['parent_body_id'])) {
+            $data['subdomain'] = \App\Support\BodyHost::suggest(filled($data['slug'] ?? null) ? $data['slug'] : $data['name']);
+        }
+
         $body = $this->bodies->create($data + ['is_active' => $request->boolean('is_active', true)]);
 
         return redirect()

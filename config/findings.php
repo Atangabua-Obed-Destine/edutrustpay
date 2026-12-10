@@ -14,6 +14,8 @@ return [
     |
     | Severity ordering drives the console's landing page, which is ordered by
     | what needs attention rather than by what is easy to render (brief §10).
+    | Each rule works out its own severity from the facts. Setting 'severity' on
+    | a rule here overrides that for every case, so do it only deliberately.
     |
     */
 
@@ -32,7 +34,6 @@ return [
          */
         'not_reporting' => [
             'enabled' => true,
-            'severity' => 'high',
             'days' => 35,
         ],
 
@@ -46,7 +47,11 @@ return [
          */
         'final_restated' => [
             'enabled' => true,
-            'severity' => 'critical',
+            // Severity is set by the rule: critical for a month declared final,
+            // high or medium for a provisional month changed late.
+            // A provisional month whose ledger changes this long after it ended
+            // is raised too, because some schools never close their periods.
+            'late_after_days' => 30,
         ],
 
         /*
@@ -55,7 +60,6 @@ return [
          */
         'unbalanced_ledger' => [
             'enabled' => true,
-            'severity' => 'critical',
         ],
 
         /*
@@ -68,7 +72,6 @@ return [
          */
         'backdated_entries' => [
             'enabled' => true,
-            'severity' => 'high',
             'threshold' => 1,
         ],
 
@@ -79,7 +82,6 @@ return [
          */
         'unposted_backlog' => [
             'enabled' => true,
-            'severity' => 'medium',
             'threshold' => 10,
         ],
 
@@ -88,14 +90,12 @@ return [
          * Catches fraud models C and D — cash never entered, and students who
          * attend but were never enrolled.
          *
-         * Only trustworthy once the body pushes fee templates down and the
-         * institution reports enrolment against them; until then expected_fees
-         * is a figure the institution chose, and comparing it to collected
-         * proves nothing. 0.70 is a starting point, not a finding of fact.
+         * expected_fees is a figure the institution chose, so comparing it to
+         * collected proves nothing by itself. 0.70 is a starting point, not a
+         * finding of fact.
          */
         'collection_gap' => [
             'enabled' => true,
-            'severity' => 'high',
             'min_collection_rate' => '0.70',
         ],
 
@@ -115,11 +115,57 @@ return [
          */
         'cash_share_high' => [
             'enabled' => true,
-            'severity' => 'high',
             'threshold' => '0.80',
             // Also fire below the threshold when the share is rising steadily,
             // because the trend is the earlier signal.
             'rise_over_months' => '0.15',
+        ],
+
+        /*
+         * Health facilities (contract 1.5). The first two are about patients and
+         * are always raised: a notifiable disease must reach the district, and
+         * every maternal death calls for a review. The rest are about money and
+         * stock, with thresholds a health director can tune.
+         */
+        'notifiable_disease' => ['enabled' => true],
+        'maternal_death' => ['enabled' => true],
+        'cash_shortfall' => [
+            'enabled' => true,
+            // Raise every shortfall by default; set a floor to ignore small change.
+            'min_amount' => '0',
+        ],
+        'essential_stockout' => [
+            'enabled' => true,
+            'min_items' => 1,
+        ],
+        'expired_stock' => [
+            'enabled' => true,
+            // Expired write-offs as a share of the stock held.
+            'share' => '0.02',
+        ],
+        'insurer_arrears' => [
+            'enabled' => true,
+            // Over-90-day debt as a share of what insurers owe, and a floor.
+            'share' => '0.25',
+            'min_amount' => '100000',
+        ],
+        'voided_receipts' => [
+            'enabled' => true,
+            'share_of_income' => '0.02',
+            'min_count' => 5,
+            // Used only when the facility does not send its ledger.
+            'count_without_ledger' => 20,
+        ],
+        'caesarean_rate' => [
+            'enabled' => true,
+            'share' => '0.30',
+            'min_deliveries' => 20,
+        ],
+        'after_hours_files' => [
+            'enabled' => true,
+            'min_files' => 10,
+            // Raised when the month is this many times the usual.
+            'rise_factor' => '2',
         ],
 
     ],

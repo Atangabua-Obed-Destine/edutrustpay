@@ -17,7 +17,7 @@ declare(strict_types=1);
  * (unbalanced ledger, ageing that does not sum) that a schema cannot express.
  */
 
-foreach (['ContractVersion', 'Capability'] as $class) {
+foreach (['ContractVersion', 'Capability', 'Exceptions/ContractException', 'Exceptions/InvalidAmountException', 'Exceptions/CapabilityMismatchException', 'Money', 'Canonical', 'Validator', 'PayloadBuilder', 'Indicators'] as $class) {
     require __DIR__.'/../src/'.$class.'.php';
 }
 
@@ -82,6 +82,13 @@ $financial = [
     'properties' => [
         'income_by_group' => $groupMap,
         'expenditure_by_group' => $groupMap,
+        'group_names' => [
+            'type' => 'object',
+            'description' => 'Since 1.2. The institution\'s own name for each of its income and spending groups, from its own chart of accounts, whether or not the group has an amount this month: closed months are never filed again, so this is how earlier months get their names. Optional: absent means unnamed.',
+            'propertyNames' => ['pattern' => '^[0-9]{2}$'],
+            'patternProperties' => ['^[0-9]{2}$' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120]],
+            'additionalProperties' => false,
+        ],
         'surplus_deficit' => $money,
         'cash' => [
             'type' => 'object',
@@ -127,6 +134,44 @@ $financial = [
                 'statement_ref' => ['type' => 'string', 'minLength' => 1],
             ],
         ],
+        'insurance' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['insurers'],
+            'description' => 'Since 1.5. Claims on insurers, one row per insurer. Outstanding is at month end and its ages add up to it.',
+            'properties' => [
+                'insurers' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['name', 'billed', 'submitted', 'paid', 'refused', 'outstanding', 'ageing'],
+                        'properties' => [
+                            'name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 120],
+                            'billed' => $money,
+                            'submitted' => $money,
+                            'paid' => $money,
+                            'refused' => $money,
+                            'outstanding' => $money,
+                            'ageing' => $ageing,
+                        ],
+                    ],
+                ],
+            ],
+        ],
+    ],
+];
+
+/** A class, session, name, number, department or post. */
+$text = ['type' => 'string', 'minLength' => 1, 'maxLength' => 120];
+$textOrNull = ['type' => ['string', 'null'], 'minLength' => 1, 'maxLength' => 120, 'description' => 'null when the school has not recorded it.'];
+$staffCount = [
+    'type' => 'array',
+    'items' => [
+        'type' => 'object',
+        'additionalProperties' => false,
+        'required' => ['name', 'staff'],
+        'properties' => ['name' => $textOrNull, 'staff' => ['type' => 'integer', 'minimum' => 0]],
     ],
 ];
 
@@ -140,9 +185,254 @@ $operational = [
         ]),
         'collected' => $money,
         'collection_rate' => $rate,
+        'fees_charged' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['session', 'rows'],
+            'description' => 'What is actually being charged, per class and fee. No student is named.',
+            'properties' => [
+                'session' => ['type' => 'string', 'minLength' => 1],
+                'rows' => [
+                    'type' => 'array',
+                    'minItems' => 1,
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['level', 'category', 'amount', 'students'],
+                        'properties' => [
+                            'level' => ['type' => 'string', 'minLength' => 1],
+                            'category' => ['type' => 'string', 'minLength' => 1],
+                            'amount' => $money,
+                            'students' => ['type' => 'integer', 'minimum' => 0],
+                        ],
+                    ],
+                ],
+            ],
+        ],
         'cash_share' => array_merge($rate, [
             'description' => 'Proportion taken as physical cash. The exposure measure for interception.',
         ]),
+        'students' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['session', 'total', 'by_class'],
+            'description' => 'Since 1.3. How many students the institution has in the session the month falls in, class by class. No student is named.',
+            'properties' => [
+                'session' => $text,
+                'total' => ['type' => 'integer', 'minimum' => 0],
+                'by_class' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['level', 'students'],
+                        'properties' => [
+                            'level' => $text,
+                            'students' => ['type' => 'integer', 'minimum' => 0],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        'staff' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['total', 'by_department', 'by_designation', 'people'],
+            'description' => 'Since 1.3. The staff on the books at the end of the month: number, name, department and post. Never pay.',
+            'properties' => [
+                'total' => ['type' => 'integer', 'minimum' => 0],
+                'by_department' => $staffCount,
+                'by_designation' => $staffCount,
+                'people' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['name', 'number', 'department', 'designation'],
+                        'properties' => [
+                            'name' => $text,
+                            'number' => $textOrNull,
+                            'department' => $textOrNull,
+                            'designation' => $textOrNull,
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        'health_activity' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => array_merge(\EdutrustPay\Contract\PayloadBuilder::HEALTH_COUNTS, ['top_diagnoses', 'notifiable']),
+            'description' => 'Since 1.5. A health facility\'s month of patients, counts only. beds is beds in service at month end; bed_days the nights patients spent in them. No patient is named.',
+            'properties' => array_merge(
+                array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::HEALTH_COUNTS, ['type' => 'integer', 'minimum' => 0]),
+                [
+                    'top_diagnoses' => [
+                        'type' => 'array',
+                        'maxItems' => 10,
+                        'description' => 'Up to ten diagnoses by ICD-10 code. A count under 5 is sent as fewer_than_5 with cases null, never as the number.',
+                        'items' => [
+                            'type' => 'object',
+                            'additionalProperties' => false,
+                            'required' => ['code', 'name', 'cases', 'fewer_than_5'],
+                            'properties' => [
+                                'code' => ['type' => 'string', 'pattern' => '^[A-Z][0-9]{2}(\\.[0-9A-Z]{1,4})?$'],
+                                'name' => $text,
+                                'cases' => ['type' => ['integer', 'null'], 'minimum' => 5],
+                                'fewer_than_5' => ['type' => 'boolean'],
+                            ],
+                        ],
+                    ],
+                    'notifiable' => [
+                        'type' => 'array',
+                        'description' => 'Every notifiable disease seen in the month, with its exact number of cases.',
+                        'items' => [
+                            'type' => 'object',
+                            'additionalProperties' => false,
+                            'required' => ['disease', 'cases'],
+                            'properties' => ['disease' => $text, 'cases' => ['type' => 'integer', 'minimum' => 1]],
+                        ],
+                    ],
+                ]
+            ),
+        ],
+        'daily' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['parts', 'days'],
+            'description' => 'Since 1.10. The month day by day: only days of this month that have ENDED, in order, each once. Every day carries exactly the parts named: money (money_in, money_out), patients (the counts below and notifiable diseases, exactly), stock (essential drugs out at the close of the day). A day left out was not sent; a day of zeros had nothing.',
+            'properties' => [
+                'parts' => ['type' => 'array', 'minItems' => 1, 'uniqueItems' => true, 'items' => ['enum' => \EdutrustPay\Contract\PayloadBuilder::DAILY_PARTS]],
+                'days' => [
+                    'type' => 'array',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['date'],
+                        'properties' => array_merge(
+                            ['date' => ['type' => 'string', 'pattern' => '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'], 'money_in' => $money, 'money_out' => $money],
+                            array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::DAILY_PATIENT_COUNTS, ['type' => 'integer', 'minimum' => 0]),
+                            [
+                                'notifiable' => [
+                                    'type' => 'array',
+                                    'items' => [
+                                        'type' => 'object',
+                                        'additionalProperties' => false,
+                                        'required' => ['disease', 'cases'],
+                                        'properties' => ['disease' => $text, 'cases' => ['type' => 'integer', 'minimum' => 1]],
+                                    ],
+                                ],
+                                'out_of_stock' => ['type' => 'array', 'items' => $text],
+                            ]
+                        ),
+                    ],
+                ],
+            ],
+        ],
+        'pharmacy' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['stock_value', 'expired', 'expiring_90_days', 'adjustment_losses', 'out_of_stock'],
+            'description' => 'Since 1.5. The pharmacy at month end. out_of_stock names the essential drugs with none left.',
+            'properties' => [
+                'stock_value' => $money,
+                'expired' => $money,
+                'expiring_90_days' => $money,
+                'adjustment_losses' => $money,
+                'out_of_stock' => ['type' => 'array', 'items' => $text],
+            ],
+        ],
+        'indicators' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['catalogue_version', 'datasets'],
+            'description' => 'Since 1.6. Values of the indicators the body assigned, dataset by dataset, against the catalogue version they were filled with. Missing is null with a reason, never zero. A breakdown has every cell of one disaggregation and adds up to the value. Since 1.7: custom breakdowns, option values, and quarterly lines sent only in a quarter\'s last month.',
+            'properties' => [
+                'catalogue_version' => ['type' => 'string', 'pattern' => '^sha256:[0-9a-f]{64}$'],
+                'datasets' => [
+                    'type' => 'object',
+                    'additionalProperties' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['status', 'values'],
+                        'properties' => [
+                            'status' => ['enum' => ['complete', 'partial']],
+                            'values' => [
+                                'type' => 'object',
+                                'additionalProperties' => [
+                                    'type' => 'object',
+                                    'additionalProperties' => false,
+                                    'required' => ['value', 'by', 'reason', 'source'],
+                                    'properties' => [
+                                        'value' => ['oneOf' => [['type' => 'integer', 'minimum' => 0], ['type' => 'string', 'pattern' => '^(0|[1-9][0-9]*)(\\.[0-9]{1,6})?$'], ['type' => 'string', 'pattern' => '^[a-z][a-z0-9_]{0,31}$', 'description' => 'Since 1.7: an option code.'], ['type' => 'null']]],
+                                        'by' => ['type' => ['object', 'null'], 'description' => 'Keys: m|f|x, lt1|1_4|5_14|15_24|25_59|60p|unknown, or both as m.lt1. Since 1.7 also the indicator\'s own cells (sex.age_group.pregnancy, such as f.15_24y.p), as its catalogue lists them.'],
+                                        'reason' => ['enum' => [null, 'not_recorded', 'not_applicable']],
+                                        'source' => ['enum' => ['auto', 'manual']],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+        ],
+        'health_controls' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['cash_shortfalls', 'voided_receipts', 'discounts', 'unpaid_emergencies', 'after_hours_files'],
+            'description' => 'Since 1.5. Cash and billing controls of a health facility for the month.',
+            'properties' => array_merge(
+                array_fill_keys(\EdutrustPay\Contract\PayloadBuilder::HEALTH_CONTROL_PAIRS, [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'required' => ['count', 'value'],
+                    'properties' => ['count' => ['type' => 'integer', 'minimum' => 0], 'value' => $money],
+                ]),
+                ['after_hours_files' => ['type' => 'integer', 'minimum' => 0]]
+            ),
+        ],
+        'fees' => [
+            'type' => 'object',
+            'additionalProperties' => false,
+            'required' => ['session', 'expected', 'collected', 'owed', 'overpaid', 'students', 'rows'],
+            'description' => 'Since 1.4. The fee position for the academic year the month falls in, as at the end of the month. Owed and overpaid are worked out fee by fee before summing; on every row and in total, expected - collected = owed - overpaid. No student is named.',
+            'properties' => [
+                'session' => $text,
+                'expected' => array_merge($money, ['description' => 'Billed for the year by month end, net of discounts and fines.']),
+                'collected' => array_merge($money, ['description' => 'Paid against those fees by month end.']),
+                'owed' => array_merge($money, ['description' => 'Still to pay, fee by fee.']),
+                'overpaid' => array_merge($money, ['description' => 'Paid beyond a fee, fee by fee.']),
+                'students' => [
+                    'type' => 'object',
+                    'additionalProperties' => false,
+                    'required' => ['paid', 'part_paid', 'not_paid', 'not_charged'],
+                    'description' => 'Students, not fees: owes nothing for the year; has paid some; owes and has paid nothing; enrolled with no fee at all.',
+                    'properties' => [
+                        'paid' => ['type' => 'integer', 'minimum' => 0],
+                        'part_paid' => ['type' => 'integer', 'minimum' => 0],
+                        'not_paid' => ['type' => 'integer', 'minimum' => 0],
+                        'not_charged' => ['type' => 'integer', 'minimum' => 0],
+                    ],
+                ],
+                'rows' => [
+                    'type' => 'array',
+                    'description' => 'One row per class and fee, the same class names as students and fees_charged.',
+                    'items' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'required' => ['level', 'category', 'expected', 'collected', 'owed', 'overpaid'],
+                        'properties' => [
+                            'level' => $text,
+                            'category' => $text,
+                            'expected' => $money,
+                            'collected' => $money,
+                            'owed' => $money,
+                            'overpaid' => $money,
+                        ],
+                    ],
+                ],
+            ],
+        ],
     ],
 ];
 

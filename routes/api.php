@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\ContractController;
 use App\Http\Controllers\Api\CredentialController;
 use App\Http\Controllers\Api\HeartbeatController;
+use App\Http\Controllers\Api\BudgetSheetController;
+use App\Http\Controllers\Api\DaybookController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Middleware\VerifyInstitutionSignature;
 use Illuminate\Support\Facades\Route;
@@ -32,6 +34,11 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware([VerifyInstitutionSignature::class, 'throttle:ingest'])->group(function () {
 
         Route::post('reports', [ReportController::class, 'store'])->name('reports.store');
+
+        // The indicators assigned to the calling institution (contract 1.6).
+        Route::get('indicators', [\App\Http\Controllers\Api\IndicatorCatalogueController::class, 'show'])->name('indicators.show');
+        Route::post('daybook', [DaybookController::class, 'store'])->name('daybook.store');
+        Route::post('budget-sheet', [BudgetSheetController::class, 'store'])->name('budget-sheet.store');
 
         // Liveness when there is nothing to report. Without this, a quiet month
         // and a stopped server are indistinguishable.

@@ -1,13 +1,19 @@
 @extends('layouts.console')
 
 @section('title', $finding->title)
-@section('subtitle', $finding->institution->name . ($finding->period ? ' · ' . $finding->period : ''))
+@section('subtitle', $finding->institution->name . ($finding->period ? ' · ' . period_text($finding->period) : ''))
+
+@section('header-actions')
+    <x-print-button />
+@endsection
 
 @section('content')
 
+    <x-breadcrumb :items="[__('To look into') => route('body.findings.index'), $finding->institution->name => route('body.findings.index', ['institution' => $finding->institution->uuid]), __('This item') => null]" />
+
     <div class="grid gap-6 lg:grid-cols-3">
         <div class="lg:col-span-2 space-y-6">
-            @include('body.partials.finding-row', ['finding' => $finding])
+            @include('body.partials.finding-row', ['finding' => $finding, 'hideAnswer' => true])
 
             {{-- The figures behind it, frozen at the moment it fired. A restated
                  period rewrites the numbers underneath; the finding must still
@@ -18,18 +24,19 @@
                         {{ __('The figures behind it') }}
                     </h2>
                     <dl class="grid gap-2 sm:grid-cols-2">
-                        @foreach ($finding->figures as $key => $value)
-                            <div class="rounded border border-rule px-3 py-2">
-                                <dt class="text-xs uppercase tracking-wide text-ink-muted">{{ str_replace('_', ' ', $key) }}</dt>
-                                <dd class="font-medium tabular-nums">{{ is_scalar($value) ? $value : json_encode($value) }}</dd>
+                        @foreach ($finding->figureLines() as $label => $value)
+                            <div class="min-w-0 rounded border border-rule px-3 py-2">
+                                <dt class="text-xs text-ink-muted">{{ $label }}</dt>
+                                <dd class="min-w-0 break-words font-medium tabular-nums">{{ $value }}</dd>
                             </div>
                         @endforeach
                     </dl>
+                    <p class="mt-3 text-xs text-ink-muted">{{ __('As they stood when this was noticed. They are kept as they were even if the :one sends the month again.', institution_words()) }}</p>
                 </div>
             @endif
 
             @if ($finding->periodReport)
-                <a href="{{ route('body.institutions.show', ['institution' => $finding->institution, 'period' => $finding->period]) }}"
+                <a href="{{ $finding->period ? route('body.institutions.monthly', [$finding->institution, $finding->period]) : route('body.institutions.show', $finding->institution) }}"
                    class="inline-block text-sm text-ink-soft underline">
                     {{ __('Open the report this came from') }}
                 </a>
@@ -43,7 +50,8 @@
                           class="space-y-3 rounded border border-rule bg-surface p-4">
                         @csrf
 
-                        <h2 class="text-sm font-semibold text-ink">{{ __('Answer this finding') }}</h2>
+                        <h2 class="text-sm font-semibold text-ink">{{ __('Answer this') }}</h2>
+                        <p class="text-xs text-ink-muted">{{ __('Once you know what happened, record it here. It stays on record with your name.') }}</p>
 
                         {{-- No "dismiss". A finding is answered, never made to
                              disappear — and the name of whoever answered it stays. --}}
@@ -51,8 +59,8 @@
                             <label for="status" class="block text-sm text-ink-soft">{{ __('Outcome') }}</label>
                             <select name="status" id="status" required
                                     class="mt-1 w-full rounded border-rule-strong bg-surface py-1.5 text-sm">
-                                <option value="{{ \App\Models\Finding::EXPLAINED }}">{{ __('Explained — there is a reason') }}</option>
-                                <option value="{{ \App\Models\Finding::ACCEPTED }}">{{ __('Accepted — we will live with it') }}</option>
+                                <option value="{{ \App\Models\Finding::EXPLAINED }}">{{ __('Explained: there is a good reason') }}</option>
+                                <option value="{{ \App\Models\Finding::ACCEPTED }}">{{ __('Accepted: noted, no further action needed') }}</option>
                             </select>
                         </div>
 
@@ -73,7 +81,7 @@
                     </form>
                 @else
                     <p class="rounded border border-rule bg-surface p-4 text-sm text-ink-muted">
-                        {{ __('You can see this finding but not answer it. Answering belongs to the people accountable for the money.') }}
+                        {{ __('You can read this but not answer it. Answering belongs to the people accountable for the money.') }}
                     </p>
                 @endcan
             @else
@@ -81,7 +89,7 @@
                     <h2 class="text-sm font-semibold text-ink">{{ __(ucfirst($finding->status)) }}</h2>
                     <p class="mt-2 text-sm text-ink-soft">{{ $finding->resolution_note }}</p>
                     <p class="mt-2 text-xs text-ink-muted">
-                        {{ $finding->resolver?->name ?? __('Unknown') }} · {{ $finding->resolved_at?->toDayDateTimeString() }}
+                        {{ $finding->resolver?->name ?? __('the console itself') }} · {{ $finding->resolved_at?->toDayDateTimeString() }}
                     </p>
                 </div>
             @endif

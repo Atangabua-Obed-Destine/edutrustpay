@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Models\InstitutionCredential;
 use App\Models\PeriodReport;
 use App\Models\SyncEvent;
+use App\Support\EventText;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Validator;
@@ -82,6 +83,11 @@ class ReportController extends Controller
             return $this->reject($institution, 'invalid_payload', $result['errors']);
         }
 
+        // Indicators are checked against the very catalogue they were filled with.
+        if ($indicatorErrors = app(\App\Services\IndicatorService::class)->errorsIn($payload)) {
+            return $this->reject($institution, 'invalid_indicators', $indicatorErrors);
+        }
+
         $period = (string) $payload['period'];
         $sequence = (int) $payload['sequence'];
         $hash = hash('sha256', $raw);
@@ -93,7 +99,7 @@ class ReportController extends Controller
             ->first();
 
         if ($existing) {
-            return $this->handleResend($existing, $institution, $period, $sequence, $hash);
+            return $this->handleResend($existing, $institution, $period, $sequence, $hash, $raw);
         }
 
         $report = PeriodReport::withoutBodyScope()->create([
@@ -120,7 +126,7 @@ class ReportController extends Controller
             $institution->id,
             SyncEvent::RECEIVED,
             $period,
-            sprintf('Report received for %s (sequence %d, %s).', $period, $sequence, $payload['status']),
+            EventText::report($period, $sequence, $payload['status']),
             [
                 'warnings' => array_column($result['warnings'], 'code'),
                 // Not an error: the signature is verified over raw bytes, so a
@@ -164,9 +170,17 @@ class ReportController extends Controller
         Institution $institution,
         string $period,
         int $sequence,
-        string $hash
+        string $hash,
+        string $raw
     ): JsonResponse {
-        if ($existing->payload_hash === $hash) {
+        /*
+         * Same figures with a fresher generated_at is still a resend. A school
+         * whose outbox was lost rebuilds its months with new timestamps, and
+         * calling that a conflict would force a restatement of nothing.
+         */
+        $sameFigures = fn (string $json) => array_diff_key(json_decode($json, true) ?: [], ['generated_at' => 1]);
+
+        if ($existing->payload_hash === $hash || $sameFigures($existing->payload) == $sameFigures($raw)) {
             return response()->json([
                 'status' => 'duplicate',
                 'message' => 'This report was already received. Nothing was changed.',
@@ -181,17 +195,19 @@ class ReportController extends Controller
             $institution->id,
             SyncEvent::REJECTED,
             $period,
-            sprintf(
-                'Different figures resent for %s at the same sequence (%d). The original was kept.',
-                $period,
-                $sequence
-            ),
+            EventText::sameVersionConflict($period, $sequence),
             ['existing_report_id' => $existing->id, 'existing_hash' => $existing->payload_hash, 'offered_hash' => $hash],
             $existing->id
         );
 
         return response()->json([
             'error' => 'sequence_conflict',
+            // So the client can file its correction at the next sequence itself
+            // rather than failing silently in an outbox nobody reads.
+            'current_sequence' => (int) PeriodReport::withoutBodyScope()
+                ->where('institution_id', $institution->id)
+                ->where('period', $period)
+                ->max('sequence'),
             'message' => sprintf(
                 'Period %s sequence %d was already received with different figures. To correct a period, '
                 .'increment the sequence so the change is recorded as a restatement — figures must never '
@@ -212,8 +228,8 @@ class ReportController extends Controller
             $institution->id,
             SyncEvent::REJECTED,
             null,
-            'Report rejected: '.$code,
-            ['errors' => $errors]
+            EventText::refused('report', $code),
+            ['code' => $code, 'errors' => $errors]
         );
 
         return response()->json([

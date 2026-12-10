@@ -16,22 +16,28 @@ class FindingController extends Controller
     {
         $status = $request->query('status', Finding::OPEN);
 
+        // One school's items, when asked: the body scope already limits the choice to this body.
+        $institutions = \App\Models\Institution::query()->orderBy('name')->get(['id', 'uuid', 'name']);
+        $school = $institutions->firstWhere('uuid', (string) $request->query('institution'));
+
         $findings = Finding::query()
             ->with('institution', 'resolver')
             ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->when($school, fn ($q) => $q->where('institution_id', $school->id))
             ->bySeverity()
-            ->paginate(25)
+            ->paginate(200)
             ->withQueryString();
 
         return view('body.findings.index', [
             'findings' => $findings,
+            'groups' => Finding::grouped($findings->getCollection()),
             'status' => $status,
-            'openFindingCount' => Finding::query()->open()->count(),
-            'counts' => [
-                Finding::OPEN => Finding::query()->where('status', Finding::OPEN)->count(),
-                Finding::EXPLAINED => Finding::query()->where('status', Finding::EXPLAINED)->count(),
-                Finding::ACCEPTED => Finding::query()->where('status', Finding::ACCEPTED)->count(),
-            ],
+            'institutions' => $institutions,
+            'school' => $school,
+            'openFindingCount' => Finding::grouped(Finding::query()->open()->with('institution')->get())->count(),
+            'counts' => collect([Finding::OPEN, Finding::EXPLAINED, Finding::ACCEPTED])->mapWithKeys(fn (string $s) => [
+                $s => Finding::grouped(Finding::query()->where('status', $s)->when($school, fn ($q) => $q->where('institution_id', $school->id))->with('institution')->get())->count(),
+            ])->all(),
         ]);
     }
 

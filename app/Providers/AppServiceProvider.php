@@ -26,6 +26,10 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->registerAuthorization();
         $this->registerRateLimiters();
+
+        // A dataset handed down from a body above is found here and then checked
+        // in the controller; the body scope alone would hide it from the body below.
+        \Illuminate\Support\Facades\Route::bind('dataset', fn ($value) => \App\Models\IndicatorDataset::withoutGlobalScopes()->findOrFail((int) $value));
     }
 
     /**

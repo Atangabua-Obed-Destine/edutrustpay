@@ -44,6 +44,13 @@
                     </datalist>
                 </x-field>
 
+                <x-field name="sector" :label="__('What it manages')" class="sm:col-span-2"
+                         :hint="__('Decides its whole console: its menu, overview, words, and which institutions it may hold. A body over both works in separate Schools and Health panels, never mixed. Inside another body, leave empty to inherit.')">
+                    <x-select name="sector" :selected="$body->sector ?? ($body->exists && ! $body->parent_body_id ? \App\Support\Sector::inferred($body) : null)"
+                              :placeholder="__('— same as the body it sits inside —')"
+                              :options="\App\Support\Sector::options()" />
+                </x-field>
+
                 <x-field name="parent_body_id" :label="__('Sits inside')"
                          :hint="__('Leave empty for a top-level body. A deanery sees its own institutions; the body above it sees everything beneath.')">
                     <x-select name="parent_body_id" :selected="$body->parent_body_id"
@@ -60,6 +67,37 @@
                               class="w-full rounded border border-rule-strong px-3 py-2 text-sm">{{ old('description', $body->description) }}</textarea>
                 </x-field>
             </div>
+        </x-card>
+
+        <x-card :title="__('Sign-in page')" :subtitle="__('The body\'s people sign in on a page in its name, with its crest, colour and the words of what it manages.')">
+            <div class="grid gap-4 sm:grid-cols-2">
+                @if (\App\Support\BodyHost::enabled())
+                    <x-field name="subdomain" :label="__('Its own address')" class="sm:col-span-2"
+                             :hint="$body->exists ? __('Letters, digits and hyphens, 3 to 40. Empty: no address of its own (the page stays at /b/:name).', ['name' => $body->slug]) : __('Letters, digits and hyphens, 3 to 40. Left empty, a top-level body gets one made from its name.')">
+                        <div class="flex items-stretch">
+                            <x-input name="subdomain" :value="$body->subdomain" class="rounded-r-none" placeholder="bamenda-health" autocomplete="off" spellcheck="false" />
+                            <span class="flex items-center whitespace-nowrap rounded-r border border-l-0 border-rule-strong bg-surface-sunk px-3 text-sm text-ink-muted">.{{ \App\Support\BodyHost::base() }}</span>
+                        </div>
+                    </x-field>
+
+                    <x-field name="custom_domain" :label="__('Its own domain (optional)')" class="sm:col-span-2"
+                             :hint="__('A domain the body owns, such as console.diocese.org. Once it points to this server, its certificate is got within about ten minutes and people are sent there.')">
+                        <x-input name="custom_domain" :value="$body->custom_domain" placeholder="console.diocese.org" autocomplete="off" spellcheck="false" />
+                    </x-field>
+                @endif
+
+                <x-field name="login_tagline" :label="__('Line under its name')" class="sm:col-span-2"
+                         :hint="__('Optional, up to 150 characters. Otherwise the page says who it is for, from what the body manages.')">
+                    <x-input name="login_tagline" :value="$body->login_tagline" maxlength="150" />
+                </x-field>
+            </div>
+
+            <label class="mt-4 flex items-start gap-2 text-sm text-ink-soft">
+                <input type="hidden" name="ai_off" value="0">
+                <input type="checkbox" name="ai_off" value="1" @checked(old('ai_off', $body->ai_off ?? false)) class="mt-0.5 rounded border-rule-strong">
+                <span>{{ __('Switch off the AI assistant for this body') }}
+                    <span class="block text-xs text-ink-muted">{{ __('Otherwise its people can ask about their institutions in the activity bubble, when the assistant is on (Operator › AI assistant).') }}</span></span>
+            </label>
         </x-card>
 
         <x-card :title="__('Contact')">

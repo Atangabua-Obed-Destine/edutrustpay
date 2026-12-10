@@ -33,7 +33,8 @@ if [ -n "$want" ]; then
             # keep the names already covered, so a body whose DNS lapsed does not lose its page in one run
             args=(); for n in $(printf '%s\n%s\n' "$want" "$have" | sed '/^$/d' | sort -u); do args+=(-d "$n"); done
             log "certificate for: $(echo $missing) (adding)"
-            if certbot certonly --webroot -w "$APP/public" --cert-name "$CERT" --non-interactive --agree-tos --expand "${args[@]}" >> "$LOG" 2>&1; then
+            if certbot certonly --webroot -w "$APP/public" --cert-name "$CERT" --non-interactive --agree-tos --expand \
+                --deploy-hook "nginx -t && systemctl reload nginx" "${args[@]}" >> "$LOG" 2>&1; then
                 rm -f "$FAIL"; have=$(names)
                 if [ ! -e /etc/nginx/sites-enabled/$SSL_SITE ] && [ -f /etc/nginx/sites-available/$SSL_SITE ]; then
                     ln -s /etc/nginx/sites-available/$SSL_SITE /etc/nginx/sites-enabled/$SSL_SITE && log "https site switched on"

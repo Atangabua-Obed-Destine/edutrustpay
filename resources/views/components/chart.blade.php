@@ -8,6 +8,7 @@
     'width' => 720,              // the drawing's width: wider for a full-width chart, so its text stays its size
     'links' => [],               // a page to open for each category (month or facility), or null: the chart's click-through
     'height' => 260,             // the drawing's height, for a column or line chart
+    'scaleTo' => null,           // a value the scale reaches at least, such as how many facilities there are
 ])
 
 {{--
@@ -42,7 +43,7 @@
     $fmt = fn ($v) => $v === null ? __('not reported') : number_format((float) $v, $decimals, '.', ' ').($unit && str_starts_with($unit, '%') ? '%' : '');
 
     // A scale from zero to a round number above the largest value.
-    $max = max((float) ($all->max() ?? 0), 0.0);
+    $max = max((float) ($all->max() ?? 0), (float) ($scaleTo ?? 0), 0.0);
     $raw = $max > 0 ? $max / 4 : 1;
     $mag = 10 ** floor(log10($raw));
     $step = collect([1, 2, 2.5, 5, 10])->map(fn ($m) => $m * $mag)->first(fn ($s) => $s >= $raw) ?? 10 * $mag;

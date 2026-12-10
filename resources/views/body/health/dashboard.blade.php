@@ -72,7 +72,7 @@
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('list-check', 'h-5 w-5 text-ink-soft') !!} {{ __('Who reported, month by month') }}</h2>
         <div class="mt-4 grid gap-6 xl:grid-cols-5">
             <div class="xl:col-span-2">
-                <x-chart type="column" :height="240" :categories="$monthLabels" :series="[['name' => __('Facilities that reported'), 'values' => $reportedBy]]" :links="$monthLinks" :label="__('Facilities that reported')" />
+                <x-chart type="column" :height="240" :scale-to="$health->expected" :categories="$monthLabels" :series="[['name' => __('Facilities that reported'), 'values' => $reportedBy]]" :links="$monthLinks" :label="__('Facilities that reported')" />
                 <p class="{{ $note }}">{{ __('How many of the :n facilities sent each month. Click a month to open it.', ['n' => $health->expected]) }}</p>
             </div>
             <div class="overflow-x-auto xl:col-span-3">
@@ -161,7 +161,7 @@
                         </li>
                     @endforeach
                 </ol>
-                <p class="{{ $note }}">{{ __('Added up from each facility\'s ten most common diagnoses, by ICD-10 code; a diagnosis outside a facility\'s ten is not counted there. From :from.', ['from' => $from]) }}</p>
+                <p class="{{ $note }}">{{ __('Added up from each facility\'s ten most common diagnoses, by ICD-10 code; a diagnosis outside a facility\'s ten is not counted there. :From.', ['from' => $from]) }}</p>
             @endif
         </div>
 
@@ -230,7 +230,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="{{ $note }}">✓ {{ __('nothing out') }} · {{ __('a number: how many essential drugs were out at the end of the month') }} · · {{ __('pharmacy not sent') }}. {{ __('Click a month for the pharmacy page.') }}</p>
+        <p class="{{ $note }}">{{ __('✓ nothing out · a number: how many essential drugs were out at the end of the month · a grey dot: the pharmacy part did not arrive. Click a month for the pharmacy page.') }}</p>
     </section>
 </div>
 @endif

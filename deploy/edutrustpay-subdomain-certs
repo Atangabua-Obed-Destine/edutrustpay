@@ -1,0 +1,51 @@
+#!/bin/bash
+# EdutrustPay console: keeps the certificate "edutrustpay-bodies" covering every body's sub-address
+# ({sub-address}.edutrustpay.innovakickstarter.com, listed by `artisan console:subdomains`), and tells the app which
+# names it covers (storage/app/subdomains_covered.txt): the console only sends people to an address listed there.
+# The first time a certificate exists, it switches on the https site (edutrustpay-bodies-ssl).
+# Only names that point to this server are asked for, so one body's missing DNS never holds up the others.
+# Root's cron, every 10 minutes; does nothing when nothing changed. After a failure it waits an hour
+# (Let's Encrypt limits failed tries). Installed copy: /usr/local/sbin/edutrustpay-subdomain-certs (kept in deploy/).
+set -uo pipefail
+APP=/var/www/edutrustpay
+CERT=edutrustpay-bodies
+LIVE=/etc/letsencrypt/live/$CERT/cert.pem
+SSL_SITE=edutrustpay-bodies-ssl
+COVERED=$APP/storage/app/subdomains_covered.txt
+LOG=/var/log/edutrustpay-subdomain-certs.log
+FAIL=/var/lib/edutrustpay-subdomain-certs.failed
+
+log() { echo "$(date -Is) $*" >> "$LOG"; }
+envval() { grep -E "^$1=" "$APP/.env" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+names() { openssl x509 -in "$LIVE" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | sort -u; }
+IP=$(envval SERVER_IP)
+points_here() { [ -n "$IP" ] && getent ahostsv4 "$1" | awk '{print $1}' | sort -u | grep -qx "$IP"; }
+
+all=$(cd "$APP" && runuser -u www-data -- php artisan console:subdomains 2>/dev/null | grep -E '^[a-z0-9.-]+$' | sort -u)
+want=""; for n in $all; do points_here "$n" && want+="$n"$'\n'; done
+want=$(printf '%s' "$want" | sed '/^$/d' | sort -u)
+have=""; [ -f "$LIVE" ] && have=$(names)
+
+if [ -n "$want" ]; then
+    missing=$(comm -23 <(echo "$want") <(echo "$have"))
+    if [ -n "$missing" ]; then
+        if [ -f "$FAIL" ] && [ $(( $(date +%s) - $(stat -c %Y "$FAIL") )) -lt 3600 ]; then :; else
+            # keep the names already covered, so a body whose DNS lapsed does not lose its page in one run
+            args=(); for n in $(printf '%s\n%s\n' "$want" "$have" | sed '/^$/d' | sort -u); do args+=(-d "$n"); done
+            log "certificate for: $(echo $missing) (adding)"
+            if certbot certonly --webroot -w "$APP/public" --cert-name "$CERT" --non-interactive --agree-tos --expand "${args[@]}" >> "$LOG" 2>&1; then
+                rm -f "$FAIL"; have=$(names)
+                if [ ! -e /etc/nginx/sites-enabled/$SSL_SITE ] && [ -f /etc/nginx/sites-available/$SSL_SITE ]; then
+                    ln -s /etc/nginx/sites-available/$SSL_SITE /etc/nginx/sites-enabled/$SSL_SITE && log "https site switched on"
+                fi
+                if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else log "nginx -t failed: $(nginx -t 2>&1 | tail -2 | tr '\n' ' ')"; fi
+            else
+                touch "$FAIL"; log "certbot failed"
+            fi
+        fi
+    fi
+fi
+
+# the names covered, for the app (only once the https site is on)
+if [ -e /etc/nginx/sites-enabled/$SSL_SITE ]; then echo "$have" > "$COVERED.tmp"; else : > "$COVERED.tmp"; fi
+chown www-data:www-data "$COVERED.tmp" && mv "$COVERED.tmp" "$COVERED"

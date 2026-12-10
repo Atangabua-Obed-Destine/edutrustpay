@@ -203,3 +203,141 @@ initPalette();
 initStatus();
 initConfirm();
 initPickers();
+
+/**
+ * The activity bubble: what needs you now, what is not finished, what came in
+ * today. Polls body.live at the pace the server asks; a new serious alert
+ * rings once (unless the sound is off) and shows for a few seconds.
+ */
+function initActivity() {
+    const root = document.getElementById('etp-act');
+    if (!root) return;
+    const words = JSON.parse(document.getElementById('etp-act-words').textContent);
+    const btn = document.getElementById('etp-act-btn');
+    const badge = document.getElementById('etp-act-badge');
+    const label = document.getElementById('etp-act-label');
+    const panel = document.getElementById('etp-act-panel');
+    const list = document.getElementById('etp-act-list');
+    const foot = document.getElementById('etp-act-foot');
+    const peek = document.getElementById('etp-act-peek');
+    const sound = document.getElementById('etp-act-sound');
+    const locale = root.dataset.locale || undefined;
+    const SEEN = 'etp-act-seen', MUTE = 'etp-act-mute', OPEN = 'etp-act-open';
+
+    let data = JSON.parse(document.getElementById('etp-act-first').textContent);
+    let pollMs = (data.poll || 60) * 1000, failures = 0, next = Date.now() + pollMs, busy = false, peekTimer = null;
+    let seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]'));
+    let fresh = new Set();
+
+    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const when = (iso) => {
+        if (!iso) return '';
+        const d = new Date(iso), today = new Date();
+        const opts = d.toDateString() === today.toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+        return d.toLocaleString(locale, opts);
+    };
+
+    function render() {
+        const needs = data.needs || 0, total = data.total || 0;
+        badge.hidden = total === 0;
+        badge.textContent = needs > 0 ? (needs > 99 ? '99+' : needs) : total;
+        badge.dataset.calm = needs > 0 ? '0' : '1';
+        label.textContent = words.open.replace(':n', needs);
+
+        list.replaceChildren();
+        if (!data.items.length) list.append(el('p', 'etp-act-empty', words.empty));
+        for (const group of ['now', 'unfinished', 'progress']) {
+            const rows = data.items.filter(i => i.group === group);
+            if (!rows.length) continue;
+            list.append(el('h3', null, words[group]));
+            for (const item of rows) {
+                const a = el('a', 'etp-act-row'); a.href = item.url; a.dataset.tone = item.tone;
+                const main = el('span', 'etp-act-main');
+                const title = el('strong', null, item.title);
+                if (fresh.has(item.id)) title.append(el('span', 'etp-act-new', words.new));
+                main.append(title);
+                if (item.text) main.append(el('span', null, item.text));
+                if (item.at) { const t = el('time', null, when(item.at)); t.dateTime = item.at; main.append(t); }
+                a.append(el('span', 'etp-act-dot'), main, el('span', 'etp-act-go', item.action));
+                list.append(a);
+            }
+        }
+        foot.dataset.state = failures ? 'error' : '';
+        foot.textContent = failures ? words.offline : words.updated.replace(':time', when(data.at));
+        sound.textContent = muted() ? words.unmute : words.mute;
+        sound.setAttribute('aria-pressed', String(muted()));
+    }
+
+    const muted = () => localStorage.getItem(MUTE) === '1';
+
+    function chime() {
+        if (muted()) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            [880, 660].forEach((f, i) => {
+                const o = ctx.createOscillator(), g = ctx.createGain();
+                o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+                const t = ctx.currentTime + i * 0.18;
+                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+                o.start(t); o.stop(t + 0.4);
+            });
+            setTimeout(() => ctx.close(), 1200);
+        } catch (e) { /* no sound on this browser */ }
+    }
+
+    // A serious alert not shown before: ring once, show it for a few seconds.
+    function announce(first) {
+        const news = data.items.filter(i => i.group === 'now' && !seen.has(i.id));
+        news.forEach(i => { seen.add(i.id); fresh.add(i.id); });
+        localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-300)));
+        if (!news.length || first) return;
+        chime();
+        btn.dataset.alert = '1'; setTimeout(() => { btn.dataset.alert = '0'; }, 4000);
+        if (panel.hidden) {
+            peek.replaceChildren(el('strong', null, news[0].title), el('span', null, news.length > 1 ? news[0].text + ' (+' + (news.length - 1) + ')' : news[0].text));
+            peek.hidden = false; peek.onclick = () => { peek.hidden = true; toggle(true); };
+            clearTimeout(peekTimer); peekTimer = setTimeout(() => { peek.hidden = true; }, 6000);
+        }
+    }
+
+    async function refresh() {
+        if (busy) return;
+        busy = true;
+        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000);
+        try {
+            const res = await fetch(root.dataset.url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', signal: ctl.signal });
+            if (res.status === 401 || res.status === 419 || res.redirected) { failures = 0; next = Infinity; return; }
+            if (!res.ok) throw new Error(res.status);
+            data = await res.json(); failures = 0; pollMs = (data.poll || 60) * 1000;
+            announce(false); render();
+        } catch (e) {
+            failures++; render();
+        } finally {
+            clearTimeout(timer); busy = false;
+            next = next === Infinity ? Infinity : Date.now() + (failures ? Math.min(60000, 5000 * 2 ** failures) : pollMs);
+        }
+    }
+
+    function toggle(open, focus = true) {
+        const show = open ?? panel.hidden;
+        panel.hidden = !show; peek.hidden = true;
+        btn.setAttribute('aria-expanded', String(show));
+        sessionStorage.setItem(OPEN, show ? '1' : '0');
+        if (show && focus) { list.querySelector('a')?.focus({ preventScroll: true }); }
+        else { fresh.clear(); render(); }
+    }
+
+    btn.addEventListener('click', () => toggle());
+    document.getElementById('etp-act-close').addEventListener('click', () => { toggle(false); btn.focus(); });
+    sound.addEventListener('click', () => { localStorage.setItem(MUTE, muted() ? '0' : '1'); render(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); btn.focus(); } });
+    document.addEventListener('click', e => { if (!panel.hidden && !root.contains(e.target)) toggle(false); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { next = Date.now(); } });
+    setInterval(() => { if (!document.hidden && Date.now() >= next) refresh(); }, 1000);
+    window.etpActivityRefresh = () => { next = Date.now(); };
+
+    announce(true); render();
+    if (sessionStorage.getItem(OPEN) === '1') toggle(true, false);
+}
+
+initActivity();

@@ -209,6 +209,11 @@
     <span id="etp-clock" class="etp-sb-item" data-locale="{{ str_replace('_', '-', app()->getLocale()) }}"></span>
 </footer>
 
+{{-- The activity bubble, for a body's people (and the operator viewing as a body). --}}
+@if (! $isOperator && auth()->check() && request()->routeIs('body.*'))
+    @include('layouts.partials.activity')
+@endif
+
 {{-- "Go to…": every page in the menu and every institution, by typing. --}}
 <div id="etp-palette" hidden role="dialog" aria-modal="true" aria-label="{{ __('Go to…') }}">
     <div class="etp-pal-box">

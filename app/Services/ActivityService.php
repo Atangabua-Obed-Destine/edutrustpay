@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Finding;
+use App\Models\Institution;
+use App\Models\PeriodReport;
+use App\Models\User;
+use App\Support\Sector;
+use Illuminate\Support\Carbon;
+
+/**
+ * What the activity bubble shows a body's person, in three groups:
+ *
+ *   now         serious alerts from the last 30 days still open: a maternal
+ *               death, a notifiable disease, a cash shortfall;
+ *   unfinished  institutions gone quiet, and last month's reports not yet in;
+ *   progress    reports that came in today.
+ *
+ * Every query goes through the body scope, so a person sees their body's
+ * institutions only, in the panel they are in, and money alerts only with
+ * "See the money". Each line has a stable id, so the page can tell a new
+ * alert from one it has already shown.
+ */
+class ActivityService
+{
+    public const MAX_PER_GROUP = 8;
+
+    public function __construct(private ConsolidationService $consolidation) {}
+
+    /**
+     * @return array{items: list<array<string, mixed>>, needs: int, total: int, poll: int, at: string}
+     */
+    public function for(User $user): array
+    {
+        $items = [];
+        $needs = 0;
+
+        if ($user->can('finding.view')) {
+            $serious = Finding::query()->open()
+                ->whereIn('severity', ['critical', 'high'])
+                ->where('last_seen_at', '>=', now()->subDays(30))
+                ->with('institution:id,name')
+                ->orderByRaw("CASE severity WHEN 'critical' THEN 0 ELSE 1 END")
+                ->orderByDesc('last_seen_at')
+                ->get();
+
+            $needs = $serious->count();
+
+            foreach ($serious->take(self::MAX_PER_GROUP) as $finding) {
+                $items[] = [
+                    'id' => 'finding:'.$finding->id.':'.$finding->occurrences,
+                    'group' => 'now',
+                    'tone' => $finding->severity === 'critical' ? 'critical' : 'serious',
+                    'title' => $finding->title,
+                    'text' => trim(($finding->institution?->name ?? '').' · '.Finding::severityLabel($finding->severity), ' ·'),
+                    'at' => optional($finding->last_seen_at)->toIso8601String(),
+                    'url' => route('body.findings.show', $finding),
+                    'action' => __('Open'),
+                ];
+            }
+        }
+
+        if ($user->can('institution.view')) {
+            $institutions = Institution::query()->active()->orderBy('name')->get();
+            $isHealth = Sector::isHealth();
+
+            // Gone quiet: past the body's silence threshold, or never reported.
+            $silent = $this->consolidation->notReporting($institutions);
+            foreach (array_slice($silent, 0, self::MAX_PER_GROUP) as $row) {
+                $items[] = [
+                    'id' => 'silent:'.$row->institution->id,
+                    'group' => 'unfinished',
+                    'tone' => 'warning',
+                    'title' => $row->institution->name,
+                    'text' => $row->never_reported
+                        ? __('Has never sent a report.')
+                        : trans_choice('{1}Nothing received for 1 day.|[2,*]Nothing received for :count days.', $row->days_silent, ['count' => $row->days_silent]),
+                    'at' => null,
+                    'url' => route('body.institutions.show', $row->institution),
+                    'action' => __('See'),
+                ];
+            }
+
+            // Last month: who has not sent it yet.
+            $last = now()->subMonthNoOverflow()->format('Y-m');
+            $sent = PeriodReport::query()->where('period', $last)->where('is_current', true)->pluck('institution_id')->unique();
+            $missing = $institutions->whereNotIn('id', $sent)->values();
+
+            if ($institutions->isNotEmpty() && $missing->isNotEmpty()) {
+                $month = Carbon::createFromFormat('!Y-m', $last)->translatedFormat('F Y');
+                $items[] = [
+                    'id' => 'missing:'.$last.':'.$missing->count(),
+                    'group' => 'unfinished',
+                    'tone' => 'warning',
+                    'title' => __(':n of :total have not sent :month yet', ['n' => $missing->count(), 'total' => $institutions->count(), 'month' => $month]),
+                    'text' => $missing->take(4)->pluck('name')->implode(', ').($missing->count() > 4 ? ' …' : ''),
+                    'at' => null,
+                    'url' => route('body.dashboard', ['period' => $last]),
+                    'action' => __('See'),
+                ];
+            }
+
+            // Today: the reports that came in.
+            $today = PeriodReport::query()->where('is_current', true)
+                ->where('received_at', '>=', now()->startOfDay())
+                ->with('institution')
+                ->orderByDesc('received_at')
+                ->limit(self::MAX_PER_GROUP)
+                ->get();
+
+            foreach ($today as $report) {
+                $month = Carbon::createFromFormat('!Y-m', $report->period)->translatedFormat('F Y');
+                $items[] = [
+                    'id' => 'report:'.$report->id,
+                    'group' => 'progress',
+                    'tone' => 'good',
+                    'title' => __(':institution sent :month', ['institution' => $report->institution?->name ?? '?', 'month' => $month]),
+                    'text' => $report->sequence > 1 ? __('Sent again (#:n): the latest replaces the one before.', ['n' => $report->sequence]) : ($isHealth ? __('Its figures are in the reports.') : __('Its figures are in the totals.')),
+                    'at' => optional($report->received_at)->toIso8601String(),
+                    'url' => $report->institution ? route('body.institutions.monthly', [$report->institution, $report->period]) : route('body.dashboard'),
+                    'action' => __('Open'),
+                ];
+            }
+        }
+
+        return [
+            'items' => $items,
+            'needs' => $needs,
+            'total' => count($items),
+            // Health alerts are worth seeing within the half-minute; the rest can wait a minute.
+            'poll' => $needs > 0 ? 30 : 60,
+            'at' => now()->toIso8601String(),
+        ];
+    }
+}

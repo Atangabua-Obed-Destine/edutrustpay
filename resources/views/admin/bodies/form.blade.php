@@ -69,6 +69,30 @@
             </div>
         </x-card>
 
+        <x-card :title="__('Sign-in page')" :subtitle="__('The body\'s people sign in on a page in its name, with its crest, colour and the words of what it manages.')">
+            <div class="grid gap-4 sm:grid-cols-2">
+                @if (\App\Support\BodyHost::enabled())
+                    <x-field name="subdomain" :label="__('Its own address')" class="sm:col-span-2"
+                             :hint="$body->exists ? __('Letters, digits and hyphens, 3 to 40. Empty: no address of its own (the page stays at /b/:name).', ['name' => $body->slug]) : __('Letters, digits and hyphens, 3 to 40. Left empty, a top-level body gets one made from its name.')">
+                        <div class="flex items-stretch">
+                            <x-input name="subdomain" :value="$body->subdomain" class="rounded-r-none" placeholder="bamenda-health" autocomplete="off" spellcheck="false" />
+                            <span class="flex items-center whitespace-nowrap rounded-r border border-l-0 border-rule-strong bg-surface-sunk px-3 text-sm text-ink-muted">.{{ \App\Support\BodyHost::base() }}</span>
+                        </div>
+                    </x-field>
+
+                    <x-field name="custom_domain" :label="__('Its own domain (optional)')" class="sm:col-span-2"
+                             :hint="__('A domain the body owns, such as console.diocese.org. Once it points to this server, its certificate is got within about ten minutes and people are sent there.')">
+                        <x-input name="custom_domain" :value="$body->custom_domain" placeholder="console.diocese.org" autocomplete="off" spellcheck="false" />
+                    </x-field>
+                @endif
+
+                <x-field name="login_tagline" :label="__('Line under its name')" class="sm:col-span-2"
+                         :hint="__('Optional, up to 150 characters. Otherwise the page says who it is for, from what the body manages.')">
+                    <x-input name="login_tagline" :value="$body->login_tagline" maxlength="150" />
+                </x-field>
+            </div>
+        </x-card>
+
         <x-card :title="__('Contact')">
             <div class="grid gap-4 sm:grid-cols-2">
                 <x-field name="city" :label="__('City')"><x-input name="city" :value="$body->city" /></x-field>

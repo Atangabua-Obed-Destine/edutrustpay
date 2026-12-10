@@ -56,6 +56,8 @@ Route::get('/', function () {
 
 Route::middleware('guest')->group(function () {
     Route::get('login', [LoginController::class, 'show'])->name('login');
+    // A body's own sign-in page on the main address (its own address, once ready, takes over).
+    Route::get('b/{name}', [LoginController::class, 'showBody'])->where('name', '[A-Za-z0-9-]+')->name('login.body');
     Route::post('login', [LoginController::class, 'store'])->middleware('throttle:login')->name('login.store');
 });
 
@@ -88,6 +90,11 @@ Route::post('invite/{token}', [InvitationController::class, 'store'])
 Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.')->group(function () {
 
     Route::get('/', BodyDashboard::class)->name('dashboard');
+
+    // The activity bubble: what needs you now, what is not finished, what came in today.
+    Route::get('live', fn (\Illuminate\Http\Request $request, \App\Services\ActivityService $activity) => response()
+        ->json($activity->for($request->user()))
+        ->header('Cache-Control', 'no-store'))->name('live');
 
     // A body over schools and health works in one panel at a time.
     Route::post('panel/{panel}', function (string $panel) {

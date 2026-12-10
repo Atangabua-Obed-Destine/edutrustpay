@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ __('Sign in') }} — {{ platform_name() }}</title>
+    <title>{{ __('Sign in') }} — {{ $look['name'] }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         /* Ruled like a ledger page, faintly: the console is a book of other people's books. */
@@ -29,7 +29,7 @@
         }
     </style>
 </head>
-<body class="h-full bg-surface-sunk antialiased">
+<body class="h-full bg-surface-sunk antialiased" style="--login-accent: {{ $look['accent'] }};">
 
 <div class="flex min-h-full flex-col lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
 
@@ -42,24 +42,32 @@
 
         <div class="relative mx-auto flex h-full max-w-xl flex-col px-6 py-8 sm:px-10 lg:py-12">
             <div class="rise flex items-center gap-3">
-                <x-brand-mark class="h-11 w-11 shrink-0" />
+                @if ($look['crest'])
+                    <img src="{{ $look['crest'] }}" alt="" class="h-12 w-12 shrink-0 rounded-xl bg-white/95 object-contain p-1">
+                @else
+                    <x-brand-mark class="h-11 w-11 shrink-0" />
+                @endif
                 <div class="leading-tight">
-                    <p class="font-serif text-xl">{{ platform_name() }}</p>
-                    <p class="text-xs text-white/65">{{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
+                    <p class="font-serif text-xl">{{ $look['name'] }}</p>
+                    @if ($look['body'])
+                        <p class="text-xs text-white/65">{{ __('on :platform', ['platform' => platform_name()]) }} · {{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
+                    @else
+                        <p class="text-xs text-white/65">{{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
+                    @endif
                 </div>
             </div>
 
             <div class="rise rise-2 mt-8 lg:mt-12">
                 <h2 class="font-serif text-3xl leading-tight sm:text-4xl">
-                    {{ __('Every school\'s figures.') }}<br>
-                    <span class="text-[#e8b54a]">{{ __('One honest picture.') }}</span>
+                    {{ $look['headline'] }}<br>
+                    <span class="text-[#e8b54a]">{{ $look['highlight'] }}</span>
                 </h2>
                 <p class="mt-3 max-w-md text-sm leading-relaxed text-white/75 sm:text-[15px]">
-                    {{ __('The oversight console for dioceses and the organisations that run schools. Each school\'s own system reports here every month, and you see them all together.') }}
+                    {{ $look['intro'] }}
                 </p>
             </div>
 
-            {{-- Reports leaving each school's system and arriving, signed, at the console. --}}
+            {{-- Reports leaving each institution's system and arriving, signed, at the console. --}}
             <div class="tall-only rise rise-3 mt-8 hidden sm:block" aria-hidden="true">
                 <svg viewBox="0 0 460 210" class="w-full max-w-md">
                     <defs>
@@ -82,8 +90,14 @@
                     @foreach ($schools as $i => [$x, $y])
                         <g transform="translate({{ $x }} {{ $y }})">
                             <rect x="-20" y="-16" width="40" height="32" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.22"/>
-                            <path d="M-9 -2 L0 -9 L9 -2 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
-                            <path d="M-7 -2 V8 H7 V-2 M-2 8 V3 H2 V8" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                            @if ($look['glyph'] === 'health' || ($look['glyph'] === 'both' && $i % 2 === 1))
+                                {{-- A health facility: a cross. --}}
+                                <path d="M-3 -9 H3 V-3 H9 V3 H3 V9 H-3 V3 H-9 V-3 H-3 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                            @else
+                                {{-- A school: a house with a door. --}}
+                                <path d="M-9 -2 L0 -9 L9 -2 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                                <path d="M-7 -2 V8 H7 V-2 M-2 8 V3 H2 V8" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                            @endif
                         </g>
                         <circle class="flow-dot" r="3.2" fill="#e8b54a" opacity="0">
                             <animateMotion dur="3.6s" begin="{{ $i * 0.7 }}s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
@@ -102,11 +116,7 @@
             </div>
 
             <ul class="rise rise-3 mt-8 hidden space-y-3 lg:block">
-                @foreach ([
-                    ['M12 3l7 2.6v5.3c0 4.4-2.9 7.9-7 9.5-4.1-1.6-7-5.1-7-9.5V5.6L12 3z M9 12l2 2 4-4', __('Signed at the source'), __('Reports come straight from each school\'s accounting system. Nobody types them in again.')],
-                    ['M5 6h14 M5 12h14 M5 18h9 M17 16l2 2 3-4', __('Your rules, checked'), __('Fees and rules compared every month, with what is worth asking about set out plainly.')],
-                    ['M4.5 5.5h15v13h-15z M9 12h6', __('Missing is never zero'), __('A figure a school did not send says so, and every total says whose figures it holds.')],
-                ] as [$icon, $title, $text])
+                @foreach ($look['points'] as [$icon, $title, $text])
                     <li class="flex gap-4 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-sm">
                         <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8b54a] text-[#0b1a2e]">
                             <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icon }}"/></svg>
@@ -131,20 +141,21 @@
         <div class="w-full max-w-md">
             <div class="text-center">
                 <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg shadow-[#1f3a5f]/25"
-                      style="background: linear-gradient(145deg, #1f3a5f, #0b1a2e);">
+                      style="background: linear-gradient(145deg, var(--login-accent), #0b1a2e);">
                     <svg viewBox="0 0 24 24" class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="9" cy="8" r="3.5"/>
                         <path d="M2.5 20c.6-3.6 3.3-6 6.5-6 1.4 0 2.7.4 3.7 1.2"/>
                         <path d="M18 12l3.5 1.3v2.6c0 2.2-1.5 4-3.5 4.8-2-.8-3.5-2.6-3.5-4.8v-2.6L18 12z" stroke="#e8b54a"/>
                     </svg>
                 </span>
-                <h1 class="mt-5 font-serif text-3xl text-ink">{{ __('Sign in to your console') }}</h1>
-                <p class="mt-2 text-sm text-ink-muted">{{ __('For the people who oversee the schools, and those who run the platform.') }}</p>
+                <h1 class="mt-5 font-serif text-3xl text-ink">{{ $look['body'] ? __('Sign in to :body', ['body' => $look['body']->name]) : __('Sign in to your console') }}</h1>
+                <p class="mt-2 text-sm text-ink-muted">{{ $look['subtitle'] }}</p>
             </div>
 
             <form method="POST" action="{{ route('login.store') }}"
                   class="mt-8 space-y-5 rounded-2xl border border-rule bg-surface p-6 shadow-xl shadow-[#0b1a2e]/[0.06] sm:p-8">
                 @csrf
+                @if ($bodyName)<input type="hidden" name="b" value="{{ $bodyName }}">@endif
 
                 @if ($errors->any())
                     <div class="flex gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-800" role="alert">
@@ -199,7 +210,7 @@
 
                 <button type="submit"
                         class="group flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#1f3a5f]/30 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8b54a] focus-visible:ring-offset-2"
-                        style="background: linear-gradient(100deg, #1f3a5f 0%, #13294a 100%);">
+                        style="background: linear-gradient(100deg, var(--login-accent) 0%, #13294a 100%);">
                     {{ __('Sign in') }}
                     <svg viewBox="0 0 24 24" class="h-4 w-4 transition group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                 </button>

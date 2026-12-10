@@ -43,10 +43,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // read it. See ResolveBodyContext for why that is not optional.
         $middleware->web(prepend: [ResolveBodyContext::class]);
 
+        // First of all: which body's address this is, and sending a wrong or
+        // unknown address where it belongs. See ResolveHostBody.
+        $middleware->web(prepend: [\App\Http\Middleware\ResolveHostBody::class]);
+
         // Appended, so it runs after the session is available and after auth —
         // it has no opinion about anonymous requests, and it must be able to
         // read the impersonation the session holds.
-        $middleware->web(append: [HandleImpersonation::class, \App\Http\Middleware\EnsurePasswordChosen::class]);
+        // EnsureHostBody first: on a body's own address only its people stay signed in.
+        $middleware->web(append: [\App\Http\Middleware\EnsureHostBody::class, HandleImpersonation::class, \App\Http\Middleware\EnsurePasswordChosen::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

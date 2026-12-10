@@ -58,7 +58,37 @@ class BodyRequest extends FormRequest
              */
             'logo' => ['nullable', 'image', 'mimes:png,jpg,jpeg,svg,webp', 'max:512'],
             'accent_colour' => ['nullable', 'regex:/^#[0-9a-fA-F]{6}$/'],
+
+            // Its own sign-in page: a sub-address of the console, its own domain, a line under its name.
+            'subdomain' => ['nullable', 'string', 'max:40', function ($attribute, $value, $fail) {
+                if (! \App\Support\BodyHost::validLabel((string) $value)) {
+                    $fail(__('Use 3 to 40 lowercase letters, digits and single hyphens, not starting or ending with a hyphen, and not a reserved word such as www or admin.'));
+                }
+            }, Rule::unique('bodies', 'subdomain')->ignore($body?->id)],
+            'custom_domain' => ['nullable', 'string', 'max:190', function ($attribute, $value, $fail) {
+                if (\App\Support\BodyHost::normalizeDomain((string) $value) !== $value) {
+                    $fail(__('Enter a domain such as console.diocese.org: not an address with https://, not an IP, and not one of the platform\'s own.'));
+                }
+            }, Rule::unique('bodies', 'custom_domain')->ignore($body?->id)],
+            'login_tagline' => ['nullable', 'string', 'max:150'],
         ];
+    }
+
+    /** The address fields as they will be stored: lower case, a domain without https:// or www. */
+    protected function prepareForValidation(): void
+    {
+        $merge = [];
+
+        if ($this->has('subdomain')) {
+            $merge['subdomain'] = filled($this->input('subdomain')) ? strtolower(trim((string) $this->input('subdomain'))) : null;
+        }
+
+        if ($this->has('custom_domain')) {
+            $raw = trim((string) $this->input('custom_domain'));
+            $merge['custom_domain'] = $raw === '' ? null : (\App\Support\BodyHost::normalizeDomain($raw) ?? $raw);
+        }
+
+        $this->merge($merge);
     }
 
     public function withValidator($validator): void
@@ -92,6 +122,9 @@ class BodyRequest extends FormRequest
             'not_reporting_days' => __('silence threshold'),
             'accent_colour' => __('accent colour'),
             'logo' => __('crest'),
+            'subdomain' => __('own address'),
+            'custom_domain' => __('own domain'),
+            'login_tagline' => __('line under its name'),
         ];
     }
 }

@@ -34,3 +34,26 @@ Schedule::command('edutrustpay:sweep')
             .'raised and silent institutions will not appear on the console.'
         );
     });
+
+/*
+| Each body's own address, for the root scripts on the server (deploy/):
+| they read these to know which names to get certificates for. One name per
+| line, nothing else, so a script can trust what it reads.
+*/
+\Illuminate\Support\Facades\Artisan::command('console:subdomains', function () {
+    if (! \App\Support\BodyHost::enabled()) {
+        return;
+    }
+    \App\Models\Body::query()->where('is_active', true)->whereNotNull('subdomain')->orderBy('subdomain')->pluck('subdomain')
+        ->filter(fn ($l) => \App\Support\BodyHost::validLabel($l))
+        ->each(fn ($l) => $this->line($l.'.'.\App\Support\BodyHost::base()));
+})->purpose('List the bodies\' own sub-addresses, for the certificate script');
+
+\Illuminate\Support\Facades\Artisan::command('console:domains', function () {
+    if (! \App\Support\BodyHost::enabled()) {
+        return;
+    }
+    \App\Models\Body::query()->where('is_active', true)->whereNotNull('custom_domain')->orderBy('custom_domain')->pluck('custom_domain')
+        ->filter(fn ($d) => \App\Support\BodyHost::normalizeDomain($d) === $d)
+        ->each(fn ($d) => $this->line($d.' www.'.$d));
+})->purpose('List the bodies\' own domains ("domain www.domain"), for the certificate script');

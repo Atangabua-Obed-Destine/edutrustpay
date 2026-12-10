@@ -6,7 +6,7 @@
 @section('header-actions')
     <x-print-button />
     @if ($view !== 'reporting' && $item)
-        <a href="{{ route('body.indicators.analyse.csv', ['dataset' => $dataset] + request()->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel (CSV)') }}</a>
+        <a href="{{ route('body.indicators.analyse.xlsx', ['dataset' => $dataset] + request()->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel') }}</a>
     @endif
 @endsection
 

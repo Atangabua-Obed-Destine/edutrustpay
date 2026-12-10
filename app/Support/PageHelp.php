@@ -1,0 +1,110 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Support\Facades\Route;
+
+/**
+ * The "How to use this page" text of each console page: what the page is for,
+ * how to read it, what can be done there, the words it uses, and a question
+ * to put to the assistant. Written in app/Support/PageHelp/*.php, keyed by
+ * route name; "route|health" or "route|schools" where the two panels of a
+ * page differ, the plain route name where one text suits both.
+ *
+ * The files call __() as they load, so they are read once per request, in
+ * the reader's language.
+ */
+final class PageHelp
+{
+    /** @var array<string, array<string, mixed>>|null */
+    private static ?array $all = null;
+
+    /** @return array{for: string, read: list<string>, do: list<string>, words: array<string, string>, ask: ?string}|null */
+    public static function current(): ?array
+    {
+        if (! config('platform.page_help', true)) {
+            return null;
+        }
+        $name = Route::currentRouteName();
+
+        return $name ? self::for($name, Sector::isHealth() ? 'health' : 'schools') : null;
+    }
+
+    /** @return array{for: string, read: list<string>, do: list<string>, words: array<string, string>, ask: ?string}|null */
+    public static function for(string $route, string $sector): ?array
+    {
+        $all = self::all();
+        $help = $all[$route.'|'.$sector] ?? $all[$route] ?? null;
+
+        if (! is_array($help) || blank($help['for'] ?? null)) {
+            return null;
+        }
+
+        $money = (bool) auth()->user()?->can('finance.view');
+        $fit = fn ($text) => self::fit((string) $text, $sector, $money);
+        $list = fn ($lines) => array_values(array_filter(array_map($fit, (array) $lines)));
+        $words = [];
+        foreach ((array) ($help['words'] ?? []) as $word => $meaning) {
+            if (($word = $fit($word)) && ($meaning = $fit($meaning))) {
+                $words[$word] = $meaning;
+            }
+        }
+
+        return [
+            'for' => $fit($help['for']) ?? (string) $help['for'],
+            'read' => $list($help['read'] ?? []),
+            'do' => $list($help['do'] ?? []),
+            'words' => $words,
+            'ask' => isset($help['ask']) ? $fit($help['ask']) : null,
+        ];
+    }
+
+    /**
+     * A text as this reader should read it: in their panel's words (a text
+     * shared by both panels says "facility or school"), and with what "if you
+     * may see the money" introduces kept only for those who may: for them the
+     * condition is dropped, for the others the whole sentence.
+     */
+    private static function fit(string $text, string $sector, bool $money): ?string
+    {
+        $health = $sector === 'health';
+        $text = strtr($text, [
+            "facilities' or schools'" => $health ? "facilities'" : "schools'",
+            "facility's or school's" => $health ? "facility's" : "school's",
+            'facilities or schools' => $health ? 'facilities' : 'schools',
+            'facility or school' => $health ? 'facility' : 'school',
+            'Facilities or schools' => $health ? 'Facilities' : 'Schools',
+            'Facility or school' => $health ? 'Facility' : 'School',
+        ]);
+
+        $sentences = preg_split('/(?<=[.!?])\s+(?=\S)/u', trim($text)) ?: [];
+        $kept = [];
+        foreach ($sentences as $sentence) {
+            if (preg_match('/^(only )?if you may see the money[:,]\s*(.*)$/isu', $sentence, $m)) {
+                if (! $money) {
+                    continue;
+                }
+                $sentence = $m[1] !== '' ? $sentence : mb_strtoupper(mb_substr($m[2], 0, 1)).mb_substr($m[2], 1);
+            }
+            $kept[] = $sentence;
+        }
+
+        return $kept ? implode(' ', $kept) : null;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function all(): array
+    {
+        if (self::$all !== null && self::$all['__locale'] === app()->getLocale()) {
+            return self::$all['pages'];
+        }
+
+        $pages = [];
+        foreach (glob(__DIR__.'/PageHelp/*.php') ?: [] as $file) {
+            $pages += (array) require $file;
+        }
+        self::$all = ['__locale' => app()->getLocale(), 'pages' => $pages];
+
+        return $pages;
+    }
+}

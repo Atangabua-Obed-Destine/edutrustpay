@@ -95,4 +95,13 @@ return [
         'reserved_domains' => array_values(array_filter(array_map('trim', explode(',', (string) env('RESERVED_DOMAINS', 'innovakickstarter.com'))))),
     ],
 
+
+    /*
+    | "How to use this page" on every console page (App\Support\PageHelp).
+    | Off in the test suite, so a test that checks a button is absent is not
+    | answered by the help text that names it; tests/Feature/PageHelpTest
+    | turns it on and checks the help itself.
+    */
+    'page_help' => (bool) env('PAGE_HELP', true),
+
 ];

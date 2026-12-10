@@ -35,7 +35,7 @@
 
     <form method="POST" action="{{ route('body.indicators.entry.save', ['dataset' => $dataset, 'institution' => $institution, 'period' => $period]) }}" class="max-w-3xl space-y-6">
         @csrf
-        <p class="text-sm text-ink-muted">{{ __('Leave a box empty if the figure was not recorded: it is kept as "not recorded", never as zero. Type 0 only when the answer really is none.') }}</p>
+        <p class="text-sm text-ink-muted">{{ __('Leave a box empty if the figure was not recorded: it is kept as "not recorded", never as zero. Type 0 only when the answer really is none.') }} {{ __('In a table by sex or age, once one box is filled the empty boxes of that table are saved as 0, as on the paper tally; leave the whole table empty if the line was not recorded.') }}</p>
 
         @foreach ($indicators->groupBy(fn ($i) => $i->section() ?? '') as $section => $group)
             <fieldset class="rounded border border-rule bg-surface p-4">

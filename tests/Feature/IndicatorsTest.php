@@ -157,9 +157,14 @@ class IndicatorsTest extends TestCase
             ->assertSee('Not in these totals, because they have not reported November 2026: Njinikom Health Centre')
             ->assertSeeInOrder(['All consultations', '120', 'Malaria tests positive', '37'], false);
 
-        $csv = $this->get(route('body.indicators.export', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()->streamedContent();
-        $this->assertStringContainsString('"St Blaise Hospital",complete', $csv);
-        $this->assertStringContainsString('"Njinikom Health Centre","not reported"', $csv);
+        $book = $this->workbook($this->get(route('body.indicators.export', ['dataset' => $chs, 'period' => '2026-11']))
+            ->assertOk()->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')->streamedContent());
+        $this->assertSame(['About this file', 'Report', 'Sex and age', 'By facility', 'Who reported'], array_keys($book));
+        $this->assertWorkbookRow($book['About this file'], ['Reports received', '1 of 2 facilities (50%).']);
+        $this->assertWorkbookRow($book['Report'], ['All consultations (new and returning)', 120, 'added up', 1]);
+        $this->assertWorkbookRow($book['By facility'], ['St Blaise Hospital', 'Catholic Health Service', 'complete', 'not recorded', 120]);
+        $this->assertWorkbookRow($book['By facility'], ['Njinikom Health Centre', 'Catholic Health Service', 'not sent']);
+        $this->assertWorkbookRow($book['Who reported'], ['Njinikom Health Centre', 'Catholic Health Service', 'not sent', '0 of 1']);
     }
 
     public function test_a_facility_with_no_computer_has_its_figures_typed_in_and_blanks_stay_missing(): void
@@ -657,9 +662,9 @@ class IndicatorsTest extends TestCase
         // Reporting rates and the CSV behind the chart.
         $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'view' => 'reporting', 'period' => '2026-11']))->assertOk()
             ->assertSee('Who sent it, and when')->assertSeeInOrder(['Reported', '1/2', '2/2'], false);
-        $csv = $this->get(route('body.indicators.analyse.csv', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'period' => '2026-11']))->assertOk()->streamedContent();
-        $this->assertStringContainsString('"St Blaise Hospital",,', $csv);
-        $this->assertStringContainsString(',31.1', $csv);
+        $book = $this->workbook($this->get(route('body.indicators.analyse.xlsx', ['dataset' => $chs, 'item' => 'c'.$rate->id, 'period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertSame(['About this file', 'Table', 'Reporting'], array_keys($book));
+        $this->assertContains(31.1, array_map(fn ($v) => is_float($v) ? round($v, 1) : $v, array_merge(...$book['Table'])));
 
         // The director adds a rate of his own; lines it does not have are refused.
         $this->post(route('body.indicators.computed.store', $chs), ['code' => 'X1', 'name_en' => 'x', 'name_fr' => 'x', 'numerator' => 'MAL.POS', 'denominator' => 'NOPE.1', 'factor' => 100])

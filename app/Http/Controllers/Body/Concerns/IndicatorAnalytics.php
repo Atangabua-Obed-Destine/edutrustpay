@@ -9,6 +9,7 @@ use App\Models\IndicatorDataset;
 use App\Models\IndicatorSubmission;
 use App\Services\AnalyticsService;
 use App\Support\BodyContext;
+use App\Support\Excel\Workbook;
 use App\Support\MonthRange;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -125,29 +126,71 @@ trait IndicatorAnalytics
         ]);
     }
 
-    /** The table behind the chart, for Excel. */
+    /** The table behind the chart as an Excel workbook, with the reporting rates beside it. */
     public function analyseCsv(Request $request, IndicatorDataset $dataset)
     {
         $a = $this->analysis($request, $dataset);
         AuditLog::log('indicator.analysis_exported', IndicatorDataset::class, $dataset->id, null, ['item' => $a['item']?->key, 'from' => $a['range']->from, 'period' => $a['period']]);
-        $plain = fn ($v) => $v === null ? '' : (string) $v;
 
-        return response()->streamDownload(function () use ($a, $plain) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-            fputcsv($out, [$a['item']?->name.($a['item']?->unit ? ' ('.$a['item']->unit.')' : ''), $a['unitName']]);
-            fputcsv($out, array_merge([__('Facility'), __('Level')], $a['months'], [$a['range']->length()]));
-            foreach ($a['groups'] as $group) {
-                foreach ($group->rows as $row) {
-                    fputcsv($out, array_merge([$row->institution->name, $group->name], array_map($plain, $row->months), [$plain($row->total)]));
-                }
-                if ($group->name) {
-                    fputcsv($out, array_merge([__('Total'), $group->name], array_map($plain, $group->months), [$plain($group->total)]));
-                }
+        $item = $a['item'];
+        $name = $item ? $item->name.($item->unit ? ' ('.$item->unit.')' : '') : __('Analysis');
+        $fmt = $a['decimals'] > 0 ? '#,##0.'.str_repeat('0', (int) $a['decimals']) : '#,##0';
+        $num = fn ($v) => $v === null ? null : ['v' => (float) $v, 'fmt' => $fmt];
+        $monthNames = array_map(fn ($m) => period_text($m), $a['months']);
+
+        $book = new Workbook($name.' · '.$a['unitName'].' · '.$a['range']->span(), __('Analyse'));
+        $book->about(
+            $name,
+            __(':dataset, for :unit over :months.', ['dataset' => $a['dataset']->name(), 'unit' => $a['unitName'], 'months' => $a['range']->span()]),
+            [
+                __('Figure') => $name,
+                __('Form') => $a['dataset']->name().' ('.$a['dataset']->code.')',
+                __('For') => $a['unitName'].' · '.trans_choice('{1}:count facility|[2,*]:count facilities', $a['institutions']->count()),
+                __('Months') => $a['range']->span(),
+                __('Over all the months') => $a['total']['range']['value'] === null ? __('nothing sent') : \App\Http\Controllers\Body\IndicatorController::plain((string) $a['total']['range']['value']),
+            ],
+            array_values(array_filter([
+                __('One row for each facility, one column for each month, and the whole period in the last column.'),
+                $item?->isRate
+                    ? __('This figure is a rate: each total is worked out again from the facilities\' own figures added up, never by adding or averaging the facilities\' rates.')
+                    : __('Totals add up the facilities that sent the figure. A facility that sent nothing for a month is left empty, never counted as zero.'),
+                $a['groups']->count() > 1 ? __('Facilities are grouped by the level above them, each group with its own total in bold.') : null,
+                __('"Reporting" shows, month by month, how many of the facilities expected sent their report, and how many on time: read it before comparing two months.'),
+            ])),
+            [__('Table') => __('The figure facility by facility and month by month.'), __('Reporting') => __('How many facilities sent their report each month.')],
+        );
+
+        $s = $book->sheet(__('Table'));
+        $s->heading($name.' — '.$a['unitName'], $a['range']->span(), count($a['months']) + 3);
+        $s->header(array_merge([__('Facility'), __('Level')], $monthNames, [__('All the months')]));
+        foreach ($a['groups'] as $group) {
+            foreach ($group->rows as $row) {
+                $s->row(array_merge([$row->institution->name, (string) $group->name], array_map($num, $row->months), [$num($row->total)]));
             }
-            fputcsv($out, array_merge([__('Total'), ''], array_map(fn ($t) => $plain($t['value']), $a['total']['months']), [$plain($a['total']['range']['value'])]));
-            fclose($out);
-        }, $a['dataset']->code.'-'.($a['item'] ? preg_replace('/[^A-Za-z0-9._-]/', '', $a['item']->key) : 'analysis').'-'.($a['range']->from === $a['period'] ? '' : $a['range']->from.'_').$a['period'].'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+            if ($group->name) {
+                $s->row(array_merge([__('Total').' · '.$group->name, (string) $group->name], array_map($num, $group->months), [$num($group->total)]), 'total');
+            }
+        }
+        $s->row(array_merge([__('Total').' · '.$a['unitName'], ''], array_map(fn ($t) => $num($t['value']), $a['total']['months']), [$num($a['total']['range']['value'])]), 'total');
+        $s->widths(array_merge([34, 20], array_fill(0, count($a['months']), 12), [14]));
+        $s->finish(1, filter: false);
+
+        $r = $book->sheet(__('Reporting'));
+        $r->heading(__('Reporting'), $a['unitName'].' · '.$a['range']->span(), 5);
+        $r->header([__('Month'), __('Expected'), __('Sent'), __('Sent (%)'), __('On time')]);
+        foreach ($a['reporting'] as $month => $rep) {
+            $r->row([
+                period_text((string) $month), $rep['expected'], $rep['reported'],
+                $rep['expected'] ? ['v' => $rep['reported'] / $rep['expected'], 'fmt' => '0%'] : null,
+                $a['dataset']->due_day ? $rep['on_time'] : ['v' => __('no deadline set'), 'muted' => true],
+            ]);
+        }
+        $r->widths([16, 12, 12, 12, 16]);
+        $r->finish(1, filter: false, portrait: true);
+
+        $file = Workbook::filename($a['dataset']->code, $item ? $item->key : 'analysis', $a['range']->from === $a['period'] ? $a['period'] : $a['range']->from.'-to-'.$a['period']);
+
+        return $book->download($file);
     }
 
     public function usualComputed(IndicatorDataset $dataset)

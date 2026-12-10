@@ -166,7 +166,7 @@
                                                 <div class="flex justify-end gap-2">
                                                     @if (! $credential->isInGracePeriod() && auth()->user()->can('credential.rotate'))
                                                     <form method="POST" action="{{ manage_route('credentials.rotate', [$institution, $credential]) }}"
-                                                          data-confirm="{{ __('Issue a replacement key? The current one keeps working until you revoke it.') }}">
+                                                          data-confirm="{{ __('Issue a replacement key? The current one keeps working for :hours hours, so the facility has time to change over, then stops.', ['hours' => \App\Models\InstitutionCredential::GRACE_HOURS]) }}">
                                                         @csrf
                                                         <button type="submit" class="text-xs text-ink-soft hover:underline">{{ __('Replace') }}</button>
                                                     </form>

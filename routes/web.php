@@ -145,13 +145,13 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             ->middleware(['permission:daybook.view', 'permission:finance.view'])
             ->name('institutions.daybook');
         // The same rows as the pages, as files for Excel, with the same permissions.
-        Route::get('institutions/{institution}/daybook.csv', [\App\Http\Controllers\Body\ExportController::class, 'daybook'])
-            ->middleware(['permission:daybook.view', 'permission:finance.view'])->name('institutions.daybook.csv');
-        Route::get('institutions/{institution}/staff.csv', [\App\Http\Controllers\Body\ExportController::class, 'staff'])
-            ->middleware('permission:staff.view')->name('institutions.staff.csv');
-        Route::get('institutions/{institution}/budget.csv', [\App\Http\Controllers\Body\ExportController::class, 'budget'])
+        Route::get('institutions/{institution}/daybook.xlsx', [\App\Http\Controllers\Body\ExportController::class, 'daybook'])
+            ->middleware(['permission:daybook.view', 'permission:finance.view'])->name('institutions.daybook.xlsx');
+        Route::get('institutions/{institution}/staff.xlsx', [\App\Http\Controllers\Body\ExportController::class, 'staff'])
+            ->middleware('permission:staff.view')->name('institutions.staff.xlsx');
+        Route::get('institutions/{institution}/budget.xlsx', [\App\Http\Controllers\Body\ExportController::class, 'budget'])
             ->middleware('permission:finance.view')
-            ->name('institutions.budget.csv');
+            ->name('institutions.budget.xlsx');
         Route::post('institutions/{institution}/notes', [\App\Http\Controllers\Body\InstitutionNoteController::class, 'store'])
             ->middleware('permission:institution.note')->name('institutions.notes.store');
         // Names people (number, name, department, post), so it has its own permission.
@@ -265,10 +265,10 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             Route::get('/', [$c, 'index'])->name('index');
             Route::get('{dataset}', [$c, 'show'])->whereNumber('dataset')->name('show');
             Route::get('{dataset}/results', [$c, 'results'])->name('results');
-            Route::get('{dataset}/results.csv', [$c, 'export'])->name('export');
+            Route::get('{dataset}/statistics.xlsx', [$c, 'export'])->name('export');
             Route::get('{dataset}/report', [$c, 'report'])->name('report');
             Route::get('{dataset}/analyse', [$c, 'analyse'])->name('analyse');
-            Route::get('{dataset}/analyse.csv', [$c, 'analyseCsv'])->name('analyse.csv');
+            Route::get('{dataset}/analyse.xlsx', [$c, 'analyseCsv'])->name('analyse.xlsx');
             Route::get('{dataset}/dhis2.{format}', [$c, 'dhis2'])->whereIn('format', ['json', 'csv'])->name('dhis2');
         });
         Route::middleware('permission:indicator.manage')->group(function () use ($c) {

@@ -104,13 +104,15 @@ class SecretariatToolsTest extends TestCase
 
         $this->get(route('body.institutions.daybook', ['institution' => $this->school, 'period' => '2026-10']))->assertSee('Download for Excel');
 
-        $csv = $this->get(route('body.institutions.daybook.csv', ['institution' => $this->school, 'period' => '2026-10']))
+        $book = $this->workbook($this->get(route('body.institutions.daybook.xlsx', ['institution' => $this->school, 'period' => '2026-10']))
             ->assertOk()
-            ->assertHeader('content-type', 'text/csv; charset=UTF-8')
-            ->streamedContent();
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->streamedContent());
 
-        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv, 'Excel reads accents only with the byte order mark.');
-        $this->assertStringContainsString('RCP-001,"Frais de scolarité","Example Parent",Tuition,Fees,in,150000.00,Cash', $csv);
+        $this->assertSame(['About this file', 'Daybook'], array_keys($book));
+        $line = collect($book['Daybook'])->first(fn ($row) => in_array('RCP-001', $row, true));
+        $this->assertSame(['RCP-001', 'Frais de scolarité', 'Example Parent', 'Tuition', 'Fees', 150000, 'Cash'], array_slice($line, 1), 'Accents survive, and the amount is a number in the money-in column.');
+        $this->assertWorkbookRow($book['Daybook'], ['Total', 150000]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'daybook.exported', 'model_id' => $this->school->id]);
     }
 
@@ -126,16 +128,16 @@ class SecretariatToolsTest extends TestCase
 
         $this->as('bursary_head');
 
-        $csv = $this->get(route('body.institutions.budget.csv', ['institution' => $this->school, 'period' => '2026-10']))->assertOk()->streamedContent();
-        $this->assertStringContainsString('Income,611,"Tuition Fees",,1000.00,200.00,200.00,800.00', $csv);
+        $book = $this->workbook($this->get(route('body.institutions.budget.xlsx', ['institution' => $this->school, 'period' => '2026-10']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['Budget'], ['611', 'Tuition Fees', 1000, 200, 200, 800, 0.2]);
 
-        $this->get(route('body.institutions.budget.csv', ['institution' => $this->school, 'period' => '2026-09']))->assertNotFound();
+        $this->get(route('body.institutions.budget.xlsx', ['institution' => $this->school, 'period' => '2026-09']))->assertNotFound();
     }
 
     public function test_the_staff_list_download_needs_the_staff_permission(): void
     {
         $this->as('institution_liaison');
-        $this->get(route('body.institutions.staff.csv', ['institution' => $this->school, 'period' => '2026-10']))->assertForbidden();
+        $this->get(route('body.institutions.staff.xlsx', ['institution' => $this->school, 'period' => '2026-10']))->assertForbidden();
     }
 
     public function test_the_activity_page_reads_the_record_in_plain_sentences(): void

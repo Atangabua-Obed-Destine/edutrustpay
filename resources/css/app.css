@@ -1,6 +1,14 @@
 @import 'tailwindcss';
 @import './desk.css';
 
+/* A grid item never grows wider than its column: without this a chart or a
+   row of buttons in a one-column grid on a phone widens the whole page, and
+   everything pinned to the right edge slides off the screen. In the base
+   layer, so a min-w-* utility still wins. */
+@layer base {
+    .grid > * { min-width: 0; }
+}
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';

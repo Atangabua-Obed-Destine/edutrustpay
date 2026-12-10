@@ -34,4 +34,41 @@ abstract class TestCase extends BaseTestCase
 
         parent::setUp();
     }
+
+    /**
+     * A downloaded Excel workbook read back: each sheet's rows, as lists of
+     * cell values, keyed by the sheet's name.
+     *
+     * @return array<string, list<list<mixed>>>
+     */
+    protected function workbook(string $bytes): array
+    {
+        $file = tempnam(sys_get_temp_dir(), 'xlsx');
+        file_put_contents($file, $bytes);
+
+        try {
+            $book = \PhpOffice\PhpSpreadsheet\IOFactory::createReader('Xlsx')->load($file);
+            $sheets = [];
+            foreach ($book->getWorksheetIterator() as $sheet) {
+                $sheets[$sheet->getTitle()] = array_map(fn ($row) => array_values(array_filter($row, fn ($v) => $v !== null)), $sheet->toArray(null, false, false, false));
+            }
+
+            return $sheets;
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    /** Whether some row of a sheet starts with these cells, in this order (empty cells skipped). */
+    protected function assertWorkbookRow(array $sheet, array $cells, string $message = ''): void
+    {
+        foreach ($sheet as $row) {
+            if (array_slice($row, 0, count($cells)) == $cells) {
+                $this->assertTrue(true);
+
+                return;
+            }
+        }
+        $this->fail(($message ? $message."\n" : '').'No row starts with '.json_encode($cells).' in '.json_encode(array_slice($sheet, 0, 40)));
+    }
 }

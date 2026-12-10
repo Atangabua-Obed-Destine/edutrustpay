@@ -18,10 +18,12 @@
     <x-print-button />
     <x-month-picker :period="$period" :options="$history" :href="fn ($m) => route('body.institutions.monthly', [$institution, $m])" />
 
+    @can('finance.view')
     <a href="{{ route('body.institutions.annual', $institution) }}?period={{ $period }}"
        class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
         {{ __('The year so far') }}
     </a>
+    @endcan
 @endsection
 
 @section('content')
@@ -612,7 +614,7 @@
                                 <th class="px-4 py-2 font-semibold">{{ __('Version') }}</th>
                                 <th class="px-4 py-2 font-semibold">{{ __('Sent') }}</th>
                                 <th class="px-4 py-2 font-semibold">{{ __('The month was') }}</th>
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Income less spending') }}</th>
+                                @can('finance.view')<th class="px-4 py-2 text-right font-semibold">{{ __('Income less spending') }}</th>@endcan
                                 <th class="px-4 py-2 font-semibold"></th>
                             </tr>
                         </thead>
@@ -622,7 +624,7 @@
                                     <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
                                     <td class="px-4 py-2 text-ink-muted">{{ $version->generated_at->toDayDateTimeString() }}</td>
                                     <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>
+                                    @can('finance.view')<td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
                                     <td class="px-4 py-2 text-xs">
                                         @if ($version->is_current)
                                             <span class="font-medium text-emerald-700">{{ __('in use') }}</span>

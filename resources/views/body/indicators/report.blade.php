@@ -14,6 +14,7 @@
         @foreach ($range->query() as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
     </form>
     <x-range-picker :range="$range" :year-start="$yearStart" />
+    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-surface-sunk" title="{{ __('This report as an Excel workbook: the report, the sex and age tables, each facility\'s figures and who reported when.') }}">{{ __('Excel') }}</a>
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'json', 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 JSON') }}</a>
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'csv', 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 CSV') }}</a>
 @endsection

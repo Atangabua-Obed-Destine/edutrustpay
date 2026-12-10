@@ -198,7 +198,52 @@ function initPickers() {
     });
 }
 
+/* ── The phone's menu: slides in from the left; Escape, the backdrop or a link closes it. ── */
+function initDrawer() {
+    const drawer = document.getElementById('etp-drawer');
+    if (!drawer) return;
+    const back = document.querySelector('.etp-drawer-back');
+    const opener = document.querySelector('[data-etp-drawer-open]');
+    const set = (on) => {
+        drawer.hidden = !on; back.hidden = !on;
+        opener?.setAttribute('aria-expanded', on ? 'true' : 'false');
+        document.documentElement.style.overflow = on ? 'hidden' : '';
+        if (on) drawer.querySelector('a, button')?.focus(); else opener?.focus();
+    };
+    opener?.addEventListener('click', () => set(true));
+    document.querySelectorAll('[data-etp-drawer-close]').forEach((b) => b.addEventListener('click', () => set(false)));
+    drawer.addEventListener('click', (e) => { if (e.target.closest('a[href]')) set(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !drawer.hidden) set(false); });
+}
+
+/* ── "How to use this page": open the first time a page is visited, then as last left. ── */
+function initPageHelp() {
+    const box = document.querySelector('[data-etp-help]');
+    if (!box) return;
+    const toggle = box.querySelector('.etp-help-toggle');
+    const body = box.querySelector('.etp-help-body');
+    const key = 'etp_help:' + box.getAttribute('data-etp-help');
+    const set = (on, remember) => {
+        body.hidden = !on;
+        box.classList.toggle('is-open', on);
+        toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+        if (remember) { try { localStorage.setItem(key, on ? 'open' : 'closed'); } catch (e) { /* private mode */ } }
+    };
+    let state = null;
+    try { state = localStorage.getItem(key); } catch (e) { /* private mode */ }
+    if (state === null) {
+        set(true, false);
+        try { localStorage.setItem(key, 'seen'); } catch (e) { /* private mode */ }
+    } else {
+        set(state === 'open', false);
+    }
+    toggle.addEventListener('click', () => set(body.hidden, true));
+    box.querySelector('[data-etp-help-close]')?.addEventListener('click', () => { set(false, true); toggle.focus(); });
+}
+
 initMenus();
+initDrawer();
+initPageHelp();
 initPalette();
 initStatus();
 initConfirm();
@@ -270,6 +315,7 @@ function initActivity() {
     const pos = { right: ls.get('etp_act_right') !== '0', y: parseFloat(ls.get('etp_act_y')) };
     if (!(pos.y >= 0 && pos.y <= 0.95)) pos.y = 0.72;
     const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+    const screenW = () => document.documentElement.clientWidth || window.innerWidth;
     function bounds() {
         const st = document.getElementById('etp-status');
         const sh = st && st.offsetParent !== null ? st.offsetHeight : 0;
@@ -280,8 +326,9 @@ function initActivity() {
     function place() {
         const b = bounds();
         root.style.top = clamp(pos.y * window.innerHeight, b.top, b.bottom) + 'px';
-        const edge = window.innerWidth < 768 ? 4 : 18;   // off the page's scrollbar on a computer
-        root.style.left = (pos.right ? window.innerWidth - BOX - edge : edge) + 'px';
+        const edge = screenW() < 768 ? 4 : 18;   // off the page's scrollbar on a computer
+        // The screen's width, not the page's: a page wider than the phone would put the bubble off screen.
+        root.style.left = (pos.right ? screenW() - BOX - edge : edge) + 'px';
         root.style.right = 'auto';
         root.classList.toggle('etp-act-left', !pos.right);
         if (!panel.hidden) placePanel();
@@ -300,13 +347,13 @@ function initActivity() {
         if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < 6) return;
         drag.moved = true; root.classList.add('etp-act-drag'); hidePeek();
         const b = bounds();
-        root.style.left = clamp(drag.l + dx, 0, window.innerWidth - BOX) + 'px';
+        root.style.left = clamp(drag.l + dx, 0, screenW() - BOX) + 'px';
         root.style.top = clamp(drag.t + dy, b.top, b.bottom) + 'px';
     });
     function endDrag() {
         if (!drag) return;
         if (drag.moved) {
-            pos.right = root.offsetLeft + BOX / 2 > window.innerWidth / 2;
+            pos.right = root.offsetLeft + BOX / 2 > screenW() / 2;
             pos.y = clamp(root.offsetTop / window.innerHeight, 0, 0.95);
             ls.set('etp_act_right', pos.right ? '1' : '0'); ls.set('etp_act_y', pos.y.toFixed(4));
             dragged = true; root.classList.remove('etp-act-drag'); place();
@@ -321,12 +368,12 @@ function initActivity() {
     });
 
     /* ── the panel ── */
-    const phone = () => window.innerWidth < 768;
+    const phone = () => screenW() < 768;
     function placePanel() {
         if (phone()) { panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = ''; return; }
-        const w = Math.min(360, window.innerWidth - 24), h = panel.offsetHeight || 420;
+        const w = Math.min(360, screenW() - 24), h = panel.offsetHeight || 420;
         const r = root.getBoundingClientRect();
-        const left = clamp(pos.right ? r.left - w - 6 : r.right + 6, 12, window.innerWidth - w - 12);
+        const left = clamp(pos.right ? r.left - w - 6 : r.right + 6, 12, screenW() - w - 12);
         const top = clamp(r.top + r.height / 2 - h / 2, 12, window.innerHeight - h - 12);
         panel.style.left = left + 'px'; panel.style.top = top + 'px'; panel.style.right = 'auto'; panel.style.bottom = 'auto';
     }

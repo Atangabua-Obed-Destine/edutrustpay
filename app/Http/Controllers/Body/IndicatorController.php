@@ -861,53 +861,22 @@ class IndicatorController extends Controller
         ]);
     }
 
-    /** The month's figures facility by facility, for Excel. */
+    /**
+     * The figures as an Excel workbook: the Data set report for the months and
+     * the unit chosen (one month and everything overseen by default), with the
+     * sex and age tables, each facility's figures, and who reported when.
+     */
     public function export(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $period = $this->period($request);
-        $institutions = $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin());
-        $indicators = $dataset->indicators()->where('is_active', true)->get();
+        $range = $this->months($request);
+        [$unitName, $institutions] = $this->orgUnit($request, $dataset);
 
-        $submissions = IndicatorSubmission::withoutGlobalScopes()->with('values')
-            ->where('indicator_dataset_id', $dataset->id)->where('period', $period)->where('is_current', true)
-            ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id');
+        AuditLog::log('indicator.exported', IndicatorDataset::class, $dataset->id, null, ['from' => $range->from, 'period' => $range->to, 'unit' => $unitName]);
 
-        AuditLog::log('indicator.exported', IndicatorDataset::class, $dataset->id, null, ['period' => $period]);
-
-        $filename = $dataset->code.'-'.$period.'.csv';
-
-        return response()->streamDownload(function () use ($institutions, $indicators, $submissions) {
-            $out = fopen('php://output', 'w');
-            fwrite($out, "\xEF\xBB\xBF");
-
-            $header = ['Facility', 'Status'];
-            foreach ($indicators as $ind) {
-                $header[] = $ind->code.' '.$ind->name_en;
-                foreach ($ind->cells() as $cell) {
-                    $header[] = $ind->code.' '.$cell;
-                }
-            }
-            fputcsv($out, $header);
-
-            foreach ($institutions as $institution) {
-                $submission = $submissions->get($institution->id);
-                $values = $submission ? $submission->values->keyBy('indicator_id') : collect();
-                $row = [$institution->name, $submission ? $submission->status : 'not reported'];
-
-                foreach ($indicators as $ind) {
-                    $v = $values->get($ind->id);
-                    $row[] = $v ? ($v->option ?? ($v->value === null ? '('.$v->reason.')' : self::plain($v->value))) : '';
-                    foreach ($ind->cells() as $cell) {
-                        $row[] = $v && $v->by !== null ? self::plain((string) ($v->by[$cell] ?? '')) : '';
-                    }
-                }
-
-                fputcsv($out, $row);
-            }
-
-            fclose($out);
-        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return app(\App\Support\Excel\StatisticsWorkbook::class)
+            ->build($dataset, $range, $unitName, $institutions)
+            ->download(\App\Support\Excel\Workbook::filename($dataset->code, $unitName, $range->from === $range->to ? $range->to : $range->from.'-to-'.$range->to));
     }
 
     /** "12.000000" as "12", "72.400000" as "72.4". */

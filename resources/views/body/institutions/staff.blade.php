@@ -6,7 +6,7 @@
 @section('header-actions')
     <x-print-button />
     @if ($staff)
-        <a href="{{ route('body.institutions.staff.csv', ['institution' => $institution, 'period' => $period]) }}"
+        <a href="{{ route('body.institutions.staff.xlsx', ['institution' => $institution, 'period' => $period]) }}"
            class="no-print inline-flex items-center gap-1.5 rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Download for Excel') }}</a>
     @endif
     <x-month-picker :period="$period" :options="$months" />

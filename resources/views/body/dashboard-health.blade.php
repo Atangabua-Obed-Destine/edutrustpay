@@ -7,7 +7,8 @@
     $user = auth()->user();
     $body = \App\Support\BodyContext::currentBody();
     $short = fn (string $m) => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $m.'-01')->translatedFormat('M');
-    $analyse = $health->statistics->first(fn ($row) => str_starts_with($row->dataset->code, 'RMA')) ?? $health->statistics->first();
+    $mayStats = auth()->user()?->can('indicator.view');
+    $analyse = $mayStats ? ($health->statistics->first(fn ($row) => str_starts_with($row->dataset->code, 'RMA')) ?? $health->statistics->first()) : null;
 
     // Change since last month, only when both months come from the same facilities.
     $delta = function (string $key, ?string $good = null) use ($health, $short) {
@@ -165,7 +166,7 @@
                 <div class="space-y-4 px-5 py-4">
                     @foreach ($health->statistics as $row)
                         @php $c = $row->completeness; $done = $c['complete'] + $c['partial']; $all = $c['institutions']->count(); @endphp
-                        <a href="{{ route('body.indicators.show', ['dataset' => $row->dataset, 'period' => $period]) }}" class="block rounded-lg p-1 -m-1 hover:bg-surface-sunk">
+                        <{{ $mayStats ? 'a' : 'div' }} @if ($mayStats) href="{{ route('body.indicators.show', ['dataset' => $row->dataset, 'period' => $period]) }}" @endif class="block rounded-lg p-1 -m-1 {{ $mayStats ? 'hover:bg-surface-sunk' : '' }}">
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <span class="truncate font-medium text-ink" title="{{ $row->dataset->name() }}">{{ $row->dataset->code }}</span>
                                 <span class="tabular-nums font-semibold {{ $done < $all ? 'text-amber-700' : 'text-emerald-700' }}">{{ __(':done of :all', ['done' => $done, 'all' => $all]) }}</span>
@@ -175,7 +176,7 @@
                                 <div class="bg-amber-400" style="width: {{ $all ? round($c['partial'] / $all * 100) : 0 }}%"></div>
                             </div>
                             <p class="mt-1 truncate text-xs text-ink-muted">{{ $row->dataset->name() }}</p>
-                        </a>
+                        </{{ $mayStats ? 'a' : 'div' }}>
                     @endforeach
 
                     <div>

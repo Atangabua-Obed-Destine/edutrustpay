@@ -8,7 +8,7 @@
     <x-month-picker :period="$period" />
     <a href="{{ route('body.indicators.analyse', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Analyse') }}</a>
     <a href="{{ route('body.indicators.report', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Data set report') }}</a>
-    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel (CSV)') }}</a>
+    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'period' => $period]) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel') }}</a>
 @endsection
 
 @section('content')

@@ -84,11 +84,11 @@
                             </td>
                             <td class="px-4 py-2">
                                 <div class="flex justify-end gap-3">
-                                    @if ($user->id !== auth()->id() && auth()->user()->can('user.update') && ! $user->isSuperAdmin())
+                                    @if ($user->id !== auth()->id() && auth()->user()->can('user.update') && ! $user->isSuperAdmin() && (auth()->user()->isSuperAdmin() || array_diff($user->permissionNames(), auth()->user()->permissionNames()) === []))
                                         <a href="{{ manage_route('users.edit', $user) }}" class="text-xs text-ink-soft hover:underline">{{ __('Change roles') }}</a>
                                     @endif
 
-                                    @if ($user->id !== auth()->id() && auth()->user()->can('user.update') && ! $user->isSuperAdmin())
+                                    @if ($user->id !== auth()->id() && auth()->user()->can('user.update') && ! $user->isSuperAdmin() && (auth()->user()->isSuperAdmin() || array_diff($user->permissionNames(), auth()->user()->permissionNames()) === []))
                                         <a href="{{ manage_route('users.password', $user) }}" class="text-xs text-ink-soft hover:underline">{{ __('Set a new password') }}</a>
                                     @endif
 

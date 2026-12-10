@@ -126,18 +126,39 @@
 <div class="flex min-h-full">
     <div class="flex min-w-0 flex-1 flex-col">
 
-        {{-- A phone has no title bar: its menu folds open here. --}}
-        <details class="etp-phone-only no-print bg-chrome text-white">
-            <summary class="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-medium">
-                <span class="truncate">{{ $body?->name ?? platform_name() }}</span>
-                <span class="ml-3 shrink-0 text-xs text-white/70">{{ __('Menu') }}</span>
-            </summary>
+        {{-- A phone has no title bar: PosInnova's phone bar instead, with the
+             menu sliding in from the left (desk.js, initDrawer). --}}
+        <header class="etp-appbar etp-phone-only no-print">
+            <button type="button" class="etp-appbar-btn" data-etp-drawer-open aria-controls="etp-drawer" aria-expanded="false" aria-label="{{ __('Menu') }}">{!! \App\Support\Icon::svg('menu-2', '') !!}</button>
+            <a href="{{ $isOperator ? route('admin.dashboard') : route('body.dashboard') }}" class="etp-appbar-brand">
+                @if ($body?->logoUrl())
+                    <img src="{{ $body->logoUrl() }}" alt="">
+                @else
+                    <span class="etp-mono">{{ mb_substr($body?->name ?? platform_name(), 0, 1) }}</span>
+                @endif
+                <span class="etp-appbar-name">{{ $body?->name ?? platform_name() }}</span>
+            </a>
+            <button type="button" class="etp-appbar-btn" data-etp-goto aria-label="{{ __('Go to…') }}">{!! \App\Support\Icon::svg('search', '') !!}</button>
+        </header>
+        <div class="etp-drawer-back etp-phone-only no-print" data-etp-drawer-close hidden></div>
+        <aside id="etp-drawer" class="etp-drawer etp-phone-only no-print" hidden aria-label="{{ __('Menu') }}">
+            <div class="etp-drawer-head">
+                <span class="etp-avatar">{{ $initials ?: '?' }}</span>
+                <div class="min-w-0 flex-1">
+                    <strong>{{ $me->name }}</strong>
+                    <span>{{ $me->email }}</span>
+                </div>
+                <button type="button" class="etp-appbar-btn" data-etp-drawer-close aria-label="{{ __('Close') }}">{!! \App\Support\Icon::svg('x', '') !!}</button>
+            </div>
             @include('layouts.partials.console-nav')
-            <form method="POST" action="{{ route('logout') }}" class="border-t border-white/15 px-5 py-3 text-xs">
-                @csrf
-                <button type="submit" class="underline-offset-2 hover:underline">{{ __('Sign out') }}</button>
-            </form>
-        </details>
+            <div class="etp-drawer-foot">
+                <a href="{{ route('account.password') }}">{!! \App\Support\Icon::svg('key', '') !!} {{ __('Change password') }}</a>
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit">{!! \App\Support\Icon::svg('logout', '') !!} {{ __('Sign out') }}</button>
+                </form>
+            </div>
+        </aside>
 
         {{-- Header. The accent rule beneath the title is the only place a body's
              colour touches the content area — enough to make the page theirs,
@@ -164,6 +185,9 @@
         @endif
 
         <main class="flex-1 px-6 py-6 lg:px-8">
+            {{-- What this page is for and how to use it, from App\Support\PageHelp. --}}
+            @include('layouts.partials.page-help')
+
             {{-- Flash messages.
 
                  Class names are written out in full rather than interpolated.

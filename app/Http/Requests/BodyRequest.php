@@ -71,6 +71,7 @@ class BodyRequest extends FormRequest
                 }
             }, Rule::unique('bodies', 'custom_domain')->ignore($body?->id)],
             'login_tagline' => ['nullable', 'string', 'max:150'],
+            'ai_off' => ['sometimes', 'boolean'],
         ];
     }
 

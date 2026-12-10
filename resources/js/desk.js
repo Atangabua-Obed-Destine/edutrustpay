@@ -205,139 +205,377 @@ initConfirm();
 initPickers();
 
 /**
- * The activity bubble: what needs you now, what is not finished, what came in
- * today. Polls body.live at the pace the server asks; a new serious alert
- * rings once (unless the sound is off) and shows for a few seconds.
+ * The activity bubble, PosInnova's activity widget (layouts/partials/activity):
+ * a round button that floats over the page, drags anywhere and snaps to the
+ * nearest side; its panel lists what needs you now, what is not finished and
+ * what came in today. Polls body.live at the pace the server asks, and less
+ * often after a failure. Something new that needs you: a chime (unless the
+ * sound is off), vibration on a phone, the tab title flashing and a short
+ * peek beside the button; a reminder every 3 minutes while it waits.
  */
 function initActivity() {
     const root = document.getElementById('etp-act');
     if (!root) return;
-    const words = JSON.parse(document.getElementById('etp-act-words').textContent);
-    const btn = document.getElementById('etp-act-btn');
-    const badge = document.getElementById('etp-act-badge');
-    const label = document.getElementById('etp-act-label');
-    const panel = document.getElementById('etp-act-panel');
-    const list = document.getElementById('etp-act-list');
-    const foot = document.getElementById('etp-act-foot');
-    const peek = document.getElementById('etp-act-peek');
-    const sound = document.getElementById('etp-act-sound');
-    const locale = root.dataset.locale || undefined;
-    const SEEN = 'etp-act-seen', MUTE = 'etp-act-mute', OPEN = 'etp-act-open';
-
-    let data = JSON.parse(document.getElementById('etp-act-first').textContent);
-    let pollMs = (data.poll || 60) * 1000, failures = 0, next = Date.now() + pollMs, busy = false, peekTimer = null;
-    let seen = new Set(JSON.parse(localStorage.getItem(SEEN) || '[]'));
-    let fresh = new Set();
-
-    const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-    const when = (iso) => {
-        if (!iso) return '';
-        const d = new Date(iso), today = new Date();
-        const opts = d.toDateString() === today.toDateString() ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
-        return d.toLocaleString(locale, opts);
+    const $ = (id) => document.getElementById(id);
+    const read = (id) => { try { return JSON.parse($(id)?.textContent || 'null'); } catch (e) { return null; } };
+    const L = read('etp-act-words') || {};
+    const ICONS = read('etp-act-icons') || {};
+    const URL_LIST = root.dataset.url;
+    const REMIND_MS = 180000, BOX = 68, PEEK_MS = 6000;
+    const btn = $('etp-act-btn'), badge = $('etp-act-badge'), panel = $('etp-act-panel'), back = $('etp-act-back'), list = $('etp-act-list'), peek = $('etp-act-peek');
+    const esc = (s) => { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; };
+    const fill = (t, o) => String(t || '').replace(/:(\w+)/g, (m, k) => (o[k] !== undefined ? o[k] : m));
+    const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } } };
+    const ss = {
+        get: (k, d) => { try { const v = sessionStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+        set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } },
     };
 
-    function render() {
-        const needs = data.needs || 0, total = data.total || 0;
-        badge.hidden = total === 0;
-        badge.textContent = needs > 0 ? (needs > 99 ? '99+' : needs) : total;
-        badge.dataset.calm = needs > 0 ? '0' : '1';
-        label.textContent = words.open.replace(':n', needs);
-
-        list.replaceChildren();
-        if (!data.items.length) list.append(el('p', 'etp-act-empty', words.empty));
-        for (const group of ['now', 'unfinished', 'progress']) {
-            const rows = data.items.filter(i => i.group === group);
-            if (!rows.length) continue;
-            list.append(el('h3', null, words[group]));
-            for (const item of rows) {
-                const a = el('a', 'etp-act-row'); a.href = item.url; a.dataset.tone = item.tone;
-                const main = el('span', 'etp-act-main');
-                const title = el('strong', null, item.title);
-                if (fresh.has(item.id)) title.append(el('span', 'etp-act-new', words.new));
-                main.append(title);
-                if (item.text) main.append(el('span', null, item.text));
-                if (item.at) { const t = el('time', null, when(item.at)); t.dateTime = item.at; main.append(t); }
-                a.append(el('span', 'etp-act-dot'), main, el('span', 'etp-act-go', item.action));
-                list.append(a);
-            }
-        }
-        foot.dataset.state = failures ? 'error' : '';
-        foot.textContent = failures ? words.offline : words.updated.replace(':time', when(data.at));
-        sound.textContent = muted() ? words.unmute : words.mute;
-        sound.setAttribute('aria-pressed', String(muted()));
-    }
-
-    const muted = () => localStorage.getItem(MUTE) === '1';
-
+    /* ── sound ── */
+    const muted = () => ls.get('etp_act_mute') === '1';
+    let audio = null, lastChime = ss.get('etp_act_chime', 0);
     function chime() {
+        lastChime = Date.now(); ss.set('etp_act_chime', lastChime);
+        root.setAttribute('data-chimed', String(lastChime));
         if (muted()) return;
         try {
-            const ctx = new (window.AudioContext || window.webkitAudioContext)();
-            [880, 660].forEach((f, i) => {
-                const o = ctx.createOscillator(), g = ctx.createGain();
-                o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
-                const t = ctx.currentTime + i * 0.18;
-                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
-                o.start(t); o.stop(t + 0.4);
+            audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+            if (audio.state === 'suspended') audio.resume();
+            [0, 0.35, 0.9, 1.25].forEach((at, i) => {
+                const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+                o.type = 'sine'; o.frequency.value = i % 2 ? 660 : 880;
+                g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+                o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + 0.32);
             });
-            setTimeout(() => ctx.close(), 1200);
         } catch (e) { /* no sound on this browser */ }
+        try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate([300, 150, 300]); } catch (e) { /* ignore */ }
+    }
+    ['click', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => {
+        try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { /* ignore */ }
+    }, { once: true, passive: true }));
+    const muteLabel = () => { $('etp-act-mute').textContent = muted() ? L.sound_off : L.sound_on; };
+    $('etp-act-mute').addEventListener('click', () => { ls.set('etp_act_mute', muted() ? '0' : '1'); muteLabel(); if (!muted()) chime(); });
+
+    const baseTitle = document.title;
+    let flash = null, flashN = 0;
+    function titleFlash(n) {
+        if (n === flashN) return;
+        flashN = n; clearInterval(flash); flash = null; document.title = baseTitle;
+        if (!n) return;
+        let on = false; const t = fill(L.flash, { n });
+        flash = setInterval(() => { on = !on; document.title = on ? t : baseTitle; }, 1000);
     }
 
-    // A serious alert not shown before: ring once, show it for a few seconds.
-    function announce(first) {
-        const news = data.items.filter(i => i.group === 'now' && !seen.has(i.id));
-        news.forEach(i => { seen.add(i.id); fresh.add(i.id); });
-        localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-300)));
-        if (!news.length || first) return;
-        chime();
-        btn.dataset.alert = '1'; setTimeout(() => { btn.dataset.alert = '0'; }, 4000);
-        if (panel.hidden) {
-            peek.replaceChildren(el('strong', null, news[0].title), el('span', null, news.length > 1 ? news[0].text + ' (+' + (news.length - 1) + ')' : news[0].text));
-            peek.hidden = false; peek.onclick = () => { peek.hidden = true; toggle(true); };
-            clearTimeout(peekTimer); peekTimer = setTimeout(() => { peek.hidden = true; }, 6000);
+    /* ── where it sits (drag, snap, remembered on this device) ── */
+    const pos = { right: ls.get('etp_act_right') !== '0', y: parseFloat(ls.get('etp_act_y')) };
+    if (!(pos.y >= 0 && pos.y <= 0.95)) pos.y = 0.72;
+    const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+    function bounds() {
+        const st = document.getElementById('etp-status');
+        const sh = st && st.offsetParent !== null ? st.offsetHeight : 0;
+        const tb = document.getElementById('etp-titlebar');
+        const th = tb && tb.offsetParent !== null ? tb.offsetHeight : 0;
+        return { top: 8 + th, bottom: Math.max(8 + th, window.innerHeight - BOX - 8 - sh) };
+    }
+    function place() {
+        const b = bounds();
+        root.style.top = clamp(pos.y * window.innerHeight, b.top, b.bottom) + 'px';
+        const edge = window.innerWidth < 768 ? 4 : 18;   // off the page's scrollbar on a computer
+        root.style.left = (pos.right ? window.innerWidth - BOX - edge : edge) + 'px';
+        root.style.right = 'auto';
+        root.classList.toggle('etp-act-left', !pos.right);
+        if (!panel.hidden) placePanel();
+    }
+    window.addEventListener('resize', place);
+
+    let drag = null, dragged = false;
+    btn.addEventListener('pointerdown', (e) => {
+        if (e.button) return;
+        drag = { x: e.clientX, y: e.clientY, l: root.offsetLeft, t: root.offsetTop, moved: false };
+        try { btn.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
+    });
+    btn.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved && Math.sqrt(dx * dx + dy * dy) < 6) return;
+        drag.moved = true; root.classList.add('etp-act-drag'); hidePeek();
+        const b = bounds();
+        root.style.left = clamp(drag.l + dx, 0, window.innerWidth - BOX) + 'px';
+        root.style.top = clamp(drag.t + dy, b.top, b.bottom) + 'px';
+    });
+    function endDrag() {
+        if (!drag) return;
+        if (drag.moved) {
+            pos.right = root.offsetLeft + BOX / 2 > window.innerWidth / 2;
+            pos.y = clamp(root.offsetTop / window.innerHeight, 0, 0.95);
+            ls.set('etp_act_right', pos.right ? '1' : '0'); ls.set('etp_act_y', pos.y.toFixed(4));
+            dragged = true; root.classList.remove('etp-act-drag'); place();
+        }
+        drag = null;
+    }
+    btn.addEventListener('pointerup', endDrag);
+    btn.addEventListener('pointercancel', endDrag);
+    btn.addEventListener('click', () => {
+        if (dragged) { dragged = false; return; }
+        if (panel.hidden) openPanel(); else closePanel();
+    });
+
+    /* ── the panel ── */
+    const phone = () => window.innerWidth < 768;
+    function placePanel() {
+        if (phone()) { panel.style.left = panel.style.right = panel.style.top = panel.style.bottom = ''; return; }
+        const w = Math.min(360, window.innerWidth - 24), h = panel.offsetHeight || 420;
+        const r = root.getBoundingClientRect();
+        const left = clamp(pos.right ? r.left - w - 6 : r.right + 6, 12, window.innerWidth - w - 12);
+        const top = clamp(r.top + r.height / 2 - h / 2, 12, window.innerHeight - h - 12);
+        panel.style.left = left + 'px'; panel.style.top = top + 'px'; panel.style.right = 'auto'; panel.style.bottom = 'auto';
+    }
+    function openPanel() {
+        hidePeek();
+        panel.hidden = false; back.hidden = !phone();
+        btn.setAttribute('aria-expanded', 'true');
+        muteLabel(); placePanel();
+        setTimeout(() => { const f = panel.querySelector('.etp-act-go') || $('etp-act-close'); if (f) f.focus(); }, 30);
+        poll(true);
+    }
+    function closePanel(focusBack) {
+        if (panel.hidden) return;
+        panel.hidden = true; back.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        if (focusBack !== false) btn.focus();
+    }
+    $('etp-act-close').addEventListener('click', () => closePanel());
+    back.addEventListener('click', () => closePanel(false));
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !panel.hidden && document.getElementById('etp-palette')?.hidden !== false) closePanel();
+    });
+    document.addEventListener('pointerdown', (e) => {
+        if (panel.hidden || panel.contains(e.target) || root.contains(e.target)) return;
+        if (e.target.closest && e.target.closest('#etp-palette, #etp-confirm')) return;
+        closePanel(false);
+    }, true);
+    panel.querySelectorAll('[data-act-close]').forEach((b) => b.addEventListener('click', () => closePanel(false)));
+    panel.querySelectorAll('[data-act-print]').forEach((b) => b.addEventListener('click', () => { closePanel(false); setTimeout(() => window.print(), 50); }));
+
+    /* ── the quick actions: folded by default so the list shows first; the choice is remembered ── */
+    const qa = $('etp-qa'), qaTog = $('etp-qa-tog');
+    if (qa && qaTog) {
+        const setOpen = (on) => {
+            qa.hidden = !on; qaTog.setAttribute('aria-expanded', on ? 'true' : 'false');
+            ls.set('etp_qa_open', on ? '1' : '0');
+            if (!panel.hidden) placePanel();
+        };
+        setOpen(ls.get('etp_qa_open') === '1');
+        qaTog.addEventListener('click', () => setOpen(qa.hidden));
+    }
+
+    /* ── the reports: open or closed is remembered ── */
+    const rep = $('etp-act-rep');
+    if (rep) {
+        if (ls.get('etp_act_rep') === '1') rep.open = true;
+        rep.addEventListener('toggle', () => { ls.set('etp_act_rep', rep.open ? '1' : '0'); if (!panel.hidden) placePanel(); });
+    }
+
+    /* ── the list ── */
+    const GROUPS = ['now', 'unfinished', 'progress'];
+    let items = [];
+    function rowHtml(it) {
+        let act = it.url ? '<a class="etp-act-go" href="' + esc(it.url) + '">' + esc(it.action) + '</a>' : '';
+        if (it.snooze) {
+            act = '<span class="etp-act-acts">' + act + '<button type="button" class="etp-act-later" data-later="' + esc(it.id) + '" title="' + esc(L.snooze_title) + '">' + esc(L.snooze) + '</button></span>';
+        }
+        const color = /^#[0-9a-f]{6}$/i.test(it.color || '') ? it.color : '#64748b';
+        return '<div class="etp-act-row ' + esc(it.group) + (it.snooze ? ' snooze' : '') + '" data-key="' + esc(it.id) + '">'
+            + '<span class="etp-act-ic" style="background:' + color + '22;color:' + color + '">' + (ICONS[it.icon] || ICONS['alert-triangle'] || '') + '</span>'
+            + '<span class="etp-act-tx"><b>' + esc(it.title) + '</b><small>' + esc(it.text) + '</small></span>'
+            + act + '</div>';
+    }
+    // A reminder put off until tomorrow (this device).
+    const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+    const snoozed = () => { try { const m = JSON.parse(ls.get('etp_act_later') || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } };
+    let lastData = null;
+    list.addEventListener('click', (e) => {
+        const l = e.target.closest('button.etp-act-later');
+        if (!l) return;
+        const m = snoozed(), t = today();
+        Object.keys(m).forEach((k) => { if (m[k] !== t) delete m[k]; });
+        m[l.getAttribute('data-later')] = t;
+        ls.set('etp_act_later', JSON.stringify(m));
+        render(lastData);
+    });
+
+    let seen = ss.get('etp_act_seen', []), peekTimer = null;
+    function hidePeek() { clearTimeout(peekTimer); peek.hidden = true; }
+    function showPeek(it) {
+        if (!panel.hidden) return;
+        peek.querySelector('b').textContent = it.peek || L.title;
+        peek.querySelector('span').textContent = it.title;
+        peek.hidden = false;
+        clearTimeout(peekTimer); peekTimer = setTimeout(hidePeek, PEEK_MS);
+    }
+    peek.addEventListener('click', () => { hidePeek(); openPanel(); });
+
+    function render(d) {
+        d = d || { items: [] };
+        lastData = d;
+        const later = snoozed(), t = today();
+        items = (d.items || []).filter((it) => !(it.snooze && later[it.id] === t));
+        const now = items.filter((it) => it.group === 'now');
+        const n = now.length, total = items.length;
+        root.hidden = false;
+        root.classList.toggle('etp-act-hot', n > 0);
+        badge.hidden = total === 0;
+        badge.textContent = n > 0 ? n : total;
+        badge.classList.toggle('hot', n > 0);
+        root.setAttribute('data-needs', String(n)); root.setAttribute('data-total', String(total));
+        btn.setAttribute('aria-label', L.btn + (n > 0 ? ' · ' + fill(L.btn_needs, { n }) : (total ? ' · ' + fill(L.btn_total, { n: total }) : '')));
+
+        if (!total) {
+            list.innerHTML = '<div class="etp-act-empty">' + (ICONS['circle-check'] || '') + esc(L.empty) + '</div>';
+        } else {
+            let html = '';
+            GROUPS.forEach((g) => {
+                let rows = '';
+                items.forEach((it) => { if (it.group === g) rows += rowHtml(it); });
+                if (rows) html += '<div class="etp-act-g ' + g + '">' + esc(L['g_' + g]) + '</div>' + rows;
+            });
+            list.innerHTML = html;
+        }
+        if (!panel.hidden) placePanel();
+
+        // Something new that needs you: chime and peek; a reminder while it waits.
+        const keys = now.map((it) => it.id);
+        const fresh = now.filter((it) => seen.indexOf(it.id) < 0);
+        if (fresh.length) { chime(); showPeek(fresh[0]); }
+        else if (n && Date.now() - lastChime > REMIND_MS) chime();
+        seen = keys; ss.set('etp_act_seen', keys);
+        titleFlash(n);
+    }
+
+    // The server says how often (30 s while something needs you, 60 s otherwise); a failed or
+    // stalled request waits longer each time (up to five minutes).
+    let inflight = false, lastPoll = Date.now(), every = 60000, fails = 0;
+    const gap = () => (fails ? Math.min(every * Math.pow(2, fails), 300000) : every);
+    function poll(force) {
+        if (document.hidden || inflight) return;
+        if (!force && Date.now() - lastPoll < gap()) return;
+        inflight = true; lastPoll = Date.now();
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20000);
+        fetch(URL_LIST, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', signal: ctrl.signal })
+            .then((r) => { if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error('status'); return r.json(); })
+            .then((data) => { fails = 0; if (data && data.poll) every = Math.max(10000, data.poll * 1000); render(data); })
+            .catch(() => { fails++; })
+            .finally(() => { clearTimeout(timer); inflight = false; });
+    }
+    window.etpActivityRefresh = () => poll(true);
+    window.etpActivityOpen = () => { if (panel.hidden) openPanel(); };
+
+    const first = read('etp-act-first');
+    place();
+    render(first);
+    if (first && first.poll) every = Math.max(10000, first.poll * 1000);
+    setInterval(poll, 1000); // checks every second; asks only when gap() has passed
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); });
+    window.addEventListener('focus', () => poll());
+
+    initAsk(root, panel, L);
+}
+
+/**
+ * "Ask about your …": the AI assistant's chat in the bubble (POST body.ask).
+ * The conversation is kept for this tab. window.etpAsk(question) opens it and asks;
+ * a button with data-etp-ask="question" anywhere on a page does the same.
+ */
+function initAsk(root, panel, L) {
+    const URL_ASK = root.dataset.ask;
+    const view = document.getElementById('etp-ai-view');
+    if (!URL_ASK || !view) return;
+    const msgs = document.getElementById('etp-ai-msgs'), form = document.getElementById('etp-ai-form');
+    const q = document.getElementById('etp-ai-q'), send = document.getElementById('etp-ai-send');
+    const KEY = 'etp_ai_chat';
+    let busy = false, chat = [];
+    try { chat = JSON.parse(sessionStorage.getItem(KEY) || '[]') || []; } catch (e) { chat = []; }
+    const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(chat.slice(-20))); } catch (e) { /* private mode */ } };
+    const esc = (s) => { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; };
+    const scroll = () => { msgs.scrollTop = msgs.scrollHeight; };
+    function bubble(m) {
+        const el = document.createElement('div');
+        el.className = 'etp-ai-m ' + m.role + (m.err ? ' err' : '');
+        // The server's answer is escaped there and carries only <p>, <ul>, <li>, <strong>.
+        if (m.role === 'me' || m.err) el.textContent = m.text; else el.innerHTML = m.html;
+        if (m.links && m.links.length) {
+            const ln = document.createElement('div'); ln.className = 'etp-ai-links';
+            m.links.forEach((l) => {
+                if (!/^(https?:)?\//.test(l[1] || '')) return;
+                const a = document.createElement('a'); a.href = l[1]; a.textContent = l[0] + ' →'; ln.appendChild(a);
+            });
+            el.appendChild(ln);
+        }
+        msgs.appendChild(el);
+        if (m.follow && m.follow.length) {
+            const f = document.createElement('div'); f.className = 'etp-ai-sugg etp-ai-follow';
+            m.follow.forEach((t) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'etp-ai-chip'; b.textContent = t; f.appendChild(b); });
+            msgs.appendChild(f);
         }
     }
-
-    async function refresh() {
-        if (busy) return;
-        busy = true;
-        const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 20000);
-        try {
-            const res = await fetch(root.dataset.url, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', signal: ctl.signal });
-            if (res.status === 401 || res.status === 419 || res.redirected) { failures = 0; next = Infinity; return; }
-            if (!res.ok) throw new Error(res.status);
-            data = await res.json(); failures = 0; pollMs = (data.poll || 60) * 1000;
-            announce(false); render();
-        } catch (e) {
-            failures++; render();
-        } finally {
-            clearTimeout(timer); busy = false;
-            next = next === Infinity ? Infinity : Date.now() + (failures ? Math.min(60000, 5000 * 2 ** failures) : pollMs);
+    function draw() {
+        msgs.querySelectorAll('.etp-ai-m, .etp-ai-follow').forEach((x) => x.remove());
+        document.getElementById('etp-ai-sugg').hidden = chat.length > 0;
+        msgs.querySelector('.etp-ai-intro').hidden = chat.length > 0;
+        chat.forEach(bubble);
+        scroll();
+    }
+    const title = document.getElementById('etp-act-title'), title0 = title.textContent;
+    function show() {
+        panel.classList.add('etp-ai-on'); view.hidden = false; title.textContent = L.chat_title;
+        draw(); setTimeout(() => q.focus(), 30);
+    }
+    function hide() { panel.classList.remove('etp-ai-on'); view.hidden = true; title.textContent = title0; }
+    const setLeft = (n) => { if (typeof n === 'number') document.getElementById('etp-ai-left').textContent = String(L.left).replace(':n', n); };
+    function ask(text) {
+        text = (text || '').trim();
+        if (!text || busy) return;
+        busy = true; send.disabled = true;
+        chat.push({ role: 'me', text }); save(); draw();
+        const wait = document.createElement('div'); wait.className = 'etp-ai-m ai etp-ai-wait';
+        wait.innerHTML = '<span class="etp-ai-dots"><i></i><i></i><i></i></span> ' + esc(L.thinking);
+        msgs.appendChild(wait); scroll();
+        // The last three exchanges, and the page the question is asked from.
+        const history = [];
+        for (let k = 0; k < chat.length - 1; k++) {
+            if (chat[k].role === 'me' && chat[k + 1] && chat[k + 1].role === 'ai' && !chat[k + 1].err) history.push({ q: chat[k].text, a: chat[k + 1].text });
         }
+        const done = (r) => {
+            busy = false; send.disabled = false;
+            wait.remove();
+            if (r && r.ok) chat.push({ role: 'ai', html: r.html, text: r.text, links: r.links || [], follow: r.follow_up || [] });
+            else chat.push({ role: 'ai', err: true, text: (r && r.message) || L.network });
+            if (r) setLeft(r.left);
+            save(); draw();
+        };
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 60000);
+        fetch(URL_ASK, {
+            method: 'POST',
+            credentials: 'same-origin',
+            signal: ctrl.signal,
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+            body: JSON.stringify({ question: text, page: document.title, url: location.pathname + location.search, history: history.slice(-3) }),
+        }).then((r) => r.json().catch(() => null)).then(done).catch(() => done(null)).finally(() => clearTimeout(timer));
     }
-
-    function toggle(open, focus = true) {
-        const show = open ?? panel.hidden;
-        panel.hidden = !show; peek.hidden = true;
-        btn.setAttribute('aria-expanded', String(show));
-        sessionStorage.setItem(OPEN, show ? '1' : '0');
-        if (show && focus) { list.querySelector('a')?.focus({ preventScroll: true }); }
-        else { fresh.clear(); render(); }
-    }
-
-    btn.addEventListener('click', () => toggle());
-    document.getElementById('etp-act-close').addEventListener('click', () => { toggle(false); btn.focus(); });
-    sound.addEventListener('click', () => { localStorage.setItem(MUTE, muted() ? '0' : '1'); render(); });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { toggle(false); btn.focus(); } });
-    document.addEventListener('click', e => { if (!panel.hidden && !root.contains(e.target)) toggle(false); });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { next = Date.now(); } });
-    setInterval(() => { if (!document.hidden && Date.now() >= next) refresh(); }, 1000);
-    window.etpActivityRefresh = () => { next = Date.now(); };
-
-    announce(true); render();
-    if (sessionStorage.getItem(OPEN) === '1') toggle(true, false);
+    document.getElementById('etp-ai-open').addEventListener('click', show);
+    document.getElementById('etp-ai-back').addEventListener('click', hide);
+    document.getElementById('etp-ai-new').addEventListener('click', () => { chat = []; save(); draw(); q.focus(); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); const t = q.value; q.value = ''; ask(t); });
+    q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+    msgs.addEventListener('click', (e) => { const c = e.target.closest && e.target.closest('.etp-ai-chip'); if (c) ask(c.textContent); });
+    window.etpAsk = (text) => { if (window.etpActivityOpen) window.etpActivityOpen(); show(); if (text) ask(text); };
+    document.addEventListener('click', (e) => {
+        const b = e.target.closest && e.target.closest('[data-etp-ask]');
+        if (b) { e.preventDefault(); window.etpAsk(b.getAttribute('data-etp-ask')); }
+    });
 }
 
 initActivity();

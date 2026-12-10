@@ -91,6 +91,13 @@
                     <x-input name="login_tagline" :value="$body->login_tagline" maxlength="150" />
                 </x-field>
             </div>
+
+            <label class="mt-4 flex items-start gap-2 text-sm text-ink-soft">
+                <input type="hidden" name="ai_off" value="0">
+                <input type="checkbox" name="ai_off" value="1" @checked(old('ai_off', $body->ai_off ?? false)) class="mt-0.5 rounded border-rule-strong">
+                <span>{{ __('Switch off the AI assistant for this body') }}
+                    <span class="block text-xs text-ink-muted">{{ __('Otherwise its people can ask about their institutions in the activity bubble, when the assistant is on (Operator › AI assistant).') }}</span></span>
+            </label>
         </x-card>
 
         <x-card :title="__('Contact')">

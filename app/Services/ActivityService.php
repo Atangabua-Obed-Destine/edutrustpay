@@ -56,7 +56,10 @@ class ActivityService
                     'text' => trim(($finding->institution?->name ?? '').' · '.Finding::severityLabel($finding->severity), ' ·'),
                     'at' => optional($finding->last_seen_at)->toIso8601String(),
                     'url' => route('body.findings.show', $finding),
-                    'action' => __('Open'),
+                    'action' => __('See'),
+                    'icon' => self::findingIcon((string) $finding->rule),
+                    'color' => $finding->severity === 'critical' ? '#d92d20' : '#dc6803',
+                    'peek' => __('Needs you now'),
                 ];
             }
         }
@@ -79,6 +82,10 @@ class ActivityService
                     'at' => null,
                     'url' => route('body.institutions.show', $row->institution),
                     'action' => __('See'),
+                    'icon' => 'clock',
+                    'color' => '#dc6803',
+                    // Put off until tomorrow on this device ("Later").
+                    'snooze' => true,
                 ];
             }
 
@@ -98,6 +105,9 @@ class ActivityService
                     'at' => null,
                     'url' => route('body.dashboard', ['period' => $last]),
                     'action' => __('See'),
+                    'icon' => 'list-check',
+                    'color' => '#dc6803',
+                    'snooze' => true,
                 ];
             }
 
@@ -120,6 +130,8 @@ class ActivityService
                     'at' => optional($report->received_at)->toIso8601String(),
                     'url' => $report->institution ? route('body.institutions.monthly', [$report->institution, $report->period]) : route('body.dashboard'),
                     'action' => __('Open'),
+                    'icon' => 'circle-check',
+                    'color' => '#039855',
                 ];
             }
         }
@@ -133,4 +145,19 @@ class ActivityService
             'at' => now()->toIso8601String(),
         ];
     }
+
+    /** The round icon beside an alert, from what it is about. */
+    public static function findingIcon(string $rule): string
+    {
+        return match (true) {
+            str_contains($rule, 'death') => 'heart-broken',
+            str_contains($rule, 'disease') || str_contains($rule, 'notifiable') || str_contains($rule, 'outbreak') => 'bug',
+            str_contains($rule, 'stock') || str_contains($rule, 'drug') || str_contains($rule, 'medicine') => 'pill',
+            str_contains($rule, 'cash') || str_contains($rule, 'fee') || str_contains($rule, 'ledger') || str_contains($rule, 'bank') || str_contains($rule, 'insur') => 'cash',
+            default => 'alert-triangle',
+        };
+    }
+
+    /** Every icon a line can carry, drawn once in the page for the bubble to use. */
+    public const ICONS = ['heart-broken', 'bug', 'pill', 'cash', 'alert-triangle', 'clock', 'list-check', 'circle-check'];
 }

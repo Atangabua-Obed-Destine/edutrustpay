@@ -96,6 +96,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         ->json($activity->for($request->user()))
         ->header('Cache-Control', 'no-store'))->name('live');
 
+    // "Ask about your body": the AI assistant in the bubble (Support\Ai\BodyAssistant).
+    Route::post('ask', \App\Http\Controllers\Body\AskController::class)->middleware('throttle:20,1')->name('ask');
+
     // A body over schools and health works in one panel at a time.
     Route::post('panel/{panel}', function (string $panel) {
         abort_unless(\App\Support\Sector::hasPanels(), 404);
@@ -340,4 +343,9 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
     Route::get('users/{user}/password', [UserController::class, 'password'])->name('users.password');
     Route::post('users/{user}/password', [UserController::class, 'setPassword'])->name('users.password.update');
     Route::post('users/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
+
+    // The AI assistant for every body: on or off, the services and their keys, the limits, the usage.
+    Route::get('ai', [\App\Http\Controllers\Admin\AiAssistantController::class, 'settings'])->name('ai.settings');
+    Route::post('ai', [\App\Http\Controllers\Admin\AiAssistantController::class, 'save'])->name('ai.save');
+    Route::post('ai/test', [\App\Http\Controllers\Admin\AiAssistantController::class, 'test'])->middleware('throttle:10,1')->name('ai.test');
 });

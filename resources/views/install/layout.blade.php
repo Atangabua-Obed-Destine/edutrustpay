@@ -18,7 +18,20 @@
                     <p class="mt-0.5 text-sm text-white/75">{{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
                 </div>
             </div>
-            <p class="mt-4 max-w-xl text-sm text-white/80">{{ __('Oversight for the organisations that run schools: every school\'s monthly figures, checked against your rules, in one place.') }}</p>
+            @php
+                // The words of the body this address or this person belongs to. An
+                // error page must never fail itself, so any doubt reads as schools.
+                try {
+                    $pageSector = \App\Support\Sector::ofBody(\App\Support\BodyHost::body(request()) ?? (auth()->check() ? \App\Support\BodyContext::currentBody() : null));
+                } catch (\Throwable) {
+                    $pageSector = 'schools';
+                }
+            @endphp
+            <p class="mt-4 max-w-xl text-sm text-white/80">{{ match ($pageSector) {
+                'health' => __('Oversight for the organisations that run health facilities: every facility\'s monthly figures, checked against your rules, in one place.'),
+                'both' => __('Oversight for the organisations that run schools and health facilities: every one\'s monthly figures, checked against your rules, in one place.'),
+                default => __('Oversight for the organisations that run schools: every school\'s monthly figures, checked against your rules, in one place.'),
+            } }}</p>
         </div>
     </header>
 

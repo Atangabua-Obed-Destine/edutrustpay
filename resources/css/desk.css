@@ -423,3 +423,11 @@ html.etp-present main.etp-slide-on { padding-inline: 0 !important; }
 .etp-present-bar button:disabled { opacity: .35; cursor: default; }
 .etp-present-bar [data-stop] { font-size: 13px; padding: 6px 12px; margin-left: 8px; }
 @media print { .etp-present-bar { display: none; } }
+
+/* ── The console as an app (PWA, layouts/partials/pwa-install) ──
+   Arrived from the main address to install (?install=1): the button stands out. */
+html.etp-install-ask [data-etp-install-btn] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--body-accent, #1f3a5f) 35%, transparent); animation: etp-install-pulse 1.6s ease-in-out 3; }
+@keyframes etp-install-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--body-accent, #1f3a5f) 18%, transparent); } }
+/* Opened installed: no "Install the app" anywhere. */
+html.etp-app [data-etp-install] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { html.etp-install-ask [data-etp-install-btn] { animation: none; } }

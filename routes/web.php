@@ -42,6 +42,13 @@ Route::get('install/{token?}', [\App\Http\Controllers\InstallController::class, 
 Route::post('install/{token}', [\App\Http\Controllers\InstallController::class, 'store'])
     ->middleware('throttle:6,1')->name('install.store');
 
+// The console as an app (PWA): its manifest, its icons and the offline page,
+// open to everyone (a browser fetches them before anyone signs in).
+Route::get('app.webmanifest', [\App\Http\Controllers\PwaController::class, 'manifest'])->name('pwa.manifest');
+Route::get('app-icon/{key}/{size}.png', [\App\Http\Controllers\PwaController::class, 'icon'])
+    ->where(['key' => '[A-Za-z0-9-]+', 'size' => '[0-9]+'])->name('pwa.icon');
+Route::get('offline', [\App\Http\Controllers\PwaController::class, 'offline'])->name('pwa.offline');
+
 Route::get('/', function () {
     if (! auth()->check()) {
         return redirect()->route('login');

@@ -60,7 +60,7 @@ class LoginController extends Controller
 
     private function page(?Body $body, ?string $name = null)
     {
-        return view('auth.login', ['look' => LoginLook::for($body), 'bodyName' => $name]);
+        return view('auth.login', ['look' => LoginLook::for($body), 'bodyName' => $name, 'pwaBody' => $body]);
     }
 
     public function store(Request $request)

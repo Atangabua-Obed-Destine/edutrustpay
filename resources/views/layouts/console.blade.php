@@ -10,6 +10,7 @@
          a payments name once it carries hospitals and shops (brief §16). --}}
     <title>@yield('title', __('Overview')) — {{ console_name() }}</title>
 
+    @include('layouts.partials.pwa-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="h-full antialiased etp-desk">
@@ -114,6 +115,7 @@
                 <span>{{ $me->email }}</span>
                 @if ($me->roles->first()?->display_name)<span>{{ $me->roles->first()->display_name }}</span>@endif
             </div>
+            <button type="button" class="etp-mb-link as-button" role="menuitem" data-etp-install data-etp-install-btn style="display:none">{!! \App\Support\Icon::svg('download', '') !!}<span>{{ __('Install the app') }}</span></button>
             <a href="{{ route('account.password') }}" class="etp-mb-link" role="menuitem">{!! \App\Support\Icon::svg('key', '') !!}<span>{{ __('Change password') }}</span></a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
@@ -152,6 +154,7 @@
             </div>
             @include('layouts.partials.console-nav')
             <div class="etp-drawer-foot">
+                <button type="button" data-etp-install data-etp-install-btn style="display:none">{!! \App\Support\Icon::svg('download', '') !!} {{ __('Install the app') }}</button>
                 <a href="{{ route('account.password') }}">{!! \App\Support\Icon::svg('key', '') !!} {{ __('Change password') }}</a>
                 <form method="POST" action="{{ route('logout') }}">
                     @csrf
@@ -265,5 +268,6 @@
 </dialog>
 
 @stack('scripts')
+@include('layouts.partials.pwa-install')
 </body>
 </html>

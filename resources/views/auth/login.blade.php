@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ __('Sign in') }} — {{ $look['name'] }}</title>
+    @include('layouts.partials.pwa-head')
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
         /* Ruled like a ledger page, faintly: the console is a book of other people's books. */
@@ -216,6 +217,13 @@
                 </button>
             </form>
 
+            {{-- The console as an app: shown only when this device can install it (pwa-install). --}}
+            <button type="button" data-etp-install data-etp-install-btn style="display:none"
+                    class="etp-install-btn mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-rule-strong bg-surface px-4 py-3 text-sm font-semibold text-ink transition hover:bg-surface-sunk">
+                {!! \App\Support\Icon::svg('download', 'h-4 w-4') !!}
+                {{ __('Install the app') }}
+            </button>
+
             <p class="mt-6 flex items-center justify-center gap-1.5 text-xs text-ink-muted">
                 <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/></svg>
                 {{ __('Only for people with an account. Every sign-in is recorded.') }}
@@ -247,5 +255,6 @@
         });
     })();
 </script>
+@include('layouts.partials.pwa-install')
 </body>
 </html>

@@ -99,6 +99,92 @@ class HealthController extends Controller
         ]);
     }
 
+    /**
+     * The director's dashboard: the service in a few large charts, made to be
+     * read at a glance and shown in a meeting (each section is a slide in
+     * presentation mode). No money: activity, mothers, diseases, medicines.
+     * Every chart leads on to the page behind it.
+     */
+    public function dashboard(Request $request)
+    {
+        $period = $this->period($request);
+        $facilities = $this->facilities();
+        $overview = $this->health->build($facilities, $period);
+        $positions = $overview->positions;
+        $months = $overview->months;
+        $now = array_filter($positions[$period] ?? [], fn ($h) => $h->activity !== null);
+        $monthly = fn ($f) => route('body.institutions.monthly', ['institution' => $f, 'period' => $period]);
+
+        // Who sent each month: a row per facility, a cell per month.
+        $sentGrid = $facilities->map(fn (Institution $f) => (object) [
+            'institution' => $f,
+            'months' => array_map(fn ($m) => ($positions[$m][$f->id] ?? null)?->activity !== null, $months),
+        ]);
+        $reportedBy = array_map(fn ($m) => count(array_filter($positions[$m], fn ($h) => $h->activity !== null)), $months);
+
+        // The facilities side by side for the month, largest first; one that
+        // did not report stays in the list with a dash, never as a zero.
+        $compare = function (callable $figure) use ($facilities, $now, $monthly) {
+            $rows = $facilities->map(fn (Institution $f) => ['name' => $f->name, 'value' => isset($now[$f->id]) ? $figure($now[$f->id]) : null, 'link' => $monthly($f)])
+                ->sortByDesc(fn ($r) => $r['value'] ?? -INF)->values();
+
+            return (object) ['categories' => $rows->pluck('name')->all(), 'values' => $rows->pluck('value')->all(), 'links' => $rows->pluck('link')->all()];
+        };
+        $sideBySide = [
+            'outpatients' => $compare(fn ($h) => $h->outpatients()),
+            'deliveries' => $compare(fn ($h) => $h->deliveries()),
+            'occupancy' => $compare(fn ($h) => $h->occupancy()),
+            'caesarean' => $compare(fn ($h) => $h->caesareanShare()),
+        ];
+
+        // The most common diagnoses across the service, from each facility's ten
+        // most common; a diagnosis seen fewer than 5 times is counted as a place, not a number.
+        $diagnoses = [];
+        foreach ($now as $h) {
+            foreach ($h->diagnoses() as $d) {
+                $key = (string) ($d['code'] ?? $d['name'] ?? '');
+                $diagnoses[$key] ??= ['code' => (string) ($d['code'] ?? ''), 'name' => (string) ($d['name'] ?? ''), 'cases' => 0, 'small' => 0, 'at' => 0];
+                $diagnoses[$key]['at']++;
+                if (! empty($d['fewer_than_5']) || ($d['cases'] ?? null) === null) {
+                    $diagnoses[$key]['small']++;
+                } else {
+                    $diagnoses[$key]['cases'] += (int) $d['cases'];
+                }
+            }
+        }
+        $diagnoses = collect($diagnoses)->sortByDesc('cases')->take(10)->values();
+
+        // Notifiable diseases, month by month.
+        $diseases = [];
+        foreach ($positions as $month => $byFacility) {
+            foreach ($byFacility as $h) {
+                foreach ($h->notifiable() as $row) {
+                    $diseases[$row['disease']][$month] = ($diseases[$row['disease']][$month] ?? 0) + (int) $row['cases'];
+                }
+            }
+        }
+        ksort($diseases);
+
+        // Essential drugs out: how many at each facility, each month; null where
+        // the pharmacy part did not arrive.
+        $stockGrid = $facilities->map(fn (Institution $f) => (object) [
+            'institution' => $f,
+            'months' => array_map(fn ($m) => ($p = $positions[$m][$f->id] ?? null) && $p->pharmacy !== null ? count($p->outOfStock()) : null, $months),
+        ]);
+
+        return view('body.health.dashboard', [
+            'period' => $period,
+            'health' => $overview,
+            'months' => $months,
+            'sentGrid' => $sentGrid,
+            'reportedBy' => $reportedBy,
+            'sideBySide' => $sideBySide,
+            'diagnoses' => $diagnoses,
+            'diseases' => $diseases,
+            'stockGrid' => $stockGrid,
+        ]);
+    }
+
     public function pharmacy(Request $request)
     {
         $period = $this->period($request);

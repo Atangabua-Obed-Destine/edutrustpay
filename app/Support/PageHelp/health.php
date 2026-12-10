@@ -54,6 +54,28 @@ return [
         'ask' => __('Has any notifiable disease been reported in the last 7 days, and where?'),
     ],
 
+    'body.health.dashboard' => [
+        'for' => __('The service in a few large charts, for one month and the year before it: who reported, the patients, births and deaths, the facilities side by side, diagnoses, notifiable diseases and essential drugs. Made to read at a glance and to show in a meeting.'),
+        'read' => [
+            __('The month at a glance: how many facilities reported, then the main figures with their change since last month and a year\'s trend. Each figure adds up only the facilities that reported, and says so.'),
+            __('Who reported: a green square is a facility\'s month that arrived; a grey one has not arrived. It is missing, never a zero.'),
+            __('The twelve months: one chart per figure. A month nobody reported is left empty.'),
+            __('Side by side: the facilities for the month, largest first. A facility that has not reported shows a dash.'),
+            __('Diagnoses are added up from each facility\'s ten most common. Notifiable diseases are exact counts; the darker the red, the more cases.'),
+            __('Essential drugs: how many were out at each facility at the end of each month. ✓ means none was out; a dot means the pharmacy part did not arrive.'),
+        ],
+        'do' => [
+            __('Present (or the P key) shows each part full screen, one at a time, for a meeting. ← and → move between them; Esc ends it.'),
+            __('Click a month on any chart to open that month, and a facility to open its month. Rest the pointer on a chart for the exact figures.'),
+            __('Change the month at the top right. Print gives the whole page on paper.'),
+        ],
+        'words' => [
+            __('Beds used') => __('The nights patients spent in beds over the nights the beds were available.'),
+            __('Not sent') => __('That part of the facility\'s month has not arrived. It is missing, never a zero.'),
+        ],
+        'ask' => __('What stands out this month across our health facilities, and what should I raise at the meeting?'),
+    ],
+
     'body.health.diseases' => [
         'for' => __('Every notifiable disease the facilities reported, month by month, and where. Use it to see whether a disease is spreading or keeps coming back.'),
         'read' => [

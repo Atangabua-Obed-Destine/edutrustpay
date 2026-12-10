@@ -124,7 +124,7 @@
 </header>
 
 <div class="flex min-h-full">
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div id="etp-page" class="flex min-w-0 flex-1 flex-col">
 
         {{-- A phone has no title bar: PosInnova's phone bar instead, with the
              menu sliding in from the left (desk.js, initDrawer). --}}
@@ -247,6 +247,7 @@
     </div>
 </div>
 <script type="application/json" id="etp-destinations">{!! json_encode(\App\Support\ConsoleMenu::destinations(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
+<script type="application/json" id="etp-present-words">{!! json_encode(['where' => $body?->name ?? platform_name(), 'prev' => __('Previous'), 'next' => __('Next'), 'stop' => __('End (Esc)')], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
 <script type="application/json" id="etp-words">{!! json_encode(['nothing' => __('Nothing by that name.'), 'confirm' => __('Are you sure?'), 'ok' => __('Yes, go ahead'), 'cancel' => __('Cancel')], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) !!}</script>
 
 {{-- The question before an action that cannot be taken back (data-confirm on a form). --}}

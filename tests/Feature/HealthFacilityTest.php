@@ -348,6 +348,7 @@ class HealthFacilityTest extends TestCase
 
         $pages = [
             route('body.dashboard', ['period' => '2026-10']),
+            route('body.health.dashboard', ['period' => '2026-10']),
             route('body.consolidation', ['period' => '2026-10']),
             route('body.institutions.index'),
             route('body.institutions.show', ['institution' => $this->hospital, 'period' => '2026-10']),
@@ -430,6 +431,46 @@ class HealthFacilityTest extends TestCase
             ->assertSee('Has every facility reported?')->assertSee('Any disease to report?')->assertSee('the RMA is due in DHIS2 by the 5th')
             ->assertDontSee('How is the money?')->assertDontSee('Budgets compared');
         $this->get(route('body.institutions.index'))->assertOk()->assertSee('Health facility')->assertDontSee('Accounting system');
+    }
+
+    public function test_the_directors_dashboard_shows_the_service_in_charts_that_lead_on(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->push('hospital', $this->hospitalReport());
+        $this->asRole('health_coordinator');
+
+        $this->get(route('body.dashboard', ['period' => '2026-10']))->assertOk()
+            ->assertSee(route('body.health.dashboard', ['period' => '2026-10']), false);
+
+        $page = $this->get(route('body.health.dashboard', ['period' => '2026-10']))->assertOk()
+            ->assertSee('The service at a glance, October 2026')
+            ->assertSeeInOrder(['The month at a glance', 'Reported for October 2026', 'Outpatient visits', '3 005', 'Deliveries', '95'], false)
+            ->assertSeeInOrder(['Who reported, month by month', 'St Blaise Hospital'], false)
+            ->assertSeeInOrder(['The service over twelve months', 'The facilities side by side', 'Most common diagnoses', 'Malaria, unspecified', '642'], false)
+            // Seen fewer than 5 times: a place, never a number.
+            ->assertSeeInOrder(['Pre-eclampsia', 'fewer than 5'], false)
+            ->assertSeeInOrder(['Notifiable diseases', 'Measles'], false)
+            ->assertSeeInOrder(['Essential drugs out of stock, month by month', 'St Blaise Hospital'], false)
+            // It leads on: a month to that month, a facility to its month.
+            ->assertSee(route('body.health.dashboard', ['period' => '2026-09']), false)
+            ->assertSee(route('body.institutions.monthly', ['institution' => $this->hospital, 'period' => '2026-10']), false)
+            ->assertSee('etp-zone-link', false)
+            // Made to present: six slides and the button.
+            ->assertSee('data-etp-present', false)
+            // No money for a role not given it.
+            ->assertDontSee('Stock value')->assertDontSee('Insurers owe')->assertDontSee('Income less spending');
+        $this->assertSame(6, substr_count($page->getContent(), 'data-slide data-slide-title='));
+        // A month nobody reported is grey, never a zero: September did not arrive.
+        $this->assertStringContainsString('St Blaise Hospital · Sep 26: not sent', $page->getContent());
+
+        // The menu has it.
+        $page->assertSee('Dashboard');
+
+        // A schools console has no such page.
+        $this->body->update(['sector' => 'schools']);
+        BodyContext::flush();
+        $this->get(route('body.health.dashboard'))->assertNotFound();
     }
 
     public function test_the_money_appears_for_a_role_given_it(): void

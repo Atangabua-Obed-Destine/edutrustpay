@@ -241,9 +241,106 @@ function initPageHelp() {
     box.querySelector('[data-etp-help-close]')?.addEventListener('click', () => { set(false, true); toggle.focus(); });
 }
 
+/*
+ * ── Presentation mode: the page full screen for a meeting. ──
+ * A [data-etp-present] button (or P) hides the menus, the help and the status
+ * bar and shows the page's [data-slide] sections one at a time, each scaled to
+ * fill the screen; a page without slides is shown whole. ← → (or Space,
+ * Page Up/Down, a click on the arrows) move between slides; Esc ends it. The
+ * charts keep their tooltips and links, so a question can be answered there.
+ */
+function initPresent() {
+    const buttons = document.querySelectorAll('[data-etp-present]');
+    if (!buttons.length) return;
+    const root = document.documentElement;
+    const main = document.querySelector('main');
+    const host = main.querySelector('[data-slides]');
+    const slides = host ? [...host.querySelectorAll('[data-slide]')] : [];
+    const words = JSON.parse(document.getElementById('etp-present-words')?.textContent || '{}');
+    let at = 0;
+    let bar = null;
+
+    const fit = () => {
+        const shown = slides.length ? slides[at] : main;
+        shown.style.zoom = '';
+        // Fill the screen: as large as the width and the height both allow.
+        const room = { w: window.innerWidth - 96, h: window.innerHeight - 140 };
+        const size = { w: shown.scrollWidth || 1, h: shown.scrollHeight || 1 };
+        const zoom = Math.max(0.6, Math.min(1.7, room.w / size.w, room.h / size.h));
+        shown.style.zoom = String(Math.round(zoom * 100) / 100);
+    };
+
+    const show = (i) => {
+        if (!slides.length) { fit(); return; }
+        at = Math.max(0, Math.min(slides.length - 1, i));
+        slides.forEach((s, k) => s.classList.toggle('etp-slide-on', k === at));
+        bar.querySelector('[data-title]').textContent = slides[at].dataset.slideTitle || '';
+        bar.querySelector('[data-count]').textContent = (at + 1) + ' / ' + slides.length;
+        bar.querySelector('[data-prev]').disabled = at === 0;
+        bar.querySelector('[data-next]').disabled = at === slides.length - 1;
+        fit();
+        window.scrollTo(0, 0);
+    };
+
+    const keys = (e) => {
+        if (e.target.closest('input, select, textarea')) return;
+        if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); show(at + 1); }
+        else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); show(at - 1); }
+        else if (e.key === 'Home') { e.preventDefault(); show(0); }
+        else if (e.key === 'End') { e.preventDefault(); show(slides.length - 1); }
+        else if (e.key === 'Escape') { stop(); }
+    };
+
+    const start = () => {
+        if (root.classList.contains('etp-present')) return;
+        root.classList.add('etp-present');
+        if (!slides.length) main.classList.add('etp-slide-on');
+        bar = document.createElement('div');
+        bar.className = 'etp-present-bar';
+        bar.innerHTML = '<span class="etp-pb-where" data-where></span><strong data-title></strong><span class="etp-pb-gap"></span>'
+            + '<button type="button" data-prev aria-label=""></button><span data-count></span><button type="button" data-next aria-label=""></button>'
+            + '<button type="button" data-stop></button>';
+        bar.querySelector('[data-where]').textContent = words.where || '';
+        bar.querySelector('[data-prev]').textContent = '‹';
+        bar.querySelector('[data-prev]').setAttribute('aria-label', words.prev || 'Previous');
+        bar.querySelector('[data-next]').textContent = '›';
+        bar.querySelector('[data-next]').setAttribute('aria-label', words.next || 'Next');
+        bar.querySelector('[data-stop]').textContent = words.stop || 'Esc';
+        if (!slides.length) bar.querySelectorAll('[data-prev], [data-next], [data-count]').forEach((el) => el.remove());
+        bar.querySelector('[data-prev]')?.addEventListener('click', () => show(at - 1));
+        bar.querySelector('[data-next]')?.addEventListener('click', () => show(at + 1));
+        bar.querySelector('[data-stop]').addEventListener('click', stop);
+        document.body.appendChild(bar);
+        document.addEventListener('keydown', keys);
+        window.addEventListener('resize', fit);
+        root.requestFullscreen?.().catch(() => { /* refused: the page still fills the window */ });
+        show(0);
+    };
+
+    function stop() {
+        if (!root.classList.contains('etp-present')) return;
+        root.classList.remove('etp-present');
+        [...slides, main].forEach((s) => { s.classList.remove('etp-slide-on'); s.style.zoom = ''; });
+        bar?.remove();
+        bar = null;
+        document.removeEventListener('keydown', keys);
+        window.removeEventListener('resize', fit);
+        if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    }
+
+    // Leaving full screen (the browser's own Esc) ends the presentation too.
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) stop(); });
+    buttons.forEach((b) => b.addEventListener('click', start));
+    document.addEventListener('keydown', (e) => {
+        if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.closest('input, select, textarea, [contenteditable]')
+            && !root.classList.contains('etp-present')) { start(); }
+    });
+}
+
 initMenus();
 initDrawer();
 initPageHelp();
+initPresent();
 initPalette();
 initStatus();
 initConfirm();

@@ -109,6 +109,7 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
 
     // The health console's own pages.
     Route::middleware('permission:institution.view')->prefix('health')->name('health.')->group(function () {
+        Route::get('dashboard', [\App\Http\Controllers\Body\HealthController::class, 'dashboard'])->name('dashboard');
         Route::get('diseases', [\App\Http\Controllers\Body\HealthController::class, 'diseases'])->name('diseases');
         Route::get('pharmacy', [\App\Http\Controllers\Body\HealthController::class, 'pharmacy'])->name('pharmacy');
         Route::get('days', [\App\Http\Controllers\Body\HealthController::class, 'days'])->name('days');

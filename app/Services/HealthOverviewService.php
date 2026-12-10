@@ -114,6 +114,7 @@ class HealthOverviewService
         return (object) [
             'facilities' => $facilities,
             'months' => $months,
+            'positions' => $positions,
             'rows' => $facilities->map(fn (Institution $i) => (object) ['institution' => $i, 'month' => $now[$i->id] ?? null]),
             'reported' => count($withActivity),
             'expected' => $facilities->count(),

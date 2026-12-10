@@ -65,9 +65,12 @@ trait IndicatorAnalytics
             ]);
         $total = ['months' => array_map(fn ($m) => $value($ids, [$m]), $months), 'range' => $value($ids, $months)];
 
-        // The chart.
+        // The chart, and where each month or facility in it leads: a month opens
+        // the form's figures for that month, a facility or district its own months.
         $series = [];
         $categories = array_map($label, $months);
+        $here = ['dataset' => $dataset, 'item' => $item?->key, 'range' => $range->key] + ($range->key === 'custom' ? ['from' => $range->from, 'to' => $range->to] : []);
+        $links = array_map(fn ($m) => route('body.indicators.show', ['dataset' => $dataset, 'period' => $m]), $months);
         $tooMany = false;
         $chartType = 'column';
 
@@ -90,10 +93,11 @@ trait IndicatorAnalytics
             }
         } elseif ($view === 'units') {
             $parts = $split === 'level' && $levels->count() > 1
-                ? $levels->map(fn ($l) => ['name' => $l->name, 'value' => $value($l->ids, $months)['value']])
-                : $institutions->map(fn ($i) => ['name' => $i->name, 'value' => $value([$i->id], $months)['value']]);
+                ? $levels->map(fn ($l) => ['name' => $l->name, 'value' => $value($l->ids, $months)['value'], 'unit' => str_ends_with($l->key, '-own') ? null : $l->key])
+                : $institutions->map(fn ($i) => ['name' => $i->name, 'value' => $value([$i->id], $months)['value'], 'unit' => 'i'.$i->id]);
             $parts = $parts->sortByDesc(fn ($p) => $p['value'] ?? -INF)->values();
             $categories = $parts->pluck('name')->all();
+            $links = $parts->map(fn ($p) => $p['unit'] ? route('body.indicators.analyse', $here + ['unit' => $p['unit'], 'view' => 'time']) : null)->all();
             $series = [['name' => $item?->name, 'values' => $parts->pluck('value')->all()]];
             $chartType = 'bar';
         }
@@ -114,7 +118,7 @@ trait IndicatorAnalytics
             $decimals = 0;
         }
 
-        return compact('dataset', 'period', 'range', 'yearStart', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'label', 'levels')
+        return compact('dataset', 'period', 'range', 'yearStart', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'links', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'label', 'levels')
             + ['units' => $this->unitChoices($dataset)];
     }
 

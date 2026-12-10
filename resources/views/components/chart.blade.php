@@ -6,6 +6,8 @@
     'unit' => null,
     'label' => null,             // what the chart shows, for screen readers
     'width' => 720,              // the drawing's width: wider for a full-width chart, so its text stays its size
+    'links' => [],               // a page to open for each category (month or facility), or null: the chart's click-through
+    'height' => 260,             // the drawing's height, for a column or line chart
 ])
 
 {{--
@@ -25,6 +27,10 @@
     (or facility) is one hover zone with a guide line and a tooltip carrying
     every series' value; the legend hides and shows a series; columns grow and
     lines draw in. Without JavaScript the same words are in each zone's <title>.
+
+    Click-through: where $links gives a page for a month or a facility, its
+    whole hover zone is a link (an SVG <a>, so the keyboard reaches it too) and
+    the tooltip says so.
 --}}
 
 @php
@@ -49,7 +55,14 @@
     $padR = $horizontal ? 70 : 16;
     $padT = 12;
     $rowH = 26;
-    $H = $horizontal ? $padT + max(1, $n) * $rowH + 28 : 260;
+    $H = $horizontal ? $padT + max(1, $n) * $rowH + 28 : (int) $height;
+    $links = array_values($links);
+    $open = '&#10;'.e(__('Click to open'));
+    // The zone's opening and closing tags: a link where there is a page to go to.
+    $zoneOpen = fn (int $i, string $tip) => ! empty($links[$i])
+        ? '<a href="'.e($links[$i]).'" class="etp-zone-link"><g data-tip="'.$tip.$open.'">'
+        : '<g data-tip="'.$tip.'">';
+    $zoneClose = fn (int $i) => ! empty($links[$i]) ? '</g></a>' : '</g>';
     $padB = $horizontal ? 28 : 40;
     $plotW = $W - $padL - $padR;
     $plotH = $H - $padT - $padB;
@@ -98,7 +111,7 @@
             {{-- One row per facility, largest first; the value at the end of the bar. --}}
             @foreach ($categories as $i => $cat)
                 @php $v = $series[0]['values'][$i] ?? null; $y = $padT + $i * $rowH + 5; $h = $rowH - 10; $w = $v === null ? 0 : $scale($v) * $plotW; @endphp
-                <g data-tip="{{ $cat }}&#10;{{ $fmt($v) }}">
+                {!! $zoneOpen($i, e($cat).'&#10;'.e($fmt($v))) !!}
                     <title>{{ $cat }}: {{ $fmt($v) }}</title>
                     <rect class="etp-band" x="0" y="{{ $padT + $i * $rowH }}" width="{{ $W }}" height="{{ $rowH }}" fill="transparent" />
                     <text x="{{ $padL - 8 }}" y="{{ $y + $h / 2 + 4 }}" text-anchor="end" font-size="12" fill="#475467">{{ \Illuminate\Support\Str::limit($cat, 40) }}</text>
@@ -106,12 +119,14 @@
                         <path class="etp-grow-x" style="animation-delay: {{ $i * 35 }}ms" d="{{ $barPath($y, $h, $w, $padL) }}" fill="{{ $palette[0] }}" />
                     @endif
                     <text x="{{ $padL + $w + 6 }}" y="{{ $y + $h / 2 + 4 }}" font-size="11" fill="{{ $v === null ? '#667085' : '#101828' }}">{{ $v === null ? '—' : $fmt($v) }}</text>
-                </g>
+                {!! $zoneClose($i) !!}
             @endforeach
         @else
             @php
                 $band = $plotW / $n;
                 $every = (int) ceil($n / 12);
+                // The tooltip's words for a month: every series' value, escaped once here.
+                $tipFor = fn (int $i, string $cat) => e($cat).collect($series)->map(fn ($s) => '&#10;'.e((count($series) > 1 ? $s['name'].': ' : '').$fmt($s['values'][$i] ?? null)))->implode('');
             @endphp
             @foreach ($categories as $i => $cat)
                 @if ($i % $every === 0)
@@ -123,7 +138,7 @@
             @if ($type === 'column')
                 @php $groupW = $band * 0.64; $barW = ($groupW - 2 * (count($series) - 1)) / count($series); @endphp
                 @foreach ($categories as $i => $cat)
-                    <g data-tip="{{ $cat }}@foreach ($series as $s)&#10;{{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach">
+                    {!! $zoneOpen($i, $tipFor($i, $cat)) !!}
                         <title>{{ $cat }}@foreach ($series as $s) · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach</title>
                         <rect class="etp-band" x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
                         @foreach ($series as $k => $s)
@@ -132,7 +147,7 @@
                                 <path class="etp-grow" data-s="{{ $k }}" style="animation-delay: {{ $i * 30 }}ms" d="{{ $columnPath($padL + $band * $i + ($band - $groupW) / 2 + $k * ($barW + 2), $barW, $h, $padT + $plotH) }}" fill="{{ $palette[$k] }}" />
                             @endif
                         @endforeach
-                    </g>
+                    {!! $zoneClose($i) !!}
                 @endforeach
             @else
                 @foreach ($series as $k => $s)
@@ -158,11 +173,11 @@
                 @endforeach
                 {{-- One hover zone per month: a guide line and every series' value. --}}
                 @foreach ($categories as $i => $cat)
-                    <g data-tip="{{ $cat }}@foreach ($series as $s)&#10;{{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach">
+                    {!! $zoneOpen($i, $tipFor($i, $cat)) !!}
                         <title>{{ $cat }}@foreach ($series as $s) · {{ count($series) > 1 ? $s['name'].': ' : '' }}{{ $fmt($s['values'][$i] ?? null) }}@endforeach</title>
                         <rect class="etp-band" x="{{ $padL + $band * $i }}" y="{{ $padT }}" width="{{ $band }}" height="{{ $plotH }}" fill="transparent" />
                         <line class="etp-guide" x1="{{ $padL + $band * ($i + 0.5) }}" y1="{{ $padT }}" x2="{{ $padL + $band * ($i + 0.5) }}" y2="{{ $padT + $plotH }}" />
-                    </g>
+                    {!! $zoneClose($i) !!}
                 @endforeach
             @endif
         @endif

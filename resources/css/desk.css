@@ -183,6 +183,11 @@
 .etp-chart g[data-tip]:hover .etp-guide { opacity: 1; }
 .etp-chart g[data-tip]:hover circle.etp-dot { r: 5.5; }
 .etp-chart .etp-off { opacity: 0; pointer-events: none; }
+/* Click-through: a month or a facility that opens its page. */
+.etp-chart a.etp-zone-link g[data-tip] { cursor: pointer; }
+.etp-chart a.etp-zone-link:hover .etp-band { fill: rgba(37, 125, 224, .08); }
+.etp-chart a.etp-zone-link:focus { outline: none; }
+.etp-chart a.etp-zone-link:focus-visible .etp-band { fill: rgba(37, 125, 224, .14); stroke: #257de0; stroke-width: 1.5; }
 .etp-legend button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 6px; margin: -2px -6px; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; }
 .etp-legend button:hover { background: #f2f4f7; }
 .etp-legend button[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
@@ -395,3 +400,26 @@ html.etp-modal-open .etp-actw, html.etp-modal-open .etp-act-panel, html.etp-moda
     .etp-help-close { margin-left: 0; }
 }
 @media print { .etp-help { display: none !important; } }
+
+/* ── Presentation mode (desk.js, initPresent): one slide at a time, full screen. ── */
+html.etp-present body { background: #f8fafc; padding-bottom: 0 !important; }
+html.etp-present #etp-titlebar, html.etp-present #etp-status, html.etp-present .etp-actw,
+html.etp-present .etp-help, html.etp-present #etp-page > :not(main) { display: none !important; }
+html.etp-present main { padding: 76px 48px 40px !important; }
+html.etp-present main:has([data-slides]) > :not([data-slides]) { display: none !important; }
+html.etp-present [data-slide]:not(.etp-slide-on) { display: none !important; }
+html.etp-present .etp-slide-on { width: 1200px; max-width: none; margin: 0 auto !important; }
+html.etp-present main.etp-slide-on { padding-inline: 0 !important; }
+.etp-present-bar { position: fixed; inset: 0 0 auto 0; z-index: 90; display: flex; align-items: center; gap: 12px; padding: 12px 24px;
+    background: color-mix(in srgb, var(--color-accent, #1e3a5f) 88%, #0f172a); color: #fff; font-size: 15px; box-shadow: 0 2px 8px rgba(15, 23, 42, .18); }
+.etp-present-bar strong { font-size: 17px; }
+.etp-present-bar .etp-pb-where { opacity: .75; }
+.etp-present-bar .etp-pb-where::after { content: '·'; margin-left: 12px; }
+.etp-present-bar .etp-pb-gap { flex: 1; }
+.etp-present-bar [data-count] { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.etp-present-bar button { border: 1px solid rgba(255, 255, 255, .35); background: rgba(255, 255, 255, .1); color: #fff; border-radius: 8px;
+    padding: 2px 14px; font-size: 20px; line-height: 1.4; cursor: pointer; }
+.etp-present-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, .22); }
+.etp-present-bar button:disabled { opacity: .35; cursor: default; }
+.etp-present-bar [data-stop] { font-size: 13px; padding: 6px 12px; margin-left: 8px; }
+@media print { .etp-present-bar { display: none; } }

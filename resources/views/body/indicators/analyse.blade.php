@@ -4,6 +4,9 @@
 @section('subtitle', $unitName.' · '.$range->span())
 
 @section('header-actions')
+    <button type="button" data-etp-present class="inline-flex items-center gap-1.5 rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">
+        {!! \App\Support\Icon::svg('presentation', 'h-4 w-4') !!} {{ __('Present') }}
+    </button>
     <x-print-button />
     @if ($view !== 'reporting' && $item)
         <a href="{{ route('body.indicators.analyse.xlsx', ['dataset' => $dataset] + request()->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Excel') }}</a>
@@ -91,9 +94,9 @@
             @if ($tooMany)
                 <p class="mb-2 text-xs text-amber-800">{{ __('The chart shows the four that reported most; every one is in the table below.') }}</p>
             @endif
-            <x-chart :width="1100" :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals"
+            <x-chart :width="1100" :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals" :links="$links"
                      :unit="$view === 'reporting' ? '%' : $item->unit" :label="$view === 'reporting' ? __('Reporting rate') : $item->name" />
-            <p class="mt-2 text-xs text-ink-muted">{{ __('A month nobody reported is left empty, never drawn as zero. A rate for several facilities is worked out from their added-up figures, not by averaging their rates.') }}</p>
+            <p class="mt-2 text-xs text-ink-muted">{{ __('A month nobody reported is left empty, never drawn as zero. A rate for several facilities is worked out from their added-up figures, not by averaging their rates.') }} {{ $view === 'units' ? __('Click a facility to follow it month by month.') : __('Click a month to open its figures.') }}</p>
         </section>
 
         {{-- The table behind it. --}}

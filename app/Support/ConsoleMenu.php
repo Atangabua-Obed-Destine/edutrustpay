@@ -44,6 +44,9 @@ final class ConsoleMenu
         $groups = [];
 
         $oversight = [$item(__('Overview'), 'body.dashboard', 'body.dashboard', 'layout-dashboard')];
+        if ($health && $user->can('institution.view')) {
+            $oversight[] = $item(__('Dashboard'), 'body.health.dashboard', 'body.health.dashboard', 'chart-pie');
+        }
         if ($user->can('finding.view')) {
             $oversight[] = $item(__('To look into'), 'body.findings.index', 'body.findings.*', 'zoom-question', $openFindings);
         }

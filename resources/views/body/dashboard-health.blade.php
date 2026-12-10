@@ -11,27 +11,7 @@
     $analyse = $mayStats ? ($health->statistics->first(fn ($row) => str_starts_with($row->dataset->code, 'RMA')) ?? $health->statistics->first()) : null;
 
     // Change since last month, only when both months come from the same facilities.
-    $delta = function (string $key, ?string $good = null) use ($health, $short) {
-        $trend = $health->trends[$key];
-        $now = end($trend);
-        $before = $trend[count($trend) - 2] ?? null;
-        $vs = $before ? __('vs :month', ['month' => $short($before['period'])]) : '';
-        if (! $before || $before['value'] === null) {
-            return ['pct' => null, 'note' => $before ? __(':month not reported', ['month' => $short($before['period'])]) : '', 'good' => $good];
-        }
-        if ($now['value'] === null) {
-            return null;
-        }
-        if ($now['from'] !== $before['from']) {
-            return ['pct' => null, 'note' => __('not compared: :a facilities, then :b', ['a' => $before['from'], 'b' => $now['from']]), 'good' => $good];
-        }
-        // Small counts change by a few, not by a share: "▼ 2", never "▼ 67%".
-        if ($before['value'] < 20) {
-            return ['pct' => null, 'diff' => (int) ($now['value'] - $before['value']), 'note' => $vs, 'good' => $good];
-        }
-
-        return ['pct' => ($now['value'] - $before['value']) / $before['value'] * 100, 'note' => $vs, 'good' => $good];
-    };
+    $delta = fn (string $key, ?string $good = null) => \App\Support\HealthDelta::of($health->trends[$key], $good);
     $from = fn () => $health->reported < $health->expected ? __('from :n of :all facilities', ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
     $chartMonths = array_map(fn ($m) => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $m.'-01')->translatedFormat('M y'), $health->months);
     $charts = [
@@ -47,7 +27,8 @@
     @include('body.partials.hero', [
         'line' => ($body?->name).' · '.trans_choice('{1}1 health facility|[2,*]:count health facilities', $health->expected, ['count' => $health->expected]),
         'actions' => array_values(array_filter([
-            $analyse ? ['label' => __('Analyse the statistics'), 'url' => route('body.indicators.analyse', ['dataset' => $analyse->dataset, 'period' => $period]), 'icon' => 'chart-bar', 'primary' => true] : null,
+            $user->can('institution.view') ? ['label' => __('Dashboard'), 'url' => route('body.health.dashboard', ['period' => $period]), 'icon' => 'chart-pie', 'primary' => true] : null,
+            $analyse ? ['label' => __('Analyse the statistics'), 'url' => route('body.indicators.analyse', ['dataset' => $analyse->dataset, 'period' => $period]), 'icon' => 'chart-bar'] : null,
             $health->missing->isNotEmpty() ? ['label' => __('Who to call'), 'url' => '#reporting', 'icon' => 'phone', 'badge' => $health->missing->count()] : null,
             $recent->senders->isNotEmpty() ? ['label' => __('Day by day'), 'url' => route('body.health.days'), 'icon' => 'calendar-event'] : null,
             ['label' => __('Disease alerts'), 'url' => route('body.health.diseases', ['period' => $period]), 'icon' => 'bug'],
@@ -152,8 +133,9 @@
                 <div class="px-5 py-4">
                     @foreach ($charts as $key => [$name])
                         <div data-panel="{{ $key }}" @unless ($loop->first) hidden @endunless>
-                            <x-chart type="column" :categories="$chartMonths" :series="[['name' => $name, 'values' => array_column($health->trends[$key], 'value')]]" :label="$name" />
-                            <p class="mt-2 text-xs text-ink-muted">{{ __('Each month adds up the facilities that reported it; a month nobody reported is left empty, never drawn as zero.') }}</p>
+                            <x-chart type="column" :categories="$chartMonths" :series="[['name' => $name, 'values' => array_column($health->trends[$key], 'value')]]" :label="$name"
+                                     :links="array_map(fn ($m) => route('body.dashboard', ['period' => $m]), $health->months)" />
+                            <p class="mt-2 text-xs text-ink-muted">{{ __('Each month adds up the facilities that reported it; a month nobody reported is left empty, never drawn as zero. Click a month to open it.') }}</p>
                         </div>
                     @endforeach
                 </div>

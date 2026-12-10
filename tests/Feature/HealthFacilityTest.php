@@ -252,7 +252,7 @@ class HealthFacilityTest extends TestCase
             ->assertSee('Patients in October 2026')
             ->assertSeeInOrder(['Outpatient visits', '3 005', '1 260 new, 1 745 returning'], false)
             // 1 736 bed-days over 80 beds in a 31-day month.
-            ->assertSeeInOrder(['Bed occupancy', '70%'], false)
+            ->assertSeeInOrder(['Beds used', '70%'], false)
             ->assertSee('One maternal death')
             ->assertSee('37% by caesarean')
             ->assertSeeInOrder(['B54', 'Malaria, unspecified', '642', 'O14', 'Pre-eclampsia', 'fewer than 5'], false)

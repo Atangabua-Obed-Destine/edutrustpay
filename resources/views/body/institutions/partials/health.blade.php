@@ -28,7 +28,7 @@
             $tiles = [
                 [__('Outpatient visits'), $n($health->outpatients()), __(':new new, :returning returning', ['new' => $n($health->count('outpatients_new')), 'returning' => $n($health->count('outpatients_returning'))]), null],
                 [__('Admissions'), $n($health->count('admissions')), __(':discharges discharged', ['discharges' => $n($health->count('discharges'))]), null],
-                [__('Bed occupancy'), $occupancy !== null ? $occupancy.'%' : '—', $underWay
+                [__('Beds used'), $occupancy !== null ? $occupancy.'%' : '—', $underWay
                         ? trans_choice('{1}Month still under way: 1 bed-day so far on :beds beds|[0,*]Month still under way: :days bed-days so far on :beds beds', (int) $health->count('bed_days'), ['beds' => $n($health->count('beds')), 'days' => $n($health->count('bed_days'))])
                         : trans_choice('{1}:beds beds, 1 bed-day used|[0,*]:beds beds, :days bed-days used', (int) $health->count('bed_days'), ['beds' => $n($health->count('beds')), 'days' => $n($health->count('bed_days'))]),
                     ! $underWay && $occupancy !== null && ($occupancy > 100 || $occupancy < 30) ? 'text-amber-800' : null],

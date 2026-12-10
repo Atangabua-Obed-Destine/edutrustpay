@@ -29,7 +29,7 @@
 @section('content')
 
     <x-breadcrumb :items="[
-        (request()->routeIs('admin.*') ? __('Institutions') : __('All institutions')) => manage_route('institutions.index'),
+        (request()->routeIs('admin.*') ? __('Institutions') : __('All :many', ['many' => institution_words()['many']])) => manage_route('institutions.index'),
         ...($forOperator ? [$institution->body->name => route('admin.bodies.show', $institution->body)] : []),
         $institution->name => null,
     ]" />

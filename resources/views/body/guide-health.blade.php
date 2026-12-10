@@ -59,7 +59,7 @@
                 [__('Has every facility reported?'), __('On the Overview, the first figure says how many reported, and the list below names the others with who to call. Call them first.'), true],
                 [__('Are the statistics complete?'), __('Open Statistics. Each form shows who has sent it, who is late, and checks that are broken. Type in the figures of a facility with no computer, then print the data set report or take the DHIS2 export.'), $user->can('indicator.view')],
                 [__('Any disease to report?'), __('Look at Disease alerts. A notifiable disease is reported to the district as the rules require, whatever the console says.'), true],
-                [__('Any medicine run out?'), __('Look at Pharmacy and stock. A drug out for more than a month is shown in red.'), true],
+                [__('Any medicine run out?'), __('Look at Pharmacy and stock: every essential drug out at month end is listed there, in red. On the Overview, a drug out this month only is amber, and out two months or more running is red.'), true],
                 [__('What is worth asking about?'), __('Open To look into, most serious first, read what was seen, and record what you learned.'), $user->can('finding.view')],
                 [__('How is the money?'), __('Open Finances for everything added up, or a facility for its month and year.'), $money],
             ], fn ($step) => $step[2])) as $i => [$title, $text])
@@ -106,14 +106,5 @@
         </div>
     </section>
 
-    @if ($user->guide_hidden_at && ! \App\Support\BodyContext::isImpersonating())
-        <section class="border-t border-rule pt-6">
-            <form method="POST" action="{{ route('body.guide.restore') }}" class="flex flex-wrap items-center gap-3 text-sm">
-                @csrf
-                <span class="text-ink-soft">{{ __('You hid the "Start here" box on the Overview.') }}</span>
-                <button type="submit" class="rounded border border-rule-strong px-3 py-1 text-ink-soft hover:bg-surface-sunk">{{ __('Show it again') }}</button>
-            </form>
-        </section>
-    @endif
 </div>
 @endsection

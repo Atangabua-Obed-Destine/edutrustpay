@@ -109,11 +109,12 @@ return [
             __('Click a facility\'s name for its own page: its month, its last twelve months, notes, and who to call.'),
             __('Call a facility marked quiet: its system may be off or disconnected. If it cannot be put right there, tell the people who run this console.'),
             __('"Up to date" means its system is in touch, not that last month arrived: check Latest month for the report itself.'),
-            __('If you may manage facilities, Set up opens a facility\'s settings and Add an institution enrols a new one.'),
+            __('If you may manage facilities, Set up opens a facility\'s settings and Add a health facility enrols a new one.'),
         ],
         'words' => [
             __('Quiet') => __('Nothing, not even a check-in, has come from its system for longer than allowed: five weeks unless set otherwise.'),
             __('Parts sent') => __('The blocks of the monthly report it sends, such as Patients or Pharmacy, out of those that apply.'),
+            __('Switched off') => __('A facility no longer expected to report. It stays in the list with its history, and is left out of the Overview\'s counts.'),
         ],
         'ask' => __('Which facilities have gone quiet, and since when?'),
     ],
@@ -148,7 +149,7 @@ return [
         'for' => __('Everything one facility sent for one month, in full, including the parts it does not send. Open it when a figure on another page needs explaining.'),
         'read' => [
             __('At the top: when it was sent, whether the month is closed or still open, and that it arrived signed and unchanged. A red warning means do not rely on the figures.'),
-            __('Patients: visits, admissions, bed occupancy, deaths, deliveries, emergencies, consultations and laboratory tests. Bed occupancy in amber is above 100% or below 30%.'),
+            __('Patients: visits, admissions, beds used, deaths, deliveries, emergencies, consultations and laboratory tests. Beds used in amber is above 100% or below 30%.'),
             __('Most common diagnoses, by ICD-10 code: one seen fewer than 5 times shows "fewer than 5". Notifiable diseases are exact counts. No patient is named.'),
             __('Pharmacy: the essential drugs out at month end. If you may see the money, also stock value, expired, expiring within 90 days and lost on counts.'),
             __('If you may see the money: insurance claims per insurer, cash and billing controls, income and spending, debts, budget, staff pay and the bank check.'),
@@ -163,7 +164,7 @@ return [
         ],
         'words' => [
             __('Fewer than 5') => __('A diagnosis seen fewer than five times in a month shows this way, so nobody can be picked out.'),
-            __('Bed occupancy') => __('Nights spent in beds over nights available. In a month still under way, only the nights so far.'),
+            __('Beds used') => __('Nights spent in beds over nights available. In a month still under way, only the nights so far.'),
             __('Refused') => __('If you may see the money: claims the insurer would not pay, usually for missing papers or care it does not cover.'),
             __('Version') => __('When a facility\'s figures for a month change, its system sends the month again. Every version is kept.'),
         ],

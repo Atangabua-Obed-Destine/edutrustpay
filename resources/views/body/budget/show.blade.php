@@ -18,7 +18,7 @@
 
 @section('content')
 
-    <x-breadcrumb :items="[__('All institutions') => route('body.institutions.index'), $institution->name => route('body.institutions.show', ['institution' => $institution, 'period' => $period]), __('Budget sheet') => null]" />
+    <x-breadcrumb :items="[__('All :many', ['many' => institution_words()['many']]) => route('body.institutions.index'), $institution->name => route('body.institutions.show', ['institution' => $institution, 'period' => $period]), __('Budget sheet') => null]" />
 
     @if (! $sheet)
         <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center">

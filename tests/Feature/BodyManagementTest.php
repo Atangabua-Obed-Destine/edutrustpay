@@ -191,7 +191,7 @@ class BodyManagementTest extends TestCase
 
         $this->as($auditor);
 
-        $this->get(route('body.institutions.index'))->assertOk()->assertDontSee('Add an institution');
+        $this->get(route('body.institutions.index'))->assertOk()->assertDontSee('Add a school');
         $this->get(route('body.manage.institutions.create'))->assertForbidden();
         $this->post(route('body.manage.institutions.store'), $this->school($this->bamenda))->assertForbidden();
         $this->post(route('body.manage.credentials.store', $school))->assertForbidden();

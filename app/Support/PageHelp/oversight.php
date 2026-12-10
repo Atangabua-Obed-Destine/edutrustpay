@@ -309,10 +309,11 @@ return [
         'do' => [
             __("Click a name to open the school's page."),
             __("Click “Set up” to see its connection, keys and checklist, if your role may manage schools."),
-            __("Click “Add an institution” to enrol a new one, if your role may."),
+            __("Click “Add a school” to enrol a new one, if your role may."),
         ],
         'words' => [
             __("Quiet") => __("Nothing has arrived from the school for longer than it should. Call it: a school that sends nothing tells you nothing."),
+            __("Switched off") => __("A school no longer expected to report. It stays in the list with its history, and is left out of the Overview's counts."),
         ],
         'ask' => __("Which schools have gone quiet, and since when?"),
     ],

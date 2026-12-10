@@ -1,13 +1,13 @@
 @extends('layouts.console')
 
-@section('title', __('All institutions'))
+@section('title', __('All :many', ['many' => institution_words()['many']]))
 @section('subtitle', trans_choice('{1}One institution|[2,*]:count institutions', $institutions->count(), ['count' => $institutions->count()]))
 
 @section('header-actions')
     @can('institution.create')
         <a href="{{ route('body.manage.institutions.create') }}"
            class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-            {{ __('Add an institution') }}
+            {{ __('Add :a_one', institution_words()) }}
         </a>
     @endcan
 @endsection
@@ -41,6 +41,9 @@
                         <td class="px-4 py-2">
                             <a href="{{ route('body.institutions.show', $institution) }}"
                                class="font-medium text-ink hover:underline">{{ $institution->name }}</a>
+                            @unless ($institution->is_active)
+                                <span class="ml-1 rounded bg-surface-sunk px-1.5 py-0.5 text-xs text-ink-muted" title="{{ __('Switched off: not expected to report, and left out of the Overview\'s counts.') }}">{{ __('switched off') }}</span>
+                            @endunless
                         </td>
                         @if ($showPart)
                             <td class="px-4 py-2 text-ink-muted">{{ $institution->body->name }}</td>
@@ -52,7 +55,9 @@
                         </td>
                         <td class="px-4 py-2 text-ink-muted">{{ $institution->last_period_received ? period_text($institution->last_period_received) : __('none yet') }}</td>
                         <td class="px-4 py-2">
-                            @if ($notReporting->has($institution->id))
+                            @if (! $institution->is_active)
+                                <span class="text-xs text-ink-muted">—</span>
+                            @elseif ($notReporting->has($institution->id))
                                 <span class="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">
                                     {{ $notReporting[$institution->id]->never_reported ? __('never sent anything') : __('quiet for :days days', ['days' => $notReporting[$institution->id]->days_silent]) }}
                                 </span>

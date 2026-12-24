@@ -1,0 +1,16 @@
+{
+    "document": "move",
+    "version": 1,
+    "contract_version": "1.11",
+    "institution_ref": "4b0c7f52-77a1-4e0e-8f5e-2d9c3a1b6e22",
+    "generated_at": "2026-12-26T09:00:00Z",
+    "id": "a7d63727-4fa5-4491-a193-cc83e67db75d",
+    "kind": "ask",
+    "state": "received",
+    "from_ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+    "to_ref": "4b0c7f52-77a1-4e0e-8f5e-2d9c3a1b6e22",
+    "at": "2026-12-26T09:00:00Z",
+    "by": {"staff_number": "yde.manager"},
+    "note": "One came scratched",
+    "lines": [{"sku": "SOFA-BG", "name": "3-seater sofa, beige fabric", "qty": "2", "cost": "210000.00", "price": "350000.00", "category": "Living room", "unit": "pc", "received_qty": "1"}]
+}

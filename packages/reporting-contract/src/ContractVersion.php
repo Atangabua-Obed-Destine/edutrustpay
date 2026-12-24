@@ -17,10 +17,10 @@ namespace EdutrustPay\Contract;
 final class ContractVersion
 {
     /** The version this package implements. */
-    public const CURRENT = '1.10';
+    public const CURRENT = '1.11';
 
     /** Versions this package can still read. */
-    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10'];
+    public const SUPPORTED = ['1.0', '1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11'];
 
     /** The version that added financial.group_names. */
     public const GROUP_NAMES_FROM = '1.2';
@@ -56,6 +56,14 @@ final class ContractVersion
      * essential drugs out at its close. Still inside the monthly report.
      */
     public const DAILY_FROM = '1.10';
+
+    /**
+     * A business body's shops (contract 1.11): their own documents beside the
+     * monthly report: trade (how the days went), stock (what each shop holds),
+     * move (goods asked of or sent to another shop of the same owner), and two
+     * signed questions, sister-stock and moves. The monthly report is unchanged.
+     */
+    public const TRADE_FROM = '1.11';
 
     public static function supports(string $version): bool
     {

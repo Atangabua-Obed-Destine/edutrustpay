@@ -1,0 +1,62 @@
+{
+    "document": "trade",
+    "version": 1,
+    "contract_version": "1.11",
+    "institution_ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+    "generated_at": "2026-12-24T13:20:00Z",
+    "currency": "XAF",
+    "timezone": "Africa/Douala",
+    "days": [
+        {
+            "date": "2026-12-23",
+            "ended": true,
+            "sales": {"count": 6, "amount": "1640000.00", "cost": "980000.00", "discounts": "20000.00", "returns": "0.00", "units": "9"},
+            "received": {"cash": "640000.00", "mobile_money": "500000.00", "bank": "400000.00", "cheque": "0.00", "card": "0.00", "other": "0.00", "debts_collected": "60000.00", "deposits_taken": "100000.00"},
+            "on_credit": "160000.00",
+            "expenses": "35000.00",
+            "categories": [
+                {"name": "Living room", "amount": "1050000.00", "cost": "630000.00", "units": "3"},
+                {"name": "Dining room", "amount": "590000.00", "cost": "350000.00", "units": "6"}
+            ],
+            "sellers": [
+                {"staff_number": "dla.sales1", "name": "Paul N.", "count": 4, "amount": "1200000.00"},
+                {"staff_number": "dla.sales2", "count": 2, "amount": "440000.00"}
+            ],
+            "checks": {
+                "voided": {"count": 0, "amount": "0.00"},
+                "below_cost": {"count": 0, "amount": "0.00"},
+                "big_discounts": {"count": 1, "amount": "20000.00"},
+                "till_short": {"count": 0, "amount": "0.00"},
+                "stock_losses": {"count": 0, "amount": "0.00"}
+            }
+        },
+        {
+            "date": "2026-12-24",
+            "ended": false,
+            "sales": {"count": 2, "amount": "430000.00", "cost": "250000.00", "discounts": "0.00", "returns": "0.00", "units": "3"},
+            "received": {"cash": "180000.00", "mobile_money": "250000.00", "bank": "0.00", "cheque": "0.00", "card": "0.00", "other": "0.00", "debts_collected": "0.00", "deposits_taken": "0.00"},
+            "on_credit": "0.00",
+            "expenses": "0.00",
+            "categories": [{"name": "Bedroom", "amount": "430000.00", "cost": "250000.00", "units": "3"}],
+            "sellers": [{"staff_number": "dla.sales1", "name": "Paul N.", "count": 2, "amount": "430000.00"}],
+            "checks": {
+                "voided": {"count": 0, "amount": "0.00"},
+                "below_cost": {"count": 0, "amount": "0.00"},
+                "big_discounts": {"count": 0, "amount": "0.00"},
+                "till_short": {"count": 0, "amount": "0.00"},
+                "stock_losses": {"count": 0, "amount": "0.00"}
+            }
+        }
+    ],
+    "now": {
+        "as_of": "2026-12-24T13:20:00Z",
+        "cash_in_tills": "820000.00",
+        "customers_owe": "2950000.00",
+        "customers_owe_over_60": "1530000.00",
+        "suppliers_owed": "7250000.00",
+        "deposits_held": "370000.00",
+        "orders_open": {"count": 2, "amount": "894000.00"},
+        "deliveries": {"today": 1, "late": 1, "next_7_days": 4},
+        "tills_open": 1
+    }
+}

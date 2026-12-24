@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace EdutrustPay\Contract;
+
+/**
+ * POST /api/v1/moves: goods asked of, or sent to, another shop of the same
+ * owner (contract 1.11). The console keeps each move and passes it on; it
+ * never changes either shop's stock: each shop records its own stock when it
+ * sends or receives. GET /api/v1/moves gives a shop every move touching it
+ * that is open (asked, sent) or closed in the last 30 days.
+ *
+ * The id is a UUID made by the side that starts the move. Who may say what:
+ *   a new "ask"   starts as asked, by the shop that wants the goods (to_ref)
+ *   a new "send"  starts as sent, by the shop the goods leave (from_ref)
+ *   asked    -> sent or refused, by from_ref (the lines may change: only
+ *               what really leaves is sent)
+ *   asked    -> cancelled, by to_ref (it asked, the other side has not acted)
+ *   sent     -> received, by to_ref, with received_qty on every line (less
+ *               than qty is a difference to look into)
+ *   sent     -> cancelled, by from_ref, for a "send" not yet received
+ * Anything else is refused with 409 and the move as it stands. The same
+ * state posted again changes nothing and is accepted.
+ */
+final class Move
+{
+    public const DOCUMENT = 'move';
+
+    public const VERSION = 1;
+
+    public const ASK = 'ask';
+
+    public const SEND = 'send';
+
+    public const ASKED = 'asked';
+
+    public const REFUSED = 'refused';
+
+    public const SENT = 'sent';
+
+    public const RECEIVED = 'received';
+
+    public const CANCELLED = 'cancelled';
+
+    public const STATES = [self::ASKED, self::REFUSED, self::SENT, self::RECEIVED, self::CANCELLED];
+
+    public const OPEN = [self::ASKED, self::SENT];
+
+    public const MAX_LINES = 200;
+
+    public const NOTE_MAX = 500;
+
+    /** decide(): a new move, a step forward, the same state again, a step not allowed, or a start that cannot be. */
+    public const NEW = 'new';
+
+    public const STEP = 'step';
+
+    public const REPEAT = 'repeat';
+
+    public const CONFLICT = 'conflict';
+
+    public const INVALID = 'invalid';
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @return array<int, string>
+     */
+    public static function errors(array $document): array
+    {
+        $errors = Shop::headErrors($document, self::DOCUMENT, self::VERSION);
+        if ($errors !== [] && (($document['document'] ?? null) !== self::DOCUMENT || ($document['version'] ?? null) !== self::VERSION)) {
+            return $errors;
+        }
+
+        if (! is_string($document['id'] ?? null)
+            || preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $document['id']) !== 1) {
+            $errors[] = 'id must be a UUID made by the side that starts the move.';
+        }
+
+        if (! in_array($document['kind'] ?? null, [self::ASK, self::SEND], true)) {
+            $errors[] = 'kind must be ask or send.';
+        }
+
+        $state = $document['state'] ?? null;
+        if (! in_array($state, self::STATES, true)) {
+            $errors[] = 'state must be one of '.implode(', ', self::STATES).'.';
+        }
+
+        foreach (['from_ref', 'to_ref'] as $f) {
+            if (! Shop::isText($document[$f] ?? null, 64)) {
+                $errors[] = $f.' is required.';
+            }
+        }
+        if (($document['from_ref'] ?? 1) === ($document['to_ref'] ?? 2)) {
+            $errors[] = 'from_ref and to_ref must be two different shops.';
+        }
+
+        if (! Shop::isMoment($document['at'] ?? null)) {
+            $errors[] = 'at must be a UTC moment.';
+        }
+
+        $by = $document['by'] ?? null;
+        if (! is_array($by) || array_diff(array_keys($by), ['staff_number', 'name']) !== []
+            || ! Shop::isTextOrNull($by['staff_number'] ?? null, Shop::PERSON_MAX) || ! Shop::isTextOrNull($by['name'] ?? null, Shop::PERSON_MAX)) {
+            $errors[] = 'by may carry only staff_number and name.';
+        }
+
+        if (! Shop::isTextOrNull($document['note'] ?? null, self::NOTE_MAX)) {
+            $errors[] = sprintf('note must be text of at most %d characters, or null.', self::NOTE_MAX);
+        }
+
+        $lines = $document['lines'] ?? null;
+        if (! is_array($lines) || $lines === [] || count($lines) > self::MAX_LINES || array_keys($lines) !== range(0, count($lines) - 1)) {
+            return array_merge($errors, [sprintf('lines must be a list of 1 to %d lines.', self::MAX_LINES)]);
+        }
+
+        foreach ($lines as $i => $line) {
+            $problem = is_array($line) ? self::lineProblem($line, $state === self::RECEIVED) : 'is not an object';
+            if ($problem !== null) {
+                $errors[] = sprintf('Line %d %s.', $i + 1, $problem);
+            }
+        }
+
+        return $errors;
+    }
+
+    /**
+     * @param  array<string, mixed>  $line
+     */
+    private static function lineProblem(array $line, bool $received): ?string
+    {
+        if (! Shop::isSku($line['sku'] ?? null)) {
+            return 'needs a product code';
+        }
+        if (! Shop::isText($line['name'] ?? null, Shop::NAME_MAX)) {
+            return 'needs a name';
+        }
+        if (! Shop::isQty($line['qty'] ?? null) || str_starts_with($line['qty'], '-') || preg_match('/^0(\.0+)?$/', $line['qty']) === 1) {
+            return 'needs a quantity above zero';
+        }
+        foreach (['cost', 'price'] as $f) {
+            if (($line[$f] ?? null) !== null && ! Shop::isMoney($line[$f])) {
+                return 'has '.$f.' that is not an amount';
+            }
+        }
+        foreach (['category', 'unit'] as $f) {
+            if (! Shop::isTextOrNull($line[$f] ?? null, Shop::NAME_MAX)) {
+                return 'has a '.$f.' that is too long';
+            }
+        }
+        $got = $line['received_qty'] ?? null;
+        if ($received && (! Shop::isQty($got) || str_starts_with($got, '-'))) {
+            return 'needs received_qty when the goods are received (0 or more)';
+        }
+        if (! $received && $got !== null) {
+            return 'carries received_qty before the goods are received';
+        }
+
+        return null;
+    }
+
+    /**
+     * May this shop say this now?
+     *
+     * @param  array{kind: string, state: string}|null  $current  the move as the console holds it, null when new
+     * @param  array<string, mixed>  $document  a valid move document
+     * @param  string  $caller  the institution_ref of the shop that signed it
+     */
+    public static function decide(?array $current, array $document, string $caller): string
+    {
+        $byFrom = $caller === $document['from_ref'];
+        $state = $document['state'];
+
+        if ($current === null) {
+            return ($document['kind'] === self::ASK && $state === self::ASKED && ! $byFrom)
+                || ($document['kind'] === self::SEND && $state === self::SENT && $byFrom)
+                ? self::NEW : self::INVALID;
+        }
+
+        if ($current['kind'] !== $document['kind']) {
+            return self::CONFLICT;
+        }
+
+        if ($current['state'] === $state) {
+            return self::REPEAT;
+        }
+
+        $ok = match ($current['state']) {
+            self::ASKED => ($byFrom && in_array($state, [self::SENT, self::REFUSED], true))
+                || (! $byFrom && $state === self::CANCELLED && $current['kind'] === self::ASK),
+            self::SENT => (! $byFrom && $state === self::RECEIVED)
+                || ($byFrom && $state === self::CANCELLED && $current['kind'] === self::SEND),
+            default => false,
+        };
+
+        return $ok ? self::STEP : self::CONFLICT;
+    }
+}

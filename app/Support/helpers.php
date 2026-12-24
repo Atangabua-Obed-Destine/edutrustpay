@@ -89,7 +89,11 @@ if (! function_exists('institution_words')) {
 
         // In a body's console the words follow what it manages, not a guess.
         if (\App\Support\BodyContext::isActive() && \App\Support\BodyContext::currentBody()) {
-            $words = institution_words_for(\App\Support\Sector::panel() === \App\Support\Sector::HEALTH ? \EdutrustPay\Contract\Capability::HEALTH_TYPE : 'school');
+            $words = institution_words_for(match (\App\Support\Sector::panel()) {
+                \App\Support\Sector::HEALTH => \EdutrustPay\Contract\Capability::HEALTH_TYPE,
+                \App\Support\Sector::BUSINESS => \App\Support\InstitutionType::BUSINESS,
+                default => 'school',
+            });
 
             if (! app()->runningInConsole()) {
                 app()->instance('institution.words', $words);
@@ -132,6 +136,8 @@ if (! function_exists('institution_words_for')) {
         return match (true) {
             $type === 'school' || ($type !== null && \App\Support\InstitutionType::isSchool($type)) => ['one' => __('school'), 'many' => __('schools'), 'a_one' => __('a school')],
             $type === \EdutrustPay\Contract\Capability::HEALTH_TYPE => ['one' => __('health facility'), 'many' => __('health facilities'), 'a_one' => __('a health facility')],
+            // A business body's institutions are one owner's shops: branches.
+            $type === \App\Support\InstitutionType::BUSINESS => ['one' => __('branch'), 'many' => __('branches'), 'a_one' => __('a branch')],
             default => ['one' => __('institution'), 'many' => __('institutions'), 'a_one' => __('an institution')],
         };
     }

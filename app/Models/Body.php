@@ -28,7 +28,7 @@ class Body extends Model
     protected $table = 'bodies';
 
     protected $fillable = [
-        'parent_body_id', 'name', 'slug', 'subdomain', 'custom_domain', 'login_tagline', 'ai_off', 'dhis2_code', 'type', 'sector', 'description', 'logo_path', 'accent_colour',
+        'parent_body_id', 'name', 'slug', 'subdomain', 'custom_domain', 'login_tagline', 'ai_off', 'dhis2_code', 'type', 'sector', 'share_stock', 'description', 'logo_path', 'accent_colour',
         'path', 'depth', 'address', 'city', 'region', 'country', 'phone',
         'email', 'website', 'fiscal_year_start_month', 'currency',
         'not_reporting_days', 'is_active',
@@ -39,6 +39,7 @@ class Body extends Model
         return [
             'is_active' => 'boolean',
             'ai_off' => 'boolean',
+            'share_stock' => 'boolean',
             'depth' => 'integer',
             'fiscal_year_start_month' => 'integer',
             'not_reporting_days' => 'integer',

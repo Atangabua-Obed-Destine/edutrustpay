@@ -45,5 +45,12 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('heartbeat', [HeartbeatController::class, 'store'])->name('heartbeat');
 
         Route::post('credentials/rotate', [CredentialController::class, 'rotate'])->name('credentials.rotate');
+
+        // A business body's shops (contract 1.11). 403 for a shop not under a business body.
+        Route::post('trade', [\App\Http\Controllers\Api\ShopController::class, 'trade'])->name('trade.store');
+        Route::post('stock', [\App\Http\Controllers\Api\ShopController::class, 'stock'])->name('stock.store');
+        Route::get('sister-stock', [\App\Http\Controllers\Api\ShopController::class, 'sisterStock'])->name('sister-stock');
+        Route::get('moves', [\App\Http\Controllers\Api\ShopController::class, 'moves'])->name('moves.index');
+        Route::post('moves', [\App\Http\Controllers\Api\ShopController::class, 'moveStore'])->name('moves.store');
     });
 });

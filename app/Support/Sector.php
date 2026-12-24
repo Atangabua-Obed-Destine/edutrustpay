@@ -24,6 +24,9 @@ final class Sector
 
     public const BOTH = 'both';
 
+    /** One owner's shops (branches), each on its own install (contract 1.11). */
+    public const BUSINESS = 'business';
+
     /** @return array<string, string> */
     public static function options(): array
     {
@@ -31,6 +34,7 @@ final class Sector
             self::SCHOOLS => __('Schools'),
             self::HEALTH => __('Health facilities (hospitals, health centres, pharmacies)'),
             self::BOTH => __('Both, in separate panels'),
+            self::BUSINESS => __('A business: one owner\'s shops or branches'),
         ];
     }
 
@@ -46,6 +50,7 @@ final class Sector
 
         return match ($sector) {
             self::HEALTH => [InstitutionType::HEALTH, InstitutionType::BUSINESS],
+            self::BUSINESS => [InstitutionType::BUSINESS],
             self::BOTH => array_merge($schools, [InstitutionType::HEALTH, InstitutionType::BUSINESS]),
             default => array_merge($schools, [InstitutionType::BUSINESS]),
         };
@@ -163,5 +168,11 @@ final class Sector
     public static function isSchools(): bool
     {
         return self::panel() === self::SCHOOLS;
+    }
+
+    /** A business body: an owner following his shops. */
+    public static function isBusiness(): bool
+    {
+        return self::panel() === self::BUSINESS;
     }
 }

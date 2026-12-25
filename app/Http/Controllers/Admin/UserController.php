@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BodyContext;
+use App\Support\RoleFit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -282,11 +283,12 @@ class UserController extends Controller
      * Roles this person may hand out: never one granting more than they hold.
      *
      * Without this, anyone who can invite people could invite themselves a second
-     * account with every permission.
+     * account with every permission. Nor one made for another kind of body,
+     * unless somebody here holds it (RoleFit).
      */
     private function assignableRoles(Request $request, ?Body $forBody = null)
     {
-        return Role::query()->usable()->with('permissions:id,name')->orderBy('display_name')->get()
+        return RoleFit::roles(Role::query()->usable()->with('permissions:id,name')->orderBy('display_name')->get())
             ->filter(fn (Role $role) => $role->grantsNoMoreThan($request->user()))
             ->filter(fn (Role $role) => ! $forBody || $role->availableTo($forBody))
             ->values();

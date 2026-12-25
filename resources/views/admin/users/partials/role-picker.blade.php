@@ -12,7 +12,7 @@
                        @checked(in_array($role->id, array_map('intval', old('role_ids', $selectedRoles)), true))>
                 <span>
                     <span class="font-medium text-ink">{{ $role->display_name }}</span>
-                    <span class="block text-xs text-ink-muted">{{ $role->description }}</span>
+                    <span class="block text-xs text-ink-muted">{{ \App\Support\RoleFit::description($role) }}</span>
                 </span>
             </label>
         @endforeach

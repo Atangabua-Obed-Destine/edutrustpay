@@ -15,7 +15,7 @@
         <x-card :title="__('Role')">
             <div class="grid gap-4">
                 <x-field name="display_name" :label="__('Name')" required>
-                    <x-input name="display_name" :value="$role->display_name" required autofocus placeholder="{{ __('e.g. Deputy Education Secretary') }}" />
+                    <x-input name="display_name" :value="$role->display_name" required autofocus placeholder="{{ \App\Support\Sector::isBusiness() ? __('e.g. Shop Manager') : (\App\Support\Sector::isHealth() ? __('e.g. Statistics Officer') : __('e.g. Deputy Education Secretary')) }}" />
                 </x-field>
                 <x-field name="description" :label="__('What this person does')">
                     <x-input name="description" :value="$role->description" />
@@ -45,7 +45,7 @@
                                 <input type="checkbox" name="permissions[]" value="{{ $permission->name }}"
                                        class="rounded border-rule-strong"
                                        @checked(in_array($permission->name, old('permissions', $selected), true))>
-                                {{ __($permission->display_name) }}
+                                {{ \App\Support\RoleFit::label($permission) }}
                             </label>
                         @endforeach
                     </fieldset>

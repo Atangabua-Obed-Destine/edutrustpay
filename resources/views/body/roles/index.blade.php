@@ -27,14 +27,15 @@
             </thead>
             <tbody class="divide-y divide-rule bg-surface">
                 @foreach ($roles as $role)
+                    @php $allows = $role->permissions->filter(fn ($p) => \App\Support\RoleFit::offers($p)); @endphp
                     <tr>
                         <td class="px-4 py-2">
                             <span class="font-medium text-ink">{{ $role->display_name }}</span>
-                            <span class="block text-xs text-ink-muted">{{ $role->description }}</span>
+                            <span class="block text-xs text-ink-muted">{{ \App\Support\RoleFit::description($role) }}</span>
                         </td>
                         <td class="px-4 py-2 text-ink-muted">{{ $role->is_system ? __('Standard') : __('Your own') }}</td>
                         <td class="px-4 py-2 text-right tabular-nums">{{ $role->users_count }}</td>
-                        <td class="px-4 py-2 text-right tabular-nums" title="{{ $role->permissions->pluck('display_name')->implode(', ') }}">{{ $role->permissions->count() }}</td>
+                        <td class="px-4 py-2 text-right tabular-nums" title="{{ $allows->map(fn ($p) => \App\Support\RoleFit::label($p))->implode(', ') }}">{{ $allows->count() }}</td>
                         <td class="px-4 py-2">
                             @can('role.manage')
                                 <div class="flex justify-end gap-3">

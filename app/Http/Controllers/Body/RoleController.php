@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Support\BodyContext;
+use App\Support\RoleFit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -27,8 +28,10 @@ class RoleController extends Controller
     public function index()
     {
         return view('body.roles.index', [
-            'roles' => Role::query()->usable()->with('permissions:id,name,display_name')->withCount('users')
-                ->orderByDesc('is_system')->orderBy('display_name')->get(),
+            // Those this kind of body has a use for, with how many people here hold each.
+            'roles' => RoleFit::roles(Role::query()->usable()->with('permissions:id,name,display_name,group_name')
+                ->withCount(['users' => fn ($q) => $q->accessible()])
+                ->orderByDesc('is_system')->orderBy('display_name')->get()),
             'manageableIds' => Role::query()->manageable()->pluck('id')->all(),
         ]);
     }
@@ -43,10 +46,10 @@ class RoleController extends Controller
         return view('body.roles.form', [
             'role' => new Role([
                 'display_name' => $from ? __(':name (copy)', ['name' => $from->display_name]) : null,
-                'description' => $from?->description,
+                'description' => $from ? RoleFit::description($from) : null,
             ]),
             'selected' => $from ? $from->permissions->pluck('name')->all() : [],
-            'groups' => $this->grantable($request),
+            'groups' => $this->offered($request),
         ]);
     }
 
@@ -74,10 +77,12 @@ class RoleController extends Controller
     {
         $this->guard($request, $role);
 
+        $selected = $role->permissions()->pluck('name')->all();
+
         return view('body.roles.form', [
             'role' => $role,
-            'selected' => $role->permissions()->pluck('name')->all(),
-            'groups' => $this->grantable($request),
+            'selected' => $selected,
+            'groups' => $this->offered($request, $selected),
         ]);
     }
 
@@ -161,6 +166,21 @@ class RoleController extends Controller
             ->reject(fn (Permission $p) => in_array($p->name, self::PLATFORM_ONLY, true))
             ->filter(fn (Permission $p) => $user->isSuperAdmin() || in_array($p->name, $user->permissionNames(), true))
             ->groupBy('group_name');
+    }
+
+    /**
+     * What the form lists: of those, the ones this kind of console has a page
+     * for, and any the role holds already, or saving it would take them away
+     * without a word.
+     *
+     * @param  list<string>  $held
+     * @return \Illuminate\Support\Collection<string, \Illuminate\Support\Collection<int, Permission>>
+     */
+    private function offered(Request $request, array $held = [])
+    {
+        return $this->grantable($request)
+            ->map(fn ($permissions) => $permissions->filter(fn (Permission $p) => RoleFit::offers($p) || in_array($p->name, $held, true))->values())
+            ->filter(fn ($permissions) => $permissions->isNotEmpty());
     }
 
     /**

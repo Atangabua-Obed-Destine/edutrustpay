@@ -84,14 +84,14 @@
                                 <div>
                                     <div class="flex flex-wrap items-baseline justify-between gap-x-3">
                                         <dt class="font-medium text-ink">{{ $label }}</dt>
-                                        <dd class="tabular-nums text-ink-soft">
+                                        <dd class="text-ink-soft">
                                             @if ($part['share'] === null)
                                                 <span class="italic text-ink-muted">{{ __('nothing budgeted') }}</span>
                                             @else
-                                                <span class="font-semibold text-ink">{{ $part['share'] }}%</span>
-                                                {{ __(':done of :budget', ['done' => money_text($part['to_date']), 'budget' => money_text($part['budget'])]) }}
+                                                <span class="tabular-nums"><span class="font-semibold text-ink">{{ $part['share'] }}%</span>
+                                                {{ __(':done of :budget', ['done' => money_text($part['to_date']), 'budget' => money_text($part['budget'])]) }}</span>
                                                 @if ($warn)
-                                                    <span class="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">{{ $warnText }}</span>
+                                                    <span class="ml-1 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">{{ $warnText }}</span>
                                                 @endif
                                             @endif
                                         </dd>

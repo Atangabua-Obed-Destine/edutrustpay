@@ -271,6 +271,12 @@ dd.tabular-nums .block {
         font-size: 0.75rem;
         font-weight: 400;
         text-align: left;
+        white-space: normal;
+    }
+
+    /* Beside an amount the label gives way first and wraps, so that no amount is cut off. */
+    table.stack td[data-label].text-right::before {
+        flex-shrink: 1000;
     }
 
     table.stack td.stack-skip,

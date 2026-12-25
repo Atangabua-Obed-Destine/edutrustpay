@@ -137,7 +137,7 @@
         <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':One by :one', $words) }}</h2>
             @if ($rows->count() > 1)
-                <form method="GET" class="no-print flex items-center gap-2 text-sm">
+                <form method="GET" class="no-print flex min-w-0 max-w-full items-center gap-2 text-sm">
                     @foreach (['period' => $period] + $filter->query() as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
                     <label for="order" class="whitespace-nowrap text-ink-muted">{{ __('In order') }}</label>
                     <select id="order" name="order" onchange="this.form.submit()" class="min-w-0 max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm text-ink">

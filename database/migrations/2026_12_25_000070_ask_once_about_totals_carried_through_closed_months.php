@@ -1,0 +1,44 @@
+<?php
+
+use App\Services\CarriedTotalsCheck;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One payment recorded late changed the totals of every closed month since, and
+ * each of them was asked about as a refiled month. Those still open are put
+ * together: one question, under the first such month, and the others closed by
+ * the console with a note that says where it is asked. Answers stay as they are.
+ *
+ * Whom the school was asked by, and when, stays with the question that is left.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        app(CarriedTotalsCheck::class)->all();
+    }
+
+    /** Asked month by month again, as the console before this knew them. Nothing is deleted. */
+    public function down(): void
+    {
+        foreach (DB::table('findings')->whereIn('rule', ['final_restated', 'carried_totals'])->orderBy('id')->get() as $finding) {
+            $figures = (array) json_decode((string) $finding->figures, true);
+            $values = [];
+
+            if (isset($figures['asked_under'])) {
+                unset($figures['asked_under']);
+                $values = ['figures' => json_encode($figures), 'status' => 'open', 'resolved_at' => null, 'resolution_note' => null];
+            }
+
+            // The older console knows one kind of question about a month that changed, and one a month.
+            if ($finding->rule === 'carried_totals' && ! DB::table('findings')->where(['institution_id' => $finding->institution_id, 'period' => $finding->period, 'rule' => 'final_restated'])->exists()) {
+                $values['rule'] = 'final_restated';
+            }
+
+            if ($values !== []) {
+                DB::table('findings')->where('id', $finding->id)->update($values);
+            }
+        }
+    }
+};

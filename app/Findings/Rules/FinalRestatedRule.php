@@ -70,6 +70,13 @@ class FinalRestatedRule implements Rule
             return $this->asItWas($context, $previous, __('A closed month was refiled'));
         }
 
+        // Its own books are the same, and only totals carried through it differ:
+        // a payment recorded late in an older month. Asked once, under the month
+        // it starts in (CarriedTotalsCheck), not as a refiled month in each.
+        if (ChangedMonth::onlyCarried($previous, $report)) {
+            return null;
+        }
+
         $updated = $this->updateExplains($previous, $report);
         $movement = $this->movement($previous, $report, $updated);
 
@@ -82,6 +89,7 @@ class FinalRestatedRule implements Rule
                     ? __(':name had closed :period. After the last answer, which was about version :old, it sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))
                     : __(':name closed :period and sent it on :originally. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous)),
                 $movement['sentence'],
+                $previous->ledger_hash === $report->ledger_hash && ChangedMonth::daybookChanged($previous, $report) ? __('The money in its daybook for the month changed as well.') : '',
                 $report->status === 'final' ? '' : __('The month is open again in its system.'),
                 $this->wholeChange($previous, $report),
                 $this->updateSentence($previous, $report, $updated),
@@ -240,7 +248,8 @@ class FinalRestatedRule implements Rule
 
     private function isAfterAnAnswer(RuleContext $context): bool
     {
-        return $context->asked !== null && (! $context->asked->isOpen() || ! empty($context->asked->earlier_answers));
+        return $context->asked !== null
+            && ((! $context->asked->isOpen() && ! isset($context->asked->figures['asked_under'])) || ! empty($context->asked->earlier_answers));
     }
 
     /** Sent more than once since: the reader must know that this is not the last step alone. */

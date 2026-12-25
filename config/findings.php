@@ -55,6 +55,16 @@ return [
         ],
 
         /*
+         * Totals carried through closed months changed (fees collected so far,
+         * the share of them in cash, the cash a month opens with), and the books
+         * of those months did not: a payment recorded late, with an older date.
+         * Asked once, under the first month it shows in, not once a month.
+         */
+        'carried_totals' => [
+            'enabled' => true,
+        ],
+
+        /*
          * Debits do not equal credits. Accepted at ingest and raised here — see
          * the contract's Validator for why rejecting it would be a mistake.
          */

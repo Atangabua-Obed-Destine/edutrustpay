@@ -172,6 +172,15 @@ class FindingEngine
     }
 
     /**
+     * Put a question on record that was worked out over several months together
+     * (CarriedTotalsCheck), by the same way as every other.
+     */
+    public function raise(Institution $institution, FindingDraft $draft, PeriodReport $report): Finding
+    {
+        return $this->record($institution, $draft, $report, (array) config('findings.rules.'.$draft->rule, []));
+    }
+
+    /**
      * Look at every question about a changed month again, against the version
      * that stands now. For the migration that brought this in: one answered for
      * figures that changed since is asked again, and one still open tells the
@@ -325,6 +334,9 @@ class FindingEngine
                         'period' => $existing->period,
                     ], $existing->body_id);
                 }
+            } elseif (isset($existing->figures['asked_under'])) {
+                // Closed by the console, asked about under another month: open again, with no answer to keep.
+                $existing->forceFill($seen + $facts + ['status' => Finding::OPEN, 'resolved_at' => null, 'resolution_note' => null] + Finding::NOBODY_ASKED)->saveQuietly();
             } elseif ($this->factsChanged($existing, $draft, $severity)) {
                 $this->askAgain($existing, $seen + $facts);
             } else {
@@ -366,8 +378,15 @@ class FindingEngine
 
         // Compared with the very version that was answered for (ChangedMonth), so
         // the rule speaks only when the month really differs from it.
-        if ($draft->rule === 'final_restated' && ! $stillOpen) {
+        if (in_array($draft->rule, ['final_restated', CarriedTotalsCheck::RULE], true) && ! $stillOpen) {
             return true;
+        }
+
+        // Still open, and told anew: it is another matter only when the month
+        // came with other figures, or another payment, than the school was asked about.
+        if ($draft->rule === CarriedTotalsCheck::RULE) {
+            return ! ChangedMonth::tellsTheSame($answered, $draft)
+                || (isset($answered->figures['later_months']) && ($answered->figures['further_changes'] ?? []) != ($draft->figures['further_changes'] ?? []));
         }
 
         $before = (array) $answered->figures;

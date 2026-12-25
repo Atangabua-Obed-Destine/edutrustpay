@@ -68,6 +68,8 @@ class Finding extends Model
         'opening_cash_gap',
         // It says by how much the surplus moved.
         'final_restated',
+        // Fees collected and cash, counted from the beginning.
+        'carried_totals',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -400,6 +402,7 @@ class Finding extends Model
         return match ($this->rule) {
             'not_reporting' => __('No report for a long time'),
             'final_restated' => __('A past month was changed after it was sent'),
+            'carried_totals' => __('Totals carried through closed months changed'),
             'unbalanced_ledger' => __('The books do not balance'),
             'backdated_entries' => __('Entries added after the month ended'),
             'unposted_backlog' => __('Entries waiting to be posted to the books'),
@@ -442,6 +445,7 @@ class Finding extends Model
     {
         $money = fn ($v) => money_text($v);
         $percent = fn ($v) => round((float) $v * ((float) $v <= 1 ? 100 : 1)).'%';
+        $share = fn ($v) => round((float) $v * 100, 1).'%';
         $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
         // Questions stored before days were counted whole hold "5.0486111111111".
         $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
@@ -465,6 +469,13 @@ class Finding extends Model
             'days_between' => [__('Days between the two'), $days],
             'collected_before' => [__('Fees collected so far, before'), $money],
             'collected_after' => [__('Fees collected so far, after'), $money],
+            'cash_share_before' => [__('Share of fees paid in cash, before'), $share],
+            'cash_share_after' => [__('Share of fees paid in cash, after'), $share],
+            'cash_opening_before' => [__('Cash at the start of the month, before'), $money],
+            'cash_opening_after' => [__('Cash at the start of the month, after'), $money],
+            'later_months' => [__('Later closed months that changed with it'), $plain],
+            'further_changes' => [__('The change in later months, where it is another'), fn ($v) => collect((array) $v)->map(fn ($amount, $month) => period_text((string) $month).': '.$money($amount))->implode(', ')],
+            'asked_under' => [__('Asked about under'), fn ($v) => period_text((string) $v)],
             'enrolment_before' => [__('Students, before'), $plain],
             'enrolment_after' => [__('Students, after'), $plain],
             'staff_cost_before' => [__('Staff pay, before'), $money],

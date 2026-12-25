@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\PeriodReport;
 use App\Models\SyncEvent;
+use App\Services\CarriedTotalsCheck;
 use App\Services\FindingEngine;
 use App\Services\OpeningCashCheck;
 use App\Services\ReportIngestService;
@@ -54,6 +55,9 @@ class ProcessPeriodReport implements ShouldQueue
          * (final_restated) depends on the supersession chain it resolves.
          */
         $findings->evaluateReport($report->refresh());
+
+        // One late payment changes the totals of every month since: asked once.
+        app(CarriedTotalsCheck::class)->around($report);
 
         // This month's closing cash is the next month's opening cash, so a month
         // sent again can raise or answer the question about the month after it.

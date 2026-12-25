@@ -150,4 +150,33 @@ class RulesByYearTest extends TestCase
         $this->post($save, ['mappings' => $table(), 'outside' => 'class'])->assertSessionHasErrors('outside_class');
         $this->as($this->person('Mr Fon', 'auditor', $this->body))->post($save, ['mappings' => $table(), 'outside' => 'all'])->assertForbidden();
     }
+
+    /** The report did arrive: it is the rule that has not begun. */
+    public function test_a_rule_not_begun_does_not_say_that_the_fee_figures_have_not_arrived(): void
+    {
+        $school = $this->makeSchool($this->body, 'St Jerome');
+        $next = $this->schedule($this->body, ['title' => 'Of next year', 'effective_from' => '2027-09-01']);
+        $now = $this->schedule($this->body, ['title' => 'Of this year']);
+        $this->sendReport($school, [['Form 1', 'Tuition', '120000.00', 30]]);
+
+        $this->get(route('body.compliance.show', [$next->id, $school]))->assertOk()
+            ->assertSee('Fees are compared with this rule from 1 September 2027.')
+            ->assertDontSee('No fee figures to compare yet')->assertDontSee('From the report for');
+        $this->get(route('body.compliance.show', [$now->id, $school]))->assertOk()
+            ->assertSee('From the report for November 2026')->assertDontSee('Fees are compared with this rule from');
+
+        // One that sent nothing: nothing arrived, and there is no report to name.
+        $silent = $this->makeSchool($this->body, 'St Silent');
+        $this->get(route('body.compliance.show', [$now->id, $silent]))->assertOk()
+            ->assertSee('No fee figures to compare yet')->assertDontSee('From the report for');
+    }
+
+    public function test_a_schedule_of_one_line_counts_one_fee(): void
+    {
+        $this->schedule($this->body, ['title' => 'One line']);
+        $this->schedule($this->body, ['title' => 'Two lines'], [['Form 1', 'Tuition', '1'], ['Form 2', 'Tuition', '2']]);
+
+        $this->get(route('body.compliance.regulations.index'))->assertOk()
+            ->assertSee('The system, 1 fee')->assertDontSee('1 fees')->assertSee('The system, 2 fees');
+    }
 }

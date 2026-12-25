@@ -57,7 +57,7 @@
                             <td data-label="{{ __('Area') }}" class="px-4 py-2">{{ \App\Models\Regulation::areas()[$regulation->area] ?? __($regulation->area) }}</td>
                             <td data-label="{{ __('Checked by') }}" class="px-4 py-2">
                                 {{ $regulation->check_type === \App\Models\Regulation::FEE_SCHEDULE
-                                    ? __('The system, :count fees', ['count' => $regulation->fee_items_count])
+                                    ? trans_choice('{1}The system, 1 fee|[0,*]The system, :count fees', $regulation->fee_items_count, ['count' => $regulation->fee_items_count])
                                     : __('A person') }}
                             </td>
                             <td data-label="{{ __('Applies to') }}" class="px-4 py-2">{{ \App\Support\InstitutionType::plurals()[$regulation->applies_to] ?? __('All :many', ['many' => institution_words()['many']]) }}</td>

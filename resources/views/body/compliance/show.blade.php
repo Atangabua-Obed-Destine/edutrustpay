@@ -39,11 +39,13 @@
     @if ($regulation->check_type === \App\Models\Regulation::FEE_SCHEDULE)
         <div class="mb-6">
                 <x-card :title="__('What the :one charges', institution_words())"
-                        :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first.', ['period' => period_text($result->report->period)]).(auth()->user()->can('compliance.manage') ? ' '.__('Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words()) : '') : null">
+                        :subtitle="$result->lines->isNotEmpty() && $regulation->standing() !== \App\Models\Regulation::UPCOMING ? __('From the report for :period. No student is named. Problems are listed first.', ['period' => period_text($result->report->period)]).(auth()->user()->can('compliance.manage') ? ' '.__('Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words()) : '') : null">
                     @if (! $seesAmounts)
                         <p class="mb-3 text-sm text-ink-soft">{{ __('The amounts are shown only to people who may see the money.') }}</p>
                     @endif
-                    @if ($result->lines->isEmpty())
+                    @if ($regulation->standing() === \App\Models\Regulation::UPCOMING)
+                        <p class="text-sm text-ink-muted">{{ __('Fees are compared with this rule from :date.', ['date' => $regulation->effective_from->translatedFormat('j F Y')]) }}</p>
+                    @elseif ($result->lines->isEmpty())
                         <p class="text-sm text-ink-muted">{{ __('No fee figures to compare yet. They arrive with the :one\'s monthly report.', institution_words()) }}</p>
                     @else
                         @php

@@ -77,7 +77,7 @@ class VisitController extends Controller
             if (! $school) {
                 $fail(__('Choose which :one the note is about.', institution_words()));
             }
-        }]] + InstitutionNoteController::rules(), ['school.required' => __('Choose which :one the note is about.', institution_words())]);
+        }]] + InstitutionNoteController::rules(), ['school.required' => __('Choose which :one the note is about.', institution_words())] + InstitutionNoteController::messages());
 
         InstitutionNoteController::write($request, $school, $data);
 

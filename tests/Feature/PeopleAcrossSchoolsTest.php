@@ -435,6 +435,10 @@ class PeopleAcrossSchoolsTest extends TestCase
         // Another deanery's school is not one of his to write on.
         $this->post(route('body.visits.store'), $note + ['school' => $this->jerome->uuid])->assertSessionHasErrors('school');
         $this->post(route('body.visits.store'), $note)->assertSessionHasErrors('school');
+        // A day that has not come, from the list and from the school's own page.
+        $tomorrow = ['noted_on' => now()->addDay()->toDateString()] + $note;
+        $this->post(route('body.visits.store'), $tomorrow + ['school' => $this->paul->uuid])->assertSessionHasErrors(['noted_on' => 'The date cannot be in the future.']);
+        $this->post(route('body.institutions.notes.store', $this->paul), $tomorrow)->assertSessionHasErrors(['noted_on' => 'The date cannot be in the future.']);
         $this->assertSame(1, InstitutionNote::count());
 
         // An auditor reads and does not write.

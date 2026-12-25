@@ -119,7 +119,8 @@ class HealthController extends Controller
             'institution' => $f,
             'months' => array_map(fn ($m) => ($positions[$m][$f->id] ?? null)?->activity === null ? null : ($overview->states[$f->id]->isWhole($m) ? 'sent' : 'part'), $months),
         ]);
-        $reportedBy = array_map(fn ($m) => count(array_filter($positions[$m], fn ($h) => $h->activity !== null)), $months);
+        // A month sent only in part is not counted as sent, as on the tile above the chart.
+        $reportedBy = array_map(fn ($i) => $sentGrid->filter(fn ($row) => $row->months[$i] === 'sent')->count(), array_keys($months));
 
         // The facilities side by side for the month, largest first; one that
         // did not report stays in the list with a dash, never as a zero.

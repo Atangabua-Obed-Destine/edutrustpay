@@ -209,4 +209,18 @@ class HealthLatenessTest extends TestCase
         $page->assertSee('1 facility to call about its reports')->assertDontSee('has not reported December')->assertDontSee('has a month missing');
         $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()->assertSee('1 facility has not reported November 2026');
     }
+
+    public function test_the_chart_of_who_reported_does_not_count_a_month_sent_only_in_part(): void
+    {
+        $this->travelTo('2026-12-15 10:00:00');
+        $this->sends('St Blaise', ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-12-01 03:00:00']);
+        $this->sends('St Camillus', ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-11-12 03:00:00']);
+
+        $page = $this->as($this->director)->get(route('body.health.dashboard', ['period' => '2026-11']))->assertOk()
+            ->assertSee('How many of the 2 facilities sent each whole month: one sent only in part is not counted.')->assertSee('only in part');
+        $sent = array_combine($page->viewData('months'), $page->viewData('reportedBy'));
+        $this->assertSame([2, 1, 0], [$sent['2026-10'], $sent['2026-11'], $sent['2026-01']]);
+        // The same as the tile above it.
+        $this->assertSame(1, $page->viewData('health')->reporting->received);
+    }
 }

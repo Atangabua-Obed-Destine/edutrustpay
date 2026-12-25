@@ -58,7 +58,7 @@ return [
         'for' => __('The service in a few large charts, for one month and the year before it: who reported, the patients, births and deaths, the facilities side by side, diagnoses, notifiable diseases and essential drugs. Made to read at a glance and to show in a meeting.'),
         'read' => [
             __('The month at a glance: how many facilities reported, then the main figures with their change since last month and a year\'s trend. Each figure adds up only the facilities that reported, and says so.'),
-            __('Who reported: a green square is a facility\'s month that arrived; an amber one (½) was sent before the month ended, so its last days are missing; a grey one has not arrived. It is missing, never a zero.'),
+            __('Who reported: a green square is a facility\'s month that arrived; an amber one (½) was sent before the month ended, so its last days are missing; a grey one has not arrived. It is missing, never a zero. The chart beside it counts the green ones only.'),
             __('The twelve months: one chart per figure. A month nobody reported is left empty.'),
             __('Side by side: the facilities for the month, largest first. A facility that has not reported shows a dash.'),
             __('Diagnoses are added up from each facility\'s ten most common. Notifiable diseases are exact counts; the darker the red, the more cases.'),

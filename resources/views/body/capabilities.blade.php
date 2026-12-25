@@ -143,7 +143,7 @@
         <dl class="grid gap-x-8 gap-y-4 text-sm sm:grid-cols-2">
             @foreach (array_merge($order, ['daybook', 'budget_sheet']) as $part)
                 @php $missing = $missingAt($part); $of = $askedOf($part); @endphp
-                <div>
+                <div class="break-inside-avoid">
                     <dt class="font-medium text-ink">{{ $names[$part][0] ?? str_replace('_', ' ', $part) }}</dt>
                     <dd class="text-xs text-ink-muted">{{ $names[$part][1] ?? '' }}</dd>
                     @if ($missing->isNotEmpty())
@@ -153,7 +153,7 @@
                                 : __($stopped($part) ? 'Not sent, or no longer sent, by :n of the :of :many.' : 'Not sent by :n of the :of :many.', ['n' => $missing->count(), 'of' => $of] + $w) }}
                             {{ $without[$part] ?? '' }}
                             @if ($missing->count() < $of)
-                                <details class="mt-0.5 text-ink-muted"><summary class="cursor-pointer">{{ __('Which ones') }}</summary>{{ $missing->implode(', ') }}</details>
+                                <details class="mt-0.5 text-ink-muted print:hidden"><summary class="cursor-pointer">{{ __('Which ones') }}</summary>{{ $missing->implode(', ') }}</details>
                             @endif
                         </dd>
                     @elseif ($of > 0)

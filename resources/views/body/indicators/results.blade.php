@@ -26,10 +26,12 @@
 
     @if ($schools && $missingNames->count() > 12)
         {{-- Forty names would push the figures off the screen: the count, and the names when asked for. --}}
-        <details class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+        <details class="mb-4 rounded border border-amber-200 print:hidden bg-amber-50 px-4 py-2 text-sm text-amber-900">
             <summary class="cursor-pointer">{{ __(':n of the :expected :many are not in these totals, because they have not reported :month. See which.', ['n' => $missingNames->count(), 'expected' => $completeness['institutions']->count(), 'month' => $when] + $w) }}</summary>
             <p class="mt-2">{{ $missingNames->implode(', ') }}</p>
         </details>
+        {{-- Nothing can be opened on paper. --}}
+        <p class="mb-4 hidden text-xs print:block">{{ __('Not in these totals, because they have not reported :month: :names.', ['month' => $when, 'names' => $missingNames->implode(', ')]) }}</p>
     @elseif ($missingNames->isNotEmpty())
         <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
             {{ __('Not in these totals, because they have not reported :month: :names.', ['month' => $when, 'names' => $missingNames->implode(', ')]) }}

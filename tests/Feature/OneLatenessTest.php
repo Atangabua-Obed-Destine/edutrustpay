@@ -43,7 +43,8 @@ class OneLatenessTest extends TestCase
         $school = $this->makeSchool($this->body, $name, ['contact_name' => 'Principal of '.$name, 'contact_phone' => '677000001']);
 
         foreach ($months as $period => $at) {
-            $this->sendReport($school, period: $period)->forceFill(['received_at' => $at, 'generated_at' => $at])->saveQuietly();
+            // A month sent while it ran is still open in the school's system, unless a test closes it.
+            $this->sendReport($school, period: $period)->forceFill(['received_at' => $at, 'generated_at' => $at, 'status' => ReportingState::endOf($period)->gt($at) ? 'provisional' : 'final'])->saveQuietly();
         }
 
         $school->forceFill($more + [
@@ -276,5 +277,77 @@ class OneLatenessTest extends TestCase
                 }
             }
         }
+    }
+
+    /** Half of November came, and then nothing: December does not make it forgotten. */
+    public function test_a_month_sent_only_in_part_is_still_asked_for_when_the_next_is_missing_too(): void
+    {
+        $half = $this->sends('St Pius', ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-11-20 03:00:00']);
+        $this->sends('St Paul', ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-12-01 03:00:00', '2026-12' => '2027-01-01 03:00:00', '2027-01' => '2027-02-01 03:00:00']);
+        $words = 'December 2026 not received; November 2026 only in part';
+
+        foreach (['2027-01-05 09:00', '2027-01-06 09:00', '2027-01-31 09:00', '2027-02-05 09:00', '2027-02-06 09:00'] as $day) {
+            $this->travelTo($day);
+            $state = ReportingState::of($half->fresh());
+            $expected = match (true) {
+                $day < '2027-01-06' => 'November 2026 only in part, sent on 20 November',
+                $day < '2027-02-06' => $words,
+                default => 'December 2026 and January 2027 not received; November 2026 only in part',
+            };
+            $this->assertSame($expected, $state->text, $day);
+            $this->assertTrue($state->callIsAbout('2026-11') && $state->isBehind(), $day);
+            $this->assertStringContainsString('November 2026 was sent on 20 November, before the month ended', $state->sentence, $day);
+            $this->assertSame($expected, $this->row($this->overview(), $half)->text, $day);
+            $this->get(route('body.institutions.index'))->assertOk()->assertSee($expected);
+            $this->get(route('body.institutions.show', $half))->assertOk()->assertSee('November 2026 was sent on 20 November, before the month ended');
+            $this->assertStringContainsString('November 2026 only in part', $this->bubble()->first(fn ($i) => str_starts_with($i['id'], 'missing:'))['text'], $day);
+        }
+
+        // The question at night, and the page of the month itself.
+        app(FindingEngine::class)->sweep();
+        $this->assertStringContainsString('December 2026 and January 2027 have not arrived. The latest finished month received is October 2026. November 2026 was sent on 20 November', Finding::withoutBodyScope()->sole()->explanation);
+        $row = $this->row($this->overview('2026-11'), $half);
+        $this->assertSame([ReportingState::PART, null], [$row->key, $row->note]);
+    }
+
+    /** As far back as a missing month is named, and no further. */
+    public function test_half_a_month_of_more_than_a_year_ago_is_not_named(): void
+    {
+        $this->travelTo('2027-12-15 09:00:00');
+        $school = $this->sends('St Pius', ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-11-20 03:00:00']);
+        $this->assertSame('December 2026 to November 2027 not received', ReportingState::of($school)->text);
+    }
+
+    /** Closed for Christmas on the 20th, and the computer off since: nothing more will come of December, and nothing is missing. */
+    public function test_a_month_the_school_closed_before_it_ended_is_whole(): void
+    {
+        $sent = ['2026-10' => '2026-11-01 03:00:00', '2026-11' => '2026-12-01 03:00:00', '2026-12' => '2026-12-20 15:00:00'];
+        $closed = $this->sends('St Benedict', $sent);
+        $open = $this->sends('St Martin', $sent);
+        PeriodReport::withoutBodyScope()->where('period', '2026-12')->where('institution_id', $closed->id)->update(['status' => 'final']);
+
+        foreach (['2027-01-01 09:00', '2027-01-05 09:00', '2027-01-06 09:00', '2027-01-31 09:00'] as $day) {
+            $this->travelTo($day);
+            $state = ReportingState::of($closed->fresh());
+            $this->assertSame([ReportingState::UP_TO_DATE, false, true], [$state->key, $state->needsACall(), $state->isWhole('2026-12')], $day);
+            $this->assertSame('December 2026 was closed in its system before the month ended, and sent on 20 December.', $state->note, $day);
+            $this->assertFalse($closed->fresh()->isSilent());
+            $this->assertSame('Received 20 December 2026', $this->row($this->overview(), $closed)->text, $day);
+            $this->assertSame(['The report for December 2026 received', true], $this->ticked($closed), $day);
+            $this->get(route('body.institutions.show', ['institution' => $closed, 'period' => '2026-12']))->assertOk()
+                ->assertSee('The month is closed.')->assertDontSee('The end of the month is missing')->assertDontSee('has sent no change');
+        }
+
+        $this->assertSame('December 2026 only in part, sent on 20 December', ReportingState::of($open->fresh())->text);
+
+        // Opened again in the school's system and sent so: then it is judged as any other.
+        PeriodReport::withoutBodyScope()->where('period', '2026-12')->where('institution_id', $closed->id)->update(['status' => 'provisional']);
+        $this->assertSame('December 2026 only in part, sent on 20 December', ReportingState::of($closed->fresh())->text);
+
+        // The month after is asked for as ever.
+        PeriodReport::withoutBodyScope()->where('period', '2026-12')->where('institution_id', $closed->id)->update(['status' => 'final']);
+        $this->travelTo('2027-02-06 09:00:00');
+        $this->assertSame('January 2027 not received', ReportingState::of($closed->fresh())->text);
+        $this->assertStringContainsString('The latest finished month received is December 2026.', ReportingState::of($closed->fresh())->sentence);
     }
 }

@@ -94,7 +94,7 @@ return [
             __("Follow the steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
         ],
         'words' => [
-            __("Not received, Only in part") => __("Not received: the month is over and the report has not come. Only in part: it was sent before the month ended and nothing has come since. In red: the school has gone quiet for longer than allowed. In the first five days of a month nothing is late: it is due by the 5th."),
+            __("Not received, Only in part") => __("Not received: the month is over and the report has not come. Only in part: it was sent before the month ended and nothing has come since. A month the school had closed by then is whole. In red: the school has gone quiet for longer than allowed. In the first five days of a month nothing is late: it is due by the 5th."),
             __("Doesn't send this") => __("That school's system does not report this figure. It does not mean zero."),
             __("Share paid") => __("How much of the fees expected is no longer owed. Money paid ahead is counted in what was collected and not in this share."),
             __("Books add up") => __("Whether the two sides of every entry in the school's books came to the same total that month. “no”, in red, is worth asking about."),

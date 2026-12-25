@@ -158,7 +158,7 @@ class ActivityService
             if ($missing->isNotEmpty()) {
                 $words = ['n' => $missing->count(), 'total' => $owing->count(), 'month' => period_text($last)];
                 // One month and nothing of it: said plainly. Else each name says which.
-                $plain = $missing->every(fn ($i) => $states[$i->id]->key === ReportingState::NEVER || $states[$i->id]->missing === [$last]);
+                $plain = $missing->every(fn ($i) => $states[$i->id]->key === ReportingState::NEVER || $states[$i->id]->onlyMissing($last));
                 $items[] = [
                     'id' => 'missing:'.$last.':'.$missing->count(),
                     'group' => 'unfinished',

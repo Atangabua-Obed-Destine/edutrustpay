@@ -21,7 +21,7 @@ return [
             __('Print gives the page on paper. The twelve-month chart changes with its tabs: visits, admissions, deliveries or deaths.'),
         ],
         'words' => [
-            __('Reported') => __('A facility whose whole month has arrived. One sent before the month ended, with nothing after it, is only in part: it is listed under Who to call, and what it sent is in the figures.'),
+            __('Reported') => __('A facility whose whole month has arrived. One sent before the month ended, while it was still open, with nothing after it, is only in part: it is listed under Who to call, and what it sent is in the figures.'),
             __('Beds used') => __('The nights patients spent in beds over the nights the beds were available.'),
             __('Notifiable disease') => __('A disease the health authorities must be told about, such as measles or cholera. Exact counts, from the facility\'s own records.'),
             __('Not sent') => __('That part of the facility\'s month has not arrived. It is missing, never a zero.'),

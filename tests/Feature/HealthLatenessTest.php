@@ -42,7 +42,7 @@ class HealthLatenessTest extends TestCase
         foreach ($months as $period => $at) {
             $payload = Canonical::encode(['period' => $period, 'operational' => ['health_activity' => ['outpatients_new' => 100, 'outpatients_returning' => 20, 'admissions' => 10, 'deaths' => 0]]]);
             $this->sendReport($facility, period: $period)->forceFill([
-                'received_at' => $at, 'generated_at' => $at, 'capabilities' => ['health_activity'], 'payload' => $payload, 'payload_hash' => hash('sha256', $payload),
+                'received_at' => $at, 'generated_at' => $at, 'status' => ReportingState::endOf($period)->gt($at) ? 'provisional' : 'final', 'capabilities' => ['health_activity'], 'payload' => $payload, 'payload_hash' => hash('sha256', $payload),
             ])->saveQuietly();
         }
 

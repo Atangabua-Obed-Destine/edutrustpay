@@ -43,6 +43,9 @@ class ReportIngestService
             // The month's indicators, once this report is the one that counts.
             app(IndicatorService::class)->recordFromReport($report->refresh());
 
+            // Its pupils and staff, for the pages over all the schools.
+            app(HeadcountService::class)->record($report, $payload);
+
             $this->observeCapabilities($report, $payload);
             $this->updateLiveness($report);
 

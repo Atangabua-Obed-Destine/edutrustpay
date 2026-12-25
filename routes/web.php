@@ -183,6 +183,19 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('institutions/{institution}/staff', [\App\Http\Controllers\Body\StaffController::class, 'show'])
             ->middleware('permission:staff.view')
             ->name('institutions.staff');
+
+        // The people of all the schools: counted, listed, and the visits and calls made to them.
+        Route::get('pupils-and-staff', [\App\Http\Controllers\Body\PeopleController::class, 'index'])
+            ->middleware('permission:report.view')->name('people.index');
+        Route::get('pupils-and-staff.xlsx', [\App\Http\Controllers\Body\PeopleController::class, 'export'])
+            ->middleware(['permission:report.view', 'permission:report.export'])->name('people.export');
+        Route::get('all-staff', [\App\Http\Controllers\Body\PeopleController::class, 'staff'])
+            ->middleware('permission:staff.view')->name('people.staff');
+        Route::get('all-staff.xlsx', [\App\Http\Controllers\Body\PeopleController::class, 'staffExport'])
+            ->middleware('permission:staff.view')->name('people.staff.export');
+        Route::get('visits', [\App\Http\Controllers\Body\VisitController::class, 'index'])->name('visits.index');
+        Route::post('visits', [\App\Http\Controllers\Body\VisitController::class, 'store'])
+            ->middleware('permission:institution.note')->name('visits.store');
     });
 
     // Who did what: the record the console has always kept, readable by administrators and auditors.

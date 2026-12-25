@@ -35,8 +35,15 @@ uses the cloudflared tunnel. The tunnel is only for browser links into the schoo
    - **Linux:** the usual `schedule:run` cron line.
    - **Windows:** Task Scheduler running `schedule:run`, or for reporting alone,
      `scripts\windows\install-tasks.ps1 -Schools <path to the school>`.
-5. Check it: the console's set-up page for the school ticks off each part as it
-   arrives. On paxhitestbed, `php artisan edutrustpay:doctor` also checks it at the school.
+5. Check it. The two school systems do this differently:
+   - **edutrustshsm:** on the settings page of step 2, click **Test connection**, then
+     **Send reports now**. For the figures without sending anything, run
+     `php artisan edutrustpay:report --months=1 --dry-run`.
+   - **paxhitestbed:** `php artisan edutrustpay:doctor`. It checks the key, the
+     connection and every part of the report. edutrustshsm has no such command.
+
+   Either way the console's set-up page for the school ticks off each part as it
+   arrives, and the school's page shows the month as received.
 
 The sheet the console shows with a new key (**Print this sheet**) says steps 2 to 4
 for the school's own system. Keep the two the same (`app/Support/HandOver.php`).
@@ -45,13 +52,28 @@ for the school's own system. Keep the two the same (`app/Support/HandOver.php`).
 to parents and late-fee fines. Turn it on only when the school is really live. A test
 copy should use `install-tasks.ps1`, which runs the EdutrustPay commands alone.
 
+`install-tasks.ps1` looks at the school's own system and adds `--to-date`, which also
+sends the month in progress, only where the command has it. **Run it again** after
+updating a school's system, and on every machine set up with it before 25 December 2026:
+until then those schools send a month only once it has ended.
+
+A school's machine is often switched off at night, and the missed task then runs just
+after it is switched on, sometimes before the database is up. So a daily task that fails
+is tried again every 15 minutes, three times, and the school's daily tasks run a second
+time between 12:30 and 13:15. Nothing is sent twice: an unchanged month is passed over.
+What each run said is in the school's `storage\logs\scheduled-tasks.log`.
+
 | Command | How often | What it does |
 |---|---|---|
-| `edutrustpay:report --months=3` | Daily | Files new months and refiles any that changed |
-| `edutrustpay:daybook --months=3` | Daily | Files each month's daybook, and refiles any that changed. These lines name people |
-| `edutrustpay:budget-sheet --months=3` | Daily | Files the budget sheet at the end of each month |
+| `edutrustpay:report --months=3 --to-date` | Daily | Files new months and refiles any that changed |
+| `edutrustpay:daybook --months=3 --to-date` | Daily | Files each month's daybook, and refiles any that changed. These lines name people |
+| `edutrustpay:budget-sheet --months=3 --to-date` | Daily | Files the budget sheet at the end of each month |
 | `edutrustpay:flush` | Hourly | Delivers what is waiting, and retries |
 | `edutrustpay:heartbeat` | Daily | Tells the console the school is alive |
+
+`--to-date` adds the month in progress, marked as still open and sent again as it changes.
+Only edutrustshsm has it. On paxhitestbed leave it out: the command would stop with
+"The `--to-date` option does not exist" and send nothing.
 
 ## Running the tests
 

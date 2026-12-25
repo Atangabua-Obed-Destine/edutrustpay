@@ -175,6 +175,17 @@ class HealthLatenessTest extends TestCase
         $this->assertSame(ReportingState::lastFinishedMonth(), '2026-12');
     }
 
+    public function test_the_grid_of_months_keeps_its_hidden_words_inside_its_own_scroller(): void
+    {
+        $this->sends('St Mary Hospital', []);
+
+        // The words "not sent" for a screen reader are placed freely: without a positioned
+        // parent they widen the whole page on a phone.
+        $page = $this->as($this->director)->get(route('body.health.dashboard'))->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#<div class="([^"]*)">\s*<table(?:(?!</table>).)*<span class="sr-only">not sent</span>#s', $page, $grid));
+        $this->assertContains('relative', explode(' ', $grid[1]));
+    }
+
     public function test_no_school_word_on_any_of_it(): void
     {
         $this->sends('St Blaise Hospital', ['2026-09' => '2026-10-01 03:00:00', '2026-11' => '2026-11-12 03:00:00']);

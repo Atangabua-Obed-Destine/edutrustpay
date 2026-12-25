@@ -65,7 +65,7 @@
                 <x-chart type="column" :height="240" :scale-to="$health->expected" :categories="$monthLabels" :series="[['name' => __('Facilities that reported'), 'values' => $reportedBy]]" :links="$monthLinks" :label="__('Facilities that reported')" />
                 <p class="{{ $note }}">{{ __('How many of the :n facilities sent each month. Click a month to open it.', ['n' => $health->expected]) }}</p>
             </div>
-            <div class="overflow-x-auto xl:col-span-3">
+            <div class="relative overflow-x-auto xl:col-span-3">
                 <table class="min-w-full text-xs">
                     <thead>
                         <tr class="text-ink-muted">

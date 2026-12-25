@@ -40,7 +40,7 @@
         <div class="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3">
             <p class="text-sm font-semibold text-amber-900">{{ __('Setting up is not finished') }}</p>
             <p class="mt-1 text-sm text-amber-800">
-                {{ __(':items still has to be done. Until it is, this school\'s figures may not compare fairly with other schools.', ['items' => implode('; ', $checklist['blocking'])]) }}
+                {{ __(':items still has to be done. Until it is, the figures of this :one may not compare fairly with those of other :many.', ['items' => implode('; ', $checklist['blocking'])] + institution_words_for($institution->type)) }}
                 {{ trans_choice('{1}One getting-started step is still open; see the list below.|[2,*]:count getting-started steps are still open; see the list below.', $checklist['total'] - $checklist['complete'], ['count' => $checklist['total'] - $checklist['complete']]) }}
             </p>
         </div>
@@ -166,7 +166,7 @@
                                                 <div class="flex justify-end gap-2">
                                                     @if (! $credential->isInGracePeriod() && auth()->user()->can('credential.rotate'))
                                                     <form method="POST" action="{{ manage_route('credentials.rotate', [$institution, $credential]) }}"
-                                                          data-confirm="{{ __('Issue a replacement key? The current one keeps working for :hours hours, so the facility has time to change over, then stops.', ['hours' => \App\Models\InstitutionCredential::GRACE_HOURS]) }}">
+                                                          data-confirm="{{ __('Issue a replacement key? The current one keeps working for :hours hours, so there is time to change over, then stops.', ['hours' => \App\Models\InstitutionCredential::GRACE_HOURS]) }}">
                                                         @csrf
                                                         <button type="submit" class="text-xs text-ink-soft hover:underline">{{ __('Replace') }}</button>
                                                     </form>
@@ -286,6 +286,16 @@
         </div>
 
         <div class="space-y-6">
+            {{-- Kept in reach after the sheet with the secret is gone, for as long as its reports do not come. --}}
+            @if ($credentials->isNotEmpty() && ! session('secret') && $state->key !== \App\Support\ReportingState::UP_TO_DATE)
+                <x-card :title="__('What to do at its computer')">
+                    <details>
+                        <summary class="cursor-pointer text-sm text-ink-soft">{{ __('The steps after the key: sending switched on, its nightly job, its past months.') }}</summary>
+                        <div class="mt-3">@include('admin.partials.handover-steps')</div>
+                    </details>
+                </x-card>
+            @endif
+
             <x-card :title="__('Its reference')">
                 <p class="text-xs text-ink-muted">{{ $forOperator ? __('The institution_ref its client must send.') : __('Its system sends this with every report, so the console knows whose report it is. Whoever sets up its system needs it, with the key.') }}</p>
                 <code id="etp-ref" class="mt-1 block break-all rounded bg-surface-sunk px-2 py-1.5 font-mono text-xs">{{ $institution->uuid }}</code>
@@ -310,15 +320,7 @@
                     <div class="flex justify-between gap-3">
                         <dt class="text-ink-muted">{{ __('State') }}</dt>
                         <dd class="text-right font-medium">
-                            @if ($institution->isSilent())
-                                <span class="text-rose-600">{{ __('gone quiet') }}</span>
-                            @else
-                                @if ($institution->last_report_at)
-                                    <span class="text-emerald-700">{{ __('up to date') }}</span>
-                                @else
-                                    <span class="text-amber-700">{{ __('nothing sent yet') }}</span>
-                                @endif
-                            @endif
+                            <span class="{{ ['good' => 'text-emerald-700', 'warn' => 'text-amber-700', 'bad' => 'text-rose-600', 'muted' => 'text-ink-muted'][$state->tone] }}">{{ $state->text }}</span>
                         </dd>
                     </div>
                 </dl>

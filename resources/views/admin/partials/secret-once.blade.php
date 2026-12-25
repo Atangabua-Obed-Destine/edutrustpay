@@ -1,4 +1,7 @@
-@php $secret = session('secret'); @endphp
+@php
+    $secret = session('secret');
+    $for = \App\Models\Institution::query()->where('uuid', $secret['ref'] ?? '')->first();
+@endphp
 
 {{--
     The one moment this secret exists in readable form anywhere in the platform.
@@ -6,16 +9,23 @@
     Styled to be impossible to scroll past, because it genuinely cannot be
     recovered: there is no "show secret" button anywhere, by design. An operator
     who closes this page without copying it must issue a new credential.
+
+    It is also the sheet that goes to whoever sets the system up, so it does not
+    stop at the test: it says what else has to be done, and prints by itself.
 --}}
-<div class="mb-6 overflow-hidden rounded border-2 border-amber-400 bg-amber-50">
+<div id="etp-handover" class="mb-6 overflow-hidden rounded border-2 border-amber-400 bg-amber-50">
     <div class="border-b border-amber-300 px-4 py-2">
         <p class="text-sm font-bold text-amber-900">
-            {{ __('Copy this secret now — it cannot be shown again') }}
+            {{ __('Copy this secret now. It cannot be shown again.') }}
         </p>
     </div>
 
     <div class="space-y-3 p-4">
-        <p class="text-sm text-amber-900">{{ __('The school enters these four values on its EdutrustPay Reporting settings page, then clicks Test connection.') }}</p>
+        @if ($for)
+            <p class="text-base font-semibold text-amber-950">{{ __('Connecting :name to :console', ['name' => $for->name, 'console' => console_name()]) }}</p>
+        @endif
+
+        <p class="text-sm text-amber-900">{{ __('Give these four values and the steps below to whoever sets up its system.') }}</p>
 
         <div>
             <p class="text-xs uppercase tracking-wide text-amber-800">{{ __('Console address') }}</p>
@@ -37,14 +47,42 @@
             <code id="etp-secret" class="mt-0.5 block break-all rounded bg-surface px-3 py-2 font-mono text-sm">{{ $secret['secret'] }}</code>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="no-print flex flex-wrap items-center gap-2">
             <button type="button" data-copy="#etp-secret"
                     class="rounded bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700">
                 {{ __('Copy secret') }}
             </button>
-            <span class="text-xs text-amber-900">
-                {{ __('Give it to the institution over a channel you trust. It is not recoverable from this console.') }}
-            </span>
+            <button type="button" id="etp-handover-print"
+                    class="rounded border border-amber-600 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100">
+                {{ __('Print this sheet') }}
+            </button>
         </div>
+        <p class="text-xs text-amber-900">
+            {{ __('Give it to the institution over a channel you trust. Whoever has it can send reports in its name. Destroy a printed copy once the values are entered.') }}
+        </p>
+
+        @if ($for)
+            <div class="rounded border border-amber-200 bg-surface p-4">
+                <h2 class="mb-3 text-sm font-semibold text-ink">{{ __('What to do, in this order') }}</h2>
+                @include('admin.partials.handover-steps', ['institution' => $for])
+            </div>
+        @endif
     </div>
 </div>
+
+{{-- "Print this sheet" prints the sheet alone, not the page around it. --}}
+<style>
+    @media print {
+        body.etp-only-sheet * { visibility: hidden; }
+        body.etp-only-sheet #etp-handover, body.etp-only-sheet #etp-handover * { visibility: visible; }
+        body.etp-only-sheet #etp-handover { position: absolute; top: 0; left: 0; right: 0; margin: 0; border-width: 1px; }
+        body.etp-only-sheet #etp-handover li { break-inside: avoid; }
+    }
+</style>
+<script>
+    document.getElementById('etp-handover-print').addEventListener('click', function () {
+        document.body.classList.add('etp-only-sheet');
+        window.print();
+        document.body.classList.remove('etp-only-sheet');
+    });
+</script>

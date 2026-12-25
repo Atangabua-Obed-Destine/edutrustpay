@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\BudgetSheet;
+use App\Models\DaybookFiling;
 use App\Models\Institution;
 use App\Models\OnboardingStep;
+use App\Models\PeriodReport;
+use App\Support\ReportingState;
 
 /**
  * The onboarding checklist for an institution (brief §9).
@@ -18,8 +22,8 @@ use App\Models\OnboardingStep;
  * pushing perfectly signed reports and still be useless to the body if its
  * accounts were never mapped.
  *
- * Some steps are OBSERVED rather than ticked. Whether credentials were issued
- * and whether a first report arrived are facts the platform already knows, and
+ * Some steps are OBSERVED rather than ticked. Whether credentials were issued,
+ * whether a first report arrived, and whether last month's did, are facts the platform already knows, and
  * asking somebody to tick a box the database can answer is how checklists start
  * lying.
  */
@@ -61,6 +65,21 @@ class OnboardingChecklistService
                 'why' => __('Ticks itself. Until then, nothing above has been shown to work.'),
                 'manual' => false,
             ],
+            'last_month' => [
+                'label' => __('The last finished month received'),
+                'why' => __('Ticks itself, and opens again when a month is missed: its nightly job is what keeps it ticked.'),
+                'manual' => false,
+            ],
+            'first_daybook' => [
+                'label' => __('First daybook received'),
+                'why' => __('Ticks itself. The money in and out, line by line.'),
+                'manual' => false,
+            ],
+            'first_budget_sheet' => [
+                'label' => __('First budget sheet received'),
+                'why' => __('Ticks itself. It comes once a budget is entered in its system.'),
+                'manual' => false,
+            ],
             'data_owner' => [
                 'label' => __('A named person responsible for the figures'),
                 'why' => __('Someone to ask when something needs looking into. A question with nobody to ask goes nowhere.'),
@@ -87,9 +106,16 @@ class OnboardingChecklistService
     {
         $recorded = OnboardingStep::where('institution_id', $institution->id)->get()->keyBy('step');
 
+        // In the first days of a month the one just finished is not late yet,
+        // so the month before it is what counts.
+        $month = ReportingState::lastDueMonth();
+
         $observed = [
             'credentials_issued' => $institution->credentials()->active()->exists(),
             'first_push' => $institution->last_report_at !== null,
+            'last_month' => PeriodReport::withoutBodyScope()->where('institution_id', $institution->id)->whereIn('period', [$month, ReportingState::lastFinishedMonth()])->exists(),
+            'first_daybook' => DaybookFiling::withoutBodyScope()->where('institution_id', $institution->id)->exists(),
+            'first_budget_sheet' => BudgetSheet::withoutBodyScope()->where('institution_id', $institution->id)->exists(),
         ];
 
         $steps = [];
@@ -97,6 +123,15 @@ class OnboardingChecklistService
         $blocking = [];
 
         foreach (self::steps() as $key => $meta) {
+            // A shop sends its days, not months: these three never come from it.
+            if (! $institution->reportsMonthly() && in_array($key, ['last_month', 'first_daybook', 'first_budget_sheet'], true)) {
+                continue;
+            }
+
+            if ($key === 'last_month') {
+                $meta['label'] = __('The report for :month received', ['month' => period_text($month)]);
+            }
+
             $row = $recorded->get($key);
 
             $done = $meta['manual']

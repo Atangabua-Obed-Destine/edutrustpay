@@ -10,6 +10,7 @@ use App\Models\Institution;
 use App\Models\InstitutionCapability;
 use App\Services\OnboardingChecklistService;
 use App\Support\BodyContext;
+use App\Support\ReportingState;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
 use Illuminate\Http\Request;
@@ -88,6 +89,7 @@ class InstitutionController extends Controller
         return view('admin.institutions.show', [
             'institution' => $institution,
             'checklist' => $this->checklist->for($institution),
+            'state' => ReportingState::of($institution),
             'capabilities' => Capability::all(),
             'applicable' => $institution->applicableCapabilities(),
             'declared' => $institution->capabilities->keyBy('capability'),

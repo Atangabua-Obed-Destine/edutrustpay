@@ -35,7 +35,11 @@ uses the cloudflared tunnel. The tunnel is only for browser links into the schoo
    - **Linux:** the usual `schedule:run` cron line.
    - **Windows:** Task Scheduler running `schedule:run`, or for reporting alone,
      `scripts\windows\install-tasks.ps1 -Schools <path to the school>`.
-5. Check it: `php artisan edutrustpay:doctor`
+5. Check it: the console's set-up page for the school ticks off each part as it
+   arrives. On paxhitestbed, `php artisan edutrustpay:doctor` also checks it at the school.
+
+The sheet the console shows with a new key (**Print this sheet**) says steps 2 to 4
+for the school's own system. Keep the two the same (`app/Support/HandOver.php`).
 
 **`schedule:run` runs everything the school has scheduled**, including fee reminders
 to parents and late-fee fines. Turn it on only when the school is really live. A test

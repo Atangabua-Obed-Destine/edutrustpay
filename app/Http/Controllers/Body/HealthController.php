@@ -164,6 +164,8 @@ class HealthController extends Controller
             }
         }
         ksort($diseases);
+        // Whose cases are in that table: a month sent only in part is in it, so it is counted here, as on Disease alerts.
+        $diseasesFrom = array_map(fn ($m) => count(array_filter($positions[$m] ?? [], fn ($h) => $h->activity !== null)), $months);
 
         // Essential drugs out: how many at each facility, each month; null where
         // the pharmacy part did not arrive.
@@ -181,6 +183,7 @@ class HealthController extends Controller
             'sideBySide' => $sideBySide,
             'diagnoses' => $diagnoses,
             'diseases' => $diseases,
+            'diseasesFrom' => $diseasesFrom,
             'stockGrid' => $stockGrid,
         ]);
     }

@@ -409,7 +409,7 @@ class HealthFacilityTest extends TestCase
         }
 
         $this->get(route('body.health.diseases', ['period' => '2026-10']))->assertOk()
-            ->assertSeeInOrder(['Measles', '2'], false)->assertSee('Facilities that reported');
+            ->assertSeeInOrder(['Measles', '2'], false)->assertSee('Facilities counted');
         $this->get(route('body.health.pharmacy', ['period' => '2026-10']))->assertOk()
             ->assertSee('Oxytocin 10 IU injection')->assertDontSee('Stock value')
             // The month button: a month either side, and the calendar under it.

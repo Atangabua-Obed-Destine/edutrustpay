@@ -302,6 +302,33 @@ class SchoolStatisticsTest extends TestCase
         $this->assertSame([null, 'sum'], [$old->fresh()->over_months, $old->fresh()->overTime()]);
     }
 
+    public function test_what_a_school_counts_again_each_month_is_suggested_as_the_last_one(): void
+    {
+        $school = ['Girls' => 'last', 'Boys in Form 1' => 'last', 'Toilets' => 'last', 'Computers' => 'last', 'Sisters' => 'last', 'Children with disability' => 'last', 'Candidates registered' => 'last',
+            'Candidates registered for the GCE' => 'last', 'Day pupils' => 'last', 'Day students' => 'last', 'Children in day care' => 'last', 'Garçons' => 'last', 'Filles' => 'last', 'Élèves' => 'last', 'Enfants handicapés' => 'last',
+            'Candidats inscrits' => 'last', 'Sœurs' => 'last', 'Toilettes' => 'last', 'Ordinateurs' => 'last', 'Externes' => 'last', 'Enseignants' => 'last',
+            // What happened to them in the month is still added up.
+            'Girls absent' => 'sum', 'Day pupils dismissed' => 'sum', 'Days taught' => 'sum', 'Days lost' => 'sum', 'Candidates who passed' => 'sum', 'Computers bought' => 'sum', 'Meals given to girls' => 'sum', 'Children baptised' => 'sum',
+            'Masses for children' => 'sum', 'Élèves renvoyés' => 'sum', 'Filles reçues' => 'sum', 'Garçons exclus' => 'sum', 'Ordinateurs achetés' => 'sum', 'Nouveaux élèves' => 'sum', 'Repas servis aux enfants' => 'sum', 'Boys trained' => 'sum'];
+        // A hospital's names are read as before.
+        $hospital = ['Children with malaria' => 'sum', 'Girls under 15 seen' => 'sum', 'Toilets' => 'sum', 'Sisters' => 'sum', 'Day cases' => 'sum', 'Beds' => 'last', 'Lits' => 'last', 'Staff in post' => 'last', 'Nurses trained' => 'sum', 'Deaths' => 'sum', 'Bed days' => 'sum'];
+
+        foreach (['schools' => $school, 'health' => $hospital] as $panel => $names) {
+            $this->as('education_secretary', panel: $panel);
+            BodyContext::flush();
+            foreach ($names as $name => $over) {
+                $this->assertSame($over, Indicator::suggestOverMonths($name), $panel.': '.$name);
+            }
+        }
+
+        // Saved without choosing, a line gets it; and the page suggests with the same words.
+        $this->as('education_secretary');
+        $form = $this->form();
+        $this->post(route('body.indicators.indicators.store', $form), $this->newLine(['code' => 'GIRLS', 'name_en' => 'Girls']))->assertSessionHasNoErrors();
+        $this->assertSame('last', $this->lineOf($form, 'GIRLS')->over_months);
+        $this->get(route('body.indicators.indicators.create', $form))->assertOk()->assertSee('|garcons?|', false);
+    }
+
     // ── How many schools a figure comes from ────────────────────────────
 
     public function test_the_report_over_several_months_says_from_how_many_schools_it_comes(): void

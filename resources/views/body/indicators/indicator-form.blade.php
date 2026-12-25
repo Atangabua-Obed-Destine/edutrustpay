@@ -138,10 +138,12 @@
             (() => {
                 const over = document.getElementById('over_months'), name = document.getElementById('name_en');
                 if (!over || !name || !over.dataset.suggest || @json(old('over_months')) !== null) return;
-                const there = new RegExp(@json(\App\Models\Indicator::HEAD_COUNTS), 'iu'), happened = new RegExp(@json(\App\Models\Indicator::EVENTS), 'iu');
+                const words = @json(\App\Models\Indicator::nameWords());
+                const there = new RegExp(words.there, 'iu'), happened = new RegExp(words.happened, 'iu'), standing = words.standing && new RegExp(words.standing, 'giu');
+                const read = (text) => standing ? text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/œ/gi, 'oe').replace(standing, 'pupils ') : text;
                 over.addEventListener('change', () => { over.dataset.suggest = ''; });
                 name.addEventListener('input', () => {
-                    if (over.dataset.suggest) over.value = there.test(name.value) && !happened.test(name.value) ? 'last' : 'sum';
+                    if (over.dataset.suggest) over.value = there.test(read(name.value)) && !happened.test(read(name.value)) ? 'last' : 'sum';
                 });
             })();
         </script>

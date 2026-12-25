@@ -306,6 +306,34 @@ class CarriedTotalsTest extends TestCase
         $this->assertSame(['The principal', null], [$this->open()->sole()->asked_who, $this->open()->sole()->asked_note]);
     }
 
+    public function test_a_month_still_open_is_closed_when_the_same_change_was_answered_under_an_earlier_one(): void
+    {
+        $this->sendAll();
+        $this->travelTo('2026-12-20 03:00:00');
+        $this->sendAll(60000);
+        // March was rewritten as well: that is another matter.
+        $this->send('2026-03', 60000, 'rewritten');
+        $this->travel(1)->days();
+        $this->asBefore();
+        $this->open()->firstWhere('period', '2026-01')->resolve(Finding::EXPLAINED, $this->bursar, 'A parent paid late.');
+        $this->travel(1)->days();
+
+        app(CarriedTotalsCheck::class)->all();
+
+        $this->assertSame(['2026-03'], $this->open()->pluck('period')->all());
+        $april = Finding::withoutBodyScope()->where('period', '2026-04')->sole();
+        $this->assertStringStartsWith('Nothing in the books of April 2026 itself changed, only totals that count everything from the beginning. That change was answered under January 2026. Closed by the console', $april->resolution_note);
+        $this->assertNull($april->resolved_by);
+        $this->assertSame('A parent paid late.', Finding::withoutBodyScope()->where('period', '2026-01')->sole()->resolution_note);
+
+        // It comes again with the same figures, and later with other books: only that is asked.
+        $this->travel(1)->days();
+        $this->send('2026-04', 60000);
+        $this->assertSame(['2026-03'], $this->open()->pluck('period')->all());
+        $this->send('2026-04', 60000, 'rewritten');
+        $this->assertSame(['2026-03', '2026-04'], $this->open()->pluck('period')->all());
+    }
+
     public function test_a_closed_month_put_under_another_is_asked_about_when_its_own_books_change_later(): void
     {
         $this->sendAll();

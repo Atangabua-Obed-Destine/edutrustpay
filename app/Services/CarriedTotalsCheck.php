@@ -78,6 +78,7 @@ class CarriedTotalsCheck
 
         $follow = collect();
         $under = [];
+        $answered = [];
 
         foreach ($months as $period => $versions) {
             $report = $versions->last();
@@ -87,7 +88,13 @@ class CarriedTotalsCheck
                 continue;
             }
 
-            $since = $this->since($changed->get($period), $versions, $period, $answers, $months);
+            [$since, $answer] = $this->since($changed->get($period), $versions, $period, $answers, $months);
+
+            // Still open as a refiled month, though the very change was answered under another.
+            if ($answer !== null && $changed->get($period)?->isOpen() && $this->totals($since) === $this->totals($report)
+                && ChangedMonth::onlyCarried(ChangedMonth::since($changed->get($period), $this->whole($report)), $this->whole($report))) {
+                $answered[$period] = $answer;
+            }
 
             if ($since === null || $this->totals($since) === $this->totals($report) || ! ChangedMonth::onlyCarried($this->whole($since), $this->whole($report))) {
                 continue;
@@ -120,6 +127,7 @@ class CarriedTotalsCheck
             match (true) {
                 $question->rule === self::RULE && $question->period === $at => null,
                 $follows => $this->close($question, $under[$question->period] ?? $at),
+                $question->rule === self::CHANGED && isset($answered[$question->period]) => $this->close($question, $answered[$question->period], answered: true),
                 // A refiled month is asked about as ever.
                 $question->rule === self::CHANGED => null,
                 (bool) $changed->get($question->period)?->isOpen() => $this->close($question, $question->period, itself: true),
@@ -177,11 +185,13 @@ class CarriedTotalsCheck
      *
      * @param  Collection<int, PeriodReport>  $versions
      * @param  Collection<int, object{period: string, rule: string, at: Carbon, figures: array}>  $answers
+     * @return array{0: ?PeriodReport, 1: ?string}  and the month such an answer was given under
      */
-    private function since(?Finding $question, Collection $versions, string $period, Collection $answers, Collection $months): ?PeriodReport
+    private function since(?Finding $question, Collection $versions, string $period, Collection $answers, Collection $months): array
     {
         $sequence = ChangedMonth::since($question, $versions->last())?->sequence;
         $since = $sequence === null ? null : $versions->firstWhere('sequence', $sequence);
+        $under = null;
 
         foreach ($since === null ? [] : $answers as $answer) {
             $stood = ChangedMonth::standing($versions, $answer->at);
@@ -195,10 +205,11 @@ class CarriedTotalsCheck
 
             if ($covers && ChangedMonth::onlyCarried($this->whole($since), $this->whole($stood))) {
                 $since = $stood;
+                $under = $answer->period;
             }
         }
 
-        return $since;
+        return [$since, $under];
     }
 
     /**
@@ -275,13 +286,15 @@ class CarriedTotalsCheck
     }
 
     /** Nobody decided this, so nobody is named. */
-    private function close(Finding $question, string $under, bool $itself = false): void
+    private function close(Finding $question, string $under, bool $itself = false, bool $answered = false): void
     {
         $words = ['month' => period_text($question->period), 'first' => period_text($under), 'today' => local_time(now(), 'j F Y')];
 
-        $question->forceFill(Finding::closedByTheConsole($itself
-            ? __('The books of :month itself changed as well, so it is asked about as a changed month. Closed by the console on :today, not by a person.', $words)
-            : __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change is asked about once, under :first. Closed by the console on :today, not by a person.', $words)) + [
+        $question->forceFill(Finding::closedByTheConsole(match (true) {
+            $itself => __('The books of :month itself changed as well, so it is asked about as a changed month. Closed by the console on :today, not by a person.', $words),
+            $answered => __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change was answered under :first. Closed by the console on :today, not by a person.', $words),
+            default => __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change is asked about once, under :first. Closed by the console on :today, not by a person.', $words),
+        }) + [
                 'figures' => (array) $question->figures + ['asked_under' => $under],
             ])->save();
     }

@@ -70,6 +70,32 @@ class OverviewTest extends TestCase
             ->assertDontSee('Principal 4');
     }
 
+    public function test_on_paper_it_is_a_few_sheets_without_the_steps_and_the_long_tables(): void
+    {
+        $this->tenSchools();
+        $page = $this->as($this->bursar)->get(route('body.dashboard'))->assertOk()
+            ->assertSee('Start here')->assertSee('Show each of the 10 schools')->getContent();
+
+        $document = new \DOMDocument;
+        @$document->loadHTML('<?xml encoding="utf-8"?>'.$page);
+        $find = new \DOMXPath($document);
+
+        // What to do each month is for the screen.
+        $this->assertStringContainsString('no-print', $find->query('//section[@aria-labelledby="start-here"]')->item(0)->getAttribute('class'));
+
+        // Of what is folded only the schools with nothing to do are opened for paper.
+        $opened = $find->query('//details[@data-open-on-paper]');
+        $this->assertSame(1, $opened->length);
+        $this->assertStringContainsString('7 schools with nothing to do', $opened->item(0)->textContent);
+
+        // The long tables stay shut, and the words to open them are not printed either.
+        $long = $find->query('//details[not(@data-open-on-paper)]/summary[contains(., "Show each of the 10 schools")]');
+        $this->assertGreaterThan(0, $long->length);
+        foreach ($long as $summary) {
+            $this->assertStringContainsString('no-print', $summary->getAttribute('class'));
+        }
+    }
+
     public function test_a_short_list_is_not_folded(): void
     {
         foreach (range(1, OverviewService::FOLD_ABOVE) as $n) {

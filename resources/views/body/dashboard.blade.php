@@ -138,7 +138,7 @@
 
         {{-- 2. WHERE TO START, until the person hides it. --}}
         @if ($showGuide)
-            <section class="mb-8 rounded border border-rule bg-surface px-5 py-4" aria-labelledby="start-here">
+            <section class="no-print mb-8 rounded border border-rule bg-surface px-5 py-4" aria-labelledby="start-here">
                 <div class="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="start-here" class="font-serif text-lg text-ink">{{ __('Start here') }}</h2>
                     <span class="text-xs text-ink-muted">{{ __('About 15 minutes, once a month') }}</span>
@@ -498,8 +498,8 @@
                     </tbody>
                 </table>
             </div>
-            @if ($fold) </details> @endif
             <p class="mt-2 text-xs text-ink-muted">{{ __('Spending well ahead of the year is shown in red. "Nothing budgeted" means the :one has a budget sheet with no amounts allocated.', institution_words()) }}</p>
+            @if ($fold) </details> @endif
         </section>
     @elseif ($institutions->isNotEmpty())
         <p class="text-sm text-ink-muted">{{ __('Budgets: no :one has sent a budget sheet for this month yet.', ['one' => $overview->one]) }}</p>
@@ -510,7 +510,7 @@
 @endsection
 
 @push('scripts')
-    {{-- On paper everything folded is open: a printed page has nothing to click. --}}
+    {{-- The schools with nothing to do are opened for paper, which has nothing to click. The long tables under the totals are not: they print when the reader opened them. --}}
     <script>
         window.addEventListener('beforeprint', function () {
             document.querySelectorAll('details[data-open-on-paper]:not([open])').forEach(function (d) { d.open = true; d.dataset.wasShut = '1'; });

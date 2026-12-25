@@ -90,6 +90,7 @@ return [
             __("Use the buttons in the coloured band to open Compliance, To look into, All schools together or Statistics, as your role allows, or to print this page."),
             __("Under “Show”, choose one part, such as a deanery, or one type of school. Everything on the page then covers only those schools."),
             __("Click a key figure, a school's name or “See them” to go to the detail behind it. Click a line with ▸ to unfold it."),
+            __("On paper the long lists under the totals of money, fees and budgets are printed only if you have unfolded them first."),
             __("Follow the steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
         ],
         'words' => [

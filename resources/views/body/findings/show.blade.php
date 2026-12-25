@@ -128,7 +128,7 @@
                                 <x-input name="asked_who" :value="$finding->asked_who ?? $finding->institution->contact_name" required maxlength="191" :placeholder="__('e.g. The bursar, by telephone')" />
                             </x-field>
                             <x-field name="reply_by" :label="__('By when do you expect the reply?')" required>
-                                <x-input name="reply_by" type="date" :min="now()->format('Y-m-d')" required />
+                                <x-input name="reply_by" type="date" :min="local_today()->format('Y-m-d')" required />
                             </x-field>
                             <x-field name="asked_note" :label="__('Note')">
                                 <textarea name="asked_note" id="asked_note" rows="3" maxlength="2000" placeholder="{{ __('What you asked, if you want it on record') }}"

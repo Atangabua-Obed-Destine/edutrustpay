@@ -15,7 +15,7 @@
     $input = $kind::INPUT;
     $keep = collect(request()->query())->except(['range', 'from', 'to', 'period', 'page'])->filter(fn ($v) => is_scalar($v))->all();
     $href = fn (string $key) => url()->current().'?'.http_build_query($keep + ['range' => $key]);
-    $now = now()->format($input === 'date' ? 'Y-m-d' : 'Y-m');
+    $now = local_today()->format($input === 'date' ? 'Y-m-d' : 'Y-m');
 @endphp
 <details class="etp-pick no-print" data-etp-pick>
     <summary class="etp-pick-btn" aria-label="{{ __('Months shown: :range', ['range' => $range->label($yearStart)]) }}">

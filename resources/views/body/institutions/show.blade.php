@@ -442,7 +442,7 @@
                             </div>
                             <div>
                                 <label for="note-date" class="block text-xs text-ink-muted">{{ __('When') }}</label>
-                                <input id="note-date" type="date" name="noted_on" value="{{ old('noted_on', now()->toDateString()) }}" max="{{ now()->toDateString() }}" class="mt-1 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                                <input id="note-date" type="date" name="noted_on" value="{{ old('noted_on', local_today()->toDateString()) }}" max="{{ local_today()->toDateString() }}" class="mt-1 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
                             </div>
                         </div>
                         <div>

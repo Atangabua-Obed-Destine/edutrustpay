@@ -23,7 +23,7 @@ class RegulationWaiver extends Model
 
     public function scopeActive(Builder $query): Builder
     {
-        return $query->whereNull('revoked_at')->whereDate('expires_on', '>=', today());
+        return $query->whereNull('revoked_at')->whereDate('expires_on', '>=', local_today());
     }
 
     public function grantor()

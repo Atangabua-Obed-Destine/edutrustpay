@@ -72,7 +72,7 @@ class Regulation extends Model
     {
         $start = $this->effective_to ? $this->effective_to->copy()->addDay() : $this->effective_from->copy()->addYear();
 
-        while ($start->lte(today()) || $start->lte($this->effective_from)) {
+        while ($start->lte(local_today()) || $start->lte($this->effective_from)) {
             $start->addYear();
         }
 
@@ -152,8 +152,8 @@ class Regulation extends Model
     public function isInForce(): bool
     {
         return $this->is_active
-            && $this->effective_from->lte(today())
-            && (! $this->effective_to || $this->effective_to->gte(today()));
+            && $this->effective_from->lte(local_today())
+            && (! $this->effective_to || $this->effective_to->gte(local_today()));
     }
 
     public const RETIRED = 'retired';
@@ -169,8 +169,8 @@ class Regulation extends Model
     {
         return match (true) {
             ! $this->is_active => self::RETIRED,
-            $this->effective_from->gt(today()) => self::UPCOMING,
-            $this->effective_to !== null && $this->effective_to->lt(today()) => self::ENDED,
+            $this->effective_from->gt(local_today()) => self::UPCOMING,
+            $this->effective_to !== null && $this->effective_to->lt(local_today()) => self::ENDED,
             default => self::IN_FORCE,
         };
     }

@@ -30,7 +30,7 @@
     }
 
     // A document counts as arriving when the latest one held is no older than this.
-    $recent = now()->startOfMonth()->subMonths(2)->format('Y-m');
+    $recent = local_today()->startOfMonth()->subMonths(2)->format('Y-m');
 
     // What each one sends and does not: read by the table, by the phone, and by the list at the foot.
     $w = institution_words();

@@ -27,7 +27,7 @@
         $charts = ['outpatients' => __('Outpatient visits'), 'admissions' => __('Admissions'), 'deliveries' => __('Deliveries'), 'deaths' => __('Deaths')];
         $card = 'rounded-2xl border border-rule bg-surface shadow-[0_1px_2px_rgba(16,24,40,.05)]';
         $head = 'flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5';
-        $endsToday = $range->to >= now()->format('Y-m-d');
+        $endsToday = $range->to >= local_today()->format('Y-m-d');
         // No day of these arrived: nothing is known, and nothing is "none".
         $anyDay = ($d->sum)('outpatients') !== null;
         $anyMoney = ($d->sum)('money_in') !== null;

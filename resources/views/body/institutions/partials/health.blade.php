@@ -24,7 +24,7 @@
             $occupancy = $health->occupancy();
             $caesarean = $health->caesareanShare();
             // In a month still under way the bed-days are only the nights so far.
-            $underWay = $report->period >= now()->format('Y-m');
+            $underWay = $report->period >= local_today()->format('Y-m');
             $tiles = [
                 [__('Outpatient visits'), $n($health->outpatients()), __(':new new, :returning returning', ['new' => $n($health->count('outpatients_new')), 'returning' => $n($health->count('outpatients_returning'))]), null],
                 [__('Admissions'), $n($health->count('admissions')), __(':discharges discharged', ['discharges' => $n($health->count('discharges'))]), null],

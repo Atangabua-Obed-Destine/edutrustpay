@@ -53,7 +53,7 @@ final class BodyAssistant
     public static function left(User $user): int
     {
         $s = AiSettings::all();
-        $today = today();
+        $today = now(config('platform.timezone'))->startOfDay()->utc();
         $mine = DB::table('ai_questions')->where('user_id', $user->id)->where('created_at', '>=', $today)->count();
         $body = DB::table('ai_questions')->where('body_id', BodyContext::current())->where('created_at', '>=', $today)->count();
 
@@ -67,7 +67,7 @@ final class BodyAssistant
     {
         // A person held to one school never shares a brief with one who sees them all.
         $key = 'etp_ai_brief:'.BodyContext::current().':'.Sector::panel().':'.md5(json_encode([$user->permissionNames(), $user->institution_id]))
-            .':'.app()->getLocale().':'.today()->format('Y-m-d');
+            .':'.app()->getLocale().':'.local_today()->format('Y-m-d');
 
         return Cache::remember($key, now()->addMinutes(self::BRIEF_MINUTES), fn () => $this->buildBrief($user));
     }
@@ -93,7 +93,7 @@ final class BodyAssistant
             'oversees' => $institutions->count().' '.($health ? 'health facilities' : $words['many']),
             'country' => $body?->country,
             'currency' => 'XAF',
-            'today' => today()->format('Y-m-d'),
+            'today' => local_today()->format('Y-m-d'),
             'last_complete_month' => $period,
             'person_may_see_money' => $money,
         ]];

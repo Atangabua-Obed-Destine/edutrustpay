@@ -315,9 +315,9 @@ class PeopleController extends Controller
     public static function why(object $row, string $period): string
     {
         return match (true) {
-            (bool) $row->institution->live_from?->isFuture() => __('Still being set up.'),
+            ! $row->institution->isLive() => __('Still being set up.'),
             $row->reported => __('Its report came without them.'),
-            $period >= now()->format('Y-m') => __('No report yet. The month has not finished.'),
+            $period >= local_today()->format('Y-m') => __('No report yet. The month has not finished.'),
             default => __('No report arrived.'),
         };
     }

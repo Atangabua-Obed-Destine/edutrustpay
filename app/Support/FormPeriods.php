@@ -138,10 +138,10 @@ final class FormPeriods
     public static function choices(string $frequency, ?string $chosen = null, bool $several = false): array
     {
         $one = [];
-        $at = FormCalendar::periodOf($frequency, now()->format('Y-m'));
+        $at = FormCalendar::periodOf($frequency, local_today()->format('Y-m'));
         $keep = [FormCalendar::QUARTERLY => 9, FormCalendar::TERMLY => 9, FormCalendar::YEARLY => 6][$frequency] ?? 12;
         for ($i = 0; $i < $keep; $i++) {
-            $one[$at] = FormCalendar::name($frequency, $at).($at > now()->format('Y-m') ? ' · '.__('still open') : '');
+            $one[$at] = FormCalendar::name($frequency, $at).($at > local_today()->format('Y-m') ? ' · '.__('still open') : '');
             $at = FormCalendar::before($frequency, $at);
         }
         if ($chosen !== null && self::month($chosen) && ! isset($one[$chosen])) {
@@ -161,6 +161,6 @@ final class FormPeriods
 
     private static function lastMonth(): string
     {
-        return now()->startOfMonth()->subMonthNoOverflow()->format('Y-m');
+        return ReportingState::lastFinishedMonth();
     }
 }

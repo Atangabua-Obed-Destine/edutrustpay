@@ -202,9 +202,9 @@ class FindingController extends Controller
 
         $data = $request->validate([
             'asked_who' => ['required', 'string', 'min:2', 'max:191'],
-            'reply_by' => ['required', 'date', 'after_or_equal:today'],
+            'reply_by' => ['required', 'date', 'after_or_equal:'.local_today()->format('Y-m-d')],
             'asked_note' => ['nullable', 'string', 'max:2000'],
-        ], [], [
+        ], ['reply_by.after_or_equal' => __('The day you expect the reply cannot be in the past.')], [
             'asked_who' => __('person asked'),
             'reply_by' => __('day you expect the reply'),
             'asked_note' => __('note'),

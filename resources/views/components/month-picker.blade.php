@@ -13,7 +13,7 @@
 --}}
 @props(['period', 'options' => null, 'href' => null, 'tone' => 'light'])
 @php
-    $now = now()->format('Y-m');
+    $now = local_today()->format('Y-m');
     $month = fn (string $p) => \Illuminate\Support\Carbon::createFromFormat('!Y-m', $p);
     $keep = collect(request()->query())->except(['period', 'page'])->filter(fn ($v) => is_scalar($v))->all();
     $url = $href ?? fn (string $p) => url()->current().'?'.http_build_query($keep + ['period' => $p]);
@@ -34,9 +34,9 @@
     // The years the calendar shows: those with a month to pick, newest first.
     $years = $allowed !== null
         ? $allowed->map(fn ($p) => (int) substr($p, 0, 4))->push((int) substr($period, 0, 4))->unique()->sortDesc()->values()
-        : collect([now()->year, now()->year - 1, (int) substr($period, 0, 4)])->unique()->sortDesc()->values();
+        : collect([local_today()->year, local_today()->year - 1, (int) substr($period, 0, 4)])->unique()->sortDesc()->values();
 
-    $lastMonth = now()->startOfMonth()->subMonthNoOverflow()->format('Y-m');
+    $lastMonth = \App\Support\ReportingState::lastFinishedMonth();
     $yearAgo = $month($period)->subYear()->format('Y-m');
     $quick = collect([
         [__('Last month'), $lastMonth],

@@ -494,7 +494,7 @@ class ConsolidationService
      */
     public function trend(Institution $institution, string $column, string $capability, int $months = 12): array
     {
-        $cursor = Carbon::now()->startOfMonth()->subMonths($months);
+        $cursor = local_today()->startOfMonth()->subMonths($months);
         $periods = [];
 
         for ($i = 0; $i < $months; $i++) {

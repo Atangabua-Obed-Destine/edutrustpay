@@ -36,7 +36,7 @@
 
     @if (! $report)
         <div class="rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            @if ($period >= now()->format('Y-m'))
+            @if ($period >= local_today()->format('Y-m'))
                 {{ __(':month has not finished, so no report is due yet.', ['month' => $month]) }}
             @else
                 {{ __('No report has arrived for :month. That is missing information, not a month of zeroes.', ['month' => $month]) }}

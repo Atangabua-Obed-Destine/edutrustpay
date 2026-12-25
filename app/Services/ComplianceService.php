@@ -134,7 +134,7 @@ class ComplianceService
         $result->found = $result->state;
         $result->waiver = $waiver;
 
-        if ($institution->live_from?->isFuture()) {
+        if (! $institution->isLive()) {
             $result->state = self::NOT_LIVE;
             $result->summary = __('Being migrated. Judged from :date.', ['date' => $institution->live_from->translatedFormat('j F Y')]);
         } elseif ($waiver) {
@@ -160,7 +160,7 @@ class ComplianceService
             return $this->result(self::UNKNOWN, __('The latest fee figures are for :period, before this rule began.', ['period' => period_text($report->period)]), report: $report);
         }
 
-        if (Carbon::createFromFormat('!Y-m', $report->period)->startOfMonth()->lt(today()->startOfMonth()->subMonths(self::STALE_AFTER_MONTHS))) {
+        if (Carbon::createFromFormat('!Y-m', $report->period)->startOfMonth()->lt(local_today()->startOfMonth()->subMonths(self::STALE_AFTER_MONTHS))) {
             return $this->result(self::UNKNOWN, __('The latest fee figures are for :period, too old to rely on.', ['period' => period_text($report->period)]), report: $report);
         }
 
@@ -209,7 +209,7 @@ class ComplianceService
             return $this->result(self::UNKNOWN, __('Nobody has confirmed this yet.'));
         }
 
-        if ($latest->valid_until->lt(today())) {
+        if ($latest->valid_until->lt(local_today())) {
             return $this->result(self::UNKNOWN, __('The last confirmation ran out on :date.', ['date' => $latest->valid_until->translatedFormat('j F Y')]), attestation: $latest);
         }
 
@@ -345,7 +345,7 @@ class ComplianceService
 
         return ComplianceCase::query()->open()
             ->where(fn ($q) => $q->where('assigned_to', $user->id)
-                ->orWhere(fn ($w) => $w->whereDate('due_on', '<', today())
+                ->orWhere(fn ($w) => $w->whereDate('due_on', '<', local_today())
                     ->where(fn ($late) => $late->where('opened_by', $user->id)
                         ->when($user->can('compliance.follow_up'), fn ($any) => $any->orWhereNull('assigned_to')))))
             ->whereIn('institution_id', Institution::query()->pluck('id'))

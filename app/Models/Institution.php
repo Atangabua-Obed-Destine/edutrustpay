@@ -240,7 +240,7 @@ class Institution extends Model
     /** Not still moving to its system: from this date on it is checked and expected to send. */
     public function isLive(): bool
     {
-        return $this->live_from === null || ! $this->live_from->isFuture();
+        return $this->live_from === null || $this->live_from->lte(local_today());
     }
 
     /**

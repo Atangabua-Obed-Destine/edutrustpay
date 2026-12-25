@@ -96,7 +96,7 @@ class ComplianceCase extends Model
 
     public function isOverdue(): bool
     {
-        return $this->status === self::OPEN && $this->due_on && $this->due_on->lt(today());
+        return $this->status === self::OPEN && $this->due_on && $this->due_on->lt(local_today());
     }
 
     public function regulation()

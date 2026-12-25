@@ -19,15 +19,16 @@ class AiAssistantController extends Controller
 {
     public function settings()
     {
-        $today = today();
+        // By the clock in Cameroon, as the daily limits are.
+        $today = now(config('platform.timezone'))->startOfDay();
         $usage = [
-            'today' => DB::table('ai_questions')->where('created_at', '>=', $today)->count(),
-            'today_ok' => DB::table('ai_questions')->where('created_at', '>=', $today)->where('ok', true)->count(),
-            'month' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->startOfMonth())->count(),
+            'today' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->utc())->count(),
+            'today_ok' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->utc())->where('ok', true)->count(),
+            'month' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->startOfMonth()->utc())->count(),
             'by_body' => DB::table('ai_questions as q')->leftJoin('bodies as b', 'b.id', '=', 'q.body_id')
-                ->where('q.created_at', '>=', $today->copy()->subDays(29))->groupBy('q.body_id', 'b.name')
+                ->where('q.created_at', '>=', $today->copy()->subDays(29)->utc())->groupBy('q.body_id', 'b.name')
                 ->selectRaw('b.name, COUNT(*) as n, SUM(CASE WHEN q.ok THEN 1 ELSE 0 END) as ok')->orderByDesc('n')->limit(10)->get(),
-            'by_provider' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->subDays(29))->where('ok', true)->groupBy('provider')
+            'by_provider' => DB::table('ai_questions')->where('created_at', '>=', $today->copy()->subDays(29)->utc())->where('ok', true)->groupBy('provider')
                 ->selectRaw('provider, COUNT(*) as n, ROUND(AVG(ms)) as ms')->get(),
             'errors' => DB::table('ai_questions')->where('ok', false)->orderByDesc('id')->limit(8)->get(['created_at', 'error']),
         ];

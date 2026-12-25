@@ -68,14 +68,14 @@ class IndicatorDataset extends Model
         return filled($map[$cell] ?? null) ? (string) $map[$cell] : null;
     }
 
-    /** When a month's figures are due: the due day of the following month, end of day. Null while no due day is set. */
+    /** When a month's figures are due: the due day of the following month, end of day in Cameroon. Null while no due day is set. */
     public function deadline(string $period): ?\Illuminate\Support\Carbon
     {
         if (! $this->due_day) {
             return null;
         }
 
-        $next = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $period.'-01')->addMonthNoOverflow();
+        $next = \Illuminate\Support\Carbon::createFromFormat('!Y-m-d', $period.'-01', config('platform.timezone'))->addMonthNoOverflow();
 
         return $next->setDay(min(max(1, (int) $this->due_day), $next->daysInMonth))->endOfDay();
     }

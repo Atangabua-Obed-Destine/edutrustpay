@@ -23,7 +23,7 @@ final class Term
     public static function current(bool $schools = true, ?Carbon $today = null): self
     {
         $often = $schools ? FormCalendar::TERMLY : FormCalendar::QUARTERLY;
-        $last = FormCalendar::periodOf($often, ($today ?? now())->format('Y-m'));
+        $last = FormCalendar::periodOf($often, ($today ?? local_today())->format('Y-m'));
 
         return new self(
             $schools ? __('this term') : __('this quarter'),

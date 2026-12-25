@@ -72,7 +72,7 @@ class RegulationController extends Controller
                 'area' => $type === Regulation::ATTESTATION ? 'other' : 'fees',
                 'check_type' => $type,
                 'fee_mode' => 'maximum',
-                'effective_from' => today(),
+                'effective_from' => local_today(),
                 'applies_to' => $copyFrom?->type ?? Regulation::forHere(),
             ]),
             'items' => $copyFrom ? $this->itemsFrom($compliance, $copyFrom) : [],

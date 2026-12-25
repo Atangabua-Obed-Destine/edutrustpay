@@ -52,13 +52,7 @@ class LastFinishedMonthTest extends TestCase
         }
     }
 
-    /** Its ready ranges change month with the server's clock, an hour after midnight in Cameroon. */
-    public static function daysButTheLastHour(): array
-    {
-        return array_slice(self::days(), 0, 5);
-    }
-
-    #[DataProvider('daysButTheLastHour')]
+    #[DataProvider('days')]
     public function test_the_health_pages_do_too(string $now, string $month): void
     {
         $this->startSchoolsConsole();

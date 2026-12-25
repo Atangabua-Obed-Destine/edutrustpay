@@ -12,7 +12,6 @@ use App\Services\OverviewService;
 use App\Services\WaitingService;
 use App\Support\InstitutionFilter;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
  * The body console's landing page.
@@ -120,7 +119,7 @@ class DashboardController extends Controller
      */
     private function periodOptions(): array
     {
-        $cursor = Carbon::now()->startOfMonth();
+        $cursor = local_today()->startOfMonth();
 
         return collect(range(0, 17))
             ->map(fn (int $i) => $cursor->copy()->subMonths($i)->format('Y-m'))

@@ -10,7 +10,6 @@ use App\Services\BudgetDaybookCheck;
 use App\Support\Excel\Workbook;
 use App\Support\InstitutionFilter;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -152,7 +151,7 @@ class BudgetCompareController extends Controller
         return [
             'period' => $period,
             'filter' => $filter,
-            'periodOptions' => collect(range(0, 17))->map(fn (int $i) => Carbon::now()->startOfMonth()->subMonths($i)->format('Y-m'))->all(),
+            'periodOptions' => collect(range(0, 17))->map(fn (int $i) => local_today()->startOfMonth()->subMonths($i)->format('Y-m'))->all(),
             'rows' => $rows,
             'totals' => $totals,
             'counted' => $counted,

@@ -215,6 +215,20 @@ if (! function_exists('local_time')) {
     }
 }
 
+if (! function_exists('local_today')) {
+    /**
+     * Today's date for the reader. today() is the server's: from midnight to
+     * one in Cameroon it still says yesterday, and on the 1st last month.
+     *
+     * The date in Cameroon, kept as a date column is read (midnight on the
+     * application's clock), so the two can be compared.
+     */
+    function local_today(): \Illuminate\Support\Carbon
+    {
+        return \Illuminate\Support\Carbon::createFromFormat('!Y-m-d', \Illuminate\Support\Carbon::now(config('platform.timezone'))->format('Y-m-d'));
+    }
+}
+
 if (! function_exists('manage_route')) {
     /**
      * A management route on whichever side the current page is on.

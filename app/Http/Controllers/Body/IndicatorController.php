@@ -57,7 +57,7 @@ class IndicatorController extends Controller
     private function period(Request $request, ?IndicatorDataset $dataset = null): string
     {
         $period = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : now()->startOfMonth()->subMonthNoOverflow()->format('Y-m');
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
 
         return $dataset ? $dataset->periodOf($period) : $period;
     }

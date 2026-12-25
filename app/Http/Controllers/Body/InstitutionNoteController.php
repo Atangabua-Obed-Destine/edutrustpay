@@ -24,7 +24,7 @@ class InstitutionNoteController extends Controller
     {
         return [
             'kind' => ['required', Rule::in(array_keys(InstitutionNote::KINDS))],
-            'noted_on' => ['required', 'date', 'before_or_equal:today'],
+            'noted_on' => ['required', 'date', 'before_or_equal:'.local_today()->format('Y-m-d')],
             'body' => ['required', 'string', 'min:3', 'max:5000'],
         ];
     }

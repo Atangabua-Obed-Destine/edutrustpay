@@ -122,7 +122,7 @@ final class MonthRange
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
-        $now = now()->format('Y-m');
+        $now = local_today()->format('Y-m');
         $to = min($to, $now);
         $from = min($from, $to);
         $earliest = self::month($to)->subMonthsNoOverflow(self::MAX_MONTHS - 1)->format('Y-m');
@@ -139,10 +139,11 @@ final class MonthRange
      */
     public static function presets(?int $yearStart = null): array
     {
-        $last = now()->startOfMonth()->subMonthNoOverflow();
+        $today = local_today();
+        $last = $today->copy()->startOfMonth()->subMonthNoOverflow();
         $back = fn (int $n) => $last->copy()->subMonthsNoOverflow($n - 1)->format('Y-m');
         $lastMonth = $last->format('Y-m');
-        $quarter = now()->startOfMonth()->firstOfQuarter();
+        $quarter = $today->copy()->startOfMonth()->firstOfQuarter();
 
         $presets = [
             'last_month' => ['label' => __('Last month'), 'from' => $lastMonth, 'to' => $lastMonth],
@@ -151,14 +152,14 @@ final class MonthRange
             'this_quarter' => ['label' => __('This quarter so far'), 'from' => $quarter->format('Y-m'), 'to' => max($quarter->format('Y-m'), $lastMonth)],
             'last_quarter' => ['label' => __('Last quarter'), 'from' => $quarter->copy()->subMonthsNoOverflow(3)->format('Y-m'), 'to' => $quarter->copy()->subMonthNoOverflow()->format('Y-m')],
             'last_12' => ['label' => __('Last 12 months'), 'from' => $back(12), 'to' => $lastMonth],
-            'this_year' => ['label' => __('This year so far'), 'from' => now()->format('Y').'-01', 'to' => max(now()->format('Y').'-01', $lastMonth)],
-            'last_year' => ['label' => __('Last year'), 'from' => (now()->year - 1).'-01', 'to' => (now()->year - 1).'-12'],
+            'this_year' => ['label' => __('This year so far'), 'from' => $today->format('Y').'-01', 'to' => max($today->format('Y').'-01', $lastMonth)],
+            'last_year' => ['label' => __('Last year'), 'from' => ($today->year - 1).'-01', 'to' => ($today->year - 1).'-12'],
             'same_last_year' => ['label' => __('Same month last year'), 'from' => $last->copy()->subYear()->format('Y-m'), 'to' => $last->copy()->subYear()->format('Y-m')],
         ];
 
         if ($yearStart && $yearStart !== 1) {
-            $start = now()->startOfMonth()->month($yearStart);
-            if ($start->greaterThan(now())) {
+            $start = $today->copy()->startOfMonth()->month($yearStart);
+            if ($start->greaterThan($today)) {
                 $start->subYear();
             }
             $presets['this_financial'] = ['label' => __('This financial year so far'), 'from' => $start->format('Y-m'), 'to' => max($start->format('Y-m'), $lastMonth)];

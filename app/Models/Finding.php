@@ -245,7 +245,7 @@ class Finding extends Model
     /** Waiting, and the day the reply was expected has passed. */
     public function scopeReplyOverdue(Builder $query): Builder
     {
-        return $this->scopeWaiting($query)->whereDate('reply_by', '<', today());
+        return $this->scopeWaiting($query)->whereDate('reply_by', '<', local_today());
     }
 
     /**
@@ -303,7 +303,7 @@ class Finding extends Model
 
     public function isReplyOverdue(): bool
     {
-        return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(today());
+        return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(local_today());
     }
 
     /**

@@ -29,7 +29,7 @@ class DailyService
     public function load(Collection $institutions, DayRange $range): object
     {
         $days = $range->days();
-        $months = array_values(array_unique(array_merge($range->months(), [now()->format('Y-m'), now()->subMonthNoOverflow()->format('Y-m')])));
+        $months = array_values(array_unique(array_merge($range->months(), [local_today()->format('Y-m'), \App\Support\ReportingState::lastFinishedMonth()])));
 
         /** @var array<string, array<int, array<string, mixed>>> $byDay date, then institution id */
         $byDay = array_fill_keys($days, []);

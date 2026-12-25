@@ -160,7 +160,7 @@ final class DayRange
         if ($from > $to) {
             [$from, $to] = [$to, $from];
         }
-        $to = min($to, now()->format('Y-m-d'));
+        $to = min($to, local_today()->format('Y-m-d'));
         $from = min($from, $to);
         $earliest = self::day($to)->subDays(self::MAX_DAYS - 1)->format('Y-m-d');
 
@@ -176,12 +176,13 @@ final class DayRange
      */
     public static function presets(?int $unused = null): array
     {
-        $yesterday = now()->subDay()->startOfDay();
+        $today = local_today();
+        $yesterday = $today->copy()->subDay();
         $y = $yesterday->format('Y-m-d');
         $back = fn (int $n) => $yesterday->copy()->subDays($n - 1)->format('Y-m-d');
-        $monday = now()->startOfWeek(Carbon::MONDAY);
-        $first = now()->startOfMonth();
-        $lastMonth = now()->startOfMonth()->subMonthNoOverflow();
+        $monday = $today->copy()->startOfWeek(Carbon::MONDAY);
+        $first = $today->copy()->startOfMonth();
+        $lastMonth = $today->copy()->startOfMonth()->subMonthNoOverflow();
 
         return [
             'yesterday' => ['label' => __('Yesterday'), 'from' => $y, 'to' => $y],
@@ -193,7 +194,7 @@ final class DayRange
             'last_30' => ['label' => __('Last 30 days'), 'from' => $back(30), 'to' => $y],
             'last_month' => ['label' => __('Last month'), 'from' => $lastMonth->format('Y-m-d'), 'to' => $lastMonth->copy()->endOfMonth()->format('Y-m-d')],
             'last_90' => ['label' => __('Last 3 months'), 'from' => $back(91), 'to' => $y],
-            'this_year' => ['label' => __('This year so far'), 'from' => now()->format('Y').'-01-01', 'to' => max(now()->format('Y').'-01-01', $y)],
+            'this_year' => ['label' => __('This year so far'), 'from' => $today->format('Y').'-01-01', 'to' => max($today->format('Y').'-01-01', $y)],
             'last_365' => ['label' => __('Last 12 months'), 'from' => $back(365), 'to' => $y],
         ];
     }

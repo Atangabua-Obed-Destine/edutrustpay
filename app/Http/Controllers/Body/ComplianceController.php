@@ -168,8 +168,8 @@ class ComplianceController extends Controller
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:191'],
-            'expires_on' => ['required', 'date', 'after_or_equal:today'],
-        ], [], ['expires_on' => __('end date')]);
+            'expires_on' => ['required', 'date', self::notPast()],
+        ], ['expires_on.after_or_equal' => __('The end date cannot be in the past.')], ['expires_on' => __('end date')]);
 
         RegulationWaiver::create($data + [
             'regulation_id' => $rule->id,
@@ -200,8 +200,8 @@ class ComplianceController extends Controller
         $data = $request->validate([
             'outcome' => ['required', Rule::in([ComplianceService::COMPLIES, ComplianceService::BREACH])],
             'note' => ['required', 'string', 'min:5', 'max:191'],
-            'valid_until' => ['required', 'date', 'after_or_equal:today'],
-        ], [], ['valid_until' => __('valid until')]);
+            'valid_until' => ['required', 'date', self::notPast()],
+        ], ['valid_until.after_or_equal' => __('The date it is valid until cannot be in the past.')], ['valid_until' => __('valid until')]);
 
         RegulationAttestation::create($data + [
             'regulation_id' => $rule->id,
@@ -212,6 +212,12 @@ class ComplianceController extends Controller
         return back()->with('success', __('Recorded.'));
     }
 
+    /** Today or later, by the reader's own date. */
+    private static function notPast(): string
+    {
+        return 'after_or_equal:'.local_today()->format('Y-m-d');
+    }
+
     public function openCase(Request $request, int $regulation, Institution $institution)
     {
         $rule = $this->rule($regulation, $institution);
@@ -219,8 +225,8 @@ class ComplianceController extends Controller
         $data = $request->validate([
             'note' => ['required', 'string', 'min:5', 'max:2000'],
             'assigned_to' => ['nullable', 'integer'],
-            'due_on' => ['nullable', 'date', 'after_or_equal:today'],
-        ], [], ['note' => __('what needs doing'), 'due_on' => __('due date')]);
+            'due_on' => ['nullable', 'date', self::notPast()],
+        ], ['due_on.after_or_equal' => __('The due date cannot be in the past.')], ['note' => __('what needs doing'), 'due_on' => __('due date')]);
 
         $this->assignee($data['assigned_to'] ?? null, $institution);
 
@@ -245,9 +251,9 @@ class ComplianceController extends Controller
         $data = $request->validateWithBag('change', [
             'assigned_to' => ['nullable', 'integer'],
             // A date already past may stay as it is when only the person changes.
-            'due_on' => array_merge(['nullable', 'date'], $request->input('due_on') === $case->due_on?->format('Y-m-d') ? [] : ['after_or_equal:today']),
+            'due_on' => array_merge(['nullable', 'date'], $request->input('due_on') === $case->due_on?->format('Y-m-d') ? [] : [self::notPast()]),
             'why' => ['nullable', 'string', 'max:500'],
-        ], [], ['due_on' => __('due date'), 'why' => __('reason')]);
+        ], ['due_on.after_or_equal' => __('The due date cannot be in the past.')], ['due_on' => __('due date'), 'why' => __('reason')]);
 
         $to = (int) ($data['assigned_to'] ?? 0) === (int) $case->assigned_to
             ? $case->assignee

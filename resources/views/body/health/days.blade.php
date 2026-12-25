@@ -28,6 +28,9 @@
         $card = 'rounded-2xl border border-rule bg-surface shadow-[0_1px_2px_rgba(16,24,40,.05)]';
         $head = 'flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5';
         $endsToday = $range->to >= now()->format('Y-m-d');
+        // No day of these arrived: nothing is known, and nothing is "none".
+        $anyDay = ($d->sum)('outpatients') !== null;
+        $anyMoney = ($d->sum)('money_in') !== null;
     @endphp
 
     <p class="mb-5 max-w-3xl text-sm text-ink-soft">
@@ -63,10 +66,10 @@
                 <x-kpi :label="__('Admissions')" :value="count_text(($d->sum)('admissions'))" icon="bed" tone="violet" :series="$series('admissions')" :sub="$from()" />
                 <x-kpi :label="__('Deliveries')" :value="count_text(($d->sum)('deliveries'))" icon="baby-carriage" tone="teal" :series="$series('deliveries')" :sub="$from()" />
                 <x-kpi :label="__('Deaths')" :value="count_text(($d->sum)('deaths'))" icon="heartbeat" :tone="($d->sum)('maternal_deaths') ? 'red' : 'slate'" :series="$series('deaths')"
-                       :sub="($d->sum)('maternal_deaths') ? trans_choice('{1}1 maternal death: each one is reviewed.|[2,*]:count maternal deaths: each one is reviewed.', ($d->sum)('maternal_deaths'), ['count' => ($d->sum)('maternal_deaths')]) : __('No maternal death.')" :alert="(bool) ($d->sum)('maternal_deaths')" />
+                       :sub="($d->sum)('maternal_deaths') ? trans_choice('{1}1 maternal death: each one is reviewed.|[2,*]:count maternal deaths: each one is reviewed.', ($d->sum)('maternal_deaths'), ['count' => ($d->sum)('maternal_deaths')]) : ($anyDay ? __('No maternal death.') : $from())" :alert="(bool) ($d->sum)('maternal_deaths')" />
                 <x-kpi :label="__('Emergencies')" :value="count_text(($d->sum)('emergencies'))" icon="first-aid-kit" tone="amber" :series="$series('emergencies')" :sub="$from()" />
-                <x-kpi :label="__('Disease alerts')" :value="(string) $d->diseases->count()" icon="bug" :tone="$d->diseases->isNotEmpty() ? 'red' : 'green'" href="#alerts"
-                       :sub="$d->diseases->isEmpty() ? __('No notifiable disease in these days.') : $d->diseases->pluck('disease')->implode(', ')" :alert="$d->diseases->isNotEmpty()" />
+                <x-kpi :label="__('Disease alerts')" :value="$anyDay ? (string) $d->diseases->count() : null" icon="bug" :tone="$d->diseases->isNotEmpty() ? 'red' : ($anyDay ? 'green' : 'slate')" href="#alerts"
+                       :sub="$d->diseases->isEmpty() ? ($anyDay ? __('No notifiable disease in these days.') : $from()) : $d->diseases->pluck('disease')->implode(', ')" :alert="$d->diseases->isNotEmpty()" />
             </section>
 
             {{-- Notifiable diseases, week by week. --}}
@@ -75,7 +78,9 @@
                     <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('bug', 'h-5 w-5 text-ink-soft') !!} {{ __('Notifiable diseases') }}</h2>
                     <span class="text-xs text-ink-muted">{{ __('Exact counts, from the days sent. Weeks run Monday to Sunday.') }}</span>
                 </div>
-                @if ($d->diseases->isEmpty())
+                @if ($d->diseases->isEmpty() && ! $anyDay)
+                    <p class="px-5 py-4 text-sm text-ink-muted">{{ __('No facility has sent these days, so it is not known whether there was a notifiable disease.') }}</p>
+                @elseif ($d->diseases->isEmpty())
                     <p class="px-5 py-4 text-sm text-emerald-700">{{ __('No notifiable disease reported in these days.') }}</p>
                 @else
                     <div class="overflow-x-auto">
@@ -135,7 +140,7 @@
             <section class="{{ $card }} mb-6">
                 <div class="{{ $head }}" style="border-color: #f2f4f7">
                     <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('cash', 'h-5 w-5 text-ink-soft') !!} {{ $by === 'day' ? __('Money in and out, each day') : ($by === 'week' ? __('Money in and out, each week') : __('Money in and out, each month')) }}</h2>
-                    <span class="text-sm text-ink-soft">{{ __('In :in · out :out', ['in' => money_text(($d->sum)('money_in')), 'out' => money_text(($d->sum)('money_out'))]) }} {{ config('platform.currency') }}</span>
+                    <span class="text-sm text-ink-soft">@if ($anyMoney){{ __('In :in · out :out', ['in' => money_text(($d->sum)('money_in')), 'out' => money_text(($d->sum)('money_out'))]) }} {{ config('platform.currency') }}@else{{ __('Not sent for these days.') }}@endif</span>
                 </div>
                 <div class="px-5 py-4">
                     <x-chart type="column" :width="1100" :categories="$labels" :unit="config('platform.currency')"

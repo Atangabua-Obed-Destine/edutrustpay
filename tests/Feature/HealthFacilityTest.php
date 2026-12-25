@@ -498,4 +498,95 @@ class HealthFacilityTest extends TestCase
         $this->get(route('body.health.diseases'))->assertNotFound();
         $this->get(route('body.dashboard'))->assertOk()->assertDontSee('Disease alerts')->assertDontSee('Pharmacy and stock');
     }
+
+    /** A tile by its name, as text: what stands between it and the next one. */
+    private function tile(string $page, string $label): string
+    {
+        $html = $this->get($page)->assertOk()->getContent();
+        $this->assertNotFalse($at = strpos($html, '>'.$label.'</p>'), $label.' is on '.$page);
+        $end = min(array_filter([strpos($html, 'class="group flex min-w-0', $at), strpos($html, '</section>', $at)]));
+        $tile = substr($html, $at + 1, strrpos(substr($html, 0, $end + 1), '<') - $at - 1);
+
+        return trim(preg_replace('~\s+~', ' ', strip_tags(preg_replace('~<svg.*?</svg>~s', '', $tile))));
+    }
+
+    public function test_a_month_nobody_sent_never_looks_free_of_disease_or_of_shortages(): void
+    {
+        $this->push('hospital', $this->hospitalReport());
+        $this->asDirector();
+
+        foreach (['body.dashboard', 'body.health.dashboard'] as $page) {
+            $november = route($page, ['period' => '2026-11']);
+            $this->assertSame('Disease alerts — from 0 of 1 facilities', $this->tile($november, 'Disease alerts'));
+            $this->assertSame('Essential drugs out — from 0 of 1 facilities', $this->tile($november, 'Essential drugs out'));
+        }
+
+        $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()
+            ->assertDontSee('No notifiable disease reported')->assertDontSee('Nothing out of stock')->assertDontSee('No essential drug reported out of stock')
+            ->assertSee('No facility has reported November 2026, so it is not known whether there was a notifiable disease.')
+            ->assertSee('No facility has sent its pharmacy figures for November 2026, so it is not known whether a drug ran out.');
+
+        // Months in which nobody sent anything at all.
+        $this->get(route('body.health.dashboard', ['period' => '2025-06']))->assertOk()->assertDontSee('No notifiable disease reported')
+            ->assertSee('No facility has reported in these twelve months');
+        $this->get(route('body.health.diseases', ['range' => 'custom', 'from' => '2025-01', 'to' => '2025-03']))->assertOk()
+            ->assertDontSee('No notifiable disease reported')->assertSee('No facility has reported in these months');
+
+        // The assistant is told that it was not sent, not that there was none.
+        $this->travelTo('2026-12-10 09:00');
+        $brief = app(\App\Support\Ai\BodyAssistant::class)->brief(auth()->user())['health_2026-11'];
+        $this->assertSame([null, '0 of 1', null], [$brief['disease_alerts'], $brief['pharmacy_reported'], $brief['medicines_out_of_stock']]);
+    }
+
+    public function test_a_month_some_sent_says_from_how_many_and_shows_no_tick(): void
+    {
+        Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => 'St Luke Health Centre', 'type' => 'health', 'system' => 'posinnova']);
+        $report = $this->hospitalReport();
+        $this->push('hospital', $report);
+        $this->asDirector();
+
+        $october = route('body.dashboard', ['period' => '2026-10']);
+        $this->assertSame('Disease alerts 1 Measles, from 1 of 2 facilities', $this->tile($october, 'Disease alerts'));
+        $this->assertStringContainsString('from 1 of 2 facilities', $this->tile($october, 'Essential drugs out'));
+
+        // The next month: patients and no disease, and the pharmacy's part did not come.
+        $this->signOut();
+        $this->push('hospital', PayloadBuilder::for($this->hospital->uuid, '2026-11')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->healthActivity($report['operational']['health_activity'] ? array_intersect_key($report['operational']['health_activity'], array_flip([
+                'outpatients_new', 'outpatients_returning', 'consultations', 'admissions', 'discharges', 'deaths', 'maternal_deaths', 'beds', 'bed_days',
+                'deliveries_normal', 'deliveries_caesarean', 'referrals_out', 'emergencies', 'lab_tests', 'imaging',
+            ])) : [])->build());
+        $this->asDirector();
+
+        $november = route('body.dashboard', ['period' => '2026-11']);
+        $this->assertSame('Disease alerts 0 No notifiable disease reported, from 1 of 2 facilities', $this->tile($november, 'Disease alerts'));
+        $this->assertSame('Essential drugs out — from 0 of 2 facilities', $this->tile($november, 'Essential drugs out'));
+        $this->get($november)->assertSee('From 1 of 2 facilities; the others have not sent it.')->assertDontSee('No essential drug reported out of stock');
+        $this->get(route('body.health.diseases', ['range' => 'custom', 'from' => '2026-11', 'to' => '2026-11']))->assertOk()
+            ->assertSee('No notifiable disease reported in these months.')->assertSee('1 of the 2 monthly reports expected have arrived.');
+    }
+
+    public function test_days_nobody_sent_do_not_read_as_days_without_disease_or_death(): void
+    {
+        $this->travelTo('2026-12-05 09:00');
+        $this->keys['hospital'] = InstitutionCredential::issue($this->hospital, 'Days');
+        $this->push('hospital', PayloadBuilder::for($this->hospital->uuid, '2026-12')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->daily(['money', 'patients'], [[
+                'date' => '2026-12-01', 'money_in' => Money::of('500000.00'), 'money_out' => Money::of('120000.00'),
+                'outpatients' => 90, 'admissions' => 10, 'deliveries' => 3, 'deaths' => 0, 'maternal_deaths' => 0, 'emergencies' => 4, 'referrals_out' => 1, 'notifiable' => [],
+            ]])->build());
+        $this->asDirector();
+
+        $sent = route('body.health.days', ['range' => 'custom', 'from' => '2026-12-01', 'to' => '2026-12-01']);
+        $this->assertStringContainsString('No notifiable disease in these days.', $this->tile($sent, 'Disease alerts'));
+        $this->assertStringContainsString('No maternal death.', $this->tile($sent, 'Deaths'));
+
+        $not = route('body.health.days', ['range' => 'custom', 'from' => '2026-12-02', 'to' => '2026-12-04']);
+        $this->assertSame('Disease alerts — no facility sent these days', $this->tile($not, 'Disease alerts'));
+        $this->assertStringContainsString('Deaths — no trend yet no facility sent these days', $this->tile($not, 'Deaths'));
+        $this->get($not)->assertDontSee('No notifiable disease')->assertDontSee('In 0 · out 0')
+            ->assertSee('No facility has sent these days, so it is not known whether there was a notifiable disease.');
+    }
 }

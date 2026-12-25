@@ -12,7 +12,15 @@
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">{{ __('Exact counts, as each facility sent them. A month a facility did not report is not counted as no cases: the line below the table says how many reported each month.') }}</p>
 
     @if ($grid === [])
-        <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">{{ __('No notifiable disease reported in these months.') }}</p>
+        @php $monthsSent = array_sum($reportedBy); $monthsAll = $facilityCount * count($months); @endphp
+        <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">
+            @if ($monthsSent === 0)
+                {{ __('No facility has reported in these months, so it is not known whether there was a notifiable disease.') }}
+            @else
+                {{ __('No notifiable disease reported in these months.') }}
+                @if ($monthsSent < $monthsAll) {{ __(':n of the :all monthly reports expected have arrived.', ['n' => $monthsSent, 'all' => $monthsAll]) }} @endif
+            @endif
+        </p>
     @else
         <div class="overflow-x-auto rounded border border-rule">
             <table class="min-w-full divide-y divide-rule text-sm">

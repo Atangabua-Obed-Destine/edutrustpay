@@ -120,25 +120,25 @@ return [
     ],
 
     'body.institutions.index|health' => [
-        'for' => __('The list of your health facilities, to see at a glance which are sending and which have gone quiet. Open one for its own page.'),
+        'for' => __('The list of your health facilities, which months each has not sent, and whom to call about it. Open one for its own page.'),
         'read' => [
-            __('Each row: the facility, its type, and its system, the software it keeps its records in.'),
             __('Parts sent, such as 9 / 12: how many parts of the monthly report it sends, of those that apply to it. What health facilities send has the detail.'),
             __('Latest month: the last month whose report arrived. "none yet" means nothing has arrived.'),
-            __('Sending: green "up to date" means its system has been in touch recently. Red "quiet for 40 days" or "never sent anything" means it has gone silent.'),
+            __('Its monthly reports: green "up to date" means the last finished month is in and none before it is missing. Otherwise the months not received are named.'),
+            __('In the first five days of a month, the month just finished is due and not yet late.'),
+            __('Beside a facility with a month missing: whom to call, and when its computer was last in touch. In touch but not sending is a question about the reports, not about the computer.'),
         ],
         'do' => [
             __('Click a facility\'s name for its own page: its month, its last twelve months, notes, and who to call.'),
-            __('Call a facility marked quiet: its system may be off or disconnected. If it cannot be put right there, tell the people who run this console.'),
-            __('"Up to date" means its system is in touch, not that last month arrived: check Latest month for the report itself.'),
+            __('Call a facility with a month missing: click its number. If it cannot be put right there, tell the people who run this console.'),
             __('If you may manage facilities, Set up opens a facility\'s settings and Add a health facility enrols a new one.'),
         ],
         'words' => [
-            __('Quiet') => __('Nothing, not even a check-in, has come from its system for longer than allowed: five weeks unless set otherwise.'),
+            __('Red, amber') => __('Amber: a month is missing. Red: no report has arrived for longer than allowed, five weeks unless set otherwise. A check-in does not count as a report.'),
             __('Parts sent') => __('The blocks of the monthly report it sends, such as Patients or Pharmacy, out of those that apply.'),
             __('Switched off') => __('A facility no longer expected to report. It stays in the list with its history, and is left out of the Overview\'s counts.'),
         ],
-        'ask' => __('Which facilities have gone quiet, and since when?'),
+        'ask' => __('Which facilities have a month missing, and who do I call?'),
     ],
 
     'body.institutions.show|health' => [
@@ -154,7 +154,7 @@ return [
         'do' => [
             __('Change the month at the top right; only months that arrived can be picked. It opens on the latest month received.'),
             __('Patients and activity and Everything sent open the month in full. Boxes you may open also appear: Statistics, Staff list, and with the money, Daybook, Budget sheet and The year so far.'),
-            __('Who to call shows its contact: click the phone number or email to reach them.'),
+            __('Who to call shows its contact: click the phone number or email to reach them. If your role may, add or change them there.'),
             __('If you may write notes, record a visit, call or meeting. Notes are kept with your name and never deleted, so the next person sees what was asked.'),
             __('The links to the facility\'s own system open its pages for the same month; you sign in there. If figures differ, its own records are right.'),
         ],

@@ -35,7 +35,8 @@ $ruleForm = [
 $institutionForm = [
     'read' => [
         __("Identity: its name, type and the accounting system it keeps its books in. The type decides which rules and which parts of the report apply to it."),
-        __("Contact: who to ring when a report stops arriving. It appears as “Who to call” on its page."),
+        __("Its name must differ from every other in your body. Where two share a name, add the town."),
+        __("Contact: who to ring when a report stops arriving. It appears as “Who to call” on its page, and beside its name when a month is missing."),
         __("“Warn after how many days without a report”: leave it blank to use your body's setting."),
         __("“Its year starts in” changes no figure, only which twelve months “The year so far” adds up."),
         __("“Live from”: for one still moving to its system. Until that date it is not checked against your rules."),
@@ -52,20 +53,20 @@ $institutionSetup = [
         __("An amber box at the top means setting up is not finished; until it is, its figures may not compare fairly with others."),
         __("“What its system sends” ticks itself as reports arrive. A part not sent shows as “doesn't send this” on every page, never as zero."),
         __("Connection keys: the key its system uses to send reports here. Without one it cannot send anything, which looks the same as going quiet."),
-        __("“Getting started” is the checklist. Some steps tick themselves, such as the first report received; the others are ticked by hand."),
-        __("“Is it sending?” gives its last report, its last check-in and whether it has gone quiet. Recent months and recent activity follow."),
+        __("“Getting started” is the checklist. Some steps tick themselves: the key, the first report, the last finished month, the first daybook and the first budget sheet. The others are ticked by hand."),
+        __("“Is it sending?” gives its last report, its last check-in and which months have not arrived. Recent months and recent activity follow."),
     ],
     'do' => [
         __("Click Edit to change its name, type, contact, year or warning days; “See its figures” opens its page."),
         __("Tick a part ahead of time only if its system is expected to send it, then click Save. A part already arriving stays ticked."),
-        __("Issue a key, then give the four values shown to whoever sets up its system. The secret is shown once only; copy it at once."),
+        __("Issue a key, then give the sheet shown to whoever sets up its system: the four values, and what to do after them. “Print this sheet” prints it alone. The secret is shown once only; copy it at once."),
         __("When someone who held the key leaves: Replace it (the old key keeps working for 48 hours), or Revoke it now, giving a reason."),
         __("Use “Copy reference” to pass on its reference, which its system sends with every report."),
     ],
     'words' => [
         __("Connection key") => __("The key and secret its system signs each report with, so the console knows the report is genuine and whose it is."),
         __("Check-in") => __("A short signal its system sends between reports to say it is still connected."),
-        __("Gone quiet") => __("Nothing has arrived for longer than the warning days set for it."),
+        __("Gone quiet") => __("A finished month is missing, and no report has arrived for longer than the warning days set for it. A check-in does not count as a report."),
     ],
 ];
 
@@ -299,23 +300,25 @@ return [
     /* ───────────────────────── Schools and their pages ───────────────────────── */
 
     'body.institutions.index|schools' => [
-        'for' => __("The list of your schools and whether each is still sending. Open one for its own page."),
+        'for' => __("The list of your schools, which months each has not sent, and whom to call about it. Open one for its own page."),
         'read' => [
-            __("Each row gives the school's type, its accounting system, and the latest month it sent."),
+            __("Its monthly reports: “up to date” in green means the last finished month is in and none before it is missing. Otherwise the months not received are named."),
+            __("In the first five days of a month, the month just finished is due and not yet late."),
+            __("Beside a school with a month missing: whom to call, and when its computer was last in touch. In touch but not sending is a question about the reports, not about the computer."),
             __("Parts sent: how many parts of the monthly report it sends, of those that apply to it, such as 6 / 9."),
-            __("Sending: “up to date” in green, or in red “quiet for N days” or “never sent anything”."),
-            __("“Part of” appears when your schools sit in different parts, such as deaneries."),
+            __("“Being migrated, not checked until” a date: it has not started yet, so nothing is expected of it."),
         ],
         'do' => [
-            __("Click a name to open the school's page."),
+            __("Choose a deanery or a type at the top to see only those schools."),
+            __("Click a name to open the school's page. Click a number to ring it."),
             __("Click “Set up” to see its connection, keys and checklist, if your role may manage schools."),
             __("Click “Add a school” to enrol a new one, if your role may."),
         ],
         'words' => [
-            __("Quiet") => __("Nothing has arrived from the school for longer than it should. Call it: a school that sends nothing tells you nothing."),
+            __("Red, amber") => __("Amber: a month is missing. Red: no report has arrived for longer than the days your body allows. Call it: a school that sends nothing tells you nothing."),
             __("Switched off") => __("A school no longer expected to report. It stays in the list with its history, and is left out of the Overview's counts."),
         ],
-        'ask' => __("Which schools have gone quiet, and since when?"),
+        'ask' => __("Which schools have a month missing, and who do I call?"),
     ],
 
     'body.institutions.show|schools' => [
@@ -323,13 +326,15 @@ return [
         'read' => [
             __("The lines at the top say, with a coloured dot, whether the month's report arrived and is closed, how the school stands on your rules, and what to look into."),
             __("The tiles open its deeper pages: the full month, and, as your role allows, the year so far, the daybook, the budget sheet and the staff list."),
+            __("Not up to date: the months missing are named there, and when its computer was last in touch is said apart. A check-in is not a report."),
             __("If you may see the money: four figures for the month, the money by account class, and income less spending month by month. A dashed gap is a month with no figures, not zero."),
+            __("If you may see the money: where a school does not send its accounts, the account classes say so instead of showing zero, and the daybook has what it does send."),
             __("“Recently from this school” shows what has arrived: received, corrected, refused, checked in, gone quiet or back in touch."),
             __("At the foot, links open the school's own system for the detail. You need your own login there."),
         ],
         'do' => [
             __("Change the month at the top right; only months it has sent can be picked."),
-            __("Ring the person under “Who to call”. If none is recorded, an administrator can add one."),
+            __("Ring the person under “Who to call”. If your role may, add or change the name, the number and the e-mail there."),
             __("Add a note after a visit, call or meeting, if your role may. Notes are kept with your name, never deleted, so everyone sees what was already asked."),
             __("Click Manage for its connection and settings, if your role may."),
         ],
@@ -455,7 +460,7 @@ return [
         'read' => [
             __("Each line says when, who, and what they did, in plain words."),
             __("Opening a daybook, a staff list or a facility's or school's page is recorded, with the month opened."),
-            __("Nothing can be removed from this record."),
+            __("Nothing can be removed from this record. It covers your body and the parts inside it."),
             __("Only what people did is shown, unless you ask for what the console did by itself too."),
         ],
         'do' => [
@@ -473,7 +478,7 @@ return [
     'body.manage.users.index' => [
         'for' => __("Everyone who can sign in to this console, with their roles and whether their account is in use. Use it to add people, change what they may do, or stop their access."),
         'read' => [
-            __("Each person shows their name, email and roles. “for … only” under a role means a liaison, who sees that one institution and nothing else."),
+            __("Each person shows their name, email and roles. “sees … only” under a role means the person is held to that one institution, whatever their roles."),
             __("Status: active, invitation pending (they have not opened their link yet), or deactivated (they cannot sign in)."),
             __("“Part of” appears when your body has parts, such as deaneries, and says where each person sits."),
             __("Nobody is ever deleted, only deactivated, so names stay on what they answered or changed."),
@@ -486,7 +491,7 @@ return [
         ],
         'words' => [
             __("Role") => __("A set of permissions, such as “See the money”. A person can hold more than one."),
-            __("Institution Liaison") => __("Someone tied to one institution, who sees that one and nothing else."),
+            __("Sees one only") => __("Held to one institution: its pages, figures and files, and nothing of the others. An Institution Liaison always is; anybody else can be, such as its own bursar."),
         ],
         'ask' => __("Who here can see the money, and who can answer things to look into?"),
     ],
@@ -497,7 +502,7 @@ return [
             __("Who: their full name and email. They sign in with that email."),
             __("“Looks after” appears when your body has parts: they see the part you choose and everything inside it."),
             __("Roles: tick one or more. You can only give roles within what you hold yourself."),
-            __("“Only for an Institution Liaison”: choose the one institution they will see. Leave it empty for everyone else."),
+            __("“Sees only”: choose one institution and they see that one and nothing of the others, whatever their roles. Leave it empty for someone who looks after all of them."),
         ],
         'do' => [
             __("Set a first password now (at least 10 characters) and give it to them in person or by phone. Leave “Ask them to choose their own” ticked."),
@@ -506,16 +511,16 @@ return [
         ],
         'words' => [
             __("See the money") => __("The permission that shows cash, ledgers, fees, budgets and insurers. Give it only to roles that need it."),
-            __("Institution Liaison") => __("Someone tied to one institution, who sees that one and nothing else."),
+            __("Institution Liaison") => __("A role for the contact at one institution. “Sees only” must be filled in for it."),
         ],
         'ask' => __("Which role should I give a new finance officer?"),
     ],
 
     'body.manage.users.edit' => [
-        'for' => __("Change the roles of one person, or tie them to one institution as a liaison."),
+        'for' => __("Change the roles of one person, and whether they see one institution or all of them."),
         'read' => [
             __("Tick the roles they should hold. A person can hold more than one; you can only give roles within what you hold yourself."),
-            __("“Only for an Institution Liaison”: choose the one institution they see, or leave it empty."),
+            __("“Sees only”: the one institution they are held to, whatever their roles, or empty for all of them. Emptying it lets them see all."),
         ],
         'do' => [
             __("Click Save changes. It applies to what they can open from then on."),
@@ -598,6 +603,7 @@ return [
         'do' => [
             __("Change what you need, then click Save changes."),
             __("Untick “Active” only if it is no longer expected to send reports. Nothing it sent is deleted."),
+            __("Moved to another deanery? Change “Part of”: its reports, daybooks, budget sheets, questions and notes go with it."),
         ],
         'words' => $institutionForm['words'],
         'ask' => __("What happens to its reports if I change its type?"),

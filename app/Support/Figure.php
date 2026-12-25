@@ -180,10 +180,11 @@ final class Figure
      * console to state coverage explicitly, and the reliable way to guarantee
      * that is to make the total inseparable from it.
      *
-     * @param  array<string, Figure>  $figures  keyed by a label for the source
+     * @param  array<int|string, Figure>  $figures  keyed by something unique to each source (an institution's id)
+     * @param  array<int|string, string>  $names  what to call each source; its key when not given
      */
-    public static function sum(array $figures): FigureAggregate
+    public static function sum(array $figures, array $names = []): FigureAggregate
     {
-        return FigureAggregate::of($figures);
+        return FigureAggregate::of($figures, $names);
     }
 }

@@ -67,7 +67,7 @@ class FigureTest extends TestCase
         $this->assertFalse($aggregate->isComplete());
 
         $this->assertSame(
-            'Added up from 2 of 3 schools. Left out: St Joseph Primary ('.mb_strtolower(Figure::notCapable()->label()).').',
+            'Added up from 2 of 3 schools: 1 does not send this.',
             $aggregate->coverageStatement()
         );
     }
@@ -127,6 +127,19 @@ class FigureTest extends TestCase
 
         $this->assertSame('0.00', $aggregate->total()->value());
         $this->assertSame('No schools to add up.', $aggregate->coverageStatement());
+    }
+
+    public function test_two_sources_with_one_name_both_count(): void
+    {
+        $aggregate = Figure::sum(
+            [4 => Figure::reported(Money::of('400000.00')), 9 => Figure::reported(Money::of('411111.00')), 12 => Figure::notReported(), 13 => Figure::notReported(), 14 => Figure::notCapable()],
+            [4 => 'St Joseph', 9 => 'St Joseph', 12 => 'St Paul', 13 => 'St Paul', 14 => 'St Anne']
+        );
+
+        $this->assertSame('811111.00', $aggregate->total()->value());
+        $this->assertSame(['St Joseph', 'St Joseph'], $aggregate->coveredLabels());
+        $this->assertSame('Added up from 2 of 5 schools: 1 does not send this, 2 sent no report.', $aggregate->coverageStatement());
+        $this->assertSame(['no report' => ['St Paul', 'St Paul'], "doesn't send this" => ['St Anne']], $aggregate->missingByReason());
     }
 
     public function test_missing_labels_name_the_institutions_left_out(): void

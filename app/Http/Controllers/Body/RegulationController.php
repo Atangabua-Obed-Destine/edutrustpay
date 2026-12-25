@@ -41,8 +41,16 @@ class RegulationController extends Controller
         ]);
     }
 
+    /** A fee schedule is amounts of money, so only those who may see the money write or change one. */
+    private function amountsAreFor(Request $request, string $checkType): void
+    {
+        abort_if($checkType === Regulation::FEE_SCHEDULE && ! $request->user()->can('finance.view'), 403);
+    }
+
     public function create(Request $request, ComplianceService $compliance)
     {
+        $this->amountsAreFor($request, $request->query('type') === Regulation::ATTESTATION ? Regulation::ATTESTATION : Regulation::FEE_SCHEDULE);
+
         $institutions = Institution::query()->orderBy('name')->get();
         $copyFrom = $request->filled('copy_from') ? $institutions->firstWhere('uuid', $request->query('copy_from')) : null;
 
@@ -63,6 +71,7 @@ class RegulationController extends Controller
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        $this->amountsAreFor($request, $data['fields']['check_type']);
 
         $regulation = Regulation::create($data['fields'] + [
             'body_id' => BodyContext::current(),
@@ -90,8 +99,10 @@ class RegulationController extends Controller
         };
     }
 
-    public function edit(Regulation $regulation)
+    public function edit(Request $request, Regulation $regulation)
     {
+        $this->amountsAreFor($request, $regulation->check_type);
+
         return view('body.compliance.regulation-form', [
             'regulation' => $regulation,
             'items' => $regulation->feeItems->map(fn ($i) => ['level' => $i->level, 'category' => $i->category, 'amount' => $i->amount])->all(),
@@ -102,6 +113,8 @@ class RegulationController extends Controller
 
     public function update(Request $request, Regulation $regulation)
     {
+        $this->amountsAreFor($request, $regulation->check_type);
+
         $data = $this->validated($request, $regulation);
 
         $regulation->update($data['fields']);
@@ -114,8 +127,10 @@ class RegulationController extends Controller
     /**
      * The same rule for the next year: when it starts, and what it is called.
      */
-    public function next(Regulation $regulation)
+    public function next(Request $request, Regulation $regulation)
     {
+        $this->amountsAreFor($request, $regulation->check_type);
+
         $mappings = $regulation->mappings()->get(['institution_id']);
 
         return view('body.compliance.regulation-next', [
@@ -127,6 +142,8 @@ class RegulationController extends Controller
 
     public function copy(Request $request, Regulation $regulation)
     {
+        $this->amountsAreFor($request, $regulation->check_type);
+
         $data = $request->validate([
             'title' => ['required', 'string', 'max:191'],
             'effective_from' => ['required', 'date', 'after:'.$regulation->effective_from->format('Y-m-d')],

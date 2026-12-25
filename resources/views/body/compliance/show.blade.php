@@ -27,7 +27,7 @@
                 <summary class="cursor-pointer text-ink-soft">{{ trans_choice('{1}What the rule allows: 1 fee|[2,*]What the rule allows: :count fees', $regulation->feeItems->count(), ['count' => $regulation->feeItems->count()]) }}</summary>
                 <ul class="mt-2 grid gap-x-6 gap-y-1 text-ink-soft sm:grid-cols-2 lg:grid-cols-3">
                     @foreach ($regulation->feeItems as $item)
-                        <li class="flex items-baseline justify-between gap-3 border-b border-rule/60 py-1"><span>{{ $item->level }}, {{ $item->category }}</span><span class="tabular-nums text-ink">{{ money_text($item->amount) }}</span></li>
+                        <li class="flex items-baseline justify-between gap-3 border-b border-rule/60 py-1"><span>{{ $item->level }}, {{ $item->category }}</span>@if ($seesAmounts)<span class="tabular-nums text-ink">{{ money_text($item->amount) }}</span>@endif</li>
                     @endforeach
                 </ul>
                 <p class="mt-2 text-xs text-ink-muted">{{ $regulation->fee_mode === 'exact' ? __('Charging more or less than this breaks the rule.') : __('Charging more than this breaks the rule. Charging less does not.') }}</p>
@@ -40,6 +40,9 @@
         <div class="mb-6">
                 <x-card :title="__('What the :one charges', institution_words())"
                         :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first.', ['period' => period_text($result->report->period)]).(auth()->user()->can('compliance.manage') ? ' '.__('Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words()) : '') : null">
+                    @if (! $seesAmounts)
+                        <p class="mb-3 text-sm text-ink-soft">{{ __('The amounts are shown only to people who may see the money.') }}</p>
+                    @endif
                     @if ($result->lines->isEmpty())
                         <p class="text-sm text-ink-muted">{{ __('No fee figures to compare yet. They arrive with the :one\'s monthly report.', institution_words()) }}</p>
                     @else
@@ -82,8 +85,10 @@
                                         <tr>
                                             <th class="px-4 py-2 font-semibold">{{ __('Class') }}</th>
                                             <th class="px-4 py-2 font-semibold">{{ __('Fee') }}</th>
-                                            <th class="px-4 py-2 text-right font-semibold">{{ __('Charged') }}</th>
-                                            <th class="px-4 py-2 text-right font-semibold">{{ __('Allowed') }}</th>
+                                            @if ($seesAmounts)
+                                                <th class="px-4 py-2 text-right font-semibold">{{ __('Charged') }}</th>
+                                                <th class="px-4 py-2 text-right font-semibold">{{ __('Allowed') }}</th>
+                                            @endif
                                             <th class="px-4 py-2 text-right font-semibold">{{ __('Students') }}</th>
                                             <th class="px-4 py-2 font-semibold">{{ __('Result') }}</th>
                                             @can('compliance.manage')
@@ -97,14 +102,16 @@
                                                 'bg-rose-50' => in_array($line->state, ['over', 'under'], true),
                                                 'bg-amber-50' => $line->state === 'unmatched',
                                             ])>
-                                                @php $by = $line->difference !== null && (float) $line->difference !== 0.0 && $line->state !== 'ok' ? '('.((float) $line->difference > 0 ? '+' : '').money_text($line->difference).')' : ''; @endphp
+                                                @php $by = $seesAmounts && $line->difference !== null && (float) $line->difference !== 0.0 && $line->state !== 'ok' ? '('.((float) $line->difference > 0 ? '+' : '').money_text($line->difference).')' : ''; @endphp
                                                 <td class="px-4 py-2 text-ink-soft max-sm:font-medium max-sm:text-ink">{{ $line->level }}<span class="sm:hidden">, {{ $line->category }}</span>
                                                     {{-- On a phone the answer comes straight under the name. --}}
                                                     <span class="block text-xs font-normal sm:hidden {{ $lineStates[$line->state][0] }}">{{ trim($lineStates[$line->state][1].' '.$by) }}{{ $line->varies ? ', '.__('more than one amount in this class') : '' }}</span>
                                                 </td>
                                                 <td class="stack-skip px-4 py-2 text-ink-soft">{{ $line->category }}</td>
+                                                @if ($seesAmounts)
                                                 <td data-label="{{ __('Charged') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line->amount) }}</td>
                                                 <td data-label="{{ __('Allowed') }}" @class(['px-4 py-2 text-right tabular-nums text-ink-muted', 'stack-skip' => $line->allowed === null])>{{ $line->allowed !== null ? money_text($line->allowed) : '—' }}</td>
+                                                @endif
                                                 <td data-label="{{ __('Students') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->students }}</td>
                                                 <td class="stack-skip whitespace-nowrap px-4 py-2 text-xs {{ $lineStates[$line->state][0] }}">
                                                     {{ $lineStates[$line->state][1] }} {{ $by }}

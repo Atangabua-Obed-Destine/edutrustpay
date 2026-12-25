@@ -10,9 +10,9 @@
         {{ __('Rules') }}
     </a>
     @can('compliance.manage')
-        <a href="{{ route('body.compliance.regulations.create') }}"
+        <a href="{{ route('body.compliance.regulations.create', $feeSchedules ? [] : ['type' => \App\Models\Regulation::ATTESTATION]) }}"
            class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-            {{ __('New fee schedule') }}
+            {{ $feeSchedules ? __('New fee schedule') : __('New rule, confirmed by a person') }}
         </a>
     @endcan
 @endsection
@@ -32,7 +32,7 @@
                 {{ __('Enter a rule, such as a fee schedule, and every :one it applies to is compared with it automatically. Rules the system cannot measure can be confirmed by a person.', institution_words()) }}
             </p>
             @can('compliance.manage')
-                <a href="{{ route('body.compliance.regulations.create') }}"
+                <a href="{{ route('body.compliance.regulations.create', $feeSchedules ? [] : ['type' => \App\Models\Regulation::ATTESTATION]) }}"
                    class="mt-4 inline-block rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
                     {{ __('Create the first rule') }}
                 </a>

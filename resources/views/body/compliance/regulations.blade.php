@@ -9,10 +9,12 @@
            class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
             {{ __('New rule, confirmed by a person') }}
         </a>
-        <a href="{{ route('body.compliance.regulations.create') }}"
-           class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-            {{ __('New fee schedule') }}
-        </a>
+        @can('finance.view')
+            <a href="{{ route('body.compliance.regulations.create') }}"
+               class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
+                {{ __('New fee schedule') }}
+            </a>
+        @endcan
     @endcan
 @endsection
 
@@ -39,7 +41,11 @@
                 </thead>
                 <tbody class="divide-y divide-rule bg-surface">
                     @foreach ($regulations as $regulation)
-                        @php $standing = $regulation->standing(); @endphp
+                        @php
+                            $standing = $regulation->standing();
+                            // A fee schedule opens for whoever may see its amounts.
+                            $opens = $regulation->check_type !== \App\Models\Regulation::FEE_SCHEDULE || auth()->user()->can('finance.view');
+                        @endphp
                         <tr @class(['text-ink-muted' => in_array($standing, [\App\Models\Regulation::RETIRED, \App\Models\Regulation::ENDED], true)])>
                             <td class="px-4 py-2 font-medium">
                                 @if ($school)
@@ -61,8 +67,10 @@
                             <td class="px-4 py-2">
                                 @can('compliance.manage')
                                     <div class="flex flex-wrap items-baseline gap-3 sm:justify-end">
-                                        <a href="{{ route('body.compliance.regulations.edit', $regulation) }}" class="text-xs text-ink-soft hover:underline">{{ __('Edit') }}</a>
-                                        @if ($regulation->is_active)
+                                        @if ($opens)
+                                            <a href="{{ route('body.compliance.regulations.edit', $regulation) }}" class="text-xs text-ink-soft hover:underline">{{ __('Edit') }}</a>
+                                        @endif
+                                        @if ($opens && $regulation->is_active)
                                             <a href="{{ route('body.compliance.regulations.next', $regulation) }}" class="text-xs text-ink-soft hover:underline">{{ __('Copy for next year') }}</a>
                                         @endif
                                         <form method="POST" action="{{ route('body.compliance.regulations.toggle', $regulation) }}"

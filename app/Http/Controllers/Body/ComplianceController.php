@@ -59,6 +59,7 @@ class ComplianceController extends Controller
                 default => 2,
             })->values(),
             'oneSchool' => $user->institution_id !== null,
+            'feeSchedules' => $user->can('finance.view'),
             'onlyHisOwn' => $this->onlyHisOwn($user),
             'cases' => $this->compliance->openCases($institutions)
                 ->when($this->onlyHisOwn($user), fn ($cases) => $cases->where('assigned_to', $user->id)->values()),
@@ -79,6 +80,8 @@ class ComplianceController extends Controller
                 // school's own person reads the ones he was given.
                 ->when($this->onlyHisOwn($user), fn ($q) => $q->where('assigned_to', $user->id))
                 ->with('assignee', 'opener', 'closer')->latest('id')->get(),
+            // Fees are money: without that permission the page says above, within or below, not the amounts.
+            'seesAmounts' => $user->can('finance.view'),
             'onlyHisOwn' => $this->onlyHisOwn($user),
             'people' => $user->can('compliance.follow_up') ? $this->compliance->peopleFor($institution) : collect(),
         ]);

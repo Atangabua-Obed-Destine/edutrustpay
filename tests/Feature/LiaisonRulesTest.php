@@ -192,4 +192,51 @@ class LiaisonRulesTest extends TestCase
         $this->assertFalse($role->permissions()->where('name', 'finance.view')->exists());
         $this->assertSame(['report.view'], $own->permissions()->pluck('name')->all());
     }
+
+    public function test_the_amounts_of_a_rule_are_money_so_only_whoever_may_see_the_money_reads_them(): void
+    {
+        $here = route('body.compliance.show', [$this->rule->id, $this->school]);
+        $coordinator = $this->person('Mrs Without Money', 'health_coordinator', $this->body);
+        $bursar = $this->person('Fr Bursar', 'bursary_head', $this->body);
+
+        foreach ([$this->liaison, $coordinator] as $person) {
+            $page = $this->as($person)->get($here)->assertOk()
+                ->assertSee('above schedule')->assertSee('What the rule allows: 1 fee')->assertSee('Form 1')
+                ->assertSee('The amounts are shown only to people who may see the money.')
+                ->assertDontSee('Charged')->assertDontSee('Allowed');
+            $this->assertDoesNotMatchRegularExpression('/120[\s\x{00a0}\x{202f},.]?000|100[\s\x{00a0}\x{202f},.]?000|\+\s?20[\s\x{00a0}\x{202f},.]?000/u', $page->getContent());
+        }
+
+        $this->as($bursar)->get($here)->assertOk()->assertSee(money_text('120000'))->assertSee(money_text('100000'))
+            ->assertSee('Charged')->assertDontSee('The amounts are shown only to people who may see the money.');
+    }
+
+    public function test_a_fee_schedule_is_written_only_by_whoever_may_see_the_money(): void
+    {
+        $coordinator = $this->person('Mrs Without Money', 'health_coordinator', $this->body);
+        $this->as($coordinator);
+
+        // Neither the rule's own amounts nor those a school charges, filled in to save typing.
+        foreach ([
+            route('body.compliance.regulations.create'), route('body.compliance.regulations.create', ['copy_from' => $this->school->uuid]),
+            route('body.compliance.regulations.edit', $this->rule), route('body.compliance.regulations.next', $this->rule),
+        ] as $url) {
+            $this->get($url)->assertForbidden();
+        }
+        $written = ['title' => 'Mine', 'area' => 'fees', 'check_type' => Regulation::FEE_SCHEDULE, 'effective_from' => '2026-09-01', 'items' => [['level' => 'Form 1', 'category' => 'Tuition', 'amount' => '1']]];
+        $this->post(route('body.compliance.regulations.store'), $written)->assertForbidden();
+        $this->put(route('body.compliance.regulations.update', $this->rule), $written)->assertForbidden();
+        $this->post(route('body.compliance.regulations.copy', $this->rule), ['title' => 'Mine', 'effective_from' => '2027-09-01'])->assertForbidden();
+        $this->assertSame('100000.00', (string) $this->rule->feeItems()->first()->amount);
+
+        foreach (['body.compliance.index', 'body.compliance.regulations.index'] as $page) {
+            $this->get(route($page))->assertOk()->assertDontSee('New fee schedule')
+                ->assertDontSee(route('body.compliance.regulations.edit', $this->rule))->assertDontSee(route('body.compliance.regulations.next', $this->rule));
+        }
+
+        // A rule a person confirms has no amounts: that one is his to write.
+        $this->get(route('body.compliance.regulations.create', ['type' => Regulation::ATTESTATION]))->assertOk();
+        $this->post(route('body.compliance.regulations.store'), ['title' => 'PTA each term', 'area' => 'other', 'check_type' => Regulation::ATTESTATION, 'effective_from' => '2026-09-01'])->assertRedirect();
+        $this->get(route('body.compliance.regulations.edit', Regulation::withoutBodyScope()->where('title', 'PTA each term')->firstOrFail()))->assertOk();
+    }
 }

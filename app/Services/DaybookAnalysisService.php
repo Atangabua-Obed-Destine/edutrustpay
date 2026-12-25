@@ -46,9 +46,10 @@ class DaybookAnalysisService
         $spelling = $this->spellings($amounts);
         $amounts = $amounts->each(fn ($line) => $line->heading = $spelling[self::headingKey($line->heading)])->groupBy('institution_id');
 
+        $perSchool = $filings->groupBy('institution_id');
         $rows = $institutions->map(fn (Institution $institution) => $this->row(
             $institution,
-            $filings->where('institution_id', $institution->id),
+            $perSchool->get($institution->id, collect()),
             $this->read($amounts->get($institution->id, collect()), $institution),
             count($months)
         ))->values()->all();
@@ -389,8 +390,10 @@ class DaybookAnalysisService
             ->get()
             ->groupBy('daybook_filing_id');
 
-        return $institutions->map(function (Institution $institution) use ($months, $filings, $amounts) {
-            $own = $filings->where('institution_id', $institution->id)->keyBy('period');
+        $perSchool = $filings->groupBy('institution_id');
+
+        return $institutions->map(function (Institution $institution) use ($months, $perSchool, $amounts) {
+            $own = $perSchool->get($institution->id, collect())->keyBy('period');
             $cells = [];
 
             foreach ($months as $month) {

@@ -41,7 +41,9 @@
     $sub = fn (string $words) => $sent === 0 ? $noneAtAll : $words.($covers ? ' · '.$covers : '');
 
     // Days in the span that a branch which does send has not sent: its line stops there.
-    $gaps = count(array_filter($byShop, fn ($b) => $b['sent'] && in_array(null, $b['daily'], true))) > 0;
+    $gaps = array_filter(array_map(fn ($b) => $b['missing'], $byShop)) !== [];
+    // What a chart leaves out, branch by branch: "Douala, first day sent: 25 November."
+    $said = fn (array $missing) => implode(' ', array_map(fn ($id, $words) => $byShop[$id]['name'].', '.$words.'.', array_keys(array_filter($missing)), array_filter($missing)));
 
     // Day by day, or week by week over a long span, so the chart stays readable.
     $dates = $data['dates'];
@@ -98,7 +100,7 @@
                     @foreach ($byShop as $b)
                         @php $t = $b['totals']; @endphp
                         <tr class="border-b border-rule/60">
-                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}</td>
+                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
                             @if (! $b['sent'])
                             <td class="px-4 py-2 text-right text-ink-muted">{{ $nothing($b) }}</td>
                             @for ($n = 0; $n < 7; $n++)<td class="px-4 py-2 text-right text-ink-muted">—</td>@endfor
@@ -125,7 +127,7 @@
         <div class="mt-4">
             <x-chart type="line" :width="1100" :height="300" :categories="$labels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => $daily[$id]], array_keys($byShop))" :label="__('Sales by day')" />
         </div>
-        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}@if ($gaps) {{ __('A day a branch did not send is left empty.') }}@endif</p>
+        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}@if ($gaps) {{ __('A day a branch did not send is left empty.') }} {{ $said(array_map(fn ($b) => $b['missing'], $byShop)) }}@endif</p>
     </section>
 
     {{-- 3. SIX MONTHS --}}
@@ -141,7 +143,7 @@
                 <x-chart type="column" :categories="$monthLabels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_values($data['monthly'][$id]['profit'])], array_keys($byShop))" :label="__('Profit by month')" />
             </div>
         </div>
-        <p class="{{ $note }}">{{ __('This month runs to today.') }}</p>
+        <p class="{{ $note }}">{{ __('This month runs to today.') }} {{ $said(array_map(fn ($m) => $m['missing'], $data['monthly'])) }}</p>
     </section>
 
     {{-- 4. WHAT SELLS --}}

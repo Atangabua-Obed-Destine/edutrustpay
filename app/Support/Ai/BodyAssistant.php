@@ -230,6 +230,7 @@ final class BodyAssistant
                 'change_vs_usual_for_this_weekday_pct' => $pct($t['sales'], $t['usual']),
                 'month_so_far' => $m($t['month']),
                 'month_so_far_profit' => $m($t['month_profit']),
+                'month_so_far_leaves_out' => $t['month_missing'],
                 'change_vs_same_days_last_month_pct' => $pct($t['month'], $t['last_month']),
                 'cash_in_tills' => isset($t['now']['cash_in_tills']) ? $m($t['now']['cash_in_tills']) : null,
                 'tills_open' => $t['now']['tills_open'] ?? null,
@@ -243,10 +244,11 @@ final class BodyAssistant
 
             if ($money) {
                 $sales = $svc->sales(30);
-                $b['last_30_days_by_branch'] = array_values(array_map(fn ($x) => ['branch' => $x['name']] + array_map(fn ($v) => is_float($v) ? money_text($v) : $v, $x['totals']), $sales['byShop']));
+                $b['last_30_days_by_branch'] = array_values(array_map(fn ($x) => ['branch' => $x['name']] + ($x['missing'] ? ['leaves_out' => $x['missing']] : []) + array_map(fn ($v) => is_float($v) ? money_text($v) : $v, $x['totals']), $sales['byShop']));
                 $b['last_30_days_categories'] = array_map(fn ($c) => ['category' => $c['name'], 'sales' => money_text($c['amount']), 'profit' => money_text($c['amount'] - $c['cost']), 'units' => \App\Services\BusinessService::q($c['units'])], array_slice($sales['categories'], 0, 12));
                 $b['last_30_days_sellers'] = array_map(fn ($x) => ['seller' => $x['name'] ?: $x['staff_number'], 'branch' => $x['shop'], 'sales' => money_text($x['amount']), 'number' => $x['count']], array_slice($sales['sellers'], 0, 15));
                 $b['last_30_days_paid_by'] = array_map(fn ($byShop) => array_map(fn ($v) => money_text($v), $byShop), $sales['methods']);
+                // A month a branch did not send is null: its sales are not known.
                 $b['six_months_sales_by_branch'] = array_map(fn ($x) => array_map(fn ($v) => $m($v), $x['sales']), $sales['monthly']);
             }
 

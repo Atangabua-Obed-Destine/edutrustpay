@@ -36,6 +36,9 @@
     $sent = count(array_filter($today, fn ($t) => $t['sent']));
     // Of those, the branches heard from today: the others' sales of today are not known, which is not 0.
     $heardToday = count(array_filter($today, fn ($t) => $t['state'] === 'sent'));
+    $month = count(array_filter($today, fn ($t) => $t['month'] !== null));
+    // Compared with last month only when every branch in it can be: one that began later would read as growth.
+    $monthCompares = $month > 0 && count(array_filter($today, fn ($t) => $t['month'] !== null && $t['last_month'] === null)) === 0;
     $has = fn (string $k) => count(array_filter($today, fn ($t) => isset($t['now'][$k])));
     $covers = fn (int $n) => \App\Services\BusinessService::covers($n, count($today));
     $total = fn ($v, int $n) => $n === 0 ? '—' : money_text($v);
@@ -132,7 +135,7 @@
                             </div>
                         </div>
 
-                        <div class="mt-3 overflow-hidden [&_svg]:h-9 [&_svg]:w-full"><x-sparkline :series="array_map(fn ($v) => ['period' => '', 'value' => $v], $t['series'])" :width="560" :height="36" :label="__('Sales, the last 30 days')" /></div>
+                        <div class="mt-3 overflow-hidden [&_svg]:h-9 [&_svg]:w-full"><x-sparkline :series="array_map(fn ($v) => ['period' => '', 'value' => $v], $t['series'])" :width="560" :height="36" :label="__('Sales, the last 30 days')" :missing="__('a day not sent is left empty')" /></div>
 
                         <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-rule pt-4 text-sm sm:grid-cols-3">
                             <div><dt class="text-xs text-ink-muted">{{ __('Received today') }}</dt><dd class="font-semibold tabular-nums">{{ $t['received'] !== null ? money_text($t['received']) : '—' }}</dd></div>
@@ -154,12 +157,17 @@
 
                         <p class="mt-4 rounded-xl bg-surface-sunk px-3 py-2 text-sm">
                             <span class="text-ink-soft">{{ __('This month so far') }}</span>
-                            @if ($t['sent'])
+                            @if ($t['month'] !== null)
                             <strong class="tabular-nums">{{ money_text($t['month']) }}</strong>
                             <span class="text-ink-muted">· {{ __('profit :p', ['p' => money_text($t['month_profit'])]) }} ·</span>
+                            @if ($t['month_missing'])<span class="text-ink-muted">{{ $t['month_missing'] }} ·</span>@endif
+                            @if ($t['last_month'] !== null)
                             {!! $arrow($pct($t['month'], $t['last_month'])) !!} <span class="text-ink-muted">{{ __('against the same days last month') }}</span>
                             @else
-                            <span class="text-ink-muted">· {{ __('nothing sent yet') }}</span>
+                            <span class="text-ink-muted">{{ __('not compared with last month: some days were not sent') }}</span>
+                            @endif
+                            @else
+                            <span class="text-ink-muted">· {{ $t['sent'] ? __('nothing sent this month') : __('nothing sent yet') }}</span>
                             @endif
                         </p>
                     @else
@@ -179,7 +187,7 @@
                 @foreach (['cash_in_tills' => [__('Cash in the tills'), $tot['cash']], 'customers_owe' => [__('Customers owe'), $tot['owe']]] as $key => [$label, $amount])
                     <span>{{ $label }} <strong class="tabular-nums">{{ $total($amount, $has($key)) }}</strong>@if ($has($key) !== $sent && $covers($has($key))) <span class="text-ink-muted">{{ $covers($has($key)) }}</span>@endif</span>
                 @endforeach
-                <span>{{ __('Month so far') }} <strong class="tabular-nums">{{ $total($tot['month'], $sent) }}</strong> {!! $sent === 0 ? '' : $arrow($pct($tot['month'], $tot['last_month'])) !!}</span>
+                <span>{{ __('Month so far') }} <strong class="tabular-nums">{{ $total($tot['month'], $month) }}</strong>@if ($month !== $sent) <span class="text-ink-muted">{{ $covers($month) }}</span>@endif @if ($monthCompares){!! $arrow($pct($tot['month'], $tot['last_month'])) !!}@elseif ($month > 0)<span class="text-ink-muted">{{ __('not compared with last month: some days were not sent') }}</span>@endif</span>
             </div>
         @endif
     </section>

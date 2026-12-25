@@ -539,6 +539,100 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString("Sales today — today's sales not sent yet", $this->readable('/body', 'Yaoundé', 'All branches'));
     }
 
+    /** An owner who had just joined read "949% against the same days last month" and months of zero sales. */
+    public function test_the_days_before_a_branch_first_sent_are_not_known_and_nothing_is_compared_with_them(): void
+    {
+        // The key's sheet says to send the last 31 days, and no more.
+        $this->at('2026-12-23 12:00');
+        $this->traded('douala', '2026-11-23');
+        $this->traded('yaounde', '2026-11-23', 656000);
+        $this->actingAs($this->boss);
+
+        $page = $this->readable('/body', 'Today, branch by branch', 'To look into, this week');
+        $this->assertStringContainsString('This month so far 37 720 000 · profit 15 088 000 · not compared with last month: some days were not sent', $page);
+        $this->assertStringContainsString('Month so far 52 808 000 not compared with last month: some days were not sent', $page);
+        $this->assertDoesNotMatchRegularExpression('~[▲▼] \d{3,}%~u', $page);
+        $this->assertStringNotContainsString('against the same days last month', $page);
+
+        $months = $this->get(route('body.business.sales', ['days' => 90]))->assertOk()
+            ->assertSee('Oct 26&#10;Douala: not reported&#10;Yaoundé: not reported', false)->assertSee('Nov 26&#10;Douala: 13 120 000&#10;Yaoundé: 5 248 000', false)
+            ->assertSee('22 Nov&#10;Douala: not reported&#10;Yaoundé: not reported', false)->assertSee('23 Nov&#10;Douala: 1 640 000', false);
+        $this->assertStringNotContainsString('Oct 26&#10;Douala: 0', $months->getContent());
+        $this->assertStringContainsString('Douala first day sent: 23 November', $this->readable(route('body.business.sales', ['days' => 90])));
+        $this->assertStringContainsString('This month runs to today. Douala, first day sent: 23 November. Yaoundé, first day sent: 23 November.', $this->readable(route('body.business.sales', ['days' => 90])));
+        // Week by week: the weeks before are empty, the first one holds what was sent of it.
+        $this->get(route('body.business.sales', ['days' => 365]))->assertOk()->assertSee('16 Nov&#10;Douala: not reported', false)->assertSee('23 Nov&#10;Douala: 11 480 000', false);
+
+        $brief = app(\App\Support\Ai\BodyAssistant::class)->brief($this->boss->fresh());
+        $this->assertArrayNotHasKey('change_vs_same_days_last_month_pct', $brief['today_by_branch'][0]);
+        $this->assertNull($brief['six_months_sales_by_branch'][$this->shops['douala']['shop']->id]['2026-10']);
+    }
+
+    /** Two branches, one of which began in the middle of this month: the total is not compared, the other branch is. */
+    public function test_a_branch_that_began_later_does_not_read_as_growth_of_the_whole(): void
+    {
+        $this->at('2026-12-23 12:00');
+        $this->traded('douala', '2026-10-20');
+        $this->traded('yaounde', '2026-12-10', 656000);
+        $this->actingAs($this->boss);
+
+        $page = $this->readable('/body', 'Douala Wednesday', 'To look into, this week');
+        $this->assertStringContainsString('This month so far 37 720 000 · profit 15 088 000 · ▲ 0% against the same days last month', $page);
+        $this->assertStringContainsString('This month so far 9 184 000 · profit 3 673 600 · first day sent: 10 December · not compared with last month', $page);
+        $this->assertStringContainsString('Month so far 46 904 000 not compared with last month', $page);
+        $this->get(route('body.business.sales', ['days' => 30]))->assertOk()
+            ->assertSee('Wed 9&#10;Douala: 1 640 000&#10;Yaoundé: not reported', false)->assertSee('Thu 10&#10;Douala: 1 640 000&#10;Yaoundé: 656 000', false);
+    }
+
+    /** The month is compared up to the last day sent: a branch silent since then is not down for it. */
+    public function test_the_month_is_compared_up_to_the_last_day_sent(): void
+    {
+        $this->at('2026-12-20 19:00');
+        $this->traded('douala', '2026-10-20');
+        $this->traded('yaounde', '2026-10-20', 656000);
+        $this->at('2026-12-23 12:00');
+        $this->traded('douala', '2026-12-21');
+        $this->actingAs($this->boss);
+
+        $this->assertStringContainsString('This month so far 13 120 000 · profit 5 248 000 · last day sent: 20 December · ▲ 0% against the same days last month', $this->readable('/body', 'Yaoundé Wednesday', 'All branches'));
+        $this->assertStringContainsString('Yaoundé last day sent: 20 December', $this->readable(route('body.business.sales')));
+
+        // Three days its system never sent, though it sent before and after them.
+        \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['douala']['shop']->id)->whereIn('date', ['2026-12-05', '2026-12-06', '2026-12-07'])->delete();
+        BodyContext::flush();
+        $this->assertStringContainsString('3 days in between not sent · not compared with last month', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
+        $this->get(route('body.business.sales'))->assertSee('Sun 6&#10;Douala: not reported', false);
+
+        // The next month begins, and nothing of it has come from anybody yet.
+        $this->at('2027-01-01 07:00');
+        $this->assertStringContainsString('This month so far · nothing sent this month', $this->readable('/body', 'Yaoundé Friday', 'All branches'));
+        $this->assertStringContainsString('Month so far — from 0 of 2 branches', $this->readable('/body', 'All branches', 'To look into, this week'));
+    }
+
+    /** With every day sent nothing of this shows, whatever the day of the month, and a morning before opening is no gap. */
+    public function test_an_owner_whose_branches_sent_every_day_reads_no_word_about_missing_days(): void
+    {
+        $this->actingAs($this->boss);
+        foreach (['2026-12-01 18:00', '2026-12-05 18:00', '2026-12-06 18:00', '2026-12-31 18:00', '2027-01-01 18:00', '2027-01-31 18:00', '2027-02-01 07:00', '2027-02-28 18:00', '2027-03-31 18:00'] as $n => $when) {
+            $this->at($when);
+            if (! str_ends_with($when, '07:00')) {
+                $this->traded('douala', $n === 0 ? '2026-06-20' : now()->subDays(40)->toDateString());
+                $this->traded('yaounde', $n === 0 ? '2026-06-20' : now()->subDays(40)->toDateString(), 656000);
+            }
+            foreach (['/body', route('body.business.sales', ['days' => 30]), route('body.business.sales', ['days' => 90])] as $page) {
+                $text = $this->readable($page);
+                foreach (['day sent', 'not sent', 'did not send', 'not compared', 'of 2 branches', 'not heard from today'] as $words) {
+                    if (str_ends_with($when, '07:00') && $words === 'of 2 branches') {
+                        continue;
+                    }
+                    $this->assertStringNotContainsString($words, $text, $when.' '.$page);
+                }
+            }
+        }
+        // 31 March beside the 28 days of February.
+        $this->assertStringContainsString('This month so far 50 840 000 · profit 20 336 000 · ▲ 11% against the same days last month', $this->readable('/body'));
+    }
+
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void
     {
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();

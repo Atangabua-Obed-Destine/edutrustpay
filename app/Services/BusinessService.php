@@ -130,6 +130,39 @@ class BusinessService
         return $local->dayOfWeek === 0 || $local->hour < self::OPEN_FROM + 2;
     }
 
+    /**
+     * What to say of the days between two dates that a branch did not send;
+     * null when it sent them all. Today is not missing while it may be closed.
+     *
+     * @param  list<string>  $dates  the days it sent, oldest first
+     */
+    public function missingDays(Institution $shop, array $dates, string $from, string $to): ?string
+    {
+        if ($dates === []) {
+            return null;
+        }
+        $first = $dates[0];
+        $last = $dates[count($dates) - 1];
+        $today = $this->todayOf($shop);
+        if ($to === $today->toDateString() && $last < $to && $this->maybeClosed($shop)) {
+            $to = $today->subDay()->toDateString();
+        }
+        $day = fn (string $d) => CarbonImmutable::parse($d)->translatedFormat(substr($d, 0, 4) === $today->format('Y') ? 'j F' : 'j F Y');
+        $between = self::daysIn($first, $last) - count($dates);
+
+        return implode(' · ', array_filter([
+            $first > $from ? __('first day sent: :day', ['day' => $day($first)]) : null,
+            $last < $to ? __('last day sent: :day', ['day' => $day($last)]) : null,
+            $between > 0 ? trans_choice('{1}1 day in between not sent|[2,*]:count days in between not sent', $between, ['count' => $between]) : null,
+        ])) ?: null;
+    }
+
+    /** How many days from one date to another, both included. */
+    private static function daysIn(string $from, string $to): int
+    {
+        return (int) round(CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to))) + 1;
+    }
+
     /** What to say of a branch whose sales of today are not known; null when they are. */
     public static function todayWords(string $state): ?string
     {
@@ -162,6 +195,10 @@ class BusinessService
      * today is not (never, early, quiet, unsent), and is 'sent' when it is. A
      * day it sent with no sale in it is a true 0.
      *
+     * The month adds up the days sent, and 'month_missing' says which are not
+     * in it. It is compared with last month, up to the same day, only when
+     * every day of both was sent: else 'last_month' is null.
+     *
      * @return array<int, array<string, mixed>>
      */
     public function today(): array
@@ -183,7 +220,8 @@ class BusinessService
                 $heard !== null && $heard->gte($today) => 'unsent',
                 default => $this->maybeClosed($shop) ? 'early' : 'quiet',
             };
-            $sum = fn (string $f, string $from, string $to) => ! $sent ? null : array_sum(array_map(fn ($d) => (float) $d->{$f}, array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH)));
+            $between = fn (string $from, string $to) => array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH);
+            $sum = fn (string $f, array $rows) => $rows ? array_sum(array_map(fn ($d) => (float) $d->{$f}, $rows)) : null;
 
             $usual = [];
             foreach ([7, 14, 21, 28] as $back) {
@@ -195,7 +233,12 @@ class BusinessService
 
             $monthStart = $today->startOfMonth();
             $lastMonthStart = $monthStart->subMonth();
-            $lastMonthSameDay = $lastMonthStart->addDays(min($today->day, $lastMonthStart->daysInMonth) - 1);
+            $month = $between($monthStart->toDateString(), $today->toDateString());
+            // Up to the last day it sent: a day not known yet is not a day without a sale.
+            $upTo = $month ? CarbonImmutable::parse(array_key_last($month)) : $today;
+            $lastMonthSameDay = $lastMonthStart->addDays(min($upTo->day, $lastMonthStart->daysInMonth) - 1);
+            $lastMonth = $between($lastMonthStart->toDateString(), $lastMonthSameDay->toDateString());
+            $comparable = $month && count($month) === $upTo->day && count($lastMonth) === $lastMonthSameDay->day;
 
             $out[$shop->id] = [
                 'shop' => $shop,
@@ -211,9 +254,10 @@ class BusinessService
                 'on_credit' => $day ? (float) $day->on_credit : null,
                 'last_week' => isset($mine[$today->subDays(7)->toDateString()]) ? (float) $mine[$today->subDays(7)->toDateString()]->sales_amount : null,
                 'usual' => $usual ? array_sum($usual) / count($usual) : null,
-                'month' => $sum('sales_amount', $monthStart->toDateString(), $today->toDateString()),
-                'month_profit' => $sum('profit', $monthStart->toDateString(), $today->toDateString()),
-                'last_month' => $sum('sales_amount', $lastMonthStart->toDateString(), $lastMonthSameDay->toDateString()),
+                'month' => $sum('sales_amount', $month),
+                'month_profit' => $sum('profit', $month),
+                'month_missing' => $this->missingDays($shop, array_keys($month), $monthStart->toDateString(), $today->toDateString()),
+                'last_month' => $comparable ? $sum('sales_amount', $lastMonth) : null,
                 'position' => $positions[$shop->id] ?? null,
                 'now' => ($positions[$shop->id] ?? null)?->figures ?? [],
                 'heard' => $heard,
@@ -228,8 +272,8 @@ class BusinessService
      * Sales and profit over a range of days, branch by branch, with the
      * categories, the sellers and the ways customers paid. A branch that sent
      * none of these days is there with 'sent' false and nothing drawn for it
-     * ('never' when it never sent any); a day it did not send is null, and its
-     * line stops there.
+     * ('never' when it never sent any); a day or a month it did not send is
+     * null, its line stops there, and 'missing' says so in words.
      *
      * @return array<string, mixed>
      */
@@ -282,7 +326,8 @@ class BusinessService
                 }
             }
             $sent = $mine !== [];
-            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'never' => ! $this->hasSentSales($shop), 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
+            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'never' => ! $this->hasSentSales($shop),
+                'missing' => $this->missingDays($shop, array_keys($mine), $start->toDateString(), $end->toDateString()), 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
                 'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : null, $dates)];
         }
 
@@ -296,14 +341,15 @@ class BusinessService
         $monthly = [];
         foreach ($this->shops() as $shop) {
             foreach ($months as $ym) {
-                $monthly[$shop->id]['sales'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
-                $monthly[$shop->id]['profit'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
+                $monthly[$shop->id]['sales'][$ym] = null;
+                $monthly[$shop->id]['profit'][$ym] = null;
             }
             foreach ($monthDays[$shop->id] ?? [] as $date => $d) {
                 $ym = substr($date, 0, 7);
                 $monthly[$shop->id]['sales'][$ym] += (float) $d->sales_amount;
                 $monthly[$shop->id]['profit'][$ym] += (float) $d->profit;
             }
+            $monthly[$shop->id]['missing'] = $this->missingDays($shop, array_keys($monthDays[$shop->id] ?? []), $monthsFrom->toDateString(), $end->toDateString());
         }
 
         usort($categories, fn ($a, $b) => $b['amount'] <=> $a['amount']);

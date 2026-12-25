@@ -281,6 +281,31 @@ class CarriedTotalsTest extends TestCase
         }
     }
 
+    public function test_a_reply_awaited_about_a_later_month_is_awaited_where_the_change_is_asked_about_now(): void
+    {
+        $this->sendAll();
+        $this->travelTo('2026-12-20 03:00:00');
+        $this->sendAll(60000);
+        $this->asBefore();
+        $this->open()->firstWhere('period', '2026-03')->ask($this->bursar, 'The school bursar', now()->addWeek(), 'By phone.');
+
+        app(CarriedTotalsCheck::class)->all();
+
+        $question = $this->open()->sole();
+        $this->assertSame('2026-01', $question->period);
+        $this->assertTrue($question->isWaiting());
+        $this->assertSame(['The school bursar', $this->bursar->id, '2026-12-27'], [$question->asked_who, $question->asked_by, $question->reply_by->format('Y-m-d')]);
+        $this->assertSame('It was asked about March 2026, for the same change. By phone.', $question->asked_note);
+        $this->assertSame(1, Finding::withoutBodyScope()->waiting()->count());
+
+        // Somebody was asked about both: what stands there stays.
+        $this->asBefore();
+        $this->open()->firstWhere('period', '2026-03')->ask($this->bursar, 'The school bursar', now()->addWeek());
+        $this->open()->firstWhere('period', '2026-01')->ask($this->bursar, 'The principal', now()->addDays(2));
+        app(CarriedTotalsCheck::class)->all();
+        $this->assertSame(['The principal', null], [$this->open()->sole()->asked_who, $this->open()->sole()->asked_note]);
+    }
+
     public function test_a_closed_month_put_under_another_is_asked_about_when_its_own_books_change_later(): void
     {
         $this->sendAll();

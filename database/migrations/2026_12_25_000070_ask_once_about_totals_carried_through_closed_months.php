@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
  * the open ones that give a share: 99.6% was written as 100%, and the cash share
  * was said to be of all the money received. Going back leaves these words.
  *
- * Who was asked, and when, stays with the question that is left.
+ * Who was asked, and when, stays with the question that is left; a reply awaited
+ * about one that is closed is awaited there.
  */
 return new class extends Migration
 {

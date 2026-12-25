@@ -113,6 +113,10 @@ class CarriedTotalsCheck
         foreach ($questions->filter(fn (Finding $q) => $q->isOpen()) as $question) {
             $follows = $follow->has($question->period) || isset($under[$question->period]);
 
+            if ($follows && $question->isWaiting() && ! ($question->rule === self::RULE && $question->period === $at)) {
+                $this->passOnAsked($question, isset($under[$question->period]) ? self::CHANGED : self::RULE, $under[$question->period] ?? $at);
+            }
+
             match (true) {
                 $question->rule === self::RULE && $question->period === $at => null,
                 $follows => $this->close($question, $under[$question->period] ?? $at),
@@ -254,6 +258,20 @@ class CarriedTotalsCheck
     private function whole(PeriodReport $version): PeriodReport
     {
         return PeriodReport::withoutBodyScope()->findOrFail($version->id);
+    }
+
+    /**
+     * The school was asked about this month and has not replied yet. The same
+     * change is asked about under another month now, so the reply is awaited
+     * there, unless somebody was asked there too.
+     */
+    private function passOnAsked(Finding $question, string $rule, string $to): void
+    {
+        $kept = Finding::withoutBodyScope()->open()->where(['institution_id' => $question->institution_id, 'rule' => $rule, 'period' => $to])->whereNull('asked_at')->first();
+
+        $kept?->forceFill([
+            'asked_note' => trim(__('It was asked about :month, for the same change.', ['month' => period_text($question->period)]).' '.$question->asked_note),
+        ] + $question->only(array_keys(Finding::NOBODY_ASKED)))->saveQuietly();
     }
 
     /** Nobody decided this, so nobody is named. */

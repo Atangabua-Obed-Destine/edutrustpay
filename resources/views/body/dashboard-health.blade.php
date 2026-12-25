@@ -236,8 +236,11 @@
                 <h2 class="flex items-center gap-2 text-[15px] font-bold text-ink">{!! \App\Support\Icon::svg('zoom-question', 'h-5 w-5 text-ink-soft') !!} {{ __('To look into') }} <span class="text-sm font-normal text-ink-muted">{{ __('Questions to ask, not proof of anything.') }}</span></h2>
                 @can('finding.view')<a href="{{ route('body.findings.index') }}" class="text-[13px] font-semibold text-accent hover:underline">{{ __('See all') }} →</a>@endcan
             </div>
+            @if ($hiddenFindings > 0)
+                @include('body.partials.finding-hidden', ['hidden' => $hiddenFindings])
+            @endif
             @if ($findingGroups->isEmpty())
-                <p class="rounded-2xl border border-rule bg-surface px-5 py-4 text-sm text-ink-muted">{{ __('Nothing at the moment.') }}</p>
+                @if ($hiddenFindings === 0)<p class="rounded-2xl border border-rule bg-surface px-5 py-4 text-sm text-ink-muted">{{ __('Nothing at the moment.') }}</p>@endif
             @else
                 <div class="space-y-2">
                     @foreach ($findingGroups->take(8) as $group)

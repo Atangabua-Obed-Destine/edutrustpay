@@ -635,9 +635,12 @@
         </section>
         @endcan
 
-        @if ($findings->isNotEmpty())
+        @if ($findings->isNotEmpty() || $hiddenFindings > 0)
             <section class="mb-8">
                 <h2 class="mb-3 font-serif text-lg text-ink">{{ __('To look into for :month', ['month' => $month]) }}</h2>
+                @if ($hiddenFindings > 0)
+                    @include('body.partials.finding-hidden', ['hidden' => $hiddenFindings])
+                @endif
                 <div class="space-y-2">
                     @foreach ($findings as $finding)
                         @include('body.partials.finding-row', ['finding' => $finding])

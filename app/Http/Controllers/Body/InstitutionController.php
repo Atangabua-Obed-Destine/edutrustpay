@@ -249,6 +249,7 @@ class InstitutionController extends Controller
             'expenditure' => $report ? $report->groupTotals('expenditure') : [],
             'findings' => $institution->findings()->where('period', $period)
                 ->bySeverity()->get(),
+            'hiddenFindings' => $request->user()->can('finding.view') ? Finding::hiddenInMonth($institution, $period) : 0,
             // Links OUT for the detail this console does not hold. Absent
             // entirely when the institution has no recorded address.
             'drillThrough' => $drill->for($institution, $period),

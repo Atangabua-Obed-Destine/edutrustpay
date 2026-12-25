@@ -65,6 +65,8 @@ class Finding extends Model
     public const MONEY_RULES = [
         'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
         'opening_cash_gap',
+        // It says by how much the surplus moved.
+        'final_restated',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -94,6 +96,14 @@ class Finding extends Model
             ->distinct()
             ->get(['institution_id', 'rule'])
             ->count();
+    }
+
+    /** The same for one month of one institution, for that month's own page. */
+    public static function hiddenInMonth(Institution $institution, string $period): int
+    {
+        return auth()->check() && ! auth()->user()->can('finance.view')
+            ? static::withoutBodyScope()->open()->whereIn('rule', self::MONEY_RULES)->where('institution_id', $institution->id)->where('period', $period)->count()
+            : 0;
     }
 
     public const OPEN = 'open';

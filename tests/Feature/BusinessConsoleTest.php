@@ -248,4 +248,24 @@ class BusinessConsoleTest extends TestCase
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();
         $this->assertFalse($this->owner->fresh()->share_stock);
     }
+
+    /** A branch whose sales came all day read "Last check-in: never", and its first figures never ticked. */
+    public function test_a_branch_whose_sales_arrive_is_in_touch(): void
+    {
+        $shop = $this->shops['douala']['shop'];
+        $step = fn () => collect(app(\App\Services\OnboardingChecklistService::class)->for($shop->fresh())['steps'])->firstWhere('key', 'first_push');
+        $this->assertFalse($step()->done);
+        $this->assertSame('First figures received', $step()->label);
+
+        // A test of the connection is a check-in, and no figure yet.
+        $this->send('douala', 'heartbeat', ['note' => 'Connection test']);
+        $this->assertFalse($step()->done);
+        $shop->fresh()->forceFill(['last_heartbeat_at' => null])->saveQuietly();
+
+        $this->fill();
+
+        $this->assertNotNull($shop->fresh()->last_heartbeat_at);
+        $this->assertTrue($step()->done);
+        $this->assertSame('up to date', \App\Support\ReportingState::of($shop->fresh())->text);
+    }
 }

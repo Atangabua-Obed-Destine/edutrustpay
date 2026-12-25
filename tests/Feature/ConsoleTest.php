@@ -69,7 +69,7 @@ class ConsoleTest extends TestCase
             ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
             ->assertOk()
             // Never a bare number: brief §7.4 requires coverage to be explicit.
-            ->assertSee('only 1 of 2 sent');
+            ->assertSee('for 1 of 2 schools');
     }
 
     public function test_the_overview_totals_a_figure_once_every_school_has_sent_it(): void
@@ -79,7 +79,7 @@ class ConsoleTest extends TestCase
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
             ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
             ->assertOk()
-            ->assertDontSee('only 1 of 2 sent');
+            ->assertDontSee('for 1 of 2 schools');
     }
 
     public function test_the_overview_says_in_words_who_reported_and_who_did_not(): void
@@ -398,14 +398,14 @@ class ConsoleTest extends TestCase
             ->assertSee(route('body.compliance.index'))
             ->assertSee(route('body.consolidation'));
 
-        // A liaison sees one school's reports and findings, and nothing added up,
-        // so the guide never sends them to a page they would be refused.
+        // A liaison sees one school's reports, findings and rules, and nothing added
+        // up, so the guide never sends them to a page they would be refused.
         $this->actingAsBodyUser('institution_liaison', $this->bamenda)
             ->get(route('body.guide'))
             ->assertOk()
             ->assertSee('What each page is for')
             ->assertSee(route('body.findings.index'))
-            ->assertDontSee(route('body.compliance.index'))
+            ->assertSee(route('body.compliance.index'))
             ->assertDontSee(route('body.consolidation'))
             ->assertDontSee(route('body.daybook.compare'));
     }

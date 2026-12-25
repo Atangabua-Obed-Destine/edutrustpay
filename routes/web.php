@@ -196,6 +196,8 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
     // who can close the findings they are auditing is not an auditor.
     Route::post('findings/{finding}/resolve', [FindingController::class, 'resolve'])
         ->middleware('permission:finding.resolve')->name('findings.resolve');
+    Route::post('findings/{finding}/ask', [FindingController::class, 'ask'])
+        ->middleware('permission:finding.resolve')->name('findings.ask');
 
     /*
      * The rules a body sets, and how its schools measure up. The body console's
@@ -213,6 +215,8 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::post('rules', [RegulationController::class, 'store'])->middleware('permission:compliance.manage')->name('regulations.store');
         Route::get('rules/{regulation}/edit', [RegulationController::class, 'edit'])->middleware('permission:compliance.manage')->name('regulations.edit');
         Route::put('rules/{regulation}', [RegulationController::class, 'update'])->middleware('permission:compliance.manage')->name('regulations.update');
+        Route::get('rules/{regulation}/next-year', [RegulationController::class, 'next'])->middleware('permission:compliance.manage')->name('regulations.next');
+        Route::post('rules/{regulation}/next-year', [RegulationController::class, 'copy'])->middleware('permission:compliance.manage')->name('regulations.copy');
         Route::post('rules/{regulation}/toggle', [RegulationController::class, 'toggle'])->middleware('permission:compliance.manage')->name('regulations.toggle');
 
         Route::get('{regulation}/{institution}', [ComplianceController::class, 'show'])->whereNumber('regulation')->middleware('permission:compliance.view')->name('show');
@@ -221,7 +225,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::post('{regulation}/{institution}/waiver/{waiver}/revoke', [ComplianceController::class, 'revokeWaiver'])->whereNumber('regulation')->middleware('permission:compliance.waive')->name('waiver.revoke');
         Route::post('{regulation}/{institution}/attest', [ComplianceController::class, 'attest'])->whereNumber('regulation')->middleware('permission:compliance.follow_up')->name('attest');
         Route::post('{regulation}/{institution}/follow-up', [ComplianceController::class, 'openCase'])->whereNumber('regulation')->middleware('permission:compliance.follow_up')->name('cases.open');
-        Route::post('{regulation}/{institution}/follow-up/{case}/close', [ComplianceController::class, 'closeCase'])->whereNumber('regulation')->middleware('permission:compliance.follow_up')->name('cases.close');
+        Route::post('{regulation}/{institution}/follow-up/{case}/change', [ComplianceController::class, 'changeCase'])->whereNumber('regulation')->middleware('permission:compliance.follow_up')->name('cases.change');
+        // The person a follow-up was given to may close it too: the controller checks which.
+        Route::post('{regulation}/{institution}/follow-up/{case}/close', [ComplianceController::class, 'closeCase'])->whereNumber('regulation')->middleware('permission:compliance.view')->name('cases.close');
     });
 
     /*

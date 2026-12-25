@@ -10,6 +10,7 @@ use App\Support\BodyContext;
 use App\Support\InstitutionType;
 use EdutrustPay\Contract\Money;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -22,11 +23,21 @@ use Illuminate\Validation\ValidationException;
  */
 class RegulationController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
+        // A person of one school reads the rules set for that school, by its own
+        // body or by one above it, and no others.
+        $school = $request->user()->institution_id ? Institution::query()->with('body')->find($request->user()->institution_id) : null;
+
+        $rules = $request->user()->institution_id === null
+            ? Regulation::query()
+            : Regulation::withoutBodyScope()->where('is_active', true)->whereIn('body_id', $school?->body?->pathIds() ?: [0]);
+
         return view('body.compliance.regulations', [
-            'regulations' => Regulation::query()->with('feeItems')->withCount('feeItems')
-                ->orderByDesc('is_active')->orderBy('area')->orderBy('title')->get(),
+            'regulations' => $rules->with('feeItems')->withCount('feeItems')
+                ->orderByDesc('is_active')->orderBy('area')->orderBy('title')->get()
+                ->when($request->user()->institution_id !== null, fn ($all) => $all->filter(fn (Regulation $r) => $school && $r->coversInstitution($school))->values()),
+            'school' => $school,
         ]);
     }
 
@@ -60,8 +71,23 @@ class RegulationController extends Controller
 
         $this->syncItems($regulation, $data['items']);
 
-        return redirect()->route('body.compliance.index')
-            ->with('success', __(':title is now in force.', ['title' => $regulation->title]));
+        return redirect()->route('body.compliance.index')->with('success', match ($regulation->standing()) {
+            Regulation::IN_FORCE => __(':title is now in force. Checking begins today.', ['title' => $regulation->title]),
+            default => $this->whenChecked($regulation),
+        });
+    }
+
+    /** What a rule that is not in force today will do, so that "saved" is not read as "being checked". */
+    private function whenChecked(Regulation $regulation): string
+    {
+        $words = ['title' => $regulation->title, 'from' => $regulation->effective_from->translatedFormat('j F Y'), 'to' => $regulation->effective_to?->translatedFormat('j F Y')];
+
+        return match ($regulation->standing()) {
+            Regulation::UPCOMING => __(':title is saved. Checking begins on :from. Until then nothing is compared with it.', $words),
+            Regulation::ENDED => __(':title is saved, but it ended on :to, so nothing is compared with it.', $words),
+            Regulation::RETIRED => __(':title is saved. It is retired, so nothing is compared with it.', $words),
+            default => __(':title is in force and is being checked.', $words),
+        };
     }
 
     public function edit(Regulation $regulation)
@@ -82,7 +108,47 @@ class RegulationController extends Controller
 
         $this->syncItems($regulation, $data['items']);
 
-        return redirect()->route('body.compliance.regulations.index')->with('success', __('Saved.'));
+        return redirect()->route('body.compliance.regulations.index')->with('success', $this->whenChecked($regulation->refresh()));
+    }
+
+    /**
+     * The same rule for the next year: when it starts, and what it is called.
+     */
+    public function next(Regulation $regulation)
+    {
+        $mappings = $regulation->mappings()->get(['institution_id']);
+
+        return view('body.compliance.regulation-next', [
+            'regulation' => $regulation->loadCount('feeItems'),
+            'matched' => $mappings->count(),
+            'matchedAt' => $mappings->unique('institution_id')->count(),
+        ]);
+    }
+
+    public function copy(Request $request, Regulation $regulation)
+    {
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:191'],
+            'effective_from' => ['required', 'date', 'after:'.$regulation->effective_from->format('Y-m-d')],
+        ], [
+            'effective_from.after' => __('The new rule has to start after :date, the day this one began.', ['date' => $regulation->effective_from->translatedFormat('j F Y')]),
+        ], ['effective_from' => __('start date')]);
+
+        $from = Carbon::parse($data['effective_from'])->startOfDay();
+
+        // A second click would leave two rules checking the same fees.
+        if (Regulation::query()->where('body_id', $regulation->body_id)->where('title', $data['title'])->whereDate('effective_from', $from)->exists()) {
+            throw ValidationException::withMessages(['title' => __('There is already a rule with this title starting on that day.')]);
+        }
+
+        $next = $regulation->copyForNextYear($data['title'], $from, $request->user());
+
+        return redirect()->route('body.compliance.regulations.edit', $next)->with('success', __(':title starts on :from, and :old ends on :to. Now change what is different for the new year, then save.', [
+            'title' => $next->title,
+            'from' => $next->effective_from->translatedFormat('j F Y'),
+            'old' => $regulation->title,
+            'to' => $regulation->effective_to->translatedFormat('j F Y'),
+        ]));
     }
 
     /**
@@ -93,7 +159,7 @@ class RegulationController extends Controller
         $regulation->update(['is_active' => ! $regulation->is_active]);
 
         return back()->with('success', $regulation->is_active
-            ? __(':title is back in force.', ['title' => $regulation->title])
+            ? ($regulation->isInForce() ? __(':title is back in force.', ['title' => $regulation->title]) : $this->whenChecked($regulation))
             : __(':title has been retired.', ['title' => $regulation->title]));
     }
 

@@ -15,6 +15,6 @@ class RegulationFeeItem extends Model
 
     public function label(): string
     {
-        return $this->level.' — '.$this->category;
+        return $this->level.', '.$this->category;
     }
 }

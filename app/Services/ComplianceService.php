@@ -9,6 +9,7 @@ use App\Models\Regulation;
 use App\Models\RegulationAttestation;
 use App\Models\RegulationMapping;
 use App\Models\RegulationWaiver;
+use App\Models\User;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
@@ -43,8 +44,11 @@ class ComplianceService
     /**
      * Every regulation in force over these institutions, against each of them.
      *
+     * notChecked holds the rules that bind one of them but have not started or
+     * have ended, so that nobody takes their absence for a clean result.
+     *
      * @param  Collection<int, Institution>  $institutions
-     * @return array{regulations: Collection, rows: array<int, object>, totals: array<string, int>}
+     * @return array{regulations: Collection, rows: array<int, object>, totals: array<string, int>, notChecked: Collection}
      */
     public function board(Collection $institutions): array
     {
@@ -57,9 +61,10 @@ class ComplianceService
             ->whereIn('body_id', $bodyIds)
             ->where('is_active', true)
             ->orderBy('area')->orderBy('title')
-            ->get()
-            ->filter(fn (Regulation $r) => $r->isInForce())
-            ->values();
+            ->get();
+
+        [$regulations, $others] = $regulations->partition(fn (Regulation $r) => $r->isInForce());
+        $regulations = $regulations->values();
 
         $totals = [self::COMPLIES => 0, self::BREACH => 0, self::UNKNOWN => 0, self::WAIVED => 0, self::NOT_LIVE => 0];
         $rows = [];
@@ -81,7 +86,10 @@ class ComplianceService
             $rows[] = (object) ['institution' => $institution, 'cells' => $cells];
         }
 
-        return ['regulations' => $regulations, 'rows' => $rows, 'totals' => $totals];
+        return ['regulations' => $regulations, 'rows' => $rows, 'totals' => $totals, 'notChecked' => $others
+            ->filter(fn (Regulation $r) => $institutions->contains(fn (Institution $i) => $r->coversInstitution($i)))
+            ->sortBy(fn (Regulation $r) => $r->effective_from->timestamp)
+            ->values()];
     }
 
     /**
@@ -104,11 +112,11 @@ class ComplianceService
 
         if ($institution->live_from?->isFuture()) {
             $result->state = self::NOT_LIVE;
-            $result->summary = __('Being migrated. Judged from :date.', ['date' => $institution->live_from->toFormattedDateString()]);
+            $result->summary = __('Being migrated. Judged from :date.', ['date' => $institution->live_from->translatedFormat('j F Y')]);
         } elseif ($waiver) {
             $result->state = self::WAIVED;
             $result->summary = __('Waived until :date: :reason', [
-                'date' => $waiver->expires_on->toFormattedDateString(),
+                'date' => $waiver->expires_on->translatedFormat('j F Y'),
                 'reason' => $waiver->reason,
             ]);
         }
@@ -181,7 +189,7 @@ class ComplianceService
         }
 
         if ($latest->valid_until->lt(today())) {
-            return $this->result(self::UNKNOWN, __('The last confirmation ran out on :date.', ['date' => $latest->valid_until->toFormattedDateString()]), attestation: $latest);
+            return $this->result(self::UNKNOWN, __('The last confirmation ran out on :date.', ['date' => $latest->valid_until->translatedFormat('j F Y')]), attestation: $latest);
         }
 
         $name = $latest->attester?->name ?? __('someone');
@@ -282,6 +290,47 @@ class ComplianceService
             ->whereIn('institution_id', $institutions->pluck('id'))
             ->with('regulation', 'institution', 'assignee')
             ->orderByRaw('due_on IS NULL')->orderBy('due_on')
+            ->get();
+    }
+
+    /**
+     * The follow-ups that concern one person: those he was given, whatever
+     * their date, and those he opened whose date has passed. Only at the
+     * institutions he can see, soonest first.
+     *
+     * @return Collection<int, ComplianceCase>
+     */
+    public function followUpsFor(User $user): Collection
+    {
+        if (! $user->can('compliance.view')) {
+            return collect();
+        }
+
+        return ComplianceCase::query()->open()
+            ->where(fn ($q) => $q->where('assigned_to', $user->id)
+                ->orWhere(fn ($w) => $w->where('opened_by', $user->id)->whereDate('due_on', '<', today())))
+            ->whereIn('institution_id', Institution::query()->pluck('id'))
+            ->with('regulation', 'institution', 'assignee', 'opener')
+            ->orderByRaw('due_on IS NULL')->orderBy('due_on')
+            ->get();
+    }
+
+    /**
+     * Who a follow-up at this institution can be given to: people within reach
+     * who can open its compliance page. Giving it to anybody else would only
+     * look like handing it over.
+     *
+     * @return Collection<int, User>
+     */
+    public function peopleFor(Institution $institution): Collection
+    {
+        $institution->loadMissing('body');
+
+        return User::query()->accessible()->active()
+            ->whereIn('body_id', $institution->body?->pathIds() ?? [])
+            ->where(fn ($q) => $q->whereNull('institution_id')->orWhere('institution_id', $institution->id))
+            ->whereHas('roles.permissions', fn ($q) => $q->where('name', 'compliance.view'))
+            ->orderBy('name')
             ->get();
     }
 

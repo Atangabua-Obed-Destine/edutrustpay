@@ -6,11 +6,11 @@
 @section('hero')
     @php $heroBody = \App\Support\BodyContext::currentBody(); $heroUser = auth()->user(); @endphp
     @include('body.partials.hero', [
-        'line' => ($heroBody?->name).' · '.trans_choice('{0}no :many yet|{1}1 :one|[2,*]:count :many', $institutions->count(), ['count' => $institutions->count()] + institution_words()),
+        'line' => ($heroBody?->name).($filter->isOn() ? ' · '.$filter->label() : '').' · '.trans_choice('{0}no :many yet|{1}1 :one|[2,*]:count :many', $institutions->count(), ['count' => $institutions->count()] + institution_words()),
         'actions' => array_values(array_filter([
-            $heroUser->can('compliance.view') ? ['label' => __('Compliance'), 'url' => route('body.compliance.index'), 'icon' => 'scale', 'primary' => true] : null,
-            $heroUser->can('finding.view') ? ['label' => __('To look into'), 'url' => route('body.findings.index'), 'icon' => 'zoom-question', 'badge' => $openFindingCount ?? null] : null,
-            $heroUser->can('finance.view') && $heroUser->can('consolidation.view') ? ['label' => __('All :many together', institution_words()), 'url' => route('body.consolidation'), 'icon' => 'coins'] : null,
+            $heroUser->can('compliance.view') ? ['label' => __('Compliance'), 'url' => route('body.compliance.index', $filter->query()), 'icon' => 'scale', 'primary' => true] : null,
+            $heroUser->can('finding.view') ? ['label' => __('To look into'), 'url' => route('body.findings.index', $filter->query()), 'icon' => 'zoom-question', 'badge' => $findingGroups->count() ?: null] : null,
+            $heroUser->can('finance.view') && $heroUser->can('consolidation.view') ? ['label' => __('All :many together', institution_words()), 'url' => route('body.consolidation', ['period' => $period] + $filter->query()), 'icon' => 'coins'] : null,
             $heroUser->can('indicator.view') ? ['label' => __('Statistics'), 'url' => route('body.indicators.index'), 'icon' => 'chart-bar'] : null,
             ['label' => __('Print'), 'url' => null, 'icon' => 'printer', 'print' => true],
         ])),
@@ -21,15 +21,20 @@
     $toneText = ['good' => 'text-emerald-700', 'warn' => 'text-amber-700', 'bad' => 'font-medium text-rose-700', 'muted' => 'text-ink-muted'];
     $toneDot = ['good' => 'bg-emerald-500', 'warn' => 'bg-amber-500', 'bad' => 'bg-rose-600', 'muted' => 'bg-rule-strong'];
     $showTotals = $institutions->count() > 1;
-    $total = function ($aggregate) {
-        if (! $aggregate->hasFigures()) {
-            return __('no figures yet');
-        }
-
-        return $aggregate->isComplete()
-            ? $aggregate->formatted()
-            : __('only :covered of :total sent', ['covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
-    };
+    // With many schools the totals stand on their own and each school is folded under them.
+    $fold = $institutions->count() > \App\Services\OverviewService::FOLD_ABOVE;
+    // A total always says how many schools it covers when it is not all of them.
+    $total = fn ($aggregate) => (object) [
+        'text' => $aggregate->formatted(),
+        'has' => $aggregate->hasFigures(),
+        'cover' => ! $aggregate->hasFigures() || $aggregate->isComplete() ? null : __('for :covered of :total :many', [
+            'covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources(), 'many' => $overview->many,
+        ]),
+    ];
+    // Links that leave the page keep the deanery or type chosen here.
+    $keep = fn (string $href) => $filter->isOn() && ! str_starts_with($href, '#')
+        ? $href.(str_contains($href, '?') ? '&' : '?').http_build_query($filter->query())
+        : $href;
 @endphp
 
 @section('content')
@@ -51,17 +56,42 @@
     @if ($institutions->isNotEmpty())
         <p class="mb-5 max-w-3xl text-sm text-ink-soft">
             {{ trans_choice(
-                '{1}Here is how your :one stands for :month: whether its report arrived, whether it follows your rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow your rules, and what is worth asking about.',
+                '{1}Here is how your :one stands for :month: whether its report arrived, whether it follows :rules, and what is worth asking about.|[2,*]Here is how your :count :many stand for :month: whether their reports arrived, whether they follow :rules, and what is worth asking about.',
                 $institutions->count(),
-                ['count' => $institutions->count(), 'one' => $overview->one, 'many' => $overview->many, 'month' => period_text($period)]
+                ['count' => $institutions->count(), 'one' => $overview->one, 'many' => $overview->many, 'month' => period_text($period), 'rules' => $overview->oneSchool ? __('the rules set for it') : __('your rules')]
             ) }}
             @if ($roleName)<span class="text-ink-muted">· {{ __('Signed in as :role', ['role' => $roleName]) }}</span>@endif
         </p>
     @endif
 
+    <x-institution-filter :filter="$filter" />
+
+    {{-- WORK FOR THIS PERSON BY NAME: a follow-up he was given, one he opened that is late, a reply that did not come. --}}
+    @if ($waitingForYou->isNotEmpty())
+        <section aria-label="{{ __('Waiting for you') }}" class="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3">
+            <h2 class="text-sm font-semibold text-ink">{{ __('Waiting for you') }}</h2>
+            <ul class="mt-1 divide-y divide-amber-200">
+                @foreach ($waitingForYou->take(6) as $line)
+                    <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                        <span class="min-w-0">
+                            <span class="font-medium {{ $line->overdue ? 'text-rose-800' : 'text-ink' }}">{{ $line->title }}</span>
+                            <span class="block text-ink-soft">{{ $line->text }}</span>
+                        </span>
+                        <a href="{{ $line->url }}" class="shrink-0 font-medium text-ink underline underline-offset-2 hover:text-ink-soft">{{ __('Open') }}</a>
+                    </li>
+                @endforeach
+            </ul>
+            @if ($waitingForYou->count() > 6)
+                <p class="mt-1 text-xs text-ink-soft">{{ __('And :count more. The follow-ups are at the foot of Compliance, the questions under To look into.', ['count' => $waitingForYou->count() - 6]) }}</p>
+            @endif
+        </section>
+    @endif
+
     @if ($institutions->isEmpty())
         <div class="mb-8 rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">
-            {{ __('No :many are connected yet. Once one is, this page shows how it is doing.', institution_words()) }}
+            {{ $filter->isOn()
+                ? __('None of your :many is both of these. Choose another part or another type.', institution_words())
+                : __('No :many are connected yet. Once one is, this page shows how it is doing.', institution_words()) }}
         </div>
     @else
         {{--
@@ -82,7 +112,7 @@
         @endphp
         <section aria-label="{{ __('Key figures') }}" class="mb-6 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-3">
             @foreach ($overview->tiles as $tile)
-                <a href="{{ $tile->href }}" class="group flex min-w-0 flex-col rounded border border-rule bg-surface px-3 py-3 transition-colors hover:border-rule-strong sm:px-4">
+                <a href="{{ $keep($tile->href) }}" class="group flex min-w-0 flex-col rounded border border-rule bg-surface px-3 py-3 transition-colors hover:border-rule-strong sm:px-4">
                     <span class="flex items-center justify-between gap-2">
                         <span class="text-xs font-medium text-ink-muted">{{ $tile->label }}</span>
                         @if ($tile->tone)
@@ -114,21 +144,23 @@
                     <span class="text-xs text-ink-muted">{{ __('About 15 minutes, once a month') }}</span>
                 </div>
                 <p class="mt-1 max-w-3xl text-sm text-ink-soft">
-                    {{ __('Each :one\'s own accounting system sends its figures here by itself every month. Nobody types them in, and nothing you do here changes a :one\'s books. Your job is to notice what needs asking about. Go through these four steps:', ['one' => $overview->one]) }}
+                    {{ __('Each :one\'s own accounting system sends its figures here by itself every month. Nobody types them in, and nothing you do here changes a :one\'s books. Your job is to notice what needs asking about. Go through these steps, in this order:', ['one' => $overview->one]) }}
                 </p>
 
                 <ol class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                     @php
                         $steps = [
-                            [__('Did every report arrive?'), __('A :one that sends nothing tells you nothing, so call it first.', ['one' => $overview->one]), '#schools', __('Your :many, below', ['many' => $overview->many]), true],
-                            [__('Are your rules followed?'), __('See which fee or rule is out of line, and by how much.'), route('body.compliance.index'), __('Compliance'), $user->can('compliance.view')],
+                            $overview->oneSchool
+                                ? [__('Did the report arrive?'), __('If it did not, find out why it was not sent.'), '#schools', __('Your :one, below', ['one' => $overview->one]), true]
+                                : [__('Did every report arrive?'), __('A :one that sends nothing tells you nothing, so call it first.', ['one' => $overview->one]), '#schools', __('Your :many, below', ['many' => $overview->many]), true],
+                            [$overview->oneSchool ? __('Are the rules followed?') : __('Are your rules followed?'), __('See which fee or rule is out of line, and by how much.'), route('body.compliance.index'), __('Compliance'), $user->can('compliance.view')],
                             [__('What is worth asking about?'), $user->can('finding.resolve')
                                 ? __('Questions the system cannot explain. They are not proof of anything. Answer each one once you know what happened.')
                                 : __('Questions the system cannot explain. They are not proof of anything. You will see who answered each one and what they said.'),
                                 $user->can('finding.view') ? route('body.findings.index') : '#look-into', __('To look into'), true],
                             $user->can('consolidation.view')
                                 ? [__('How is the money?'), __('Open a :one for its month, its year so far and its daybook, or see all of them added up.', ['one' => $overview->one]), route('body.consolidation', ['period' => $period]), __('All :many together', institution_words()), true]
-                                : [__('How is the money?'), __('Open a :one for its month and its year so far.', ['one' => $overview->one]), '#money', __('The money, below'), true],
+                                : [__('How is the money?'), __('Open a :one for its month and its year so far.', ['one' => $overview->one]), '#money', __('The money, below'), $user->can('finance.view')],
                         ];
                         $steps = array_values(array_filter($steps, fn ($step) => $step[4]));
                     @endphp
@@ -159,97 +191,72 @@
             </section>
         @endif
 
-        {{-- 3. ONE ROW PER SCHOOL. --}}
-        <section id="schools" class="mb-8 scroll-mt-4">
-            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Your :many', ['many' => $overview->many]) }}</h2>
+        {{--
+            3. ONE ROW PER SCHOOL, THOSE TO ACT ON FIRST.
 
-            <div class="overflow-x-auto rounded border border-rule">
-                <table class="min-w-full divide-y divide-rule text-sm">
-                    <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
-                        <tr>
-                            <th class="px-4 py-2 font-semibold">{{ ucfirst($overview->one) }}</th>
-                            <th class="px-4 py-2 font-semibold">{{ __('Report for :month', ['month' => period_text($period)]) }}</th>
-                            @if ($compliance)
-                                <th class="px-4 py-2 font-semibold">{{ __('Your rules') }}</th>
-                            @endif
-                            <th class="px-4 py-2 font-semibold">{{ __('To look into') }}</th>
-                            @php $healthOnly = $institutions->isNotEmpty() && $institutions->every(fn ($i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE); @endphp
-                            @if ($healthOnly)
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Outpatient visits') }}</th>
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Owed by insurers') }}</th>
-                            @elseif (auth()->user()->can('finance.view'))
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Fees collected so far') }}</th>
-                                <th class="px-4 py-2 text-right font-semibold">{{ __('Fees owed') }}</th>
-                            @endif
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-rule bg-surface">
-                        @foreach ($overview->rows as $row)
-                            <tr>
-                                <td class="px-4 py-2.5">
-                                    <a href="{{ route('body.institutions.show', ['institution' => $row->institution, 'period' => $period]) }}"
-                                       class="font-medium text-ink underline-offset-2 hover:underline">{{ $row->institution->name }}</a>
-                                </td>
-                                <td class="px-4 py-2.5 {{ $toneText[$row->report->tone] }}">
-                                    {{ $row->report->text }}
-                                    @if ($row->report->note)
-                                        <span class="block text-xs font-normal text-ink-muted">{{ $row->report->note }}</span>
-                                    @endif
-                                </td>
-                                @if ($compliance)
-                                    <td class="px-4 py-2.5 {{ $toneText[$row->rules->tone] }}">
-                                        <a href="{{ route('body.compliance.index') }}" class="underline-offset-2 hover:underline">{{ $row->rules->text }}</a>
-                                    </td>
-                                @endif
-                                <td class="px-4 py-2.5 text-ink-soft">
-                                    @if ($row->issues->count === 0)
-                                        <span class="text-ink-muted">{{ __('nothing') }}</span>
-                                    @else
-                                        <a href="{{ auth()->user()->can('finding.view') ? route('body.findings.index', ['institution' => $row->institution->uuid]) : '#look-into' }}" class="underline-offset-2 hover:underline">
-                                            {{ $row->issues->count }}
-                                            @if ($row->issues->urgent > 0)
-                                                <span class="text-xs text-amber-700">({{ __(':count needing action', ['count' => $row->issues->urgent]) }})</span>
-                                            @endif
-                                        </a>
-                                    @endif
-                                </td>
-                                @if ($healthOnly)
-                                    @php $hm = \App\Support\HealthPosition::fromReport($position['reports']->get($row->institution->id)); $hi = $hm?->insuranceTotals(); @endphp
-                                    <td class="px-4 py-2.5 text-right tabular-nums">{!! $hm?->activity ? e(count_text($hm->outpatients())) : '<span class="text-xs italic text-ink-muted">'.e(__('not sent')).'</span>' !!}</td>
-                                    <td class="px-4 py-2.5 text-right tabular-nums">{!! $hi ? e(money_text($hi['outstanding']->value())) : '<span class="text-xs italic text-ink-muted">'.e(__('not sent')).'</span>' !!}</td>
-                                @elseif (auth()->user()->can('finance.view'))
-                                    <td class="px-4 py-2.5 text-right"><x-figure :figure="$row->collected" /></td>
-                                    <td class="px-4 py-2.5 text-right"><x-figure :figure="$row->owed" /></td>
-                                @endif
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+            Among forty rows in the order of the alphabet, the seven that sent
+            nothing are easily passed over. A long list folds what needs nothing.
+        --}}
+        <section id="schools" class="mb-8 scroll-mt-4">
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $overview->oneSchool ? __('Your :one', ['one' => $overview->one]) : __('Your :many', ['many' => $overview->many]) }}</h2>
+
+            @if (! $fold)
+                @include('body.partials.overview-schools', ['rows' => $overview->attention->concat($overview->others)])
+            @else
+                @if ($overview->attention->isNotEmpty())
+                    <p class="mb-2 text-sm text-ink">{{ trans_choice('{1}1 :one needs your attention: its report is late, it breaks a rule or a question needs action.|[2,*]:count :many need your attention: a report is late, a rule is broken or a question needs action.', $overview->attention->count(), ['count' => $overview->attention->count(), 'one' => $overview->one, 'many' => $overview->many]) }}</p>
+                    @include('body.partials.overview-schools', ['rows' => $overview->attention])
+                @endif
+                @if ($overview->others->isNotEmpty())
+                    <details class="mt-3 rounded border border-rule bg-surface" data-open-on-paper>
+                        <summary class="cursor-pointer px-4 py-3 text-sm font-medium text-ink">
+                            {{ trans_choice('{1}1 :one with nothing to do|[2,*]:count :many with nothing to do', $overview->others->count(), ['count' => $overview->others->count(), 'one' => $overview->one, 'many' => $overview->many]) }}
+                            <span class="block text-xs font-normal text-ink-muted sm:inline">{{ $compliance ? __('No report is late, no rule is broken and no question needs action.') : __('No report is late and no question needs action.') }}
+                                @php $unchecked = $overview->others->filter(fn ($row) => ($row->rules?->unknown ?? 0) > 0)->count(); @endphp
+                                @if ($unchecked > 0){{ trans_choice('{1}At 1 of them a rule cannot be checked yet.|[2,*]At :count of them a rule cannot be checked yet.', $unchecked, ['count' => $unchecked]) }}@endif
+                            </span>
+                        </summary>
+                        @include('body.partials.overview-schools', ['rows' => $overview->others])
+                    </details>
+                @endif
+            @endif
             <p class="mt-2 text-xs text-ink-muted">
-                {{ __('Amounts are in :currency. Fees are running totals up to the end of the month chosen above. Rules and things to look into are as they stand today.', ['currency' => config('platform.currency')]) }}
+                @can('finance.view'){{ __('Amounts are in :currency. Fees are running totals up to the end of the month chosen above.', ['currency' => config('platform.currency')]) }}@endcan
+                {{ __('Rules and things to look into are as they stand today.') }}
             </p>
         </section>
     @endif
 
-    {{-- 4. WHAT TO ASK ABOUT, MOST SERIOUS FIRST. --}}
+    {{-- 4. WHAT TO ASK ABOUT, ONE LINE A KIND, MOST SERIOUS FIRST. --}}
+    @php $mayList = auth()->user()->can('finding.view'); $lines = $mayList ? $overview->questions->take(6) : $overview->questions; @endphp
     <section id="look-into" class="mb-8 scroll-mt-4">
         <div class="mb-3 flex items-center justify-between">
             <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('To look into') }}</h2>
             @can('finding.view')
-                <a href="{{ route('body.findings.index') }}" class="text-sm text-ink-muted hover:underline">{{ __('See all') }}</a>
+                <a href="{{ route('body.findings.index', $filter->query()) }}" class="text-sm text-ink-muted hover:underline">{{ __('See all') }}</a>
             @endcan
         </div>
 
+        @if ($overview->hidden > 0)
+            @include('body.partials.finding-hidden', ['hidden' => $overview->hidden])
+        @endif
+
         @if ($findingGroups->isEmpty())
-            <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">{{ __('Nothing at the moment.') }}</p>
+            <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">{{ $overview->hidden > 0 ? __('Nothing else is open.') : __('Nothing at the moment.') }}</p>
         @else
             <p class="mb-3 text-sm text-ink-muted">{{ __('The system noticed these and cannot explain them. They are questions to ask, not proof of anything. Click one to read it.') }}</p>
             <div class="space-y-2">
-                @foreach ($findingGroups as $group)
-                    @include('body.partials.finding-compact', ['group' => $group])
+                @foreach ($lines as $line)
+                    @if ($line->groups->count() === 1)
+                        @include('body.partials.finding-compact', ['group' => $line->groups->first()])
+                    @else
+                        @include('body.partials.finding-kind', ['line' => $line])
+                    @endif
                 @endforeach
             </div>
+            @if ($overview->questions->count() > $lines->count())
+                <p class="mt-3 text-sm"><a href="{{ route('body.findings.index', $filter->query()) }}" class="text-ink underline underline-offset-2 hover:text-ink-soft">{{ trans_choice('{1}1 more kind of question|[2,*]:count more kinds of question', $overview->questions->count() - $lines->count(), ['count' => $overview->questions->count() - $lines->count()]) }}</a></p>
+            @endif
         @endif
     </section>
 
@@ -259,20 +266,32 @@
     {{--
         5. THE MONEY, SCHOOL BY SCHOOL.
 
-        A total is only given when every school sent that figure. A total of the
-        schools that happened to send it reads as the whole body's position when it
-        is not, so otherwise the cell says how many sent it (brief section 7.4).
+        A total of the schools that happened to send a figure reads as the whole
+        body's position when it is not, so each total says how many schools it
+        covers right beside the amount (brief section 7.4). With forty schools one
+        is nearly always missing: leaving the total out meant never having it.
     --}}
     <section id="money" class="mb-8 scroll-mt-4">
         <div class="mb-3 flex items-center justify-between">
             <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Money for :month', ['month' => period_text($period)]) }}</h2>
             @can('consolidation.view')
-                <a href="{{ route('body.consolidation', ['period' => $period]) }}" class="text-sm text-ink-muted hover:underline">{{ __('All :many together', institution_words()) }}</a>
+                <a href="{{ route('body.consolidation', ['period' => $period] + $filter->query()) }}" class="text-sm text-ink-muted hover:underline">{{ __('All :many together', institution_words()) }}</a>
             @endcan
         </div>
 
+        @if ($fold)
+            @include('body.partials.overview-totals', ['items' => [
+                __('Income') => $total($position['income']), __('Spending') => $total($position['expenditure']),
+                __('Income less spending') => $total($position['surplus']), __('Cash at month end') => $total($position['cash_closing']),
+            ]])
+            @php $unbalanced = collect($position['rows'])->filter(fn ($row) => $row->balanced === false); @endphp
+            @if ($unbalanced->isNotEmpty())
+                <p class="mt-2 text-sm font-medium text-rose-700">{{ __('The books do not add up at :names.', ['names' => $unbalanced->map(fn ($row) => $row->institution->name)->implode(', ')]) }}</p>
+            @endif
+            @include('body.partials.overview-fold')
+        @endif
         <div class="overflow-x-auto rounded border border-rule">
-            <table class="min-w-full divide-y divide-rule text-sm">
+            <table class="stack min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
                         <th class="px-4 py-2 font-semibold">{{ ucfirst($overview->one) }}</th>
@@ -290,11 +309,11 @@
                                 <a href="{{ route('body.institutions.show', ['institution' => $row->institution, 'period' => $period]) }}"
                                    class="font-medium text-ink underline-offset-2 hover:underline">{{ $row->institution->name }}</a>
                             </td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->income" /></td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->expenditure" /></td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->surplus" /></td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->cash_closing" /></td>
-                            <td class="px-4 py-2">
+                            <td data-label="{{ __('Income') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->income" /></td>
+                            <td data-label="{{ __('Spending') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->expenditure" /></td>
+                            <td data-label="{{ __('Income less spending') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->surplus" /></td>
+                            <td data-label="{{ __('Cash at month end') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->cash_closing" /></td>
+                            <td data-label="{{ __('Books add up') }}" class="px-4 py-2">
                                 @if ($row->balanced === null)
                                     <span class="text-xs text-ink-muted">—</span>
                                 @elseif ($row->balanced)
@@ -312,8 +331,9 @@
                     <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
                         <tr>
                             <td class="px-4 py-2 text-ink">{{ __('All :many', ['many' => $overview->many]) }}</td>
-                            @foreach (['income', 'expenditure', 'surplus', 'cash_closing'] as $key)
-                                <td class="px-4 py-2 text-right tabular-nums {{ $position[$key]->isComplete() ? 'text-ink' : 'text-xs font-normal text-ink-muted' }}">{{ $total($position[$key]) }}</td>
+                            @foreach (['income' => __('Income'), 'expenditure' => __('Spending'), 'surplus' => __('Income less spending'), 'cash_closing' => __('Cash at month end')] as $key => $label)
+                                @php $sum = $total($position[$key]); @endphp
+                                <td data-label="{{ $label }}" class="px-4 py-2 text-right tabular-nums {{ $sum->has ? 'text-ink' : 'text-xs font-normal text-ink-muted' }}"><span class="block">{{ $sum->text }}@if ($sum->cover)<span class="block text-xs font-normal text-amber-800">{{ $sum->cover }}</span>@endif</span></td>
                             @endforeach
                             <td></td>
                         </tr>
@@ -321,14 +341,31 @@
                 @endif
             </table>
         </div>
+        @if ($fold) </details> @endif
     </section>
 
     {{-- 6. FEES, SCHOOL BY SCHOOL. Only for schools: a hospital has no school fees. --}}
     @if ($institutions->contains(fn ($i) => \App\Support\InstitutionType::isSchool($i->type)))
     <section id="fees" class="mb-8 scroll-mt-4">
         @php
-            $yearRows = collect($collections['rows'])->where('basis', 'year');
-            $runningRows = collect($collections['rows'])->filter(fn ($row) => $row->basis === 'running' && $row->expected->state() !== \App\Support\Figure::NOT_APPLICABLE);
+            $feeRows = collect($collections['rows'])->filter(fn ($row) => \App\Support\InstitutionType::isSchool($row->institution->type));
+            $yearRows = $feeRows->where('basis', 'year');
+            $runningRows = $feeRows->filter(fn ($row) => $row->basis === 'running' && $row->expected->state() !== \App\Support\Figure::NOT_APPLICABLE);
+            // Over the schools listed here, and only those: a shop in the same body has no fees to be missing.
+            $sumFees = fn (string $key) => \App\Support\Figure::sum($feeRows->mapWithKeys(fn ($row) => [$row->institution->id => $row->{$key}])->all());
+            $feeTotals = [__('Expected') => $total($sumFees('expected')), __('Collected') => $total($sumFees('collected')), __('Still owed') => $total($sumFees('receivables'))];
+            // The overall share only over the schools that sent both what they expect and what they collected.
+            $bothSent = $feeRows->filter(fn ($row) => $row->expected->hasValue() && $row->collected->hasValue());
+            $expectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->expected->money())->values()->all());
+            $collectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->collected->money())->values()->all());
+            $shareKnown = $bothSent->isNotEmpty() && ! $expectedOfBoth->isZero();
+            $feeTotals[__('Share collected')] = (object) [
+                'text' => $shareKnown ? round((float) $collectedOfBoth->value() / (float) $expectedOfBoth->value() * 100).'%' : __('not known'),
+                'has' => $shareKnown,
+                'cover' => $shareKnown && $bothSent->count() < $feeRows->count()
+                    ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feeRows->count(), 'many' => $overview->many]) : null,
+            ];
+            $isLow = fn ($row) => $row->collection_rate !== null && (float) $row->collection_rate < 0.5;
         @endphp
         <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Fees for the school year, as at the end of :month', ['month' => period_text($period)]) }}</h2>
         <p class="mb-3 text-xs text-ink-muted">
@@ -338,8 +375,20 @@
             @endif
         </p>
 
+        @if ($fold)
+            @include('body.partials.overview-totals', ['items' => $feeTotals])
+            @if ($runningRows->isNotEmpty() && $yearRows->isNotEmpty())
+                <p class="mt-1 text-xs text-ink-muted">{{ __('The totals add the figures for the year to those marked * in the list.') }}</p>
+            @endif
+            @php $low = $feeRows->filter($isLow)->sortBy(fn ($row) => (float) $row->collection_rate); @endphp
+            @if ($low->isNotEmpty())
+                <p class="mt-2 text-sm text-ink-soft"><span class="font-medium text-amber-800">{{ trans_choice('{1}Less than half collected at 1 :one:|[2,*]Less than half collected at :count :many:', $low->count(), ['count' => $low->count(), 'one' => $overview->one, 'many' => $overview->many]) }}</span>
+                    {{ $low->take(5)->map(fn ($row) => $row->institution->name.' ('.round((float) $row->collection_rate * 100).'%)')->implode(', ') }}{{ $low->count() > 5 ? ' '.__('and :count more', ['count' => $low->count() - 5]) : '' }}.</p>
+            @endif
+            @include('body.partials.overview-fold')
+        @endif
         <div class="overflow-x-auto rounded border border-rule">
-            <table class="min-w-full divide-y divide-rule text-sm">
+            <table class="stack min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
                         <th class="px-4 py-2 font-semibold">{{ ucfirst($overview->one) }}</th>
@@ -350,7 +399,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-rule bg-surface">
-                    @foreach (collect($collections['rows'])->filter(fn ($row) => \App\Support\InstitutionType::isSchool($row->institution->type)) as $row)
+                    @foreach ($feeRows as $row)
                         <tr>
                             <td class="px-4 py-2">
                                 <a href="{{ route('body.institutions.monthly', ['institution' => $row->institution, 'period' => $period]) }}#fees" class="font-medium text-ink underline-offset-2 hover:underline">{{ $row->institution->name }}</a>
@@ -360,10 +409,10 @@
                                     <span class="text-ink-muted" title="{{ __('Since it started using its system; owed from its books.') }}">*</span>
                                 @endif
                             </td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->expected" /></td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->collected" /></td>
-                            <td class="px-4 py-2 text-right"><x-figure :figure="$row->receivables" /></td>
-                            <td class="px-4 py-2 text-right tabular-nums {{ $row->collection_rate !== null && (float) $row->collection_rate < 0.5 ? 'font-medium text-amber-800' : 'text-ink-soft' }}">
+                            <td data-label="{{ __('Expected') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->expected" /></td>
+                            <td data-label="{{ __('Collected') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->collected" /></td>
+                            <td data-label="{{ __('Still owed') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->receivables" /></td>
+                            <td data-label="{{ __('Share collected') }}" class="px-4 py-2 text-right tabular-nums {{ $isLow($row) ? 'font-medium text-amber-800' : 'text-ink-soft' }}">
                                 {{ $row->collection_rate !== null ? round((float) $row->collection_rate * 100).'%' : '—' }}
                             </td>
                         </tr>
@@ -378,20 +427,15 @@
                                     <span class="block text-xs font-normal text-ink-muted">{{ __('Adds the year\'s figures to those marked *') }}</span>
                                 @endif
                             </td>
-                            @foreach ([$collections['expected'], $collections['collected'], $collections['receivables']] as $aggregate)
-                                <td class="px-4 py-2 text-right tabular-nums {{ $aggregate->isComplete() ? 'text-ink' : 'text-xs font-normal text-ink-muted' }}">{{ $total($aggregate) }}</td>
+                            @foreach ($feeTotals as $label => $sum)
+                                <td data-label="{{ $label }}" class="px-4 py-2 text-right tabular-nums {{ $sum->has ? 'text-ink' : 'text-xs font-normal text-ink-muted' }}"><span class="block">{{ $sum->text }}@if ($sum->cover)<span class="block text-xs font-normal text-amber-800">{{ $sum->cover }}</span>@endif</span></td>
                             @endforeach
-                            @php
-                                $allExpected = $collections['expected'];
-                                $allShare = $allExpected->isComplete() && $collections['collected']->isComplete() && (float) $allExpected->total()->value() > 0
-                                    ? round((float) $collections['collected']->total()->value() / (float) $allExpected->total()->value() * 100) : null;
-                            @endphp
-                            <td class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ $allShare !== null ? $allShare.'%' : '' }}</td>
                         </tr>
                     </tfoot>
                 @endif
             </table>
         </div>
+        @if ($fold) </details> @endif
     </section>
     @endif
 
@@ -401,12 +445,26 @@
             <div class="mb-3 flex items-center justify-between">
                 <h2 class="text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Budgets up to the end of :month', ['month' => period_text($period)]) }}</h2>
                 @can('consolidation.view')
-                    <a href="{{ route('body.budgets.compare', ['period' => $period]) }}" class="text-sm text-ink-muted hover:underline">{{ __('Budgets compared') }}</a>
+                    <a href="{{ route('body.budgets.compare', ['period' => $period] + $filter->query()) }}" class="text-sm text-ink-muted hover:underline">{{ __('Budgets compared') }}</a>
                 @endcan
             </div>
 
+            @php $isAhead = fn ($sheet) => $sheet !== null && $sheet->spentShare() !== null && $sheet->spentShare() > $sheet->yearGoneShare() + 10; @endphp
+            @if ($fold)
+                @php $ahead = $institutions->filter(fn ($i) => $isAhead($budgetSheets->get($i->id))); @endphp
+                <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink">
+                    {{ __(':count of :total :many sent a budget sheet for this month.', ['count' => $budgetSheets->count(), 'total' => $institutions->count(), 'many' => $overview->many]) }}
+                    @if ($ahead->isEmpty())
+                        {{ __('None of them is spending well ahead of its year.') }}
+                    @else
+                        <span class="font-medium text-rose-700">{{ trans_choice('{1}1 is spending well ahead of its year:|[2,*]:count are spending well ahead of their year:', $ahead->count(), ['count' => $ahead->count()]) }}</span>
+                        {{ $ahead->take(5)->map(fn ($i) => $i->name)->implode(', ') }}{{ $ahead->count() > 5 ? ' '.__('and :count more', ['count' => $ahead->count() - 5]) : '' }}.
+                    @endif
+                </p>
+                @include('body.partials.overview-fold')
+            @endif
             <div class="overflow-x-auto rounded border border-rule">
-                <table class="min-w-full divide-y divide-rule text-sm">
+                <table class="stack min-w-full divide-y divide-rule text-sm">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
                             <th class="px-4 py-2 font-semibold">{{ ucfirst($overview->one) }}</th>
@@ -424,12 +482,12 @@
                                     <a href="{{ route('body.institutions.budget', ['institution' => $institution, 'period' => $period]) }}" class="font-medium text-ink underline-offset-2 hover:underline">{{ $institution->name }}</a>
                                 </td>
                                 @if ($sheet)
-                                    <td class="px-4 py-2 text-ink-soft">{{ $sheet->budget_title }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ $sheet->yearGoneShare() }}%</td>
-                                    <td class="px-4 py-2 text-right tabular-nums {{ $sheet->spentShare() !== null && $sheet->spentShare() > $sheet->yearGoneShare() + 10 ? 'font-medium text-rose-700' : '' }}">
+                                    <td data-label="{{ __('Budget year') }}" class="px-4 py-2 text-ink-soft">{{ $sheet->budget_title }}</td>
+                                    <td data-label="{{ __('Year gone') }}" class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ $sheet->yearGoneShare() }}%</td>
+                                    <td data-label="{{ __('Budget used') }}" class="px-4 py-2 text-right tabular-nums {{ $isAhead($sheet) ? 'font-medium text-rose-700' : '' }}">
                                         {{ $sheet->spentShare() !== null ? $sheet->spentShare().'%' : __('nothing budgeted') }}
                                     </td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ $sheet->receivedShare() !== null ? $sheet->receivedShare().'%' : __('nothing budgeted') }}</td>
+                                    <td data-label="{{ __('Budgeted income received') }}" class="px-4 py-2 text-right tabular-nums">{{ $sheet->receivedShare() !== null ? $sheet->receivedShare().'%' : __('nothing budgeted') }}</td>
                                 @else
                                     <td colspan="4" class="px-4 py-2 text-right text-sm italic text-ink-muted">{{ __('no budget sheet for this month') }}</td>
                                 @endif
@@ -438,6 +496,7 @@
                     </tbody>
                 </table>
             </div>
+            @if ($fold) </details> @endif
             <p class="mt-2 text-xs text-ink-muted">{{ __('Spending well ahead of the year is shown in red. "Nothing budgeted" means the :one has a budget sheet with no amounts allocated.', institution_words()) }}</p>
         </section>
     @elseif ($institutions->isNotEmpty())
@@ -447,3 +506,15 @@
     @endcan
 
 @endsection
+
+@push('scripts')
+    {{-- On paper everything folded is open: a printed page has nothing to click. --}}
+    <script>
+        window.addEventListener('beforeprint', function () {
+            document.querySelectorAll('details[data-open-on-paper]:not([open])').forEach(function (d) { d.open = true; d.dataset.wasShut = '1'; });
+        });
+        window.addEventListener('afterprint', function () {
+            document.querySelectorAll('details[data-was-shut]').forEach(function (d) { d.open = false; delete d.dataset.wasShut; });
+        });
+    </script>
+@endpush

@@ -11,6 +11,9 @@ use App\Models\RegulationMapping;
 use App\Models\RegulationWaiver;
 use App\Models\User;
 use App\Services\ComplianceService;
+use App\Support\InstitutionFilter;
+use App\Support\InstitutionType;
+use App\Support\Sector;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -27,26 +30,57 @@ class ComplianceController extends Controller
     {
     }
 
-    public function index()
+    public function index(Request $request)
     {
+        $user = $request->user();
         $institutions = Institution::query()->with('body')->where('is_active', true)->orderBy('name')->get();
+        $filter = InstitutionFilter::from($request, $institutions);
+        $institutions = $filter->apply($institutions);
+        $board = $this->compliance->board($institutions);
 
-        return view('body.compliance.index', $this->compliance->board($institutions) + [
-            'cases' => $this->compliance->openCases($institutions),
+        // A rule for a type of school that is not in the list would be a column
+        // of "does not apply": it is named under the table instead.
+        [$shown, $elsewhere] = $board['regulations']->partition(
+            fn (Regulation $rule) => collect($board['rows'])->contains(fn ($row) => $row->cells[$rule->id] !== null)
+        );
+
+        return view('body.compliance.index', [
+            'filter' => $filter,
+            'regulations' => $shown->values(),
+            // Never a rule for schools named to somebody reading about hospitals, nor the other way round.
+            'elsewhere' => $user->institution_id !== null ? collect() : $elsewhere
+                ->filter(fn (Regulation $rule) => $rule->applies_to === null || InstitutionType::isSchool($rule->applies_to) !== Sector::isHealth())->values(),
+            'notChecked' => $board['notChecked'],
+            'totals' => $board['totals'],
+            // Whoever breaks a rule first, then whoever cannot be checked; by name within each.
+            'rows' => collect($board['rows'])->sortBy(fn ($row) => match (true) {
+                collect($row->cells)->contains(fn ($cell) => $cell?->state === ComplianceService::BREACH) => 0,
+                collect($row->cells)->contains(fn ($cell) => $cell?->state === ComplianceService::UNKNOWN) => 1,
+                default => 2,
+            })->values(),
+            'oneSchool' => $user->institution_id !== null,
+            'onlyHisOwn' => $this->onlyHisOwn($user),
+            'cases' => $this->compliance->openCases($institutions)
+                ->when($this->onlyHisOwn($user), fn ($cases) => $cases->where('assigned_to', $user->id)->values()),
         ]);
     }
 
-    public function show(int $regulation, Institution $institution)
+    public function show(Request $request, int $regulation, Institution $institution)
     {
         $rule = $this->rule($regulation, $institution);
+        $user = $request->user();
 
         return view('body.compliance.show', [
             'regulation' => $rule,
             'institution' => $institution,
             'result' => $this->compliance->check($rule, $institution),
             'cases' => ComplianceCase::query()->where('regulation_id', $rule->id)->where('institution_id', $institution->id)
-                ->with('assignee', 'opener')->latest('id')->get(),
-            'people' => User::query()->accessible()->where('is_active', true)->orderBy('name')->get(),
+                // The notes are written by the body's people for each other. The
+                // school's own person reads the ones he was given.
+                ->when($this->onlyHisOwn($user), fn ($q) => $q->where('assigned_to', $user->id))
+                ->with('assignee', 'opener', 'closer')->latest('id')->get(),
+            'onlyHisOwn' => $this->onlyHisOwn($user),
+            'people' => $user->can('compliance.follow_up') ? $this->compliance->peopleFor($institution) : collect(),
         ]);
     }
 
@@ -63,7 +97,10 @@ class ComplianceController extends Controller
             'mappings.*.level' => ['required', 'string', 'max:191'],
             'mappings.*.category' => ['required', 'string', 'max:191'],
             'mappings.*.target' => ['nullable', Rule::in(array_merge($itemIds, ['ignore', '']))],
-        ]);
+            // One click for many: what is left unmatched, in one class or in all of them, is outside the rule.
+            'outside' => ['nullable', Rule::in(['class', 'all'])],
+            'outside_class' => ['nullable', 'required_if:outside,class', 'string', 'max:191'],
+        ], [], ['outside_class' => __('class')]);
 
         foreach ($data['mappings'] as $row) {
             $target = $row['target'] ?? '';
@@ -86,7 +123,39 @@ class ComplianceController extends Controller
             ]);
         }
 
-        return back()->with('success', __('Saved. The comparison has been updated.'));
+        if (empty($data['outside'])) {
+            return back()->with('success', __('Saved. The comparison has been updated.'));
+        }
+
+        $count = $this->leaveOutside($rule, $institution, $data['outside'] === 'class' ? $data['outside_class'] : null);
+
+        return back()->with('success', trans_choice('{0}Saved. No fee was left unmatched there.|{1}Saved. 1 fee is now outside this rule and is not checked. To undo it, choose "match by name" beside it and save.|[2,*]Saved. :count fees are now outside this rule and are not checked. To undo one, choose "match by name" beside it and save.', $count, ['count' => $count]));
+    }
+
+    /**
+     * Put every fee still unmatched outside the rule: those of one class, or all
+     * of them. Read again after the choices above were saved, so a fee somebody
+     * has just matched stays matched.
+     *
+     * @return int how many
+     */
+    private function leaveOutside(Regulation $rule, Institution $institution, ?string $class): int
+    {
+        $left = $this->compliance->check($rule, $institution)->lines
+            ->where('state', 'unmatched')
+            ->when($class !== null, fn ($lines) => $lines->where('level', $class))
+            ->unique(fn ($line) => $line->level.'|'.$line->category);
+
+        foreach ($left as $line) {
+            RegulationMapping::updateOrCreate([
+                'regulation_id' => $rule->id,
+                'institution_id' => $institution->id,
+                'school_level' => $line->level,
+                'school_category' => $line->category,
+            ], ['regulation_fee_item_id' => null, 'ignored' => true]);
+        }
+
+        return $left->count();
     }
 
     public function waive(Request $request, int $regulation, Institution $institution)
@@ -149,7 +218,9 @@ class ComplianceController extends Controller
             'due_on' => ['nullable', 'date', 'after_or_equal:today'],
         ], [], ['note' => __('what needs doing'), 'due_on' => __('due date')]);
 
-        ComplianceCase::create($this->withAssignee($data) + [
+        $this->assignee($data['assigned_to'] ?? null, $institution);
+
+        ComplianceCase::create($data + [
             'regulation_id' => $rule->id,
             'institution_id' => $institution->id,
             'status' => ComplianceCase::OPEN,
@@ -159,11 +230,41 @@ class ComplianceController extends Controller
         return back()->with('success', __('Follow-up opened.'));
     }
 
+    /**
+     * Give an open follow-up to somebody else, or change its date.
+     */
+    public function changeCase(Request $request, int $regulation, Institution $institution, ComplianceCase $case)
+    {
+        $this->openCaseOf($case, $this->rule($regulation, $institution), $institution);
+
+        // In a bag of its own: the form to open a new follow-up is on the same page, with the same fields.
+        $data = $request->validateWithBag('change', [
+            'assigned_to' => ['nullable', 'integer'],
+            // A date already past may stay as it is when only the person changes.
+            'due_on' => array_merge(['nullable', 'date'], $request->input('due_on') === $case->due_on?->format('Y-m-d') ? [] : ['after_or_equal:today']),
+            'why' => ['nullable', 'string', 'max:500'],
+        ], [], ['due_on' => __('due date'), 'why' => __('reason')]);
+
+        $to = (int) ($data['assigned_to'] ?? 0) === (int) $case->assigned_to
+            ? $case->assignee
+            : $this->assignee($data['assigned_to'] ?? null, $institution);
+
+        $changed = $case->change($to, isset($data['due_on']) ? \Illuminate\Support\Carbon::parse($data['due_on']) : null, $request->user(), $data['why'] ?? null);
+
+        return back()->with($changed ? 'success' : 'warning', $changed
+            ? __('Saved. The follow-up is with :name.', ['name' => $to?->name ?? __('nobody yet')])
+            : __('Nothing was different, so nothing was changed.'));
+    }
+
+    /**
+     * Say how it ended. Whoever records follow-ups may, and so may the person
+     * this one was given to: it is his work, and only he knows how it went.
+     */
     public function closeCase(Request $request, int $regulation, Institution $institution, ComplianceCase $case)
     {
-        $rule = $this->rule($regulation, $institution);
+        $this->openCaseOf($case, $this->rule($regulation, $institution), $institution);
 
-        abort_unless($case->regulation_id === $rule->id && $case->institution_id === $institution->id, 404);
+        abort_unless($request->user()->can('compliance.follow_up') || $case->assigned_to === $request->user()->id, 403);
 
         $data = $request->validate([
             'outcome' => ['required', 'string', 'min:5', 'max:2000'],
@@ -179,18 +280,32 @@ class ComplianceController extends Controller
     }
 
     /**
-     * Only somebody within reach can be given the work.
-     *
-     * @param  array<string, mixed>  $data
-     * @return array<string, mixed>
+     * Only somebody who can open this institution's compliance page can be given the work.
      */
-    private function withAssignee(array $data): array
+    private function assignee(mixed $id, Institution $institution): ?User
     {
-        if (! empty($data['assigned_to']) && ! User::query()->accessible()->whereKey($data['assigned_to'])->exists()) {
-            abort(422, 'That person is not in this body.');
+        if (empty($id)) {
+            return null;
         }
 
-        return $data;
+        return $this->compliance->peopleFor($institution)->firstWhere('id', (int) $id)
+            ?? abort(422, __('That person cannot open this page, so the follow-up would not reach them.'));
+    }
+
+    private function openCaseOf(ComplianceCase $case, Regulation $rule, Institution $institution): void
+    {
+        abort_unless($case->regulation_id === $rule->id && $case->institution_id === $institution->id, 404);
+
+        // Closed meanwhile, by a colleague or by a second click: say so on the page, not on an error page.
+        if ($case->status !== ComplianceCase::OPEN) {
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(back()->with('warning', __('This follow-up is already closed.')));
+        }
+    }
+
+    /** One institution's own person, who reads only the follow-ups he was given. */
+    private function onlyHisOwn(User $user): bool
+    {
+        return $user->institution_id !== null && ! $user->can('compliance.follow_up');
     }
 
     private function rule(int $regulation, Institution $institution): Regulation

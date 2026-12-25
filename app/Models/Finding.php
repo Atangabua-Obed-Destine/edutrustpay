@@ -40,11 +40,15 @@ class Finding extends Model
             ->groupBy(fn (self $f) => $f->institution_id.'|'.$f->rule)
             ->map(function ($group) use ($rank) {
                 $ordered = $group->sortByDesc('period')->values();
+                $open = $ordered->filter(fn (self $f) => $f->isOpen());
 
                 return (object) [
                     'latest' => $ordered->first(),
                     'findings' => $ordered,
                     'severity' => $ordered->sortBy(fn (self $f) => $rank[$f->severity] ?? 9)->first()->severity,
+                    // Asked about, all of it: one month nobody has raised yet keeps the question new.
+                    'waiting' => $open->isNotEmpty() && $open->every(fn (self $f) => $f->isWaiting()),
+                    'overdue' => $open->contains(fn (self $f) => $f->isReplyOverdue()),
                 ];
             })
             ->sortBy(fn ($g) => ($rank[$g->severity] ?? 9).'|'.$g->latest->institution?->name)
@@ -104,8 +108,12 @@ class Finding extends Model
         'body_id', 'institution_id', 'period', 'period_report_id',
         'rule', 'severity', 'title', 'explanation', 'figures', 'status',
         'resolved_by', 'resolved_at', 'resolution_note',
+        'awaiting_reply', 'asked_who', 'asked_note', 'asked_at', 'asked_by', 'reply_by',
         'first_detected_at', 'last_seen_at', 'occurrences',
     ];
+
+    /** A question just raised has not been put to anybody. */
+    protected $attributes = ['awaiting_reply' => false];
 
     protected function casts(): array
     {
@@ -114,6 +122,9 @@ class Finding extends Model
             // Answers given before a later version changed the figures (FindingEngine::askAgain).
             'earlier_answers' => 'array',
             'resolved_at' => 'datetime',
+            'awaiting_reply' => 'boolean',
+            'asked_at' => 'datetime',
+            'reply_by' => 'date',
             'first_detected_at' => 'datetime',
             'last_seen_at' => 'datetime',
             'occurrences' => 'integer',
@@ -135,6 +146,12 @@ class Finding extends Model
         return $this->belongsTo(User::class, 'resolved_by');
     }
 
+    /** Who recorded that the school was asked. */
+    public function asker()
+    {
+        return $this->belongsTo(User::class, 'asked_by');
+    }
+
     // ---------------------------------------------------------------
     // Scopes
     // ---------------------------------------------------------------
@@ -147,6 +164,26 @@ class Finding extends Model
     public function scopeUnresolved(Builder $query): Builder
     {
         return $query->whereIn('status', [self::OPEN]);
+    }
+
+    /** Asked about, and waiting for the reply. Still open: nothing is explained yet. */
+    public function scopeWaiting(Builder $query): Builder
+    {
+        return $query->where('status', self::OPEN)->where('awaiting_reply', true);
+    }
+
+    /** Waiting, and the day the reply was expected has passed. */
+    public function scopeReplyOverdue(Builder $query): Builder
+    {
+        return $this->scopeWaiting($query)->whereDate('reply_by', '<', today());
+    }
+
+    /**
+     * The same question about the same institution, in its other months.
+     */
+    public function scopeSameQuestion(Builder $query, self $finding): Builder
+    {
+        return $query->where('institution_id', $finding->institution_id)->where('rule', $finding->rule)->whereKeyNot($finding->getKey());
     }
 
     /**
@@ -186,6 +223,60 @@ class Finding extends Model
     public function isOpen(): bool
     {
         return $this->status === self::OPEN;
+    }
+
+    /** Somebody at the school was asked, and the reply has not been recorded. */
+    public function isWaiting(): bool
+    {
+        return $this->isOpen() && (bool) $this->awaiting_reply;
+    }
+
+    public function isReplyOverdue(): bool
+    {
+        return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(today());
+    }
+
+    /** "Asked on 3 December 2026: Sr Agnes. Reply expected by 10 December 2026", or null if nobody was. */
+    public function askedLine(): ?string
+    {
+        if (! $this->asked_at) {
+            return null;
+        }
+
+        return __('Asked on :date: :who. Reply expected by :by', [
+            'who' => $this->asked_who,
+            'date' => local_time($this->asked_at, 'j F Y'),
+            'by' => $this->reply_by?->translatedFormat('j F Y') ?? __('no set day'),
+        ]);
+    }
+
+    /**
+     * The kind of question, in words that hold for any school and any month,
+     * for a line that covers several: "Fees taken mostly in cash: 26 schools".
+     * A kind with no words here yet is called by this question's own title.
+     */
+    public function kindLabel(): string
+    {
+        return match ($this->rule) {
+            'not_reporting' => __('No report for a long time'),
+            'final_restated' => __('A past month was changed after it was sent'),
+            'unbalanced_ledger' => __('The books do not balance'),
+            'backdated_entries' => __('Entries added after the month ended'),
+            'unposted_backlog' => __('Entries waiting to be posted to the books'),
+            'collection_gap' => __('Fewer fees collected than expected'),
+            'cash_share_high' => __('Fees taken mostly in cash'),
+            'opening_cash_gap' => __('Cash does not carry over from one month to the next'),
+            'notifiable_disease' => __('A notifiable disease'),
+            'maternal_death' => __('A maternal death'),
+            'cash_shortfall' => __('Cash short at the till'),
+            'essential_stockout' => __('Essential drugs out of stock'),
+            'expired_stock' => __('Expired stock written off'),
+            'insurer_arrears' => __('Insurers owe money for over 90 days'),
+            'voided_receipts' => __('Receipts voided'),
+            'caesarean_rate' => __('Many deliveries by caesarean'),
+            'after_hours_files' => __('Patient files opened after hours'),
+            default => (string) $this->title,
+        };
     }
 
     /**
@@ -281,6 +372,42 @@ class Finding extends Model
     }
 
     /**
+     * Record that the school was asked, and by when a reply is expected.
+     *
+     * The question stays open. Asking again, or asking somebody else, replaces
+     * what stands here; the earlier time stays in the record of who did what.
+     */
+    public function ask(User $user, string $who, \DateTimeInterface $replyBy, ?string $note = null): void
+    {
+        $before = $this->asked_at ? [
+            'asked' => $this->asked_who,
+            'asked_at' => $this->asked_at->toDateTimeString(),
+            'reply_by' => $this->reply_by?->format('Y-m-d'),
+            'note' => $this->asked_note,
+        ] : null;
+
+        // Quietly, then logged by name below: a plain "updated" on a question
+        // reads as an answer in the record of who did what, and this is not one.
+        $this->fill([
+            'awaiting_reply' => true,
+            'asked_who' => $who,
+            'asked_note' => $note,
+            'asked_at' => now(),
+            'asked_by' => $user->id,
+            'reply_by' => $replyBy->format('Y-m-d'),
+        ])->saveQuietly();
+
+        AuditLog::log('finding.asked', static::class, $this->id, $before, [
+            'rule' => $this->rule,
+            'institution_id' => $this->institution_id,
+            'period' => $this->period,
+            'asked' => $who,
+            'reply_by' => $replyBy->format('Y-m-d'),
+            'note' => $note,
+        ]);
+    }
+
+    /**
      * Answer a finding.
      *
      * The note is required by the caller rather than optional here, because an
@@ -294,6 +421,8 @@ class Finding extends Model
             'resolved_by' => $user->id,
             'resolved_at' => now(),
             'resolution_note' => $note,
+            // Answered: nothing is awaited any more. Whom was asked, and when, stays.
+            'awaiting_reply' => false,
         ]);
 
         AuditLog::log('finding.'.$status, static::class, $this->id, null, [

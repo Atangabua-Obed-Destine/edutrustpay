@@ -171,6 +171,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
             ->name('institutions.budget.xlsx');
         Route::post('institutions/{institution}/notes', [\App\Http\Controllers\Body\InstitutionNoteController::class, 'store'])
             ->middleware('permission:institution.note')->name('institutions.notes.store');
+        // Whom to call, and nothing else of its set-up.
+        Route::put('institutions/{institution}/contact', [\App\Http\Controllers\Body\InstitutionContactController::class, 'update'])
+            ->middleware('permission:institution.contact|institution.update')->name('institutions.contact');
         // Names people (number, name, department, post), so it has its own permission.
         Route::get('institutions/{institution}/staff', [\App\Http\Controllers\Body\StaffController::class, 'show'])
             ->middleware('permission:staff.view')

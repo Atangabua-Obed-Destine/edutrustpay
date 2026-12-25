@@ -5,10 +5,13 @@ namespace App\Services;
 use App\Findings\FindingDraft;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
+use App\Models\AuditLog;
 use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\SyncEvent;
+use App\Support\EventText;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -29,9 +32,51 @@ use Illuminate\Support\Collection;
  * the same month is one finding, and its occurrence count and last_seen_at
  * advance. The same control about a DIFFERENT month is a new finding, because it
  * is a new fact about a different set of figures.
+ *
+ * An ANSWER is about the figures the person saw. The same facts seen again never
+ * reopen it. A later version of the month that really changes them does: the
+ * question is asked again with the new figures, and the earlier answer is kept
+ * beside it (findings.earlier_answers).
  */
 class FindingEngine
 {
+    /**
+     * How an answered question about a month tells that its facts changed.
+     *
+     * A closed month refiled is answered for the figures of one version, so any
+     * other result or ledger is a new fact.
+     */
+    private const FACTS = [
+        'final_restated' => ['new_surplus', 'new_ledger_hash'],
+    ];
+
+    /**
+     * Questions about how much or how many: [the figure, how many times as much
+     * it must become to be asked again]. A month still running is sent again
+     * most nights with figures a little different; asking again each time would
+     * overwrite a person's answer with noise.
+     */
+    private const ASK_AGAIN_FROM = [
+        'backdated_entries' => ['backdated_entries', 1.25],
+        'unposted_backlog' => ['unposted_count', 1.25],
+        'unbalanced_ledger' => ['difference', 1.25],
+        'collection_gap' => ['shortfall', 1.25],
+        'cash_share_high' => ['cash_share', 1.25],
+        'cash_shortfall' => ['shortfall_value', 1.25],
+        'expired_stock' => ['expired_value', 1.25],
+        'insurer_arrears' => ['over_90_days', 1.25],
+        'voided_receipts' => ['voided_value', 1.25],
+        'essential_stockout' => ['drugs_out', 1.25],
+        'after_hours_files' => ['after_hours_files', 1.25],
+        'caesarean_rate' => ['caesareans', 1.25],
+        'notifiable_disease' => ['notifiable_cases', 1.25],
+        // Every further death is a new question.
+        'maternal_death' => ['maternal_deaths', 1.0001],
+    ];
+
+    /** Which version or limit, not what the month says: a change here is no change of fact. */
+    private const NOT_A_FACT = ['previous_sequence', 'new_sequence', 'days_between', 'threshold', 'threshold_days', 'minimum_rate'];
+
     /**
      * Rules that run when a report arrives.
      *
@@ -110,7 +155,51 @@ class FindingEngine
                 }
             });
 
+        // One switched off with the question still open: it is no longer expected to send.
+        Institution::withoutBodyScope()
+            ->with('body')
+            ->where('is_active', false)
+            ->whereIn('id', Finding::withoutBodyScope()->open()->where('rule', 'not_reporting')->select('institution_id'))
+            ->get()
+            ->each(fn (Institution $institution) => $this->clearRecoveredSilence($institution));
+
         return $found;
+    }
+
+    /**
+     * Ask again about closed or old months that were changed after the answer,
+     * before the console did so by itself. For the migration that brought this
+     * in: from then on a changed month is asked about as it arrives.
+     */
+    public function askAgainWhereChangedSinceTheAnswer(): int
+    {
+        $asked = 0;
+
+        $answered = Finding::withoutBodyScope()
+            ->where('rule', 'final_restated')
+            ->whereNotNull('resolved_at')
+            ->whereNotNull('period')
+            ->whereColumn('last_seen_at', '>', 'resolved_at')
+            ->get();
+
+        foreach ($answered as $finding) {
+            $institution = Institution::withoutBodyScope()->find($finding->institution_id);
+
+            $later = PeriodReport::withoutBodyScope()
+                ->where('institution_id', $finding->institution_id)
+                ->where('period', $finding->period)
+                ->where('received_at', '>', $finding->resolved_at)
+                ->orderBy('sequence')
+                ->get();
+
+            foreach ($institution ? $later : [] as $report) {
+                $this->run([\App\Findings\Rules\FinalRestatedRule::class], $institution, $report, collect());
+            }
+
+            $asked += $finding->refresh()->isOpen() ? 1 : 0;
+        }
+
+        return $asked;
     }
 
     /**
@@ -166,7 +255,14 @@ class FindingEngine
                 fn ($q) => $q->whereNull('period'),
                 fn ($q) => $q->where('period', $draft->period)
             )
+            // A second silence is a question of its own, so there can be several.
+            ->orderByDesc('id')
             ->first();
+
+        // Answered, and it has sent a report since: this is another silence.
+        if ($existing && $draft->rule === 'not_reporting' && ! $existing->isOpen() && $this->isAnotherSilence($existing, $draft)) {
+            $existing = null;
+        }
 
         $severity = $config['severity'] ?? $draft->severity;
 
@@ -174,19 +270,30 @@ class FindingEngine
             /*
              * The condition is still true.
              *
-             * A finding somebody has already answered is NOT reopened here. That
-             * would overwrite a human decision with a machine's opinion every
-             * night, which is the fastest way to teach people to ignore the
-             * console. last_seen_at still advances, so the console can show that
-             * an answered condition has not gone away.
+             * A finding somebody has already answered is NOT reopened for the
+             * same facts. That would overwrite a human decision with a machine's
+             * opinion every night, which is the fastest way to teach people to
+             * ignore the console. last_seen_at still advances, so the console can
+             * show that an answered condition has not gone away. When a later
+             * version changed the figures he answered for, it is asked again.
              */
-            $existing->forceFill([
-                'last_seen_at' => now(),
-                'occurrences' => $existing->occurrences + 1,
-                'severity' => $existing->isOpen() ? $severity : $existing->severity,
-                'explanation' => $existing->isOpen() ? $draft->explanation : $existing->explanation,
-                'figures' => $existing->isOpen() ? $draft->figures : $existing->figures,
-            ])->saveQuietly();
+            $seen = ['last_seen_at' => now(), 'occurrences' => $existing->occurrences + 1];
+            // The title moves with the text: "No report for 2 days" over a text saying 42 is two answers to one question.
+            $facts = [
+                'severity' => $severity,
+                'title' => $draft->title,
+                'explanation' => $draft->explanation,
+                'figures' => $draft->figures,
+                'period_report_id' => $report?->id ?? $existing->period_report_id,
+            ];
+
+            if ($existing->isOpen()) {
+                $existing->forceFill($seen + $facts)->saveQuietly();
+            } elseif ($this->factsChanged($existing, $draft, $severity)) {
+                $this->askAgain($existing, $seen + $facts);
+            } else {
+                $existing->forceFill($seen)->saveQuietly();
+            }
 
             return $existing;
         }
@@ -212,13 +319,92 @@ class FindingEngine
     }
 
     /**
+     * Did a later version really change what the answer was about?
+     */
+    private function factsChanged(Finding $answered, FindingDraft $draft, string $severity): bool
+    {
+        // About silence, not about a month's figures: see isAnotherSilence().
+        if ($draft->period === null) {
+            return false;
+        }
+
+        $before = (array) $answered->figures;
+        $after = $draft->figures;
+
+        if (isset(self::ASK_AGAIN_FROM[$draft->rule])) {
+            [$figure, $times] = self::ASK_AGAIN_FROM[$draft->rule];
+            $was = abs((float) ($before[$figure] ?? 0));
+            $is = abs((float) ($after[$figure] ?? 0));
+
+            return $is > $was && $is >= $was * $times;
+        }
+
+        $facts = self::FACTS[$draft->rule]
+            ?? array_diff(array_unique(array_merge(array_keys($before), array_keys($after))), self::NOT_A_FACT);
+
+        foreach ($facts as $fact) {
+            if ($this->plain($before[$fact] ?? null) !== $this->plain($after[$fact] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** "637080.00", 637080 and "637 080" are one amount. */
+    private function plain(mixed $value): string
+    {
+        return is_numeric($value) ? number_format((float) $value, 4, '.', '') : json_encode($value);
+    }
+
+    /**
+     * Open an answered question again, keeping the answer it had.
+     *
+     * @param  array<string, mixed>  $facts
+     */
+    private function askAgain(Finding $finding, array $facts): void
+    {
+        $answer = [
+            'status' => $finding->status,
+            'note' => $finding->resolution_note,
+            'by' => $finding->resolver?->name,
+            'by_id' => $finding->resolved_by,
+            'at' => $finding->resolved_at?->toDateTimeString(),
+            // What he was looking at when he answered.
+            'title' => $finding->title,
+            'explanation' => $finding->explanation,
+            'figures' => $finding->figures,
+        ];
+
+        $finding->forceFill($facts + [
+            'status' => Finding::OPEN,
+            'resolved_by' => null,
+            'resolved_at' => null,
+            'resolution_note' => null,
+            'earlier_answers' => array_merge((array) $finding->earlier_answers, [$answer]),
+        ])->saveQuietly();
+
+        AuditLog::log('finding.asked_again', Finding::class, $finding->id, ['status' => $answer['status'], 'note' => $answer['note']], [
+            'rule' => $finding->rule,
+            'institution_id' => $finding->institution_id,
+            'period' => $finding->period,
+        ], $finding->body_id);
+    }
+
+    /** Has it sent a report since this silence was answered? */
+    private function isAnotherSilence(Finding $answered, FindingDraft $draft): bool
+    {
+        return ($answered->figures['last_report_at'] ?? null) !== ($draft->figures['last_report_at'] ?? null);
+    }
+
+    /**
      * An institution that has started reporting again.
      *
      * Answering this one automatically is defensible where it would not be for
-     * any other rule: the condition was "we have heard nothing", and hearing
-     * something answers it completely. Leaving it open would mean the console
-     * accumulates findings about problems that fixed themselves, which is how a
-     * findings list becomes wallpaper.
+     * any other rule: the condition was "no report comes", and a report answers
+     * it completely. Leaving it open would mean the console accumulates findings
+     * about problems that fixed themselves, which is how a findings list becomes
+     * wallpaper.
      *
      * The episode is NOT erased — the finding stays with its dates, its
      * occurrence count and an explicit note saying reporting resumed, and a
@@ -235,39 +421,50 @@ class FindingEngine
             ->where('institution_id', $institution->id)
             ->where('rule', 'not_reporting')
             ->whereNull('period')
-            ->where('status', Finding::OPEN)
+            ->open()
+            ->orderByDesc('id')
             ->first();
 
         if (! $open) {
             return;
         }
 
-        $silentDays = $open->first_detected_at->diffInDays($open->last_seen_at);
-
-        $open->forceFill([
+        $close = fn (string $note) => $open->forceFill([
             'status' => Finding::EXPLAINED,
             'resolved_at' => now(),
             // Deliberately null: no person decided this, and attributing it to
             // one would be a small lie in the audit trail.
             'resolved_by' => null,
-            'resolution_note' => __(
-                'Reporting resumed automatically on :date. The institution was silent from :from to :to '
-                .'(:days days); the last period received is :period. Closed by the platform, not by a person.',
-                [
-                    'date' => now()->toFormattedDateString(),
-                    'from' => $open->first_detected_at->toFormattedDateString(),
-                    'to' => $open->last_seen_at->toFormattedDateString(),
-                    'days' => $silentDays,
-                    'period' => $institution->last_period_received ?? __('none'),
-                ]
-            ),
+            'resolution_note' => $note.' '.__('Closed by the console, not by a person.'),
         ])->saveQuietly();
+
+        // What it had last sent when the question was raised, and what it has sent now.
+        $before = isset($open->figures['last_report_at']) ? Carbon::parse($open->figures['last_report_at']) : null;
+        $now = $institution->reportsMonthly() ? $institution->last_report_at : $institution->inTouchAt();
+
+        // No report came: it is not expected to send any more, or the threshold was changed.
+        if ($now === null || $now->lessThanOrEqualTo($before ?? $open->first_detected_at)) {
+            $close(match (true) {
+                $institution->is_active === false => __('It was switched off, so it is not expected to send reports.'),
+                ! $institution->isLive() => __('It is being migrated and is not checked until :date.', ['date' => $institution->live_from->translatedFormat('j F Y')]),
+                default => __('It is no longer past the number of days after which a question is raised.'),
+            });
+
+            return;
+        }
+
+        $from = $before ?? $institution->created_at ?? $open->first_detected_at;
+        // Whole days: diffInDays() gives a fraction.
+        $days = max(1, (int) $from->diffInDays($now));
+
+        $close(trans_choice('{1}A report came on :date, after 1 day without one.|[2,*]A report came on :date, after :count days without one.', $days, ['date' => local_time($now, 'j F Y'), 'count' => $days])
+            .' '.($institution->last_period_received ? __('The latest month received is :month.', ['month' => period_text($institution->last_period_received)]) : ''));
 
         SyncEvent::record(
             $institution->id,
             SyncEvent::RECOVERED,
             $institution->last_period_received,
-            __('Reporting resumed after :days days of silence.', ['days' => $silentDays])
+            EventText::resumed($days)
         );
     }
 }

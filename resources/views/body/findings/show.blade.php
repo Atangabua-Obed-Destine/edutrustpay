@@ -15,6 +15,8 @@
         <div class="lg:col-span-2 space-y-6">
             @include('body.partials.finding-row', ['finding' => $finding, 'hideAnswer' => true])
 
+            @include('body.partials.finding-earlier-answers', ['finding' => $finding])
+
             {{-- The figures behind it, frozen at the moment it fired. A restated
                  period rewrites the numbers underneath; the finding must still
                  be able to show what it was actually looking at. --}}

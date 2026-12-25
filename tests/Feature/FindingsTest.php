@@ -209,7 +209,7 @@ class FindingsTest extends TestCase
         $this->assertNotNull($finding);
         // A failed onboarding needs a different conversation from a lapse.
         $this->assertSame(__('Never reported'), $finding->title);
-        $this->assertStringContainsString('onboarding', $finding->explanation);
+        $this->assertStringContainsString('setting it up was not finished', $finding->explanation);
     }
 
     public function test_the_sweep_does_not_pile_up_duplicates(): void

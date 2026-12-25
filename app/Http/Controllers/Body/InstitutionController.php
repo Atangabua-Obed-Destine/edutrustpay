@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Body;
 
 use App\Http\Controllers\Controller;
+use App\Models\DaybookFiling;
 use App\Models\Finding;
 use App\Services\ComplianceService;
 use App\Models\AuditLog;
@@ -10,6 +11,8 @@ use App\Models\Institution;
 use App\Services\AnnualReturnService;
 use App\Services\ConsolidationService;
 use App\Services\DrillThroughService;
+use App\Support\InstitutionFilter;
+use App\Support\ReportingState;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
 
@@ -30,13 +33,17 @@ use Illuminate\Http\Request;
  */
 class InstitutionController extends Controller
 {
-    public function index(ConsolidationService $consolidation)
+    public function index(Request $request)
     {
-        $institutions = Institution::query()->with('capabilities')->orderBy('name')->get();
+        $institutions = Institution::query()->with('capabilities', 'body')->orderBy('name')->get();
+        $filter = InstitutionFilter::from($request, $institutions);
+        $institutions = $filter->apply($institutions);
 
         return view('body.institutions.index', [
             'institutions' => $institutions,
-            'notReporting' => collect($consolidation->notReporting($institutions))->keyBy(fn ($r) => $r->institution->id),
+            'filter' => $filter,
+            // Judged on the reports that arrived, in the same words as each one's own page.
+            'states' => ReportingState::forMany($institutions),
         ]);
     }
 
@@ -45,7 +52,7 @@ class InstitutionController extends Controller
         $requested = (string) $request->query('period', '');
         $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested)
             ? $requested
-            : ($institution->last_period_received ?? now()->subMonth()->format('Y-m'));
+            : ($institution->last_period_received ?? ReportingState::lastFinishedMonth());
 
         $report = $institution->reportFor($period);
 
@@ -53,14 +60,19 @@ class InstitutionController extends Controller
         // is oversight (brief §12).
         AuditLog::viewed(Institution::class, $institution->id, ['period' => $period], $institution->body_id);
 
-        $findingGroups = Finding::grouped(Finding::query()->open()->where('institution_id', $institution->id)->with('institution')->get());
+        // Questions go to those who may see them, here as under To look into.
+        $findingGroups = $request->user()->can('finding.view')
+            ? Finding::grouped(Finding::query()->open()->where('institution_id', $institution->id)->with('institution')->get())
+            : collect();
+        $state = ReportingState::of($institution);
 
         return view('body.institutions.show', [
             'institution' => $institution,
             'period' => $period,
             'report' => $report,
             'findingGroups' => $findingGroups,
-            'headlines' => $this->headlines($request, $institution, $period, $report, $findingGroups),
+            'state' => $state,
+            'headlines' => $this->headlines($request, $institution, $period, $report, $findingGroups, $state),
             'history' => $institution->periodReports()->where('is_current', true)
                 ->orderByDesc('period')->limit(18)->get(),
             // Superseded versions are retained and stay visible — that is the
@@ -72,6 +84,10 @@ class InstitutionController extends Controller
             'trend' => $consolidation->trend($institution, 'surplus_deficit', Capability::LEDGER),
             'events' => $institution->syncEvents()->orderByDesc('id')->limit(6)->get(),
             'notes' => $institution->notes()->with('author')->limit(20)->get(),
+            // The month's daybook, to point to when the report has no income and spending.
+            'daybook' => $request->user()->can('daybook.view') && $request->user()->can('finance.view')
+                ? DaybookFiling::query()->where('institution_id', $institution->id)->where('period', $period)->where('is_current', true)->first()
+                : null,
             'drillThrough' => $drill->for($institution, $period),
             // A health facility's year: its patients, births and deaths, month by month.
             'healthTrend' => $institution->type === Capability::HEALTH_TYPE ? $this->healthTrend($institution, $period) : null,
@@ -98,48 +114,96 @@ class InstitutionController extends Controller
     }
 
     /**
-     * What this school's page says first, in words: did the month arrive, is it
-     * following the rules, and is there anything to ask about.
+     * What this school's page says first, in words: is it sending, did the month
+     * arrive, is it following the rules, and is there anything to ask about.
+     *
+     * Green is kept for what was seen to be right. A school that sent nothing,
+     * or is still moving to its system, has nothing to be green about.
      *
      * @return array<int, object>
      */
-    private function headlines(Request $request, Institution $institution, string $period, $report, $findingGroups): array
+    private function headlines(Request $request, Institution $institution, string $period, $report, $findingGroups, ReportingState $state): array
     {
         $line = fn (string $tone, string $text, ?string $href = null) => (object) compact('tone', 'text', 'href');
         $month = period_text($period);
         $lines = [];
 
+        // 1. Is it sending? The months missing come before anything about the month in view.
+        if ($state->key !== ReportingState::UP_TO_DATE || $period !== $state->last) {
+            $lines[] = $line($state->tone, $state->sentence);
+        }
+
+        // 2. The month in view.
         if ($report) {
-            $lines[] = $line('good', $report->status === 'final'
-                ? __('The report for :month arrived on :date. The month is closed.', ['month' => $month, 'date' => $report->received_at->toFormattedDateString()])
-                : __('The report for :month arrived on :date. The month is still open, so its figures may still change.', ['month' => $month, 'date' => $report->received_at->toFormattedDateString()]));
-        } elseif ($period >= now()->format('Y-m')) {
+            $words = ['month' => $month, 'date' => local_time($report->received_at, 'j F Y')];
+            $lines[] = $line($state->needsACall() ? 'muted' : 'good', $report->status === 'final'
+                ? __('The report for :month arrived on :date. The month is closed.', $words)
+                : __('The report for :month arrived on :date. The month is still open, so its figures may still change.', $words));
+        } elseif ($period > ReportingState::lastFinishedMonth()) {
             $lines[] = $line('muted', __(':month has not finished, so no report is due yet.', ['month' => $month]));
-        } else {
+        } elseif ($state->key !== ReportingState::NOT_LIVE && $state->key !== ReportingState::OFF && $period !== $state->due) {
             $lines[] = $line($institution->isSilent() ? 'bad' : 'warn', __('No report has arrived for :month. That is missing information, not a month of zeroes.', ['month' => $month]));
         }
 
-        if ($request->user()->can('compliance.view')) {
-            $cells = collect(app(ComplianceService::class)->board(new \Illuminate\Database\Eloquent\Collection([$institution->loadMissing('body')]))['rows'][0]->cells ?? [])->filter();
-            $states = $cells->countBy(fn ($cell) => $cell->state);
-            $link = route('body.compliance.index');
-
-            $lines[] = match (true) {
-                $cells->isEmpty() => $line('muted', __('None of your rules applies to this :one yet.', institution_words()), $link),
-                $states->get(ComplianceService::BREACH, 0) > 0 => $line('bad', trans_choice('{1}It is breaking 1 of your rules.|[2,*]It is breaking :count of your rules.', $states->get(ComplianceService::BREACH), ['count' => $states->get(ComplianceService::BREACH)]), $link),
-                $states->get(ComplianceService::UNKNOWN, 0) > 0 => $line('warn', trans_choice('{1}1 of your rules cannot be checked for it yet.|[2,*]:count of your rules cannot be checked for it yet.', $states->get(ComplianceService::UNKNOWN), ['count' => $states->get(ComplianceService::UNKNOWN)]), $link),
-                default => $line('good', __('It is following your rules, going by what its system records.'), $link),
-            };
+        // 3. Its computer, quietly: a check-in is not a report, but it says what to ask about.
+        if ($state->note !== null) {
+            $lines[] = $line('muted', $state->note);
+        }
+        if ($state->inTouchText() !== null) {
+            $lines[] = $line('muted', $state->needsACall() && $institution->checksInWithoutReporting()
+                ? __('Its computer is on and was last in touch on :when, so ask about the reports, not the computer.', ['when' => local_time($state->inTouchAt)])
+                : $state->inTouchText());
+        } elseif ($state->key === ReportingState::NEVER) {
+            $lines[] = $line('muted', __('Its computer has never been in touch either.'));
         }
 
-        $urgent = $findingGroups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count();
+        // 4. The rules. One still moving to its system is not checked, and the first line says so.
+        if ($request->user()->can('compliance.view') && $state->key !== ReportingState::NOT_LIVE) {
+            $lines[] = $this->rulesLine($institution, $line);
+        }
 
-        $lines[] = $findingGroups->isEmpty()
-            ? $line('good', __('Nothing about it needs looking into.'))
-            : $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into|[2,*]:count things to look into', $findingGroups->count(), ['count' => $findingGroups->count()])
-                .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'.');
+        // 5. What to ask about.
+        if ($request->user()->can('finding.view')) {
+            $hidden = Finding::hiddenOpenCount($institution->id);
+            $urgent = $findingGroups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count();
+
+            if ($findingGroups->isNotEmpty()) {
+                $lines[] = $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into|[2,*]:count things to look into', $findingGroups->count(), ['count' => $findingGroups->count()])
+                    .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'.');
+            } elseif ($state->last === null && ! $report) {
+                $lines[] = $line('muted', __('Nothing can be looked into until it has sent a report.'));
+            } elseif ($hidden === 0) {
+                $lines[] = $state->needsACall()
+                    ? $line('muted', __('No question is open about the months it has sent.'))
+                    : $line('good', __('Nothing about it needs looking into.'));
+            }
+
+            // Hidden, not absent: say how many, and nothing else about them.
+            if ($hidden > 0) {
+                $lines[] = $line('muted', trans_choice('{1}1 question about money is open; your role does not show it.|[2,*]:count questions about money are open; your role does not show them.', $hidden, ['count' => $hidden]));
+            }
+        }
 
         return $lines;
+    }
+
+    private function rulesLine(Institution $institution, \Closure $line): object
+    {
+        $cells = collect(app(ComplianceService::class)->board(new \Illuminate\Database\Eloquent\Collection([$institution->loadMissing('body')]))['rows'][0]->cells ?? [])->filter();
+        $states = $cells->countBy(fn ($cell) => $cell->state);
+        $link = route('body.compliance.index');
+        $met = $states->get(ComplianceService::COMPLIES, 0);
+        $waived = $states->get(ComplianceService::WAIVED, 0);
+
+        return match (true) {
+            $cells->isEmpty() => $line('muted', __('None of your rules applies to this :one yet.', institution_words()), $link),
+            $states->get(ComplianceService::BREACH, 0) > 0 => $line('bad', trans_choice('{1}It is breaking 1 of your rules.|[2,*]It is breaking :count of your rules.', $states->get(ComplianceService::BREACH), ['count' => $states->get(ComplianceService::BREACH)]), $link),
+            $states->get(ComplianceService::UNKNOWN, 0) > 0 => $line('warn', trans_choice('{1}1 of your rules cannot be checked for it yet.|[2,*]:count of your rules cannot be checked for it yet.', $states->get(ComplianceService::UNKNOWN), ['count' => $states->get(ComplianceService::UNKNOWN)]), $link),
+            // Said only when a rule was really met.
+            $met > 0 => $line('good', __('It is following your rules, going by what its system records.'), $link),
+            $waived > 0 => $line('muted', trans_choice('{1}Your rule is waived for it, so nothing was checked.|[2,*]Your :count rules are waived for it, so nothing was checked.', $waived, ['count' => $waived]), $link),
+            default => $line('muted', __('Your rules have not been checked for it yet.'), $link),
+        };
     }
 
     /**

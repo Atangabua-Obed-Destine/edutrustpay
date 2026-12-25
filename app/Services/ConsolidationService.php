@@ -37,7 +37,8 @@ class ConsolidationService
     /**
      * WHO HAS NOT REPORTED — the most valuable widget on the platform (brief §10).
      *
-     * Ordered by how long the silence has run, longest first, with
+     * Judged on reports, never on check-ins (Institution::isSilent). Ordered by
+     * how long since the last report, longest first, with
      * never-reported institutions at the top: an institution that was enrolled
      * and has never once pushed is a failed onboarding, not a lapse, and it
      * needs a different conversation.
@@ -59,11 +60,10 @@ class ConsolidationService
                     'threshold' => $threshold,
                     'last_period' => $institution->last_period_received,
                     'overdue' => $institution->isSilent(),
-                    // A heartbeat with no report is its own state: the server is
-                    // alive and someone chose not to send figures. That is a
-                    // different problem from a machine that has stopped.
-                    'alive_but_silent' => $institution->last_heartbeat_at !== null
-                        && $institution->last_report_at === null,
+                    // Its computer checks in and no report comes, whether it once
+                    // sent some or never did. That is a different problem from a
+                    // machine that has stopped.
+                    'alive_but_silent' => $institution->checksInWithoutReporting(),
                 ];
             })
             ->filter(fn ($row) => $row->overdue)

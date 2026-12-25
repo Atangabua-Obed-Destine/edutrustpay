@@ -199,30 +199,87 @@ class Institution extends Model
         return $starts ? (int) \Illuminate\Support\Carbon::parse($starts)->month : null;
     }
 
+    /** Not still moving to its system: from this date on it is checked and expected to send. */
+    public function isLive(): bool
+    {
+        return $this->live_from === null || ! $this->live_from->isFuture();
+    }
+
     /**
-     * Days since we last heard ANYTHING — a report or a heartbeat.
+     * Does it send a report each month? A school and a health facility do. A
+     * shop sends its days instead (contract 1.11, see BusinessService).
+     */
+    public function reportsMonthly(): bool
+    {
+        return $this->type !== \App\Support\InstitutionType::BUSINESS;
+    }
+
+    /** When its computer was last in touch at all, with a report or a check-in. */
+    public function inTouchAt(): ?\Illuminate\Support\Carbon
+    {
+        return collect([$this->last_report_at, $this->last_heartbeat_at])->filter()->max();
+    }
+
+    /** The day it could first be expected to send: when it was added here, or went live. */
+    public function expectedSince(): ?\Illuminate\Support\Carbon
+    {
+        return collect([$this->created_at, $this->live_from])->filter()->max();
+    }
+
+    /**
+     * Days since its last REPORT. A check-in does not count: a computer that
+     * says "still here" every day while its reports stopped in August is
+     * exactly what the console must not miss.
      *
-     * Null means we have never heard from this institution at all, which is a
-     * different problem from having stopped hearing, and the console says so.
+     * Null means it has never sent one, which is a different problem from
+     * having stopped, and the console says so. A shop sends no monthly report,
+     * so for a shop it is the days since anything at all.
      */
     public function daysSilent(): ?int
     {
-        $lastSeen = collect([$this->last_report_at, $this->last_heartbeat_at])->filter()->max();
+        $last = $this->reportsMonthly() ? $this->last_report_at : $this->inTouchAt();
 
-        return $lastSeen ? (int) $lastSeen->diffInDays(now()) : null;
+        return $last ? (int) $last->diffInDays(now()) : null;
     }
 
+    /**
+     * Has it gone quiet: a finished month is missing, and it is longer than its
+     * threshold since a report came? See App\Support\ReportingState for the
+     * words; the nightly sweep raises the question from this.
+     */
     public function isSilent(): bool
     {
-        $days = $this->daysSilent();
-
-        // Never heard from, and enrolled long enough ago that we should have.
-        if ($days === null) {
-            return $this->created_at !== null
-                && $this->created_at->diffInDays(now()) > $this->notReportingDays();
+        // Not expected to send, so not late.
+        if ($this->is_active === false || ! $this->isLive()) {
+            return false;
         }
 
-        return $days > $this->notReportingDays();
+        // Never sent one, and expected long enough ago that it should have.
+        $days = $this->daysSilent() ?? (int) ($this->expectedSince()?->diffInDays(now()) ?? 0);
+
+        return $days > $this->notReportingDays() && ! ($this->reportsMonthly() && $this->hasSentLastDueMonth());
+    }
+
+    /**
+     * Is the last month that should be in by now in, and whole? A report sent
+     * while that month was running counts only if its computer has been in touch
+     * since the end of it, because it would then have sent any change.
+     */
+    private function hasSentLastDueMonth(): bool
+    {
+        $due = \App\Support\ReportingState::lastDueMonth();
+
+        return $this->last_period_received !== null
+            && $this->last_period_received >= $due
+            && $this->inTouchAt()?->greaterThanOrEqualTo(\App\Support\ReportingState::endOf($due)) === true;
+    }
+
+    /** Its computer checks in, and its reports do not come: the reports stopped, not the machine. */
+    public function checksInWithoutReporting(): bool
+    {
+        return $this->last_heartbeat_at !== null
+            && $this->last_heartbeat_at->diffInDays(now()) <= \App\Support\ReportingState::IN_TOUCH_DAYS
+            && ($this->last_report_at === null || $this->last_heartbeat_at->greaterThan($this->last_report_at));
     }
 
     // ---------------------------------------------------------------

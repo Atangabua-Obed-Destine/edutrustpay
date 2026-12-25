@@ -97,26 +97,48 @@
         </a>
     </section>
     {{-- WHO TO CALL. The first step of every month is a call to a school that is quiet. --}}
-    <section class="mb-8 flex flex-wrap items-center gap-x-6 gap-y-2 rounded border border-rule bg-surface px-5 py-3 text-sm">
-        <span class="font-semibold text-ink">{{ __('Who to call') }}</span>
-        @if ($institution->contact_name || $institution->contact_phone || $institution->contact_email)
-            @if ($institution->contact_name)<span class="text-ink">{{ $institution->contact_name }}</span>@endif
-            @if ($institution->contact_phone)
-                <a href="tel:{{ preg_replace('/[^0-9+]/', '', $institution->contact_phone) }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_phone }}</a>
-            @endif
-            @if ($institution->contact_email)
-                <a href="mailto:{{ $institution->contact_email }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_email }}</a>
-            @endif
-        @else
-            <span class="italic text-ink-muted">{{ __('No contact recorded yet.') }}</span>
-            @can('institution.update')
-                <a href="{{ route('body.manage.institutions.edit', $institution) }}" class="text-accent underline-offset-2 hover:underline">{{ __('Add who to ring') }}</a>
+    @php
+        $hasContact = $institution->contact_name || $institution->contact_phone || $institution->contact_email;
+        $mayContact = (auth()->user()->can('institution.contact') || auth()->user()->can('institution.update')) && ! \App\Support\BodyContext::isImpersonating();
+        $contactErrors = $errors->getBag('contact');
+    @endphp
+    <section id="contact" class="mb-8 scroll-mt-4 rounded border border-rule bg-surface px-5 py-3 text-sm">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <span class="font-semibold text-ink">{{ __('Who to call') }}</span>
+            @if ($hasContact)
+                @if ($institution->contact_name)<span class="text-ink">{{ $institution->contact_name }}</span>@endif
+                @if ($institution->contact_phone)
+                    <a href="tel:{{ preg_replace('/[^0-9+]/', '', $institution->contact_phone) }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_phone }}</a>
+                @endif
+                @if ($institution->contact_email)
+                    <a href="mailto:{{ $institution->contact_email }}" class="text-accent underline-offset-2 hover:underline">{{ $institution->contact_email }}</a>
+                @endif
             @else
-                <span class="text-xs text-ink-muted">{{ __('An administrator can add one on the :one\'s setup page.', institution_words_for($institution->type ?? null)) }}</span>
-            @endcan
+                <span class="italic text-ink-muted">{{ __('No contact recorded yet.') }}</span>
+                @unless ($mayContact)
+                    <span class="text-xs text-ink-muted">{{ __('An administrator can add one.') }}</span>
+                @endunless
+            @endif
+        </div>
+        @if ($mayContact)
+            <details class="no-print mt-2" @if ($contactErrors->any() || (! $hasContact && $state->needsACall())) open @endif>
+                <summary class="cursor-pointer text-accent">{{ $hasContact ? __('Change') : __('Add whom to call') }}</summary>
+                <form method="POST" action="{{ route('body.institutions.contact', $institution) }}" class="mt-3 grid gap-3 sm:grid-cols-4 sm:items-end">
+                    @csrf @method('PUT')
+                    @foreach ([['contact_name', __('Name'), 'text'], ['contact_phone', __('Phone'), 'tel'], ['contact_email', __('E-mail'), 'email']] as [$field, $label, $type])
+                        <div>
+                            <label for="{{ $field }}" class="block text-xs text-ink-muted">{{ $label }}</label>
+                            <input id="{{ $field }}" name="{{ $field }}" type="{{ $type }}" value="{{ $contactErrors->any() ? old($field) : $institution->$field }}" autocomplete="off"
+                                   class="mt-1 w-full rounded border {{ $contactErrors->has($field) ? 'border-rose-400' : 'border-rule-strong' }} bg-surface px-2 py-1.5 text-sm">
+                            @if ($contactErrors->has($field))<p class="mt-1 text-xs text-rose-700">{{ $contactErrors->first($field) }}</p>@endif
+                        </div>
+                    @endforeach
+                    <div><button type="submit" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Save') }}</button></div>
+                </form>
+                <p class="mt-2 text-xs text-ink-muted">{{ __('Shown wherever a :one has to be called. Your change is kept in the record of who did what.', institution_words_for($institution->type)) }}</p>
+            </details>
         @endif
     </section>
-
 
     @if ($report)
         {{-- Warnings raised at ingest. Accepted and stored, never a reason to refuse. --}}
@@ -228,7 +250,24 @@
         </section>
     @endif
 
+    @if ($report && $seesMoney && ! $report->declares(\EdutrustPay\Contract\Capability::LEDGER))
+        {{-- Not sent is not "nothing recorded": say so, and point to what did come. --}}
+        <section class="mb-8">
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('By account class') }}</h2>
+            <div class="rounded border border-dashed border-rule-strong bg-surface px-4 py-4 text-sm text-ink-soft">
+                <p>{{ __('The report for :month does not carry its income and spending. They are missing, not zero.', ['month' => period_text($period)]) }}</p>
+                @if ($daybook && $daybook->line_count > 0)
+                    <p class="mt-2">
+                        {{ __('Its daybook for the month did come: :in received and :out paid out.', ['in' => money_text($daybook->money_in), 'out' => money_text($daybook->money_out)]) }}
+                        <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}" class="text-accent underline-offset-2 hover:underline">{{ __('Open the daybook') }}</a>
+                    </p>
+                @endif
+            </div>
+        </section>
+    @endif
+
     @if ($report && $seesMoney)
+        @if ($report->declares(\EdutrustPay\Contract\Capability::LEDGER))
         @php $classNames = $institution->accountClassNames(); @endphp
         {{--
             5. BY ACCOUNT CLASS.
@@ -265,6 +304,7 @@
                 @endforeach
             </div>
         </section>
+        @endif
 
         {{-- Corrections are kept, never overwritten. Shown only when there were any. --}}
         @if ($versions->count() > 1)
@@ -286,7 +326,7 @@
                             @foreach ($versions as $version)
                                 <tr>
                                     <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2 text-ink-muted">{{ $version->generated_at->toDayDateTimeString() }}</td>
+                                    <td class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
                                     <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
                                     <td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>
                                     <td class="px-4 py-2 text-xs">
@@ -419,7 +459,7 @@
                 @php [$eventLabel, $eventClass] = $eventNames[$event->type] ?? [ucfirst($event->type), 'bg-surface-sunk text-ink-soft']; @endphp
                 <li class="flex flex-col gap-1 px-4 py-2 sm:flex-row sm:items-baseline sm:gap-4">
                     <div class="flex shrink-0 items-baseline gap-3 sm:w-52">
-                        <span class="whitespace-nowrap text-xs text-ink-muted sm:w-24" title="{{ $event->created_at?->toDayDateTimeString() }}">{{ $event->created_at?->diffForHumans() }}</span>
+                        <span class="whitespace-nowrap text-xs text-ink-muted sm:w-24" title="{{ local_time($event->created_at) }}">{{ $event->created_at?->diffForHumans() }}</span>
                         <span class="whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium {{ $eventClass }}">{{ $eventLabel }}</span>
                     </div>
                     <p class="text-ink-soft">{{ $event->summary }}</p>

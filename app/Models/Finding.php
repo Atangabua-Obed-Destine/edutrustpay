@@ -111,6 +111,8 @@ class Finding extends Model
     {
         return [
             'figures' => 'array',
+            // Answers given before a later version changed the figures (FindingEngine::askAgain).
+            'earlier_answers' => 'array',
             'resolved_at' => 'datetime',
             'first_detected_at' => 'datetime',
             'last_seen_at' => 'datetime',
@@ -233,7 +235,12 @@ class Finding extends Model
             'collection_rate' => [__('Collected, as a share of fees billed'), $percent],
             'minimum_rate' => [__('Raised below'), $percent],
             'difference' => [__('Out of balance by'), $money],
-            'days_silent' => [__('Days with nothing received'), $plain],
+            'days_silent' => [__('Days without a report'), $plain],
+            'threshold_days' => [__('Asked after so many days'), $plain],
+            'last_period_received' => [__('Latest month received'), fn ($v) => period_text((string) $v)],
+            'last_report_at' => [__('Last report arrived'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],
+            'last_heartbeat_at' => [__('Its computer was last in touch'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],
+            'enrolled_at' => [__('Added here on'), fn ($v) => \Illuminate\Support\Carbon::parse($v)->translatedFormat('j F Y')],
             'notifiable_cases' => [__('Cases of notifiable diseases'), $plain],
             'maternal_deaths' => [__('Maternal deaths'), $plain],
             'deliveries' => [__('Deliveries'), $plain],

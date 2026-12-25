@@ -95,6 +95,12 @@ final class EventText
         ]);
     }
 
+    /** Reports came again after a silence. Whole days, and "1 day". */
+    public static function resumed(int $days): string
+    {
+        return trans_choice('{1}Reports have started again, after 1 day without one.|[2,*]Reports have started again, after :count days without one.', $days, ['count' => $days]);
+    }
+
     public static function checkedIn(): string
     {
         return __('Checked in. Nothing new to send.');

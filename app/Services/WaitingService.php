@@ -88,6 +88,7 @@ class WaitingService
             'title' => __('No reply yet: :name', ['name' => $finding->institution->name]),
             'text' => $finding->kindLabel().' · '.$finding->askedLine(),
             'url' => route('body.findings.show', $finding),
+            'question' => $finding->institution_id.'|'.$finding->rule,
         ];
     }
 }

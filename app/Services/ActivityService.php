@@ -14,11 +14,12 @@ use Illuminate\Support\Str;
 /**
  * What the activity bubble shows a body's person, in three groups:
  *
- *   now         serious alerts from the last 30 days still open: a maternal
- *               death, a notifiable disease, a cash shortfall (one already
- *               asked about waits quietly until its reply is late);
- *   unfinished  follow-ups given to this person or overdue, replies that did
- *               not come by the day expected, institutions gone quiet, and
+ *   now         open questions that need action, one line for each institution
+ *               and kind, as the Overview counts them: a maternal death, a
+ *               notifiable disease, a cash shortfall (one already asked about
+ *               waits quietly until its reply is late);
+ *   unfinished  follow-ups given to this person or overdue, other replies that
+ *               did not come by the day expected, institutions gone quiet, and
  *               those with a month missing;
  *   progress    reports that came in today.
  *
@@ -45,30 +46,46 @@ class ActivityService
         $items = [];
         $needs = 0;
         $quiet = 0;
+        $serious = collect();
 
         if ($user->can('finding.view')) {
-            $serious = Finding::query()->open()->where('awaiting_reply', false)
-                ->whereIn('severity', ['critical', 'high'])
-                ->where('last_seen_at', '>=', now()->subDays(30))
-                ->with('institution:id,name')
-                ->orderByRaw("CASE severity WHEN 'critical' THEN 0 ELSE 1 END")
-                ->orderByDesc('last_seen_at')
-                ->get();
-
+            $serious = Finding::needingAction();
             $needs = $serious->count();
+            $shown = $serious->take(self::MAX_PER_GROUP);
 
-            foreach ($serious->take(self::MAX_PER_GROUP) as $finding) {
+            // Their months, without the long texts.
+            $months = $shown->isEmpty() ? collect() : Finding::query()->open()
+                ->whereIn('institution_id', $shown->pluck('institution_id')->unique())->whereIn('rule', $shown->pluck('rule')->unique())
+                ->with('institution:id,name')
+                ->orderByDesc('period')->orderByDesc('id')
+                ->get(['id', 'body_id', 'institution_id', 'period', 'rule', 'severity', 'title', 'status', 'awaiting_reply', 'asked_who', 'asked_at', 'reply_by', 'last_seen_at', 'occurrences'])
+                ->groupBy(fn (Finding $f) => $f->institution_id.'|'.$f->rule);
+
+            foreach ($shown as $question) {
+                $open = $months->get($question->institution_id.'|'.$question->rule);
+
+                if ($open === null) {
+                    continue; // Answered this very moment.
+                }
+
+                // No reply by the day it was expected: that is what to act on. Else its latest month.
+                $late = $question->overdue ? $open->filter(fn (Finding $f) => $f->isReplyOverdue())->sortBy('reply_by')->first() : null;
+                $finding = $late ?? $open->first();
+                $name = $finding->institution?->name ?? '';
+
                 $items[] = [
                     'id' => 'finding:'.$finding->id.':'.$finding->occurrences,
                     'group' => 'now',
-                    'tone' => $finding->severity === 'critical' ? 'critical' : 'serious',
-                    'title' => $finding->title,
-                    'text' => trim(($finding->institution?->name ?? '').' · '.Finding::severityLabel($finding->severity), ' ·'),
+                    'tone' => $question->severity === 'critical' ? 'critical' : 'serious',
+                    'title' => $late ? __('No reply yet: :name', ['name' => $name]) : $finding->title,
+                    'text' => implode(' · ', array_filter($late
+                        ? [$finding->kindLabel(), $finding->askedLine()]
+                        : [$name, Finding::severityLabel($question->severity), $question->months > 1 && $finding->period ? __(':count months', ['count' => $question->months]) : null])),
                     'at' => optional($finding->last_seen_at)->toIso8601String(),
                     'url' => route('body.findings.show', $finding),
                     'action' => __('See'),
                     'icon' => self::findingIcon((string) $finding->rule),
-                    'color' => $finding->severity === 'critical' ? '#d92d20' : '#dc6803',
+                    'color' => $question->severity === 'critical' ? '#d92d20' : '#dc6803',
                     'peek' => __('Needs you now'),
                 ];
             }
@@ -101,7 +118,9 @@ class ActivityService
             $isHealth = Sector::isHealth();
 
             // Work given to this person by name, before what concerns everybody.
-            $waiting = $this->waiting->for($user);
+            // A late reply that needs action is in the first group already.
+            $counted = $serious->mapWithKeys(fn ($q) => [$q->institution_id.'|'.$q->rule => true]);
+            $waiting = $this->waiting->for($user)->reject(fn ($line) => $counted->has($line->question ?? ''))->values();
             foreach ($waiting->take(self::MAX_PER_GROUP) as $line) {
                 $items[] = [
                     'id' => $line->id,

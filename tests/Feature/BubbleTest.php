@@ -92,4 +92,58 @@ class BubbleTest extends TestCase
         $this->assertSame(['unfinished', 4, '4 more follow-ups, at the foot of Compliance', route('body.compliance.index')], $more['more:cases']);
         $this->assertFalse($more->has('more:replies'));
     }
+
+    public function test_it_counts_and_lists_questions_as_the_overview_and_to_look_into_do(): void
+    {
+        $many = $this->makeSchool($this->body, 'St Bede');
+        $old = $this->makeSchool($this->body, 'St Clare');
+        $asked = $this->makeSchool($this->body, 'St Denis');
+        $late = $this->makeSchool($this->body, 'St Edith');
+
+        // One question in three months, one of them asked about: one question that nobody has fully raised.
+        $this->question($many, 'final_restated', '2026-09', ['severity' => 'critical', 'title' => 'September was changed']);
+        $this->question($many, 'final_restated', '2026-10', ['severity' => 'high', 'title' => 'October was changed']);
+        $this->question($many, 'final_restated', '2026-08', ['severity' => 'high', 'awaiting_reply' => true, 'asked_at' => now()->subDay(), 'reply_by' => '2027-01-10']);
+        // Open, and not seen again for a long time: still open.
+        $this->question($old, 'unbalanced_ledger', '2026-06', ['severity' => 'high', 'last_seen_at' => now()->subDays(90)]);
+        // Asked, all of it, and in time: it waits quietly.
+        $this->question($asked, 'final_restated', '2026-10', ['severity' => 'high', 'awaiting_reply' => true, 'asked_at' => now()->subDay(), 'reply_by' => '2027-01-10']);
+        // Asked, and no reply by the day: it needs action again, once and not twice.
+        $this->question($late, 'final_restated', '2026-10', ['severity' => 'high', 'awaiting_reply' => true, 'asked_who' => 'The bursar', 'asked_at' => now()->subDays(20), 'reply_by' => '2026-12-01']);
+        // Not serious: under To look into, and no alarm.
+        $this->question($asked, 'cash_share_high', '2026-11', ['severity' => 'medium']);
+
+        $bubble = $this->bubble();
+        $now = collect($bubble['items'])->where('group', 'now')->values();
+
+        $tile = collect($this->get(route('body.dashboard'))->assertOk()->viewData('overview')->tiles)->firstWhere('label', 'To look into');
+        $this->assertStringContainsString($bubble['needs'].' need action.', $tile->caveat.' '.$tile->hint);
+        $this->assertSame(3, $bubble['needs']);
+        $this->assertCount(3, $now);
+
+        $this->assertSame(['October was changed', 'St Bede · Act now · 3 months'], [$now[0]['title'], $now[0]['text']]);
+        $this->assertSame(1, $now->filter(fn ($i) => str_contains($i['title'].$i['text'], 'St Clare'))->count());
+        $this->assertSame(1, collect($bubble['items'])->filter(fn ($i) => $i['title'] === 'No reply yet: St Edith')->count());
+        $this->assertStringNotContainsString('St Denis', json_encode($now));
+    }
+
+    public function test_it_asks_the_database_as_often_whatever_the_number_of_months(): void
+    {
+        $schools = collect(range(1, 10))->map(fn ($n) => $this->makeSchool($this->body, sprintf('School %02d', $n)));
+        $count = function () {
+            $this->bubble();
+            \Illuminate\Support\Facades\DB::enableQueryLog();
+            \Illuminate\Support\Facades\DB::flushQueryLog();
+            app(ActivityService::class)->for($this->secretary);
+
+            return count(\Illuminate\Support\Facades\DB::getQueryLog());
+        };
+        $schools->each(fn ($school) => $this->question($school, 'final_restated', '2026-01', ['severity' => 'high']));
+        $few = $count();
+        foreach (range(2, 11) as $month) {
+            $schools->each(fn ($school) => $this->question($school, 'final_restated', sprintf('2026-%02d', $month), ['severity' => 'high']));
+        }
+        $this->assertSame($few, $count());
+        $this->assertSame(10, $this->bubble()['needs']);
+    }
 }

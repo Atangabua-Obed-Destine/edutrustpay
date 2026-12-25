@@ -249,6 +249,33 @@ class Finding extends Model
     }
 
     /**
+     * The open questions that need action now, one for each institution and kind
+     * however many months it covers, the most serious first: those the Overview
+     * counts as needing action. The database groups them, because the bubble
+     * asks every half-minute and there can be thousands of months.
+     *
+     * @return \Illuminate\Support\Collection<int, object{institution_id: int, rule: string, months: int, severity: string, overdue: bool}>
+     */
+    public static function needingAction(): \Illuminate\Support\Collection
+    {
+        return static::query()->open()->toBase()
+            ->selectRaw("institution_id, rule, COUNT(*) AS months, MIN(CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 ELSE 2 END) AS worst")
+            // One month nobody has raised yet keeps the question new.
+            ->selectRaw('MIN(CASE WHEN awaiting_reply = 1 THEN 1 ELSE 0 END) AS asked')
+            ->selectRaw('MAX(CASE WHEN awaiting_reply = 1 AND reply_by < ? THEN 1 ELSE 0 END) AS overdue', [local_today()->format('Y-m-d')])
+            ->selectRaw('MAX(last_seen_at) AS seen')
+            ->groupBy('institution_id', 'rule')
+            ->get()
+            ->filter(fn ($q) => (int) $q->worst < 2 && (! $q->asked || $q->overdue))
+            ->sortBy([['worst', 'asc'], ['seen', 'desc'], ['institution_id', 'asc']])
+            ->map(fn ($q) => (object) [
+                'institution_id' => (int) $q->institution_id, 'rule' => $q->rule, 'months' => (int) $q->months,
+                'severity' => (int) $q->worst === 0 ? 'critical' : 'high', 'overdue' => (bool) $q->overdue,
+            ])
+            ->values();
+    }
+
+    /**
      * The same question about the same institution, in its other months.
      */
     public function scopeSameQuestion(Builder $query, self $finding): Builder

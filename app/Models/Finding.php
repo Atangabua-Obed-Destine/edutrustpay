@@ -132,6 +132,32 @@ class Finding extends Model
      */
     public const NOBODY_ASKED = ['awaiting_reply' => false, 'asked_who' => null, 'asked_note' => null, 'asked_at' => null, 'asked_by' => null, 'reply_by' => null];
 
+    /**
+     * What closing a question by itself changes: the figures answered it, so no
+     * person is named and no reply is awaited. Whom was asked, and when, stays.
+     *
+     * @return array<string, mixed>
+     */
+    public static function closedByTheConsole(string $note): array
+    {
+        return [
+            'status' => self::EXPLAINED,
+            'resolved_at' => now(),
+            // Deliberately null: no person decided this, and attributing it to
+            // one would be a small lie in the audit trail.
+            'resolved_by' => null,
+            'resolution_note' => $note,
+            'awaiting_reply' => false,
+            'reply_by' => null,
+        ];
+    }
+
+    /** Closed by the console, not answered by a person. */
+    public function wasClosedByTheConsole(): bool
+    {
+        return $this->status === self::EXPLAINED && $this->resolved_by === null;
+    }
+
     protected function casts(): array
     {
         return [
@@ -253,6 +279,48 @@ class Finding extends Model
         return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(today());
     }
 
+    /**
+     * For a silence somebody answered and that goes on: how long it is by now.
+     * The question keeps the days it had when it was answered, because that is
+     * what the answer was about, so the days since are said beside it.
+     */
+    public function silenceGoesOn(): ?string
+    {
+        $institution = $this->institution;
+
+        if ($this->rule !== 'not_reporting' || $this->isOpen() || $this->wasClosedByTheConsole() || ! $institution?->is_active || ! $institution->isSilent()) {
+            return null;
+        }
+
+        $last = $institution->reportsMonthly() ? $institution->last_report_at : $institution->inTouchAt();
+
+        // Something came after the answer: the silence now is another one, with a question of its own.
+        if ($last !== null && $this->resolved_at !== null && $last->greaterThan($this->resolved_at)) {
+            return null;
+        }
+
+        $days = $institution->daysSilent();
+
+        return match (true) {
+            $days === null => __('Still nothing has come.'),
+            $institution->reportsMonthly() => trans_choice('{1}Still no report: 1 day now.|[2,*]Still no report: :count days now.', max(1, $days), ['count' => max(1, $days)]),
+            default => trans_choice('{1}Still nothing heard: 1 day now.|[2,*]Still nothing heard: :count days now.', max(1, $days), ['count' => max(1, $days)]),
+        };
+    }
+
+    /** Which figures a question shows: those of the last look while it is open, those it was answered for after that. */
+    public function figuresNote(): string
+    {
+        $words = institution_words() + ['date' => local_time($this->isOpen() ? $this->last_seen_at : $this->resolved_at, 'j F Y')];
+
+        return match (true) {
+            $this->isOpen() && $this->period === null => __('As they stood when this was last noticed, on :date. Until it is answered, they are brought up to date every night.', $words),
+            $this->isOpen() => __('As they stood when this was last noticed, on :date. Until it is answered, they change when the :one sends the month again and the same is noticed.', $words),
+            $this->wasClosedByTheConsole() => __('As they stood before this was closed, on :date. They are kept as they were, whatever the :one sends later.', $words),
+            default => __('As they stood when this was answered, on :date. They are kept as they were, whatever the :one sends later.', $words),
+        };
+    }
+
     /** "Asked on 3 December 2026: Sr Agnes. Reply expected by 10 December 2026", or null if nobody was. */
     public function askedLine(): ?string
     {
@@ -260,11 +328,12 @@ class Finding extends Model
             return null;
         }
 
-        return __('Asked on :date: :who. Reply expected by :by', [
-            'who' => $this->asked_who,
-            'date' => local_time($this->asked_at, 'j F Y'),
-            'by' => $this->reply_by?->translatedFormat('j F Y') ?? __('no set day'),
-        ]);
+        $words = ['who' => $this->asked_who, 'date' => local_time($this->asked_at, 'j F Y'), 'by' => $this->reply_by?->translatedFormat('j F Y')];
+
+        // Without a day once the console closed the question itself: no reply is expected any more.
+        return $this->reply_by
+            ? __('Asked on :date: :who. Reply expected by :by', $words)
+            : __('Asked on :date: :who', $words);
     }
 
     /**

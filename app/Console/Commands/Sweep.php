@@ -38,6 +38,7 @@ class Sweep extends Command
         }
 
         $before = Finding::withoutBodyScope()->where('rule', 'not_reporting')->count();
+        $started = now()->startOfSecond();
 
         $raised = $engine->sweep();
 
@@ -78,15 +79,16 @@ class Sweep extends Command
             );
         }
 
-        $recovered = Finding::withoutBodyScope()
+        $closed = Finding::withoutBodyScope()
             ->where('rule', 'not_reporting')
             ->where('status', Finding::EXPLAINED)
             ->whereNull('resolved_by')
-            ->whereDate('resolved_at', today())
+            ->where('resolved_at', '>=', $started)
             ->count();
 
-        if ($recovered > 0) {
-            $this->line(sprintf('%d institution(s) resumed reporting and were closed automatically.', $recovered));
+        if ($closed > 0) {
+            // A report came, or it is not expected to send any more: the question itself says which.
+            $this->line(sprintf('%d question(s) about silence were closed automatically.', $closed));
         }
 
         return self::SUCCESS;

@@ -27,6 +27,9 @@
 
     <div class="border-t border-rule px-4 py-3 text-sm text-ink-soft">
         <p>{{ $latest->explanation }}</p>
+        @if ($still = $latest->silenceGoesOn())
+            <p class="mt-1 font-medium text-ink">{{ $still }}</p>
+        @endif
 
         <ul class="mt-3 divide-y divide-rule">
             @foreach ($group->findings as $finding)

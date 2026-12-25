@@ -270,7 +270,7 @@ class InstitutionController extends Controller
         $previous = $institution->reportFor(OpeningCashRule::monthBefore($report->period));
         $gap = OpeningCashRule::gap($previous, $report, (string) config('findings.rules.opening_cash_gap.min_gap', '1'));
 
-        return $gap ? OpeningCashRule::sentence($previous, $report, $gap).' '.OpeningCashRule::advice($institution->name, $previous) : null;
+        return $gap ? OpeningCashRule::sentence($previous, $report, $gap).' '.OpeningCashRule::advice($institution->name, $previous, $report) : null;
     }
 
     /**

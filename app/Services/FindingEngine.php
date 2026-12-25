@@ -276,8 +276,15 @@ class FindingEngine
     {
         $existing = $this->existing($institution, $draft->rule, $draft->period);
 
-        // Answered, and it has sent a report since: this is another silence.
-        if ($existing && $draft->rule === 'not_reporting' && ! $existing->isOpen() && $this->isAnotherSilence($existing, $draft)) {
+        /*
+         * A silence is asked about anew when it is another one (a report came
+         * since the answer), and also when nobody answered: the console closed
+         * the question because the school was switched off, was being moved or
+         * had more days to report, and now it is expected to report again and
+         * has not. What a person answered stands for as long as that silence lasts.
+         */
+        if ($existing && $draft->rule === 'not_reporting' && ! $existing->isOpen()
+            && ($existing->wasClosedByTheConsole() || $this->isAnotherSilence($institution, $existing, $draft))) {
             $existing = null;
         }
 
@@ -416,10 +423,14 @@ class FindingEngine
         ], $finding->body_id);
     }
 
-    /** Has it sent a report since this silence was answered? */
-    private function isAnotherSilence(Finding $answered, FindingDraft $draft): bool
+    /** Has it sent a report since this silence was answered? A shop: has anything been heard from it? */
+    private function isAnotherSilence(Institution $institution, Finding $answered, FindingDraft $draft): bool
     {
-        return ($answered->figures['last_report_at'] ?? null) !== ($draft->figures['last_report_at'] ?? null);
+        $last = fn (?array $figures) => $institution->reportsMonthly()
+            ? ($figures['last_report_at'] ?? null)
+            : max($figures['last_report_at'] ?? '', $figures['last_heartbeat_at'] ?? '');
+
+        return $last($answered->figures) !== $last($draft->figures);
     }
 
     /**
@@ -454,14 +465,7 @@ class FindingEngine
             return;
         }
 
-        $close = fn (string $note) => $open->forceFill([
-            'status' => Finding::EXPLAINED,
-            'resolved_at' => now(),
-            // Deliberately null: no person decided this, and attributing it to
-            // one would be a small lie in the audit trail.
-            'resolved_by' => null,
-            'resolution_note' => $note.' '.__('Closed by the console, not by a person.'),
-        ])->saveQuietly();
+        $close = fn (string $note) => $open->forceFill(Finding::closedByTheConsole($note.' '.__('Closed by the console, not by a person.')))->saveQuietly();
 
         // What it had last sent when the question was raised, and what it has sent now.
         $before = isset($open->figures['last_report_at']) ? Carbon::parse($open->figures['last_report_at']) : null;

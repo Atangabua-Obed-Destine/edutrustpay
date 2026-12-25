@@ -73,7 +73,7 @@ return [
     'body.indicators.report|schools' => [
         'for' => __('One form with every line on it, for all your schools, one deanery or one school, over the months, terms or years you choose. Made to be printed.'),
         'read' => [
-            __('The box at the top says how many answers were expected and how many came.'),
+            __('The box at the top says how many answers were expected and how many came, and over several months from how many schools. A line fewer of them gave says so beside its name.'),
             __('Over several months each line is read as it counts. What happened, such as days taught, is added up. A head count, such as pupils or teachers, is the last one each school gave, because they are the same people again each month.'),
             __('A small note beside a line says when it is "the last one given, not added up".'),
             __('A blank is a figure nobody sent. It is never zero.'),

@@ -122,6 +122,7 @@ return [
         'read' => [
             __("Built from every line in each daybook, but no person is named. Schools differ in size, so the percentages compare better than the totals."),
             __("Check “Months sent” first: in amber when a school has not sent every month, so its totals cover less time."),
+            __("The last row adds the schools up and says how many of them it covers. One that sent no daybook is not in it."),
             __("Side by side gives money in and out, fees, staff pay and other spending. A reversed payment or cancelled receipt is taken off what it corrected."),
             __("Staff pay adds what went through payroll and what was recorded under a heading that names salaries, and gives both parts when there are two."),
             __("Money that is neither income nor spending (loans, moves between accounts, opening balances) is in a table of its own and in no percentage."),

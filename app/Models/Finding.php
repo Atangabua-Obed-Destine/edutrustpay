@@ -63,6 +63,34 @@ class Finding extends Model
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
+    /**
+     * How many open questions the person reading may not see, because they are
+     * about money and he has no "See the money" (finance.view). Counted the way
+     * the pages list them: one for each kind of question at each institution.
+     *
+     * A page that hides something says so with this number and nothing else, so
+     * nobody reads "nothing to look into" about a school that has open questions.
+     * Only institutions this person may open are counted, and one that is given
+     * narrows it further. 0 for whoever sees the money, and outside a request.
+     */
+    public static function hiddenOpenCount(?int $institutionId = null): int
+    {
+        if (! auth()->check() || auth()->user()->can('finance.view')) {
+            return 0;
+        }
+
+        return static::withoutBodyScope()
+            ->open()
+            ->whereIn('rule', self::MONEY_RULES)
+            // Institution still goes through the body scope: his body, his school, his panel.
+            ->whereIn('institution_id', Institution::query()->select('id'))
+            ->when($institutionId !== null, fn ($q) => $q->where('institution_id', $institutionId))
+            ->toBase()
+            ->distinct()
+            ->get(['institution_id', 'rule'])
+            ->count();
+    }
+
     public const OPEN = 'open';
 
     public const EXPLAINED = 'explained';

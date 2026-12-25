@@ -8,13 +8,30 @@ use App\Models\Body;
  * What the sign-in page says and shows, by what the body manages.
  *
  * On a body's own page: its crest, name, colour and line, and the words of
- * its sector (schools, health facilities, or both). On the main address,
- * with no body: the platform, in words that fit both sectors.
+ * its sector (schools, health facilities, both, or a business's shops), in
+ * that sector's colours. On the main address, with no body: the platform, in
+ * its own navy and gold and in words that fit every sector.
  */
 final class LoginLook
 {
     /**
-     * @return array{body: ?Body, sector: string, headline: string, highlight: string, intro: string, subtitle: string, glyph: string, points: list<array{0: string, 1: string, 2: string}>, accent: string, crest: ?string, name: string}
+     * Each sector's colours, so a page is known at a glance. deep, mid, end:
+     * the panel, from its dark corner to its light one; glow: the light behind
+     * it; highlight: gold's place (the second line, the icons); brand: the
+     * button, the links and the badge, white on it. Health is PosInnova's teal
+     * for clinics and business its furniture brown, so a console and the
+     * systems reporting to it look related.
+     */
+    public const COLOURS = [
+        'platform' => ['deep' => '#0b1a2e', 'mid' => '#13294a', 'end' => '#1f3a5f', 'glow' => '#3b6fb0', 'highlight' => '#e8b54a', 'brand' => '#1f3a5f'],
+        Sector::SCHOOLS => ['deep' => '#0b1f52', 'mid' => '#14317d', 'end' => '#1a3c96', 'glow' => '#2563eb', 'highlight' => '#93c5fd', 'brand' => '#1d4ed8'],
+        Sector::HEALTH => ['deep' => '#062e2b', 'mid' => '#0a403c', 'end' => '#0d504a', 'glow' => '#0f766e', 'highlight' => '#5eead4', 'brand' => '#0f766e'],
+        Sector::BOTH => ['deep' => '#1e1147', 'mid' => '#331b73', 'end' => '#432692', 'glow' => '#7c3aed', 'highlight' => '#c4b5fd', 'brand' => '#5b21b6'],
+        Sector::BUSINESS => ['deep' => '#2a1a05', 'mid' => '#46290a', 'end' => '#5e380c', 'glow' => '#b45309', 'highlight' => '#fcd34d', 'brand' => '#854d0e'],
+    ];
+
+    /**
+     * @return array{body: ?Body, sector: string, headline: string, highlight: string, intro: string, subtitle: string, glyph: string, points: list<array{0: string, 1: string, 2: string}>, colours: array<string, string>, accent: string, crest: ?string, name: string}
      */
     public static function for(?Body $body): array
     {
@@ -77,12 +94,12 @@ final class LoginLook
             default => [
                 'headline' => __('Every institution\'s figures.'),
                 'highlight' => __('One honest picture.'),
-                'intro' => __('The oversight console for the bodies that run schools and health facilities. Each institution\'s own system reports here, and its body sees them all together.'),
-                'subtitle' => __('For the people who oversee schools and health facilities, and those who run the platform.'),
-                'glyph' => 'both',
+                'intro' => __('The oversight console for the bodies that run schools and health facilities, and for the owners of shops. Each place\'s own system reports here, and those responsible see them all together.'),
+                'subtitle' => __('For the people who oversee schools, health facilities or shops, and those who run the platform.'),
+                'glyph' => 'all',
                 'points' => [
                     [$shield, __('Signed at the source'), __('Reports come straight from each institution\'s own system. Nobody types them in again.')],
-                    [$list, __('Rules and alerts, checked'), __('Fees, rules and health alerts checked as figures arrive, with what is worth asking about set out plainly.')],
+                    [$list, __('Rules and alerts, checked'), __('Fees, health alerts, tills and stock checked as figures arrive, with what is worth asking about set out plainly.')],
                     [$gap, __('Missing is never zero'), __('A figure an institution did not send says so, and every total says whose figures it holds.')],
                 ],
             ],
@@ -92,10 +109,14 @@ final class LoginLook
             $look['subtitle'] = $body->login_tagline;
         }
 
+        $colours = self::COLOURS[$sector] ?? self::COLOURS['platform'];
+
         return $look + [
             'body' => $body,
             'sector' => $sector,
-            'accent' => $body ? self::safeColour($body->accent()) : (string) config('platform.accent', '#1f3a5f'),
+            'colours' => $colours,
+            // A colour the body chose is on its button and links; else its sector's.
+            'accent' => self::readable(self::chosenAccent($body) ?? $colours['brand']),
             'crest' => $body ? self::crest($body) : null,
             'name' => $body ? $body->name : platform_name(),
         ];
@@ -113,8 +134,48 @@ final class LoginLook
         return null;
     }
 
-    private static function safeColour(string $colour): string
+    /**
+     * The colour this body, or the nearest one above it, chose; on the main
+     * page, the platform's. The body form always sends a colour, so the
+     * platform's own on a body counts as none chosen, and the search goes on up.
+     */
+    private static function chosenAccent(?Body $body): ?string
     {
-        return preg_match('/^#[0-9a-fA-F]{6}$/', $colour) === 1 ? $colour : (string) config('platform.accent', '#1f3a5f');
+        $platform = strtolower((string) config('platform.accent', '#1f3a5f'));
+        $valid = fn (string $colour) => preg_match('/^#[0-9a-f]{6}$/', $colour) === 1;
+
+        if (! $body) {
+            return $valid($platform) ? $platform : null;
+        }
+
+        for ($b = $body, $i = 0; $b && $i < 10; $b = $b->parent, $i++) {
+            $colour = strtolower((string) $b->accent_colour);
+            if ($valid($colour) && $colour !== $platform) {
+                return $colour;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The colour itself when it can be read on white (4.5 to 1), else the same
+     * colour darkened until it can: it is on the links, the fields in use and,
+     * under white words, the button.
+     */
+    private static function readable(string $colour): string
+    {
+        $rgb = array_map('hexdec', str_split(ltrim($colour, '#'), 2));
+        $linear = fn (float $v) => ($v /= 255) <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4;
+
+        for ($k = 1.0; $k > 0; $k -= 0.02) {
+            $c = array_map(fn ($v) => (int) round($v * $k), $rgb);
+            $light = 0.2126 * $linear($c[0]) + 0.7152 * $linear($c[1]) + 0.0722 * $linear($c[2]);
+            if (1.05 / ($light + 0.05) >= 4.5) {
+                return vsprintf('#%02x%02x%02x', $c);
+            }
+        }
+
+        return '#000000';
     }
 }

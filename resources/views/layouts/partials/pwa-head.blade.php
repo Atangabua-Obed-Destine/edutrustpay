@@ -13,7 +13,8 @@
     $pwaOwn = ! $pwaHost && $pwaBody ? \App\Support\BodyHost::ownUrl($pwaBody) : null;
     $pwaHome = $pwaOwn ? \App\Support\BodyHost::loginUrl($pwaBody).'?install=1' : null;
     $pwaKey = $pwaBody ? ($pwaBody->subdomain ?: $pwaBody->slug) : \App\Http\Controllers\PwaController::CONSOLE;
-    $pwaColour = $pwaBody?->accent() ?? config('platform.accent', '#1f3a5f');
+    // $pwaBar: the sign-in page's own panel colour, so the phone's bar continues it.
+    $pwaColour = ($pwaBar ?? null) ?? $pwaBody?->accent() ?? config('platform.accent', '#1f3a5f');
     $pwaTitle = $pwaBody?->name ?? console_name();
 @endphp
 <link rel="manifest" href="{{ route('pwa.manifest') }}{{ $pwaBody && ! $pwaHost && ! $pwaHome ? '?b='.urlencode($pwaKey) : '' }}">

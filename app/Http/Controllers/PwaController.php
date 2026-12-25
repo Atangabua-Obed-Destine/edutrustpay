@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Body;
 use App\Support\BodyHost;
+use App\Support\Sector;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -45,9 +46,10 @@ class PwaController extends Controller
             'id' => url('/').'/?app='.$key,
             'name' => $name,
             'short_name' => $short,
-            'description' => $body ? match ($body->sector) {
-                'health' => __(':name: its health facilities\' reports, in one console.', ['name' => $body->name]),
-                'schools' => __(':name: its schools\' reports, in one console.', ['name' => $body->name]),
+            'description' => $body ? match (Sector::ofBody($body)) {
+                Sector::BUSINESS => __(':name: its branches side by side, in one console.', ['name' => $body->name]),
+                Sector::HEALTH => __(':name: its health facilities\' reports, in one console.', ['name' => $body->name]),
+                Sector::SCHOOLS => __(':name: its schools\' reports, in one console.', ['name' => $body->name]),
                 default => __(':name: its schools\' and health facilities\' reports, in one console.', ['name' => $body->name]),
             } : console_name(),
             // On the body's own address its home; on the main address its own sign-in page.

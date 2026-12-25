@@ -5,14 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>{{ __('Sign in') }} — {{ $look['name'] }}</title>
-    @include('layouts.partials.pwa-head')
+    @include('layouts.partials.pwa-head', ['pwaBar' => $look['colours']['deep']])
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
+        /* The colours of what this page is for (LoginLook::COLOURS). --body-accent is the links' and fields' colour. */
+        :root {
+            --body-accent: {{ $look['accent'] }};
+            --lg-deep: {{ $look['colours']['deep'] }};
+            --lg-mid: {{ $look['colours']['mid'] }};
+            --lg-end: {{ $look['colours']['end'] }};
+            --lg-glow: {{ $look['colours']['glow'] }};
+            --lg-hi: {{ $look['colours']['highlight'] }};
+        }
+        .lg-panel { background-color: var(--lg-deep); background-image: linear-gradient(155deg, var(--lg-deep) 0%, var(--lg-mid) 45%, var(--lg-end) 100%); }
+        .lg-hi { color: var(--lg-hi); }
+        .lg-chip { background: var(--lg-hi); color: var(--lg-deep); }
+        .lg-badge { background: linear-gradient(145deg, var(--body-accent), var(--lg-deep)); box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--lg-end) 25%, transparent); }
+        .lg-btn { background: linear-gradient(100deg, var(--body-accent) 0%, var(--lg-mid) 100%); box-shadow: 0 10px 15px -3px color-mix(in srgb, var(--lg-end) 30%, transparent); }
+        .lg-btn:focus-visible { outline: 2px solid var(--body-accent); outline-offset: 2px; }
+        .lg-side { background: radial-gradient(1100px 560px at 100% 0%, color-mix(in srgb, var(--lg-hi) 12%, transparent), transparent 60%), radial-gradient(900px 520px at 0% 100%, color-mix(in srgb, var(--lg-end) 7%, transparent), transparent 60%); }
         /* Ruled like a ledger page, faintly: the console is a book of other people's books. */
         .ledger-rule {
             background-image:
                 linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-                linear-gradient(to right, rgba(232, 181, 74, 0.10) 1px, transparent 1px);
+                linear-gradient(to right, color-mix(in srgb, var(--lg-hi) 10%, transparent) 1px, transparent 1px);
             background-size: 100% 34px, 100% 100%;
             background-position: 0 0, 72px 0;
             background-repeat: repeat, no-repeat;
@@ -30,16 +46,15 @@
         }
     </style>
 </head>
-<body class="h-full bg-surface-sunk antialiased" style="--login-accent: {{ $look['accent'] }};">
+<body class="h-full bg-surface-sunk antialiased">
 
 <div class="flex min-h-full flex-col lg:grid lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)]">
 
     {{-- ═════════════ The platform: what it is, before anyone is asked for anything. ═════════════ --}}
-    <aside class="relative overflow-hidden text-white lg:sticky lg:top-0 lg:h-screen"
-           style="background-color: #0b1a2e; background-image: linear-gradient(155deg, #0b1a2e 0%, #13294a 45%, #1f3a5f 100%);">
+    <aside class="lg-panel relative overflow-hidden text-white lg:sticky lg:top-0 lg:h-screen">
         <div class="ledger-rule absolute inset-0" aria-hidden="true"></div>
-        <div class="glow absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#e8b54a]/20" aria-hidden="true"></div>
-        <div class="glow absolute -bottom-32 -left-20 h-96 w-96 rounded-full bg-[#3b6fb0]/30" aria-hidden="true"></div>
+        <div class="glow absolute -right-24 -top-24 h-80 w-80 rounded-full opacity-20" style="background: var(--lg-hi)" aria-hidden="true"></div>
+        <div class="glow absolute -bottom-32 -left-20 h-96 w-96 rounded-full opacity-30" style="background: var(--lg-glow)" aria-hidden="true"></div>
 
         <div class="relative mx-auto flex h-full max-w-xl flex-col px-6 py-8 sm:px-10 lg:py-12">
             <div class="rise flex items-center gap-3">
@@ -51,9 +66,9 @@
                 <div class="leading-tight">
                     <p class="font-serif text-xl">{{ $look['name'] }}</p>
                     @if ($look['body'])
-                        <p class="text-xs text-white/65">{{ __('on :platform', ['platform' => platform_name()]) }} · {{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
+                        <p class="text-xs text-white/65">{{ __('on :platform', ['platform' => platform_name()]) }} · {{ __('powered by') }} <span class="font-semibold tracking-[0.18em] lg-hi">I-NNOVA</span></p>
                     @else
-                        <p class="text-xs text-white/65">{{ __('powered by') }} <span class="font-semibold tracking-[0.18em] text-[#e8b54a]">I-NNOVA</span></p>
+                        <p class="text-xs text-white/65">{{ __('powered by') }} <span class="font-semibold tracking-[0.18em] lg-hi">I-NNOVA</span></p>
                     @endif
                 </div>
             </div>
@@ -61,7 +76,7 @@
             <div class="rise rise-2 mt-8 lg:mt-12">
                 <h2 class="font-serif text-3xl leading-tight sm:text-4xl">
                     {{ $look['headline'] }}<br>
-                    <span class="text-[#e8b54a]">{{ $look['highlight'] }}</span>
+                    <span class="lg-hi">{{ $look['highlight'] }}</span>
                 </h2>
                 <p class="mt-3 max-w-md text-sm leading-relaxed text-white/75 sm:text-[15px]">
                     {{ $look['intro'] }}
@@ -74,27 +89,35 @@
                     <defs>
                         <linearGradient id="flow-line" x1="0" x2="1">
                             <stop offset="0" stop-color="#ffffff" stop-opacity="0.08"/>
-                            <stop offset="1" stop-color="#e8b54a" stop-opacity="0.55"/>
+                            <stop offset="1" style="stop-color: var(--lg-hi)" stop-opacity="0.55"/>
                         </linearGradient>
                         <radialGradient id="hub-glow">
-                            <stop offset="0" stop-color="#e8b54a" stop-opacity="0.35"/>
-                            <stop offset="1" stop-color="#e8b54a" stop-opacity="0"/>
+                            <stop offset="0" style="stop-color: var(--lg-hi)" stop-opacity="0.35"/>
+                            <stop offset="1" style="stop-color: var(--lg-hi)" stop-opacity="0"/>
                         </radialGradient>
                     </defs>
 
-                    @php $schools = [[38, 22], [38, 64], [38, 106], [38, 148], [38, 190]]; @endphp
-                    @foreach ($schools as $i => [$x, $y])
+                    @php $places = [[38, 22], [38, 64], [38, 106], [38, 148], [38, 190]]; @endphp
+                    @foreach ($places as $i => [$x, $y])
                         <path id="flow-{{ $i }}" d="M{{ $x + 24 }} {{ $y }} C 190 {{ $y }}, 230 105, 352 105"
                               fill="none" stroke="url(#flow-line)" stroke-width="1.4" stroke-dasharray="3 5"/>
                     @endforeach
 
-                    @foreach ($schools as $i => [$x, $y])
+                    @foreach ($places as $i => [$x, $y])
+                        @php
+                            // On the main page, every kind of place that reports; over two sectors, both in turn.
+                            $kind = match ($look['glyph']) {
+                                'all' => ['school', 'health', 'shop', 'school', 'health'][$i],
+                                'both' => $i % 2 === 1 ? 'health' : 'school',
+                                default => $look['glyph'],
+                            };
+                        @endphp
                         <g transform="translate({{ $x }} {{ $y }})">
                             <rect x="-20" y="-16" width="40" height="32" rx="8" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.22"/>
-                            @if ($look['glyph'] === 'health' || ($look['glyph'] === 'both' && $i % 2 === 1))
+                            @if ($kind === 'health')
                                 {{-- A health facility: a cross. --}}
                                 <path d="M-3 -9 H3 V-3 H9 V3 H3 V9 H-3 V3 H-9 V-3 H-3 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
-                            @elseif ($look['glyph'] === 'shop')
+                            @elseif ($kind === 'shop')
                                 {{-- A shop: an awning over a door. --}}
                                 <path d="M-9 -3 L-7 -9 H7 L9 -3 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
                                 <path d="M-7 -3 V8 H7 V-3 M-2 8 V2 H2 V8" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
@@ -104,7 +127,7 @@
                                 <path d="M-7 -2 V8 H7 V-2 M-2 8 V3 H2 V8" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
                             @endif
                         </g>
-                        <circle class="flow-dot" r="3.2" fill="#e8b54a" opacity="0">
+                        <circle class="flow-dot" r="3.2" style="fill: var(--lg-hi)" opacity="0">
                             <animateMotion dur="3.6s" begin="{{ $i * 0.7 }}s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear">
                                 <mpath href="#flow-{{ $i }}"/>
                             </animateMotion>
@@ -113,9 +136,9 @@
                     @endforeach
 
                     <circle cx="390" cy="105" r="62" fill="url(#hub-glow)"/>
-                    <circle cx="390" cy="105" r="38" fill="#0b1a2e" stroke="#e8b54a" stroke-opacity="0.7" stroke-width="1.5"/>
+                    <circle cx="390" cy="105" r="38" style="fill: var(--lg-deep); stroke: var(--lg-hi)" stroke-opacity="0.7" stroke-width="1.5"/>
                     <path d="M390 82l17 6.3v12.9c0 10.6-7.1 19.1-17 22.9-9.9-3.8-17-12.3-17-22.9V88.3L390 82z"
-                          fill="#e8b54a" fill-opacity="0.14" stroke="#e8b54a" stroke-width="1.8" stroke-linejoin="round"/>
+                          style="fill: var(--lg-hi); stroke: var(--lg-hi)" fill-opacity="0.14" stroke-width="1.8" stroke-linejoin="round"/>
                     <path d="M382.4 104.3l5.4 5.4 10.6-11.2" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </div>
@@ -123,7 +146,7 @@
             <ul class="rise rise-3 mt-8 hidden space-y-3 lg:block">
                 @foreach ($look['points'] as [$icon, $title, $text])
                     <li class="flex gap-4 rounded-2xl border border-white/10 bg-white/[0.06] p-4 backdrop-blur-sm">
-                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#e8b54a] text-[#0b1a2e]">
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl lg-chip">
                             <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ $icon }}"/></svg>
                         </span>
                         <span>
@@ -134,23 +157,21 @@
                 @endforeach
             </ul>
 
-            <p class="mt-auto hidden pt-10 text-xs text-white/45 lg:block">
+            <p class="mt-auto hidden pt-10 text-xs text-white/70 lg:block">
                 {{ __(':platform receives figures; it never holds funds and is never the authority on an institution\'s books.', ['platform' => platform_name()]) }}
             </p>
         </div>
     </aside>
 
     {{-- ═════════════ Signing in. ═════════════ --}}
-    <main class="flex flex-1 items-center justify-center px-4 py-10 sm:px-8"
-          style="background: radial-gradient(1100px 560px at 100% 0%, rgba(232, 181, 74, 0.09), transparent 60%), radial-gradient(900px 520px at 0% 100%, rgba(31, 58, 95, 0.07), transparent 60%);">
+    <main class="lg-side flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
         <div class="w-full max-w-md">
             <div class="text-center">
-                <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-white shadow-lg shadow-[#1f3a5f]/25"
-                      style="background: linear-gradient(145deg, var(--login-accent), #0b1a2e);">
+                <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-white lg-badge">
                     <svg viewBox="0 0 24 24" class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <circle cx="9" cy="8" r="3.5"/>
                         <path d="M2.5 20c.6-3.6 3.3-6 6.5-6 1.4 0 2.7.4 3.7 1.2"/>
-                        <path d="M18 12l3.5 1.3v2.6c0 2.2-1.5 4-3.5 4.8-2-.8-3.5-2.6-3.5-4.8v-2.6L18 12z" stroke="#e8b54a"/>
+                        <path d="M18 12l3.5 1.3v2.6c0 2.2-1.5 4-3.5 4.8-2-.8-3.5-2.6-3.5-4.8v-2.6L18 12z" style="stroke: var(--lg-hi)"/>
                     </svg>
                 </span>
                 <h1 class="mt-5 font-serif text-3xl text-ink">{{ $look['body'] ? __('Sign in to :body', ['body' => $look['body']->name]) : __('Sign in to your console') }}</h1>
@@ -158,7 +179,7 @@
             </div>
 
             <form method="POST" action="{{ route('login.store') }}"
-                  class="mt-8 space-y-5 rounded-2xl border border-rule bg-surface p-6 shadow-xl shadow-[#0b1a2e]/[0.06] sm:p-8">
+                  class="mt-8 space-y-5 rounded-2xl border border-rule bg-surface p-6 shadow-xl shadow-black/[0.06] sm:p-8">
                 @csrf
                 @if ($bodyName)<input type="hidden" name="b" value="{{ $bodyName }}">@endif
 
@@ -214,8 +235,7 @@
                 </p>
 
                 <button type="submit"
-                        class="group flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-semibold text-white shadow-lg shadow-[#1f3a5f]/30 transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e8b54a] focus-visible:ring-offset-2"
-                        style="background: linear-gradient(100deg, var(--login-accent) 0%, #13294a 100%);">
+                        class="group flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3.5 text-sm font-semibold text-white transition hover:brightness-110 lg-btn">
                     {{ __('Sign in') }}
                     <svg viewBox="0 0 24 24" class="h-4 w-4 transition group-hover:translate-x-0.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
                 </button>

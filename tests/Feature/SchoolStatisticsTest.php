@@ -549,4 +549,18 @@ class SchoolStatisticsTest extends TestCase
         $this->assertSame('report', $now->channel);
         $this->assertSame(['DAYS' => 12, 'VISITS' => 4], $now->values->mapWithKeys(fn ($v) => [$v->indicator->code => (int) $v->value])->sortKeys()->all());
     }
+
+    public function test_more_of_what_a_school_has_and_has_again_next_month(): void
+    {
+        $this->as('education_secretary');
+
+        foreach (['Repeaters' => 'last', 'Textbooks' => 'last', 'Books in the library' => 'last', 'Number of classes' => 'last', 'Streams' => 'last', 'Catholics' => 'last', 'Refugees' => 'last', 'Chairs' => 'last', 'Water points' => 'last',
+            'Buildings' => 'last', 'Nurses' => 'last', 'Vacant posts' => 'last', 'Redoublants' => 'last', 'Redoublantes' => 'last', 'Manuels' => 'last', 'Nombre de classes' => 'last', 'Chaises' => 'last', "Points d'eau" => 'last', 'Points d’eau' => 'last',
+            'Réfugiés' => 'last', 'Catholiques' => 'last', 'Bâtiments' => 'last', 'Postes vacants' => 'last', 'Pupils held back' => 'last',
+            // What happened with them in the month is still added up.
+            'Textbooks bought' => 'sum', 'Books given out' => 'sum', 'Classes held' => 'sum', 'Classes taught' => 'sum', 'Classes missed' => 'sum', 'Books lent' => 'sum', 'Chairs repaired' => 'sum', 'Visits by nurses' => 'sum', 'Buildings built' => 'sum',
+            'Manuels achetés' => 'sum', 'Manuels prêtés' => 'sum', 'Classes manquées' => 'sum', 'Chaises réparées' => 'sum'] as $name => $over) {
+            $this->assertSame($over, Indicator::suggestOverMonths($name), $name);
+        }
+    }
 }

@@ -215,4 +215,19 @@ class FollowUpsTest extends TestCase
         ComplianceCase::query()->create(['regulation_id' => $this->rule->id, 'institution_id' => $this->southern->id, 'status' => 'open', 'note' => 'Of the south', 'opened_by' => $this->secretary->id, 'assigned_to' => $dean->id]);
         $this->assertStringNotContainsString('St Paul', $this->bubble($dean));
     }
+
+    public function test_too_few_words_are_refused_in_words_a_person_would_use(): void
+    {
+        $this->as($this->secretary);
+        $open = route('body.compliance.cases.open', [$this->rule->id, $this->school]);
+        $close = route('body.compliance.cases.close', [$this->rule->id, $this->school, $this->followUp()]);
+
+        foreach (['', 'Call'] as $note) {
+            $this->post($open, ['note' => $note])->assertSessionHasErrors(['note' => 'Write a few words: what needs doing.']);
+        }
+        foreach (['', 'Ok'] as $outcome) {
+            $this->post($close, ['outcome' => $outcome])->assertSessionHasErrors(['outcome' => 'Write a few words: how it ended.']);
+        }
+        $this->assertSame(1, ComplianceCase::query()->where('status', ComplianceCase::OPEN)->count());
+    }
 }

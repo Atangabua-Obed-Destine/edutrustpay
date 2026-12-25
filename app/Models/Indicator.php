@@ -180,10 +180,10 @@ class Indicator extends Model
      * nameWords). A hospital keeps its reading: "Children with malaria" there
      * is so many cases, new ones each month.
      */
-    private const SCHOOL_HEAD_COUNTS = '\b(boys?|girls?|child|children|candidates?|scholars?|sisters?|brothers?|priests?|toilets?|latrines?|computers?|laptops?|benches|garcons?|filles?|enfants?|candidats?|externes?|soeurs?|freres?|pretres?|toilettes?|ordinateurs?|bancs?)\b';
+    private const SCHOOL_HEAD_COUNTS = '\b(boys?|girls?|child|children|candidates?|scholars?|sisters?|brothers?|priests?|toilets?|latrines?|computers?|laptops?|benches|chairs?|repeaters?|textbooks?|books?|classes|streams?|catholics?|refugees?|water points?|buildings?|nurses?|posts?|garcons?|filles?|enfants?|candidats?|externes?|soeurs?|freres?|pretres?|toilettes?|ordinateurs?|bancs?|chaises?|redoublante?s?|manuels?|livres?|catholiques?|refugiee?s?|points? d.eau|batiments?|infirmieres?|infirmiers?|postes?)\b';
 
     /** What was done to them or for them after all: "computers bought", "meals given to girls". Without accents too. */
-    private const SCHOOL_EVENTS = '\b(given|bought|purchased|received|donated|sold|lost|stolen|repaired|built|punish\w*|transfer\w*|bapti[sz]\w*|bapteme\w*|confirmed|communions?|meals?|mass|masses|lessons?|meetings?|cases?|sick|accidents?|achete\w*|recue?s?|vendue?s?|perdue?s?|voles?|repare\w*|construit\w*|distribu\w*|puni\w*|donnee?s?|repas|messes?|reunions?|cas|malades?)\b';
+    private const SCHOOL_EVENTS = '\b(given|bought|purchased|received|donated|sold|lost|stolen|repaired|built|held(?! back)|taught|missed|lent|borrowed|issued|punish\w*|transfer\w*|bapti[sz]\w*|bapteme\w*|confirmed|communions?|meals?|mass|masses|lessons?|meetings?|cases?|sick|accidents?|achete\w*|recue?s?|vendue?s?|perdue?s?|voles?|repare\w*|manquee?s?|tenue?s?|pretee?s?|empruntee?s?|construit\w*|distribu\w*|puni\w*|donnee?s?|repas|messes?|reunions?|cas|malades?)\b';
 
     /** "Day pupils" are pupils, not days, and candidates registered for an examination stay registered. */
     private const SCHOOL_STANDING = '\bday[ -](?=(pupils?|students?|scholars?|boys?|girls?|child|children|care|nursery|schools?)\b)|\bcandidates? registered for\b';

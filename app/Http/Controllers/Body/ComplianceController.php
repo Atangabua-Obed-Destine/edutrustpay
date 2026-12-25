@@ -226,7 +226,11 @@ class ComplianceController extends Controller
             'note' => ['required', 'string', 'min:5', 'max:2000'],
             'assigned_to' => ['nullable', 'integer'],
             'due_on' => ['nullable', 'date', self::notPast()],
-        ], ['due_on.after_or_equal' => __('The due date cannot be in the past.')], ['note' => __('what needs doing'), 'due_on' => __('due date')]);
+        ], [
+            'note.required' => __('Write a few words: what needs doing.'),
+            'note.min' => __('Write a few words: what needs doing.'),
+            'due_on.after_or_equal' => __('The due date cannot be in the past.'),
+        ], ['note' => __('what needs doing'), 'due_on' => __('due date')]);
 
         $this->assignee($data['assigned_to'] ?? null, $institution);
 
@@ -278,7 +282,10 @@ class ComplianceController extends Controller
 
         $data = $request->validate([
             'outcome' => ['required', 'string', 'min:5', 'max:2000'],
-        ], [], ['outcome' => __('how it ended')]);
+        ], [
+            'outcome.required' => __('Write a few words: how it ended.'),
+            'outcome.min' => __('Write a few words: how it ended.'),
+        ], ['outcome' => __('how it ended')]);
 
         $case->update($data + [
             'status' => ComplianceCase::CLOSED,

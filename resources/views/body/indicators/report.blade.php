@@ -1,6 +1,7 @@
 @extends('layouts.console')
 
-@section('title', __('Data set report'))
+@php $w = statistics_words(); $monthly = $range->frequency === 'monthly'; $reportName = $dhis2 ? __('Data set report') : __('Report'); @endphp
+@section('title', $reportName)
 @section('subtitle', $dataset->name().' · '.$unitName.' · '.$range->span())
 
 @section('header-actions')
@@ -13,10 +14,16 @@
         </select>
         @foreach ($range->query() as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
     </form>
-    <x-range-picker :range="$range" :year-start="$yearStart" />
-    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-surface-sunk" title="{{ __('This report as an Excel workbook: the report, the sex and age tables, each facility\'s figures and who reported when.') }}">{{ __('Excel') }}</a>
+    @if ($monthly)
+        <x-range-picker :range="$range->range" :year-start="$yearStart" />
+    @else
+        <x-form-period :dataset="$dataset" :chosen="$range->key" :several="true" />
+    @endif
+    <a href="{{ route('body.indicators.export', ['dataset' => $dataset, 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:bg-surface-sunk" title="{{ __('This report as an Excel workbook: the report, the sex and age tables, each :one\'s figures and who reported when.', $w) }}">{{ __('Excel') }}</a>
+    @if ($dhis2)
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'json', 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 JSON') }}</a>
     <a href="{{ route('body.indicators.dhis2', ['dataset' => $dataset, 'format' => 'csv', 'unit' => $unit] + $range->query()) }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('DHIS2 CSV') }}</a>
+    @endif
 @endsection
 
 @section('content')
@@ -32,30 +39,33 @@
         $sexes = ['m' => __('M'), 'f' => __('F'), 'x' => __('?')];
         $bands = ['lt1' => '<1', '1_4' => '1–4', '5_14' => '5–14', '15_24' => '15–24', '25_59' => '25–59', '60p' => '60+', 'unknown' => '?'];
     @endphp
-    <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), __('Data set report') => null]" />
+    <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), $reportName => null]" />
 
     {{-- The heading a printed copy carries. --}}
     <div class="mb-4 rounded border border-rule bg-surface px-5 py-4">
         <p class="font-serif text-lg text-ink">{{ $dataset->name() }}</p>
-        <p class="text-sm text-ink-soft">{{ __(':unit · :month', ['unit' => $unitName, 'month' => $range->span()]) }}@if ($dataset->dhis2_code) · DHIS2 {{ $dataset->dhis2_code }}@endif</p>
+        <p class="text-sm text-ink-soft">{{ __(':unit · :month', ['unit' => $unitName, 'month' => $range->span()]) }}@if ($dhis2 && $dataset->dhis2_code) · DHIS2 {{ $dataset->dhis2_code }}@endif</p>
         <p class="mt-1 text-sm text-ink-muted">
-            @if (count($months) > 1)
-                {{ __('Over :n months, facilities sent :reported of the :expected monthly reports expected (:rate%).', ['n' => count($months), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
+            @if (count($months) > 1 && ! $monthly)
+                {{ __('Over :length, the :many gave :reported of the :expected expected (:rate%).', $w + ['length' => $range->length(), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
+            @elseif (count($months) > 1)
+                {{ __('Over :n months, :many sent :reported of the :expected monthly reports expected (:rate%).', $w + ['n' => count($months), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
             @else
                 {{ __('Reporting rate :reported of :expected (:rate%).', ['reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
             @endif
             @if ($onTime !== null) {{ __('On time :ontime.', ['ontime' => $onTime]) }} @endif
-            {{ __('Figures added up from the facilities that reported; one that did not is left out, never counted as zero.') }}
+            {{ __('Figures added up from the :many that reported; one that did not is left out, never counted as zero.', $w) }}
+            {{ \App\Support\FormCalendar::rule($range->frequency) }}
         </p>
         @if (count($months) > 1)
-            <p class="mt-1 text-sm text-ink-muted">{{ __('Over several months, each line reads as it counts: what happened is added up month by month; opening stock is taken from the first month; closing stock, beds and staff in post from the last month; average monthly consumption is averaged. A rate a facility works out itself is not added up: see Analyse.') }}</p>
+            <p class="mt-1 text-sm text-ink-muted">{{ ! $dhis2 ? __('Over several :ofs each line is read as it counts. What happened is added up. A head count, such as pupils or teachers, is the last one each :one gave: the same people are counted again each time. A number with decimals is not added up: see Analyse.', ['of' => \App\Support\FormCalendar::one($range->frequency)] + $w) : __('Over several months, each line reads as it counts: what happened is added up month by month; opening stock is taken from the first month; closing stock, beds and staff in post from the last month; average monthly consumption is averaged. A rate a facility works out itself is not added up: see Analyse.') }}</p>
         @endif
     </div>
 
     @if ($ownLinks)
         <div class="no-print mb-4 rounded border border-rule bg-surface px-5 py-3 text-sm">
-            <p class="font-semibold text-ink">{{ count($ownLinks) === 1 ? __('This form for these dates in the facility\'s own system') : __('This form for these dates in each facility\'s own system') }}</p>
-            <p class="mt-0.5 text-xs text-ink-muted">{{ __('Worked out there from every record, for any dates, including single days. It opens in a new tab under your own sign-in there, with the access the facility gave you.') }}</p>
+            <p class="font-semibold text-ink">{{ count($ownLinks) === 1 ? __('This form for these dates in the :one\'s own system', $w) : __('This form for these dates in each :one\'s own system', $w) }}</p>
+            <p class="mt-0.5 text-xs text-ink-muted">{{ __('Worked out there from every record, for any dates, including single days. It opens in a new tab under your own sign-in there, with the access the :one gave you.', $w) }}</p>
             <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 @foreach ($ownLinks as $link)
                     <a href="{{ $link->url }}" target="_blank" rel="noopener noreferrer" class="font-semibold text-accent hover:underline">{{ $link->institution->name }} ↗</a>
@@ -91,9 +101,9 @@
                         <div class="flex flex-wrap items-baseline justify-between gap-2">
                             <p class="text-ink-soft">
                                 {{ $ind->name() }}
-                                @if ($ind->dhis2_code)<span class="ml-1 font-mono text-[11px] text-ink-muted">{{ $ind->dhis2_code }}</span>@endif
-                                @if (! collect($months)->contains(fn ($m) => $ind->isDue($m)))<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 ? __('quarterly: not due in these months') : __('quarterly: not due this month') }}</span>@elseif (($ind->frequency ?? 'monthly') === 'quarterly')<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 ? __('for each quarter, added up') : __('for the quarter') }}</span>@endif
-                                @if (count($months) > 1 && in_array($t['over'] ?? null, ['first', 'last', 'average'], true))<span class="ml-1 text-xs text-ink-muted">· {{ ['first' => __('at the start'), 'last' => __('at the end'), 'average' => __('monthly average')][$t['over']] }}</span>@endif
+                                @if ($dhis2 && $ind->dhis2_code)<span class="ml-1 font-mono text-[11px] text-ink-muted">{{ $ind->dhis2_code }}</span>@endif
+                                @if (! collect($months)->contains(fn ($m) => $ind->isDue($m)))<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 ? __(':often: not due in these months', ['often' => \App\Support\FormCalendar::word($ind->frequency)]) : __($dataset->frequency() === 'monthly' ? ':often: not due this month' : ':often: not asked for then', ['often' => \App\Support\FormCalendar::word($ind->frequency)]) }}</span>@elseif (($ind->frequency ?? 'monthly') !== 'monthly')<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 && $ind->overTime() === 'sum' ? __('for each :one, added up', ['one' => \App\Support\FormCalendar::one($ind->frequency)]) : __('for the :one', ['one' => \App\Support\FormCalendar::one($ind->frequency)]) }}</span>@endif
+                                @if (count($months) > 1 && in_array($t['over'] ?? null, ['first', 'last', 'average'], true))<span class="ml-1 text-xs text-ink-muted">· {{ ['first' => __('at the start'), 'last' => $dhis2 ? __('at the end') : __('the last one given, not added up'), 'average' => __('monthly average')][$t['over']] }}</span>@endif
                             </p>
                             <p class="font-semibold tabular-nums">
                                 @if ($ind->value_type === 'option')
@@ -103,7 +113,7 @@
                                         @empty — @endforelse
                                     </span>
                                 @elseif ($ind->value_type === 'number' && ($t['over'] ?? 'rate') === 'rate')
-                                    <span class="text-xs font-normal text-ink-muted">{{ __('per facility') }}</span>
+                                    <span class="text-xs font-normal text-ink-muted">{{ __('per :one', $w) }}</span>
                                 @else
                                     {{ $t ? $show($t['total']) : '' }}
                                 @endif

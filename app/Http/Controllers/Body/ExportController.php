@@ -45,7 +45,7 @@ class ExportController extends Controller
                 __('Money in') => money_text($in).' '.$currency,
                 __('Money out') => money_text($out).' '.$currency,
                 __('In less out') => money_text($in - $out).' '.$currency,
-                __('Sent') => $filing->received_at?->translatedFormat('j F Y, H:i'),
+                __('Sent') => local_time($filing->received_at),
             ],
             [
                 __('Money in and money out are in two columns, so each can be added up or filtered on its own.'),
@@ -146,7 +146,7 @@ class ExportController extends Controller
                 __('Spending budget used') => $sheet->spentShare() !== null ? $sheet->spentShare().'%' : __('nothing budgeted'),
                 __('Budgeted income received') => $sheet->receivedShare() !== null ? $sheet->receivedShare().'%' : __('nothing budgeted'),
                 __('Currency') => (string) $sheet->currency,
-                __('Sent') => $sheet->received_at?->translatedFormat('j F Y, H:i'),
+                __('Sent') => local_time($sheet->received_at),
             ],
             [
                 __('Compare "Used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),

@@ -50,7 +50,7 @@ class CredentialController extends Controller
         // expires. InstitutionCredential::expireRotated() retires it afterwards.
         $current->forceFill([
             'rotated_at' => now(),
-            'revoked_reason' => 'Rotated by the institution; expires '.now()->addHours(self::GRACE_HOURS)->toDateTimeString(),
+            'revoked_reason' => 'Rotated by the institution; expires '.local_time(now()->addHours(self::GRACE_HOURS)),
         ])->saveQuietly();
 
         SyncEvent::record(

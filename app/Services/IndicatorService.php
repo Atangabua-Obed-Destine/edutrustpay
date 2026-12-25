@@ -11,6 +11,9 @@ use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\User;
 use EdutrustPay\Contract\Canonical;
+use App\Support\BodyContext;
+use App\Support\FormCalendar;
+use App\Support\Sector;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,8 +42,60 @@ class IndicatorService
     }
 
     /**
+     * The institutions this person may see a form's figures for, in the panel
+     * he is in: what the form was given to, narrowed by the body scope.
+     *
+     * @return Collection<int, Institution>
+     */
+    public function institutionsSeen(IndicatorDataset $dataset): Collection
+    {
+        return $dataset->assignedInstitutions()->whereIn('id', Institution::query()->pluck('id')->all())->values();
+    }
+
+    /**
+     * The forms this person's panel lists: those his body defined, those below
+     * it, and those handed down from above.
+     *
+     * One panel never lists the other's forms. A form made for health is left
+     * out of the schools panel whoever it was given to, and the other way
+     * round. One that says neither (made before forms were marked, in a body
+     * over both) is listed where it is given to institutions of the panel, or
+     * while it is given to nobody at all.
+     *
+     * @return Collection<int, IndicatorDataset>
+     */
+    public function formsSeen(): Collection
+    {
+        $body = BodyContext::currentBody();
+        $above = $body ? array_map('intval', array_filter(explode('/', (string) $body->path))) : [];
+
+        return IndicatorDataset::withoutGlobalScopes()
+            ->where(fn ($q) => $q->whereIn('body_id', BodyContext::scopeIds() ?: [0])->orWhereIn('body_id', $above ?: [0]))
+            ->withCount('indicators')
+            ->orderBy('code')
+            ->get()
+            ->filter(fn (IndicatorDataset $d) => $this->belongsInPanel($d))
+            ->values();
+    }
+
+    private function belongsInPanel(IndicatorDataset $dataset): bool
+    {
+        $panel = Sector::panel();
+        $for = $dataset->madeFor();
+
+        if ($for !== null && in_array($panel, [Sector::SCHOOLS, Sector::HEALTH], true) && $for !== $panel) {
+            return false;
+        }
+
+        $given = $dataset->assignedInstitutions();
+
+        // A form waiting to be given is the business of whoever gives it, not of one school's own person.
+        return $given->isEmpty() ? ! auth()->user()?->institution_id : Institution::query()->whereIn('id', $given->pluck('id'))->exists();
+    }
+
+    /**
      * Active datasets assigned to an institution, directly or through a body
-     * above it.
+     * above it, and made for its kind.
      *
      * @return Collection<int, IndicatorDataset>
      */
@@ -54,11 +109,17 @@ class IndicatorService
             ->whereHas('assignments', fn ($q) => $q->whereIn('body_id', $lineage ?: [0])->orWhere('institution_id', $institution->id))
             ->with(['indicators' => fn ($q) => $q->where('is_active', true)])
             ->orderBy('code')
-            ->get();
+            ->get()
+            ->filter(fn (IndicatorDataset $d) => $d->suits($institution))
+            ->values();
     }
 
     /**
      * The catalogue an institution pulls, kept by its version.
+     *
+     * What is filled once a term or once a year is not in it: the contract
+     * knows months and quarters only, and a system given a word it does not
+     * know would refuse the whole catalogue. Those figures are typed in here.
      *
      * @return array{catalogue_version: string, datasets: list<array<string, mixed>>}
      */
@@ -72,13 +133,15 @@ class IndicatorService
         $speaks = version_compare($speaks, '1.6', '<') ? '1.6' : $speaks;
 
         $datasets = $this->datasetsFor($institution)
-            ->filter(fn (IndicatorDataset $d) => ! $d->indicators->contains(fn ($i) => version_compare(Indicators::minimumVersion($i->toCatalogue()), $speaks, '>')))
+            ->reject(fn (IndicatorDataset $d) => in_array($d->period_type, FormCalendar::CONSOLE_ONLY, true) || ($d->indicators->isNotEmpty() && $this->linesServed($d)->isEmpty()))
+            ->filter(fn (IndicatorDataset $d) => ! $this->linesServed($d)->contains(fn ($i) => version_compare(Indicators::minimumVersion($i), $speaks, '>')))
             ->map(fn (IndicatorDataset $d) => [
             'code' => $d->code,
-            'indicators' => $d->indicators->map->toCatalogue()->values()->all(),
+            'indicators' => $this->linesServed($d)->values()->all(),
             'name_en' => $d->name_en,
             'name_fr' => $d->name_fr,
-            'period_type' => $d->period_type,
+            // A quarterly form is served as a monthly one whose every line is quarterly, as the contract writes it.
+            'period_type' => 'monthly',
         ])->values()->all();
 
         $version = Indicators::catalogueVersion($datasets);
@@ -86,6 +149,19 @@ class IndicatorService
         IndicatorCatalogue::firstOrCreate(['version' => $version], ['content' => Canonical::encode(['datasets' => $datasets])]);
 
         return ['catalogue_version' => $version, 'datasets' => $datasets];
+    }
+
+    /**
+     * A form's lines as the catalogue carries them: those an institution's own
+     * system can be asked for.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function linesServed(IndicatorDataset $dataset): Collection
+    {
+        return $dataset->indicators
+            ->reject(fn ($line) => in_array($line->frequency, FormCalendar::CONSOLE_ONLY, true))
+            ->map(fn ($line) => ($dataset->period_type === FormCalendar::QUARTERLY ? ['frequency' => FormCalendar::QUARTERLY] : []) + $line->toCatalogue());
     }
 
     /**
@@ -224,8 +300,43 @@ class IndicatorService
                 ];
             }
 
+            $values += $this->typedHere($institution, $definition, $report->period);
+
             $this->record($institution, $definition, $report->period, $values, 'report', $report->id, null, $block['catalogue_version'] ?? null);
         }
+    }
+
+    /**
+     * The lines of a form no system is asked for (once a term, once a year), as
+     * they stand for a month: a report replaces the month's figures, and must
+     * not wipe out what a person typed beside them. One not typed in yet is
+     * "not recorded", so the month shows its gap.
+     *
+     * @return array<string, array{value: int|string|null, by: ?array, reason: ?string, source: string}>
+     */
+    private function typedHere(Institution $institution, IndicatorDataset $dataset, string $period): array
+    {
+        $lines = $dataset->indicators()->where('is_active', true)->whereIn('frequency', FormCalendar::CONSOLE_ONLY)->get()
+            ->filter(fn ($line) => $line->isDue($period));
+
+        if ($lines->isEmpty()) {
+            return [];
+        }
+
+        $typed = IndicatorSubmission::withoutGlobalScopes()->with('values')
+            ->where('institution_id', $institution->id)->where('indicator_dataset_id', $dataset->id)
+            ->where('period', $period)->where('is_current', true)->first()?->values->keyBy('indicator_id');
+
+        return $lines->mapWithKeys(function ($line) use ($typed) {
+            $was = $typed?->get($line->id);
+
+            return [$line->code => [
+                'value' => $was?->option ?? $was?->value,
+                'by' => $was?->by,
+                'reason' => $was ? $was->reason : 'not_recorded',
+                'source' => $was?->source ?? 'manual',
+            ]];
+        })->all();
     }
 
     /**
@@ -303,11 +414,13 @@ class IndicatorService
     /**
      * Who has reported a dataset for a month: complete, partial, or nothing.
      *
+     * @param  Collection<int, Institution>|null  $institutions  whom to count; all it is given to when left out.
+     *                                                           A page gives those its reader may see (institutionsSeen)
      * @return array{institutions: Collection<int, Institution>, submissions: Collection<int, IndicatorSubmission>, complete: int, partial: int, missing: int}
      */
-    public function completeness(IndicatorDataset $dataset, string $period): array
+    public function completeness(IndicatorDataset $dataset, string $period, ?Collection $institutions = null): array
     {
-        $institutions = $dataset->assignedInstitutions();
+        $institutions ??= $dataset->assignedInstitutions();
 
         $submissions = IndicatorSubmission::withoutGlobalScopes()
             ->where('indicator_dataset_id', $dataset->id)
@@ -431,7 +544,8 @@ class IndicatorService
                     continue;
                 }
 
-                if (blank($indicator->dhis2_code)) {
+                // Once a term or a year is a school's calendar, which DHIS2 has no period for.
+                if (blank($indicator->dhis2_code) || in_array($indicator->frequency, FormCalendar::CONSOLE_ONLY, true)) {
                     $unmapped['dataElements'][$indicator->id] = $indicator->code;
 
                     continue;

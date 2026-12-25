@@ -10,9 +10,9 @@ use App\Models\IndicatorSubmission;
 use App\Services\AnalyticsService;
 use App\Support\BodyContext;
 use App\Support\Excel\Workbook;
-use App\Support\MonthRange;
+use App\Support\FormCalendar;
+use App\Support\FormPeriods;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -29,7 +29,7 @@ trait IndicatorAnalytics
         $this->visibleOrAbort($dataset);
         $analytics = app(AnalyticsService::class);
         $yearStart = BodyContext::currentBody()?->fiscal_year_start_month;
-        $range = MonthRange::fromRequest($request, 'last_12', $yearStart);
+        $range = FormPeriods::fromRequest($request, $dataset, 'last_12', $yearStart);
         $months = $range->months();
         $period = $range->to;
         [$unitName, $institutions] = $this->orgUnit($request, $dataset);
@@ -42,7 +42,7 @@ trait IndicatorAnalytics
         $matrix = $analytics->matrix($dataset, $months, $ids);
         $codeToId = $dataset->indicators()->pluck('id', 'code')->all();
         $decimals = $item ? ($item->kind === 'computed' ? $item->model->decimals : ($item->isRate ? 1 : 0)) : 0;
-        $label = fn (string $m) => Carbon::createFromFormat('Y-m-d', $m.'-01')->translatedFormat('M y');
+        $label = fn (string $m) => FormCalendar::shortName($range->frequency, $m);
 
         // The levels under the chosen part of the service, for subtotals and splits.
         $unit = (string) $request->query('unit', '');
@@ -69,7 +69,7 @@ trait IndicatorAnalytics
         // the form's figures for that month, a facility or district its own months.
         $series = [];
         $categories = array_map($label, $months);
-        $here = ['dataset' => $dataset, 'item' => $item?->key, 'range' => $range->key] + ($range->key === 'custom' ? ['from' => $range->from, 'to' => $range->to] : []);
+        $here = ['dataset' => $dataset, 'item' => $item?->key] + $range->query();
         $links = array_map(fn ($m) => route('body.indicators.show', ['dataset' => $dataset, 'period' => $m]), $months);
         $tooMany = false;
         $chartType = 'column';
@@ -140,7 +140,9 @@ trait IndicatorAnalytics
         $name = $item ? $item->name.($item->unit ? ' ('.$item->unit.')' : '') : __('Analysis');
         $fmt = $a['decimals'] > 0 ? '#,##0.'.str_repeat('0', (int) $a['decimals']) : '#,##0';
         $num = fn ($v) => $v === null ? null : ['v' => (float) $v, 'fmt' => $fmt];
-        $monthNames = array_map(fn ($m) => period_text($m), $a['months']);
+        $monthNames = array_map(fn ($m) => $a['dataset']->periodName($m), $a['months']);
+        $w = statistics_words();
+        $often = $a['range']->frequency === FormCalendar::MONTHLY;
 
         $book = new Workbook($name.' · '.$a['unitName'].' · '.$a['range']->span(), __('Analyse'));
         $book->about(
@@ -149,24 +151,24 @@ trait IndicatorAnalytics
             [
                 __('Figure') => $name,
                 __('Form') => $a['dataset']->name().' ('.$a['dataset']->code.')',
-                __('For') => $a['unitName'].' · '.trans_choice('{1}:count facility|[2,*]:count facilities', $a['institutions']->count()),
-                __('Months') => $a['range']->span(),
-                __('Over all the months') => $a['total']['range']['value'] === null ? __('nothing sent') : \App\Http\Controllers\Body\IndicatorController::plain((string) $a['total']['range']['value']),
+                __('For') => $a['unitName'].' · '.$a['institutions']->count().' '.($a['institutions']->count() === 1 ? $w['one'] : $w['many']),
+                ($often ? __('Months') : __('When')) => $a['range']->span(),
+                ($often ? __('Over all the months') : __('Over all of it')) => $a['total']['range']['value'] === null ? __('nothing sent') : \App\Http\Controllers\Body\IndicatorController::plain((string) $a['total']['range']['value']),
             ],
             array_values(array_filter([
-                __('One row for each facility, one column for each month, and the whole period in the last column.'),
+                __('One row for each :one, one column for each :period, and all of them together in the last column.', $w + ['period' => FormCalendar::one($a['range']->frequency)]),
                 $item?->isRate
-                    ? __('This figure is a rate: each total is worked out again from the facilities\' own figures added up, never by adding or averaging the facilities\' rates.')
-                    : __('Totals add up the facilities that sent the figure. A facility that sent nothing for a month is left empty, never counted as zero.'),
-                $a['groups']->count() > 1 ? __('Facilities are grouped by the level above them, each group with its own total in bold.') : null,
-                __('"Reporting" shows, month by month, how many of the facilities expected sent their report, and how many on time: read it before comparing two months.'),
+                    ? __('This figure is a rate: each total is worked out again from the :many\' own figures added up, never by adding or averaging the :many\' rates.', $w)
+                    : __('Totals add up the :many that sent the figure. :A_one that sent nothing is left empty, never counted as zero.', $w),
+                $a['groups']->count() > 1 ? __(':Many are grouped by the level above them, each group with its own total in bold.', $w) : null,
+                __('"Reporting" shows, :period by :period, how many of the :many expected sent their figures, and how many on time: read it before comparing two of them.', $w + ['period' => FormCalendar::one($a['range']->frequency)]),
             ])),
-            [__('Table') => __('The figure facility by facility and month by month.'), __('Reporting') => __('How many facilities sent their report each month.')],
+            [__('Table') => __('The figure :one by :one.', $w), __('Reporting') => __('How many :many sent their figures, and when.', $w)],
         );
 
         $s = $book->sheet(__('Table'));
         $s->heading($name.' — '.$a['unitName'], $a['range']->span(), count($a['months']) + 3);
-        $s->header(array_merge([__('Facility'), __('Level')], $monthNames, [__('All the months')]));
+        $s->header(array_merge([__(':One', $w), __('Level')], $monthNames, [$often ? __('All the months') : $a['range']->length()]));
         foreach ($a['groups'] as $group) {
             foreach ($group->rows as $row) {
                 $s->row(array_merge([$row->institution->name, (string) $group->name], array_map($num, $row->months), [$num($row->total)]));
@@ -181,10 +183,10 @@ trait IndicatorAnalytics
 
         $r = $book->sheet(__('Reporting'));
         $r->heading(__('Reporting'), $a['unitName'].' · '.$a['range']->span(), 5);
-        $r->header([__('Month'), __('Expected'), __('Sent'), __('Sent (%)'), __('On time')]);
+        $r->header([$often ? __('Month') : __('When'), __('Expected'), __('Sent'), __('Sent (%)'), __('On time')]);
         foreach ($a['reporting'] as $month => $rep) {
             $r->row([
-                period_text((string) $month), $rep['expected'], $rep['reported'],
+                $a['dataset']->periodName((string) $month), $rep['expected'], $rep['reported'],
                 $rep['expected'] ? ['v' => $rep['reported'] / $rep['expected'], 'fmt' => '0%'] : null,
                 $a['dataset']->due_day ? $rep['on_time'] : ['v' => __('no deadline set'), 'muted' => true],
             ]);

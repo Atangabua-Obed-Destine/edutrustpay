@@ -151,13 +151,13 @@
                                         <td class="px-4 py-2" data-label="{{ __('State') }}">
                                             @if ($credential->isInGracePeriod())
                                                 <span class="text-xs text-amber-700" title="{{ $credential->revoked_reason }}">
-                                                    {{ __('replaced, works until :date', ['date' => $credential->graceEndsAt()->toDayDateTimeString()]) }}
+                                                    {{ __('replaced, works until :date', ['date' => local_time($credential->graceEndsAt())]) }}
                                                 </span>
                                             @elseif ($credential->isActive())
                                                 <span class="text-xs text-emerald-700">{{ __('active') }}</span>
                                             @else
                                                 <span class="text-xs text-ink-muted" title="{{ $credential->revoked_reason }}">
-                                                    {{ __('revoked') }} {{ $credential->revoked_at?->toFormattedDateString() }}
+                                                    {{ __('revoked') }} {{ local_time($credential->revoked_at, 'j F Y') }}
                                                 </span>
                                             @endif
                                         </td>
@@ -271,7 +271,7 @@
                                 <p class="text-xs text-ink-muted">{{ $step->why }}</p>
                                 @if ($step->done && $step->completed_by)
                                     <p class="mt-0.5 text-[11px] text-ink-muted">
-                                        {{ $step->completed_by }}{{ $step->completed_at ? ' · ' . $step->completed_at->toFormattedDateString() : '' }}
+                                        {{ $step->completed_by }}{{ $step->completed_at ? ' · ' . local_time($step->completed_at, 'j F Y') : '' }}
                                     </p>
                                 @endif
                             </div>

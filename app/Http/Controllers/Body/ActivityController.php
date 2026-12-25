@@ -20,16 +20,17 @@ class ActivityController extends Controller
     private const KINDS = [
         'signins' => ['auth.login'],
         'opened' => ['viewed', 'daybook.viewed', 'staff.viewed'],
-        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported'],
+        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
-        'people' => ['user.invited', 'user.invite_accepted', 'role.permissions_changed'],
+        'people' => ['user.invited', 'user.invite_accepted', 'user.created', 'user.password_set', 'user.password_changed', 'user.roles_changed', 'role.permissions_changed'],
+        'changes' => ['created', 'updated', 'deleted', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
     ];
 
     public function index(Request $request)
     {
         $filters = [
             'who' => (string) $request->query('who', ''),
-            'kind' => array_key_exists((string) $request->query('kind'), self::KINDS) || $request->query('kind') === 'changes' ? (string) $request->query('kind') : '',
+            'kind' => array_key_exists((string) $request->query('kind'), self::KINDS) ? (string) $request->query('kind') : '',
             'school' => (string) $request->query('school', ''),
             'system' => $request->boolean('system'),
         ];
@@ -42,8 +43,8 @@ class ActivityController extends Controller
             ->with('user')
             ->when(! $filters['system'], fn ($q) => $q->whereNotNull('user_id'))
             ->when($filters['who'] !== '', fn ($q) => $q->where('user_id', (int) $filters['who']))
-            ->when($filters['kind'] === 'changes', fn ($q) => $q->whereIn('action', ['created', 'updated', 'deleted']))
-            ->when(isset(self::KINDS[$filters['kind']]), fn ($q) => $q->whereIn('action', self::KINDS[$filters['kind']]))
+            ->when(isset(self::KINDS[$filters['kind']]), fn ($q) => $q->where(fn ($w) => $w->whereIn('action', self::KINDS[$filters['kind']])
+                ->when($filters['kind'] === 'changes', fn ($a) => $a->orWhere('action', 'like', 'finding.%'))))
             ->when($school, fn ($q) => $q->where(fn ($w) => $w
                 ->where(fn ($m) => $m->where('model_type', Institution::class)->where('model_id', $school->id))
                 ->orWhere('new_values->institution_id', $school->id)))

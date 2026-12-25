@@ -118,7 +118,7 @@
         @endif
 
         <p class="mt-4 text-xs text-ink-muted">
-            {{ __('Amounts are in :currency. Sent by :name on :date.', ['currency' => $filing->currency, 'name' => $institution->name, 'date' => $filing->received_at->toFormattedDateString()]) }}
+            {{ __('Amounts are in :currency. Sent by :name on :date.', ['currency' => $filing->currency, 'name' => $institution->name, 'date' => local_time($filing->received_at, 'j F Y')]) }}
             @if ($filing->sequence > 1)
                 {{ __('This is version :version: the month was corrected after it was first sent, and the earlier versions are kept.', ['version' => $filing->sequence]) }}
             @endif

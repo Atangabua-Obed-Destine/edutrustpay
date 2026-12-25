@@ -143,6 +143,22 @@ if (! function_exists('institution_words_for')) {
     }
 }
 
+if (! function_exists('statistics_words')) {
+    /**
+     * The words of the statistics pages, which both panels share. Health keeps
+     * its own ("facility", "dataset", "indicator", as DHIS2 says them); a
+     * secretary reads "school", "form" and "line". For __('…', statistics_words()).
+     *
+     * @return array<string, string>
+     */
+    function statistics_words(): array
+    {
+        return \App\Support\Sector::isHealth()
+            ? ['one' => __('facility'), 'many' => __('facilities'), 'a_one' => __('a facility'), 'form' => __('dataset'), 'forms' => __('datasets'), 'line' => __('indicator'), 'lines' => __('indicators')]
+            : institution_words() + ['form' => __('form'), 'forms' => __('forms'), 'line' => __('line'), 'lines' => __('lines')];
+    }
+}
+
 if (! function_exists('count_text')) {
     /**
      * A count written the same way as amounts: "3 005", not "3,005".

@@ -1,10 +1,15 @@
 @extends('layouts.console')
 
 @section('title', $institution->name)
-@section('subtitle', $dataset->name().' · '.period_text($period))
+@php $w = statistics_words(); $when = $dataset->periodName($period); @endphp
+@section('subtitle', $dataset->name().' · '.$when)
 
 @section('header-actions')
-    <x-month-picker :period="$period" />
+    @if ($dataset->frequency() === 'monthly')
+        <x-month-picker :period="$period" />
+    @else
+        <x-form-period :dataset="$dataset" :chosen="$period" />
+    @endif
 @endsection
 
 @section('content')
@@ -25,10 +30,16 @@
         </div>
     @endif
 
+    @if (! $dataset->hasStarted($period))
+        <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">{{ __(':When has not started yet. Its figures can be typed in once it has.', ['when' => $when]) }}</p>
+    @elseif ($dataset->frequency() !== 'monthly')
+        <p class="mb-4 text-sm text-ink-soft">{{ __('These figures are for the whole of :when.', ['when' => $when]) }} {{ \App\Support\FormCalendar::rule($dataset->frequency()) }}</p>
+    @endif
+
     @if ($current)
         <p class="mb-4 rounded border border-rule bg-surface px-4 py-2 text-sm text-ink-soft">
             {{ $current->channel === 'report'
-                ? __('These figures were sent by the facility\'s own system :when. Saving here replaces them, and the change is recorded.', ['when' => $current->submitted_at?->diffForHumans()])
+                ? __('These figures were sent by the :one\'s own system :when. Saving here replaces them, and the change is recorded.', $w + ['when' => $current->submitted_at?->diffForHumans()])
                 : __('Typed in :when by :name. Saving again replaces them, and the change is recorded.', ['when' => $current->submitted_at?->diffForHumans(), 'name' => $current->enteredBy?->name ?? __('someone')]) }}
         </p>
     @endif
@@ -50,7 +61,7 @@
                             $cellValue = fn (string $cell) => old('v.'.$ind->id.'.'.$cell, $saved && $saved->by ? $plain((string) ($saved->by[$cell] ?? '')) : '');
                         @endphp
                         @if (! $ind->isDue($period))
-                            <p class="text-sm text-ink-muted"><span class="font-medium text-ink-soft">{{ $ind->name() }}</span> · {{ __('quarterly: filled in March, June, September and December') }}</p>
+                            <p class="text-sm text-ink-muted"><span class="font-medium text-ink-soft">{{ $ind->name() }}</span> · {{ \App\Support\FormCalendar::lineNote($ind->frequency) }}</p>
                             @continue
                         @endif
                         <div>
@@ -106,7 +117,7 @@
         @endforeach
 
         <div class="sticky bottom-0 flex items-center gap-3 border-t border-rule bg-surface py-3">
-            <button class="rounded bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Save :month', ['month' => period_text($period)]) }}</button>
+            <button class="rounded bg-accent px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90">{{ __('Save :month', ['month' => $when]) }}</button>
             <a href="{{ route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]) }}" class="text-sm text-ink-muted hover:underline">{{ __('Back') }}</a>
         </div>
     </form>

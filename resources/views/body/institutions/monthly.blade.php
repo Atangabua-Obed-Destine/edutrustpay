@@ -53,7 +53,7 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-6 rounded border border-rule bg-surface px-5 py-4 text-[15px] leading-snug text-ink">
             <p>
-                {{ __('Sent on :date.', ['date' => $report->generated_at->toDayDateTimeString()]) }}
+                {{ __('Sent on :date.', ['date' => local_time($report->generated_at)]) }}
                 @if ($report->isFinal())
                     {{ __('The month is closed, so these figures should not change.') }}
                 @else
@@ -71,7 +71,7 @@
             <details class="mt-2 text-xs text-ink-muted">
                 <summary class="cursor-pointer select-none">{{ __('Technical details') }}</summary>
                 <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                    <div><dt class="inline">{{ __('Received') }}:</dt> <dd class="inline">{{ $report->received_at?->toDayDateTimeString() }}</dd></div>
+                    <div><dt class="inline">{{ __('Received') }}:</dt> <dd class="inline">{{ local_time($report->received_at) }}</dd></div>
                     <div><dt class="inline">{{ __('Version') }}:</dt> <dd class="inline">{{ $report->sequence }}</dd></div>
                     <div><dt class="inline">{{ __('Report format') }}:</dt> <dd class="inline">{{ $report->contract_version }}</dd></div>
                     <div><dt class="inline">{{ __('Signing key') }}:</dt> <dd class="inline font-mono">{{ $report->key_id }}</dd></div>
@@ -622,7 +622,7 @@
                             @foreach ($versions as $version)
                                 <tr>
                                     <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2 text-ink-muted">{{ $version->generated_at->toDayDateTimeString() }}</td>
+                                    <td class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
                                     <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
                                     @can('finance.view')<td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
                                     <td class="px-4 py-2 text-xs">

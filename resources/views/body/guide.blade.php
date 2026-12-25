@@ -7,6 +7,9 @@
     $user = auth()->user();
     $one = __(':one', institution_words());
     $money = $user->can('finance.view');
+    // A page that may not be there yet, or not in this console.
+    $to = fn (string $route) => \Illuminate\Support\Facades\Route::has($route) ? route($route) : null;
+    $schools = \App\Support\Sector::isSchools();
 
     // Each page is described only if this person can open it.
     $pages = array_values(array_filter([
@@ -14,14 +17,24 @@
         [__('Compliance'), route('body.compliance.index'), __('Your rules, such as the fees each :one may charge, checked against what each :one reports. It shows which rule is out of line, at which :one, and by how much.', institution_words()), $user->can('compliance.view')],
         [__('To look into'), route('body.findings.index'), __('Things the system noticed and cannot explain, most serious first. Each one says what was seen and what to ask. Record the answer once you know what happened.'), $user->can('finding.view')],
         [__('All :many together', institution_words()), route('body.consolidation'), __('Every :one\'s income, spending and cash added up for a month, with a version you can print or save as a PDF.', institution_words()), $money && $user->can('consolidation.view')],
-        [__('All :many', ['many' => institution_words()['many']]), route('body.institutions.index'), __('The list of your :many. Open one for its own page: the month in full, the year so far, its budget sheet and its daybook.', institution_words()), $user->can('institution.view')],
+        [__('All :many', ['many' => institution_words()['many']]), route('body.institutions.index'), __('The list of your :many, and which of them are sending their reports. Open one for its own page: the month in full, the year so far, its budget sheet and its daybook, whom to call, and your notes on it.', institution_words()), $user->can('institution.view')],
+        [__('Statistics'), route('body.indicators.index'), __('Your own forms: figures you ask your :many for every month, term or year, such as pupils by class or exam results. Who has answered, the totals, a report to print and charts. Where a :one\'s system does not send them, they are typed in here.', institution_words()), $schools && $user->can('indicator.view')],
+        [__('Pupils and staff'), $to('body.people.index'), __('How many pupils and staff each :one has, how that has changed, and how many :many the totals cover. No one is named.', institution_words()), $schools && $to('body.people.index') && $user->can('report.view')],
+        [__('All staff'), $to('body.people.staff'), __('One list of the staff of all your :many, to search by name, number or post. Every opening is recorded.', institution_words()), $schools && $to('body.people.staff') && $user->can('staff.view')],
+        [__('Visits and calls'), $to('body.visits.index'), __('The notes written on your :many after a visit, a call or a meeting, newest first, and the :many nobody has visited lately.', institution_words()), $schools && $to('body.visits.index') && $user->can('institution.view')],
         [__('Budgets compared'), route('body.budgets.compare'), __('Every :one\'s budget for the year on its totals, side by side: income, spending and capital, budgeted against what has come in or gone out, and how much of the year has gone.', institution_words()), $money && $user->can('consolidation.view')],
         [__('Compare :many', institution_words()), route('body.daybook.compare'), __('The :many\' daybooks side by side, so you can see how each one spends on the same kind of thing.', institution_words()), $money && $user->can('daybook.compare')],
         [__('What :many send', institution_words()), route('body.capabilities'), __('Which parts of the report each :one\'s system sends. :A_one that does not send a part shows "doesn\'t send this" there, never a zero.', institution_words()), $user->can('capability.view')],
         [__('People'), route('body.manage.users.index'), __('Who can sign in to this console, and what each person may see and do.'), $user->can('user.view')],
+        [__('Activity'), route('body.activity'), __('Who did what in this console, newest first: each sign-in, each opening of a daybook or a staff list, each download, answer and change.'), $user->can('audit.view')],
     ], fn ($page) => $page[3]));
 
     $words = [
+        // What the statistics pages say, for whoever may open them.
+        ...($schools && $user->can('indicator.view') ? [
+            [__('Form, line'), __('A form is a set of figures you ask for together, under Statistics. Each figure on it is a line, such as "Pupils in Form 1".')],
+            [__('Added up, or the last one'), __('How a line is read over several months. Days taught are added up. Pupils are the same people again each month, so the last figure is taken.')],
+        ] : []),
         [__('Report'), __('The summary :a_one\'s system sends for one month: money in and out, fees, students, staff pay and more. It arrives by itself; nobody types it in.', institution_words())],
         [__('Version, sent again, Corrected'), __('When :a_one\'s figures for a month change, its system sends the month again as a new version. Every version is kept, so you can always see what changed.', institution_words())],
         [__('Still open, closed'), __('A month still open may change as the :one finishes its books. A closed month should not change. If it does, it appears under To look into.', institution_words())],
@@ -29,10 +42,11 @@
         [__('From 1 of 2 :many only', institution_words()), __('A total that leaves out :a_one because it did not send that figure. The total for all your :many is not known until every :one sends it.', institution_words())],
         [__('Rule broken, cannot be checked, waived'), __('Broken: the :one\'s figures go against your rule. Cannot be checked: the :one has not sent what the rule needs. Waived: you have allowed an exception.', institution_words())],
         [__('Act now, Needs action, Worth a look'), __('How serious something under To look into is. None of them is proof of wrongdoing; each is a question to ask the :one.', institution_words())],
+        // Only where a question can be marked that way.
+        ...(\Illuminate\Support\Facades\Route::has('body.findings.ask') ? [[__('Asked, waiting'), __('A question put to the :one that has not been answered yet. It stays open until the answer is recorded.', institution_words())]] : []),
         [__('Daybook'), __('Every entry in :a_one\'s books for a month, line by line, as the :one recorded it.', institution_words())],
         [__('Budget sheet'), __('The :one\'s own budget for the year, with how much of each line has been used so far.', institution_words())],
         [__('Students per class'), __('How many students each class has in the session, as the :one counts them. No student is named.', institution_words())],
-        [__('Health facilities'), __('A hospital, health centre or pharmacy sends its patients (visits, admissions, deaths, beds used, deliveries, diagnoses, notifiable diseases), its pharmacy stock, its insurance claims and its cash controls. No patient is named, and a diagnosis seen fewer than five times shows as “fewer than 5”.')],
         // School fees mean nothing to a body of health facilities.
         ...(institution_words()['one'] === __('health facility') ? [] : [
             [__('Fees for the year'), __('For the school year, as at the end of the month: what the school expects in fees, what it has collected, and what is still owed, by class and by fee, with how many students have paid everything, part or nothing, and how many were never charged. No student is named.')],
@@ -67,6 +81,7 @@
                 [__('What is worth asking about?'), $user->can('finding.resolve')
                     ? __('Open To look into, most serious first. Read what was seen, ask the :one, and record what you learned. An answered item leaves the list but is kept.', institution_words())
                     : __('Open To look into, most serious first, and read what was seen. Recording the answer is for the people responsible for the money; you will see who answered and what they said.'), true],
+                [__('Are your own forms filled in?'), __('Open Statistics. Each form shows how many :many have answered. Open it for those that have not, with whom to call.', institution_words()), $schools && $user->can('indicator.view')],
                 [__('How is the money?'), $user->can('consolidation.view')
                     ? __('Open :a_one for its month, its year so far and its daybook, or All :many together for everything added up. Where a total leaves :a_one out, it says so.', institution_words())
                     : __('Open :a_one for its month and its year so far.', institution_words()), $money],

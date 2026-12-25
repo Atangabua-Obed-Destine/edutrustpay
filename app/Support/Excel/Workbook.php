@@ -56,7 +56,7 @@ final class Workbook
         $s->widths([30, 95]);
         $s->heading($title, $intro, 2);
 
-        foreach ($facts + [__('Downloaded') => now()->translatedFormat('j F Y, H:i').' · '.(auth()->user()?->name ?? ''), __('From') => platform_name().' · '.url('/')] as $label => $value) {
+        foreach ($facts + [__('Downloaded') => local_time(now()).' · '.(auth()->user()?->name ?? ''), __('From') => platform_name().' · '.url('/')] as $label => $value) {
             if ($value === null || $value === '') {
                 continue;
             }

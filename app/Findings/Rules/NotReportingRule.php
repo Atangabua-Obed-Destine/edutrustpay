@@ -72,7 +72,7 @@ class NotReportingRule implements Rule
                 explanation: trim(__(':name was added here on :date and has never sent a monthly report. This usually means that setting it up was not finished, and says nothing about its figures.', $words + ['date' => local_time($institution->created_at, 'j F Y')])
                     .' '.($computer ?? __('Its computer has never been in touch either.'))),
                 figures: [
-                    'enrolled_at' => $institution->created_at?->toDateString(),
+                    'enrolled_at' => local_time($institution->created_at, 'Y-m-d') ?: null,
                     'threshold_days' => $threshold,
                     'last_heartbeat_at' => $institution->last_heartbeat_at?->toDateTimeString(),
                 ],

@@ -1,5 +1,6 @@
 @extends('layouts.console')
 
+@php $w = statistics_words(); $monthly = $range->frequency === 'monthly'; $of = ['of' => \App\Support\FormCalendar::one($range->frequency)]; $schools = \App\Support\Sector::isSchools(); @endphp
 @section('title', __('Analyse: :name', ['name' => $dataset->name()]))
 @section('subtitle', $unitName.' · '.$range->span())
 
@@ -24,11 +25,7 @@
     {{-- The choices, in one row above the chart. --}}
     <div class="mb-5 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface p-3 print:hidden">
     <form method="GET" class="contents">
-        @if ($range->key === 'custom')
-            <input type="hidden" name="range" value="custom"><input type="hidden" name="from" value="{{ $range->from }}"><input type="hidden" name="to" value="{{ $range->to }}">
-        @else
-            <input type="hidden" name="range" value="{{ $range->key }}">
-        @endif
+        @foreach ($range->query() as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
         <label class="text-xs text-ink-muted">{{ __('What') }}
             <select name="item" class="mt-0.5 block max-w-md {{ $input }}" onchange="this.form.submit()" @disabled($view === 'reporting')>
                 @foreach ($items->groupBy(fn ($i) => $i->section ?? '') as $section => $group)
@@ -58,36 +55,45 @@
             <label class="text-xs text-ink-muted">{{ $view === 'units' ? __('Compare') : __('Lines for') }}
                 <select name="split" class="mt-0.5 block {{ $input }}" onchange="this.form.submit()">
                     @if ($view === 'time')<option value="none" @selected($split === 'none')>{{ __('The total') }}</option>@endif
-                    @if ($levels->count() > 1)<option value="level" @selected($split === 'level')>{{ __('Each district') }}</option>@endif
-                    <option value="facility" @selected($split === 'facility' || ($view === 'units' && $split === 'none'))>{{ __('Each facility') }}</option>
+                    @if ($levels->count() > 1)<option value="level" @selected($split === 'level')>{{ $schools ? __('Each part') : __('Each district') }}</option>@endif
+                    <option value="facility" @selected($split === 'facility' || ($view === 'units' && $split === 'none'))>{{ __('Each :one', $w) }}</option>
                 </select>
             </label>
         @endif
         <noscript><button class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">{{ __('Show') }}</button></noscript>
     </form>
-        <div class="text-xs text-ink-muted">{{ __('Months') }}
-            <div class="mt-0.5"><x-range-picker :range="$range" :year-start="$yearStart" align="left" /></div>
+        <div class="text-xs text-ink-muted">{{ $monthly ? __('Months') : __('When') }}
+            <div class="mt-0.5">
+                @if ($monthly)
+                    <x-range-picker :range="$range->range" :year-start="$yearStart" align="left" />
+                @else
+                    <x-form-period :dataset="$dataset" :chosen="$range->key" :several="true" />
+                @endif
+            </div>
         </div>
     </div>
 
     @if ($items->isEmpty())
-        <p class="text-sm text-ink-muted">{{ __('This data set has no figures to chart yet.') }}</p>
+        <p class="text-sm text-ink-muted">{{ $schools ? __('This form has no figures to chart yet.') : __('This data set has no figures to chart yet.') }}</p>
     @else
         {{-- The chart. --}}
         <section class="mb-6 rounded border border-rule bg-surface p-4">
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 class="font-serif text-lg text-ink">
                     {{ $view === 'reporting' ? __('Reporting rate') : $item->name }}
-                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n facilities', ['n' => count($institutions)]) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
+                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n :many', ['n' => count($institutions)] + $w) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
                 </h2>
                 @if ($view !== 'reporting')
                     <p class="text-xs text-ink-muted">
                         @if ($item->kind === 'computed')
                             <span class="rounded bg-surface-sunk px-1.5 py-0.5 font-mono ring-1 ring-rule">{{ $item->model->formula() }}</span> ·
                         @elseif ($item->isRate)
-                            {{ __('A rate each facility sends: the average of what was sent.') }} ·
+                            {{ __('A rate each :one sends: the average of what was sent.', $w) }} ·
                         @endif
-                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all facilities.', ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
+                        @if (! $item->isRate && $range->several() && ($item->over ?? 'sum') === 'last' && $schools)
+                            {{ __('A head count: the last :of each :one gave, not all of them added up.', $of + $w) }}
+                        @endif
+                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all :many.', $w + ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
                     </p>
                 @endif
             </div>
@@ -96,7 +102,7 @@
             @endif
             <x-chart :width="1100" :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals" :links="$links"
                      :unit="$view === 'reporting' ? '%' : $item->unit" :label="$view === 'reporting' ? __('Reporting rate') : $item->name" />
-            <p class="mt-2 text-xs text-ink-muted">{{ __('A month nobody reported is left empty, never drawn as zero. A rate for several facilities is worked out from their added-up figures, not by averaging their rates.') }} {{ $view === 'units' ? __('Click a facility to follow it month by month.') : __('Click a month to open its figures.') }}</p>
+            <p class="mt-2 text-xs text-ink-muted">{{ __('A :of nobody reported is left empty, never drawn as zero. A rate for several :many is worked out from their added-up figures, not by averaging their rates.', $of + $w) }} {{ $view === 'units' ? __('Click a :one to follow it :of by :of.', $of + $w) : __('Click a :of to open its figures.', $of) }}</p>
         </section>
 
         {{-- The table behind it. --}}
@@ -107,7 +113,7 @@
                     <table class="min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-xs text-ink-muted">
                             <tr>
-                                <th class="px-3 py-2 text-left font-semibold">{{ __('Facility') }}</th>
+                                <th class="px-3 py-2 text-left font-semibold">{{ __(':One', $w) }}</th>
                                 @foreach ($months as $m)<th class="px-2 py-2 text-center font-semibold">{{ $label($m) }}</th>@endforeach
                             </tr>
                         </thead>
@@ -145,12 +151,12 @@
                     </table>
                 </div>
             @else
-                <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Facility by month') }}</h2>
+                <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':One by :of', $w + $of) }}</h2>
                 <div class="overflow-x-auto rounded border border-rule">
                     <table class="min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-xs text-ink-muted">
                             <tr>
-                                <th class="px-3 py-2 text-left font-semibold">{{ __('Facility') }}</th>
+                                <th class="px-3 py-2 text-left font-semibold">{{ __(':One', $w) }}</th>
                                 @foreach ($months as $m)<th class="px-2 py-2 text-right font-semibold">{{ $label($m) }}</th>@endforeach
                                 <th class="px-3 py-2 text-right font-semibold">{{ $range->length() }}</th>
                             </tr>
@@ -180,7 +186,7 @@
                             <tr>
                                 <td class="px-3 py-1.5 text-ink">{{ __('Total') }}</td>
                                 @foreach ($total['months'] as $t)
-                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all facilities', ['n' => $t['from'], 'all' => count($institutions)]) }}">{{ $fmt($t['value']) }}</td>
+                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all :many', ['n' => $t['from'], 'all' => count($institutions)] + $w) }}">{{ $fmt($t['value']) }}</td>
                                 @endforeach
                                 <td class="px-3 py-1.5 text-right tabular-nums">{{ $fmt($total['range']['value']) }}</td>
                             </tr>
@@ -193,8 +199,10 @@
 
     {{-- Computed indicators: rates worked out from the lines, as DHIS2's indicators are. --}}
     <section class="mb-8 print:hidden">
-        <h2 class="mb-1 font-serif text-lg text-ink">{{ __('Computed indicators') }}</h2>
-        <p class="mb-3 text-sm text-ink-muted">{{ __('A rate worked out from this data set\'s own lines: the numerator lines added up, over the denominator lines added up, times a factor. Nothing more is reported for them.') }}</p>
+        <h2 class="mb-1 font-serif text-lg text-ink">{{ $schools ? __('Rates worked out here') : __('Computed indicators') }}</h2>
+        <p class="mb-3 text-sm text-ink-muted">{{ $schools
+            ? __('One figure of this form divided by another, such as pupils per teacher. The lines on top are added up, the lines underneath are added up, and one is divided by the other. The schools give nothing more for it.')
+            : __('A rate worked out from this data set\'s own lines: the numerator lines added up, over the denominator lines added up, times a factor. Nothing more is reported for them.') }}</p>
         @if ($computed->isEmpty())
             <p class="text-sm italic text-ink-muted">{{ __('None yet.') }}</p>
         @else
@@ -215,20 +223,20 @@
             <div class="mt-3 flex flex-wrap items-start gap-3">
                 @if (isset(\App\Models\ComputedIndicator::USUAL[$dataset->code]))
                     <form method="POST" action="{{ route('body.indicators.computed.usual', $dataset) }}">@csrf
-                        <button class="rounded border border-rule-strong px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunk">{{ __('Add the usual indicators') }}</button>
+                        <button class="rounded border border-rule-strong px-3 py-2 text-sm text-ink-soft hover:bg-surface-sunk">{{ $schools ? __('Add the example rate') : __('Add the usual indicators') }}</button>
                     </form>
                 @endif
                 <details class="min-w-[18rem] flex-1">
                     <summary class="cursor-pointer py-2 text-sm text-accent">{{ __('Add one of your own') }}</summary>
                     <form method="POST" action="{{ route('body.indicators.computed.store', $dataset) }}" class="mt-2 grid gap-3 rounded border border-rule bg-surface p-4 sm:grid-cols-2">
                         @csrf
-                        <x-field name="code" :label="__('Code')" required><x-input name="code" :value="old('code')" placeholder="ANC1_EARLY" /></x-field>
+                        <x-field name="code" :label="__('Code')" required><x-input name="code" :value="old('code')" :placeholder="$schools ? 'PUPILS_PER_TEACHER' : 'ANC1_EARLY'" /></x-field>
                         <x-field name="factor" :label="__('Times')" required><x-select name="factor" :options="[1 => '1', 100 => '100 (%)', 1000 => '1 000', 10000 => '10 000', 100000 => '100 000']" :selected="old('factor', 100)" /></x-field>
                         <x-field name="name_en" :label="__('Name in English')" required><x-input name="name_en" :value="old('name_en')" /></x-field>
                         <x-field name="name_fr" :label="__('Name in French')" required><x-input name="name_fr" :value="old('name_fr')" /></x-field>
-                        <x-field name="numerator" :label="__('Numerator: line codes, added up')" required><x-input name="numerator" :value="old('numerator')" placeholder="III.02" /></x-field>
-                        <x-field name="denominator" :label="__('Denominator: line codes, added up')" required><x-input name="denominator" :value="old('denominator')" placeholder="III.01.1" /></x-field>
-                        <x-field name="unit_en" :label="__('Unit (optional)')"><x-input name="unit_en" :value="old('unit_en')" placeholder="% of ANC1" /></x-field>
+                        <x-field name="numerator" :label="$schools ? __('On top: line codes, added up') : __('Numerator: line codes, added up')" required><x-input name="numerator" :value="old('numerator')" :placeholder="$schools ? 'PUPILS.F1 PUPILS.F2' : 'III.02'" /></x-field>
+                        <x-field name="denominator" :label="$schools ? __('Underneath: line codes, added up') : __('Denominator: line codes, added up')" required><x-input name="denominator" :value="old('denominator')" :placeholder="$schools ? 'TEACHERS' : 'III.01.1'" /></x-field>
+                        <x-field name="unit_en" :label="__('Unit (optional)')"><x-input name="unit_en" :value="old('unit_en')" :placeholder="$schools ? __('pupils per teacher') : '% of ANC1'" /></x-field>
                         <div class="flex items-end"><button class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{{ __('Add') }}</button></div>
                     </form>
                 </details>

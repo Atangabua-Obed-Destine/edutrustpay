@@ -8,7 +8,7 @@
 --}}
 @php
     $who = auth()->user()->name;
-    $hour = (int) now()->format('G');
+    $hour = (int) local_time(now(), 'G');
     $greeting = $hour < 12 ? __('Good morning, :name', ['name' => $who]) : ($hour < 18 ? __('Good afternoon, :name', ['name' => $who]) : __('Good evening, :name', ['name' => $who]));
     $button = 'inline-flex min-h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold';
 @endphp
@@ -23,7 +23,7 @@
     <div class="relative flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
             <h1 class="text-[28px] font-bold leading-tight tracking-tight">{{ $greeting }}</h1>
-            <p class="mt-1 text-sm text-white/80">{{ ucfirst(now()->translatedFormat('l j F Y')) }} · {{ $line }}</p>
+            <p class="mt-1 text-sm text-white/80">{{ ucfirst(local_time(now(), 'l j F Y')) }} · {{ $line }}</p>
         </div>
 
         @isset($periodOptions)
@@ -45,4 +45,4 @@
     </div>
 </section>
 {{-- On paper: the plain heading. --}}
-<header class="hidden px-6 pt-5 print:block"><h1 class="font-serif text-2xl text-ink">{{ __('Overview') }} · {{ isset($period) ? period_text($period) : ucfirst(now()->translatedFormat('l j F Y')) }}</h1><p class="text-sm text-ink-soft">{{ $line }}</p></header>
+<header class="hidden px-6 pt-5 print:block"><h1 class="font-serif text-2xl text-ink">{{ __('Overview') }} · {{ isset($period) ? period_text($period) : ucfirst(local_time(now(), 'l j F Y')) }}</h1><p class="text-sm text-ink-soft">{{ $line }}</p></header>

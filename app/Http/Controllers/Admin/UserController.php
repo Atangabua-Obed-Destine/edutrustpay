@@ -121,7 +121,7 @@ class UserController extends Controller
             ->with('invite', [
                 'name' => $user->name,
                 'url' => route('invite.show', $user->invite_token),
-                'expires' => now()->addDays(self::INVITE_DAYS)->toFormattedDateString(),
+                'expires' => local_time(now()->addDays(self::INVITE_DAYS), 'j F Y'),
             ])
             ->with('success', trim(__(':name invited.', ['name' => $user->name]).' '.$this->sees($user)));
     }
@@ -176,7 +176,7 @@ class UserController extends Controller
         return back()->with('invite', [
             'name' => $user->name,
             'url' => route('invite.show', $user->invite_token),
-            'expires' => now()->addDays(self::INVITE_DAYS)->toFormattedDateString(),
+            'expires' => local_time(now()->addDays(self::INVITE_DAYS), 'j F Y'),
         ]);
     }
 

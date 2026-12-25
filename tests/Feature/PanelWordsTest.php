@@ -1,0 +1,179 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Body;
+use App\Models\Indicator;
+use App\Models\IndicatorDataset;
+use App\Models\IndicatorDatasetAssignment;
+use App\Models\Institution;
+use App\Models\Role;
+use App\Models\User;
+use App\Support\BodyContext;
+use App\Support\CapabilityText;
+use App\Support\PageHelp;
+use EdutrustPay\Contract\Capability;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * A secretary reads of schools, a health director of facilities, and neither of
+ * the other's: on the help of every page, in the guide, on What they send and
+ * on every page of the statistics. And What schools send says what each missing
+ * part costs the reader.
+ */
+class PanelWordsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** What a schools page never says. "health" alone is left out: a school may have a health club. */
+    private const NOT_FOR_SCHOOLS = '/\b(facilit(y|ies)|patients?|RMA|OPD|malaria|DHIS2|hospitals?|consultations?|caesarean|donors?)\b/i';
+
+    private const NOT_FOR_HEALTH = '/\b(schools?|pupils?|bursars?|principals?|deaner(y|ies))\b/i';
+
+    private Body $body;
+
+    private Institution $school;
+
+    private Institution $hospital;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['platform.page_help' => true]);
+        BodyContext::flush();
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $this->travelTo('2026-12-10 10:00:00');
+        $this->body = Body::create(['name' => 'Archdiocese', 'type' => 'archdiocese', 'sector' => 'both']);
+        $this->school = Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => 'St Jerome', 'type' => 'school_secondary', 'system' => 'edutrustshsm']);
+        $this->hospital = Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => 'St Blaise', 'type' => 'health', 'system' => 'posinnova']);
+    }
+
+    private function in(string $panel, string $role = 'education_secretary'): self
+    {
+        $user = User::firstOrCreate(['email' => $role.'@example.test'], ['body_id' => $this->body->id, 'name' => 'Reader', 'password' => 'password', 'role' => $role]);
+        $user->roles()->sync([Role::where('name', $role)->value('id')]);
+        $this->actingAs($user);
+        BodyContext::flush();
+        $this->post(route('body.panel', $panel));
+
+        return $this;
+    }
+
+    /** What a person reads: no tags, no scripts, and not the switch at the top that names the two panels. */
+    private function read(string $url): string
+    {
+        $html = $this->get($url)->assertOk()->getContent();
+        $html = preg_replace(['#<script\b.*?</script>#si', '#<style\b.*?</style>#si', '#<head>.*?</head>#si', '#<form[^>]*/body/panel/.*?</form>#si', '#<textarea\b.*?</textarea>#si'], ' ', $html);
+        preg_match('#<main\b.*</main>#si', $html, $main);
+
+        return html_entity_decode(strip_tags(str_replace('<', ' <', $main[0] ?? $html)), ENT_QUOTES);
+    }
+
+    /** @return list<string> */
+    private function statisticsPages(IndicatorDataset $form, Indicator $line, Institution $institution): array
+    {
+        $pages = [route('body.indicators.index'), route('body.indicators.create')];
+        foreach (['show', 'results', 'report', 'analyse', 'edit', 'indicators.create'] as $page) {
+            $pages[] = route('body.indicators.'.$page, ['dataset' => $form]);
+        }
+        $pages[] = route('body.indicators.report', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']);
+        $pages[] = route('body.indicators.analyse', ['dataset' => $form, 'view' => 'units']);
+        $pages[] = route('body.indicators.analyse', ['dataset' => $form, 'view' => 'reporting']);
+        $pages[] = route('body.indicators.results', ['dataset' => $form, 'indicator' => $line->id]);
+        $pages[] = route('body.indicators.indicators.edit', [$form, $line]);
+        $pages[] = route('body.indicators.entry', ['dataset' => $form, 'institution' => $institution]);
+
+        return $pages;
+    }
+
+    private function form(string $sector, string $name): IndicatorDataset
+    {
+        $form = IndicatorDataset::withoutGlobalScopes()->create(['body_id' => $this->body->id, 'code' => 'FORM', 'name_en' => $name, 'name_fr' => $name, 'period_type' => 'monthly', 'sector' => $sector, 'is_active' => true]);
+        foreach ([['A', 'integer', 'sex'], ['B', 'number', 'none']] as $i => [$code, $type, $by]) {
+            $form->indicators()->create(['code' => $code, 'name_en' => 'Line '.$code, 'name_fr' => 'Ligne '.$code, 'value_type' => $type, 'scale' => $type === 'number' ? 1 : null, 'disaggregation' => $by, 'sort_order' => $i, 'is_active' => true]);
+        }
+        IndicatorDatasetAssignment::create(['indicator_dataset_id' => $form->id, 'body_id' => $this->body->id]);
+
+        return $form;
+    }
+
+    public function test_no_help_in_the_schools_panel_speaks_of_a_health_service(): void
+    {
+        $this->in('schools');
+        foreach (array_keys(PageHelp::all()) as $key) {
+            [$route, $sector] = array_pad(explode('|', $key, 2), 2, null);
+            // The Ministry's sets and the health pages open in the health panel only.
+            if ($sector === 'health' && ! array_key_exists($route.'|schools', PageHelp::all()) || str_starts_with($route, 'admin.') || str_starts_with($route, 'body.health.') || str_starts_with($route, 'body.business.')) {
+                continue;
+            }
+            $this->assertDoesNotMatchRegularExpression(self::NOT_FOR_SCHOOLS, json_encode(PageHelp::for($route, 'schools'), JSON_UNESCAPED_UNICODE), "Health wording in the schools help of $route");
+        }
+
+        foreach (['guide', 'capabilities', 'indicators.index', 'indicators.show', 'indicators.results', 'indicators.report', 'indicators.analyse', 'indicators.entry', 'indicators.create', 'indicators.edit', 'indicators.indicators.create', 'indicators.indicators.edit'] as $page) {
+            foreach (['schools' => self::NOT_FOR_SCHOOLS, 'health' => self::NOT_FOR_HEALTH] as $panel => $never) {
+                $help = PageHelp::for('body.'.$page, $panel);
+                $this->assertNotNull($help, "$page has help in the $panel panel");
+                $this->assertDoesNotMatchRegularExpression($never, json_encode($help, JSON_UNESCAPED_UNICODE), "$page, $panel");
+            }
+        }
+        $this->assertNull(PageHelp::for('body.indicators.starter.update', 'schools'), 'The Ministry\'s sets are not a school page.');
+    }
+
+    public function test_every_statistics_page_the_guide_and_what_they_send_keep_to_their_own_panel(): void
+    {
+        $this->in('schools');
+        $form = $this->form('schools', 'Our form');
+        foreach ([...$this->statisticsPages($form, $form->indicators[0], $this->school), route('body.guide'), route('body.capabilities')] as $url) {
+            $this->assertDoesNotMatchRegularExpression(self::NOT_FOR_SCHOOLS, $this->read($url), $url);
+        }
+
+        $form->update(['sector' => 'health']);
+        $this->in('health');
+        foreach ([...$this->statisticsPages($form->fresh(), $form->indicators[0], $this->hospital), route('body.guide'), route('body.capabilities')] as $url) {
+            $this->assertDoesNotMatchRegularExpression(self::NOT_FOR_HEALTH, $this->read($url), $url);
+        }
+    }
+
+    public function test_the_guide_names_statistics_and_activity_for_those_who_may_open_them(): void
+    {
+        $this->in('schools', 'auditor');
+        $this->get(route('body.guide'))->assertOk()->assertSee(route('body.indicators.index'))->assertSee(route('body.activity'))->assertSee('Who did what in this console');
+        $this->in('schools');
+        $page = $this->get(route('body.guide'))->assertOk()->assertSee('Your own forms: figures you ask your schools for')->assertSee('Are your own forms filled in?');
+        if (! auth()->user()->can('audit.view')) {
+            $page->assertDontSee(route('body.activity'));
+        }
+    }
+
+    public function test_what_schools_send_names_every_part_and_says_what_a_missing_one_costs(): void
+    {
+        $this->in('schools');
+        foreach (Capability::all() as $part) {
+            $this->assertArrayHasKey($part, CapabilityText::names(), "$part has a name");
+            $this->assertArrayHasKey($part, CapabilityText::without(), "$part says what is lost without it");
+        }
+
+        $second = Institution::withoutBodyScope()->create(['body_id' => Body::create(['name' => 'East Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id])->id, 'name' => 'St Agnes', 'type' => 'school_primary', 'system' => 'none']);
+        $this->school->capabilities()->create(['capability' => Capability::LEDGER, 'source' => 'observed', 'declared_at' => now(), 'first_seen_at' => now()]);
+        BodyContext::flush();
+
+        $this->get(route('body.capabilities'))->assertOk()
+            ->assertSee('Statistics forms')->assertDontSee('indicators')
+            ->assertSee('Not sent by 1 of the 2 schools.')->assertSee('Income, spending, result and cash cannot be shown there, and no total of money includes them.')
+            ->assertSee('Not sent by any of the 2 schools.')
+            ->assertSee('print-wide', false)->assertSee('class="stack', false);
+
+        // One deanery alone, and every count with it.
+        $this->get(route('body.capabilities', ['part' => $second->body_id]))->assertOk()->assertSee('St Agnes</a>', false)->assertDontSee('St Jerome</a>', false)->assertSee('Only East Deanery')->assertSee('Not sent yet.');
+    }
+
+    public function test_the_dhis2_code_is_asked_of_health_facilities_and_not_of_schools(): void
+    {
+        foreach (['schools' => $this->school, 'health' => $this->hospital] as $panel => $institution) {
+            $this->in($panel, 'body_admin');
+            $page = $this->get(route('body.manage.institutions.edit', $institution))->assertOk();
+            $panel === 'schools' ? $page->assertDontSee('dhis2_code', false) : $page->assertSee('name="dhis2_code"', false);
+        }
+    }
+}

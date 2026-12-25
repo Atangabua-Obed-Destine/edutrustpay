@@ -154,7 +154,7 @@ class ActivityService
 
             // Today: the reports that came in.
             $today = PeriodReport::query()->where('is_current', true)
-                ->where('received_at', '>=', now()->startOfDay())
+                ->where('received_at', '>=', now(config('platform.timezone'))->startOfDay()->utc())
                 ->with('institution')
                 ->orderByDesc('received_at')
                 ->limit(self::MAX_PER_GROUP)

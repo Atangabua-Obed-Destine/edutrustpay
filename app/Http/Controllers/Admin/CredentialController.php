@@ -41,7 +41,7 @@ class CredentialController extends Controller
             // Flashed, not stored. This is the only moment it exists in
             // readable form anywhere in the platform.
             ->with('secret', ['key_id' => $issued['credential']->key_id, 'secret' => $issued['secret'], 'ref' => $institution->uuid])
-            ->with('success', __('Credential issued for :name.', ['name' => $institution->name]));
+            ->with('success', __('Key issued for :name.', ['name' => $institution->name]));
     }
 
     /**

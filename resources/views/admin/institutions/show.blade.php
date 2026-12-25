@@ -130,7 +130,7 @@
                     </p>
                 @else
                     <div class="-mx-4 mb-4 overflow-x-auto">
-                        <table class="min-w-full divide-y divide-rule text-sm">
+                        <table class="stack min-w-full divide-y divide-rule text-sm">
                             <thead class="text-left text-xs uppercase tracking-wide text-ink-muted">
                                 <tr>
                                     <th class="px-4 py-2 font-semibold">{{ __('Key') }}</th>
@@ -144,11 +144,11 @@
                                 @foreach ($credentials as $credential)
                                     <tr>
                                         <td class="px-4 py-2 font-mono text-xs">{{ $credential->key_id }}</td>
-                                        <td class="px-4 py-2 text-ink-muted">{{ $credential->label ?: '—' }}</td>
-                                        <td class="px-4 py-2 text-ink-muted">
+                                        <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Label') }}">{{ $credential->label ?: '—' }}</td>
+                                        <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Last used') }}">
                                             {{ $credential->last_used_at?->diffForHumans() ?? __('never') }}
                                         </td>
-                                        <td class="px-4 py-2">
+                                        <td class="px-4 py-2" data-label="{{ __('State') }}">
                                             @if ($credential->isInGracePeriod())
                                                 <span class="text-xs text-amber-700" title="{{ $credential->revoked_reason }}">
                                                     {{ __('replaced, works until :date', ['date' => $credential->graceEndsAt()->toDayDateTimeString()]) }}

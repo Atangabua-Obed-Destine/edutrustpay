@@ -43,7 +43,7 @@
         </div>
     @else
         <div class="overflow-x-auto rounded border border-rule">
-            <table class="min-w-full divide-y divide-rule text-sm">
+            <table class="stack min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                     <tr>
                         <th class="px-4 py-2 font-semibold">{{ __('Name') }}</th>
@@ -63,15 +63,16 @@
                                 <span class="block text-xs text-ink-muted">{{ $user->email }}</span>
                             </td>
                             @if ($showPart)
-                                <td class="px-4 py-2 text-ink-muted">{{ $user->body?->name ?? __('— platform operator —') }}</td>
+                                <td class="px-4 py-2 text-ink-muted" data-label="{{ $partWord }}">{{ $user->body?->name ?? __('— platform operator —') }}</td>
                             @endif
-                            <td class="px-4 py-2 text-ink-muted">
-                                {{ $user->roles->pluck('display_name')->implode(', ') ?: $user->role }}
+                            <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Role') }}">
+                                <span>{{ $user->roles->pluck('display_name')->implode(', ') ?: $user->role }}
                                 @if ($user->institution)
                                     <span class="block text-xs font-medium text-ink-soft">{{ __('sees :name only', ['name' => $user->institution->name]) }}</span>
                                 @endif
+                                </span>
                             </td>
-                            <td class="px-4 py-2">
+                            <td class="px-4 py-2" data-label="{{ __('Status') }}">
                                 @if (! $user->is_active)
                                     <span class="rounded bg-surface-sunk px-1.5 py-0.5 text-xs text-ink-soft">{{ __('deactivated') }}</span>
                                 @elseif ($user->invite_accepted_at)

@@ -71,7 +71,7 @@ class SettingUpASchoolTest extends TestCase
         $page = $this->as('body_admin')->followingRedirects()->post(route('body.manage.credentials.store', $this->school))->assertOk();
 
         $page->assertSeeInOrder([
-            'Connecting St Jerome', 'Console address', $this->school->uuid, 'Print this sheet',
+            'Connecting St Jerome to the console of ', 'Console address', $this->school->uuid, 'Print this sheet',
             'Tick “Send reports for this branch” and save', 'Then click “Test connection”',
             'Make sure its nightly job runs', 'php artisan schedule:run', 'install-tasks.ps1 -Schools', 'fee reminders to parents',
             'Send the past months, once',

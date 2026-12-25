@@ -316,7 +316,7 @@
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => period_text($period), 'count' => $versions->count()]) }}</h2>
                 <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
                 <div class="overflow-x-auto rounded border border-rule">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Version') }}</th>
@@ -329,10 +329,10 @@
                         <tbody class="divide-y divide-rule bg-surface">
                             @foreach ($versions as $version)
                                 <tr>
-                                    <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
-                                    <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>
+                                    <td class="px-4 py-2 tabular-nums" data-label="{{ __('Version') }}">{{ $version->sequence }}</td>
+                                    <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Sent') }}">{{ local_time($version->generated_at) }}</td>
+                                    <td class="px-4 py-2 text-ink-soft" data-label="{{ __('The month was') }}">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
+                                    <td class="px-4 py-2 text-right tabular-nums" data-label="{{ __('Income less spending') }}">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>
                                     <td class="px-4 py-2 text-xs">
                                         @if ($version->is_current)
                                             <span class="font-medium text-emerald-700">{{ __('in use') }}</span>

@@ -117,8 +117,10 @@ class ReportingStateTest extends TestCase
             ->assertDontSee('bg-emerald-500', false);
 
         $this->get(route('body.institutions.index'))->assertOk()
-            ->assertSee('October and November 2026 not received')->assertDontSee('>up to date<', false)
-            ->assertSee('0 of 1 schools are up to date.');
+            ->assertSee('October and November 2026 not received')->assertDontSee('>up to date<', false)->assertDontSee('are up to date');
+
+        $this->school('St Cyril', ['2026-10', '2026-11']);
+        $this->get(route('body.institutions.index'))->assertOk()->assertSee('1 of 2 schools are up to date.');
     }
 
     public function test_a_month_missing_in_the_middle_is_named_too(): void

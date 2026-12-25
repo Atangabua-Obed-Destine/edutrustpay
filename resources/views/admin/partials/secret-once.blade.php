@@ -1,6 +1,8 @@
 @php
     $secret = session('secret');
     $for = \App\Models\Institution::query()->where('uuid', $secret['ref'] ?? '')->first();
+    // The whole body, not the deanery: that is whose console it reports to.
+    $whose = $for ? \App\Models\Body::withoutGlobalScopes()->whereKey($for->body->pathIds()[0] ?? $for->body_id)->value('name') : null;
 @endphp
 
 {{--
@@ -22,7 +24,7 @@
 
     <div class="space-y-3 p-4">
         @if ($for)
-            <p class="text-base font-semibold text-amber-950">{{ __('Connecting :name to :console', ['name' => $for->name, 'console' => console_name()]) }}</p>
+            <p class="text-base font-semibold text-amber-950">{{ __('Connecting :name to the console of :body', ['name' => $for->name, 'body' => $whose]) }}</p>
         @endif
 
         <p class="text-sm text-amber-900">{{ __('Give these four values and the steps below to whoever sets up its system.') }}</p>
@@ -70,19 +72,22 @@
     </div>
 </div>
 
-{{-- "Print this sheet" prints the sheet alone, not the page around it. --}}
+{{-- "Print this sheet" prints the sheet alone: everything beside it on the page is left out, so no empty pages follow. --}}
 <style>
     @media print {
-        body.etp-only-sheet * { visibility: hidden; }
-        body.etp-only-sheet #etp-handover, body.etp-only-sheet #etp-handover * { visibility: visible; }
-        body.etp-only-sheet #etp-handover { position: absolute; top: 0; left: 0; right: 0; margin: 0; border-width: 1px; }
-        body.etp-only-sheet #etp-handover li { break-inside: avoid; }
+        .etp-not-the-sheet { display: none !important; }
+        #etp-handover { margin: 0; border-width: 1px; }
+        #etp-handover li { break-inside: avoid; }
     }
 </style>
 <script>
     document.getElementById('etp-handover-print').addEventListener('click', function () {
-        document.body.classList.add('etp-only-sheet');
+        const beside = [];
+        for (let at = document.getElementById('etp-handover'); at !== document.body; at = at.parentElement) {
+            beside.push(...[...at.parentElement.children].filter((other) => other !== at));
+        }
+        beside.forEach((other) => other.classList.add('etp-not-the-sheet'));
         window.print();
-        document.body.classList.remove('etp-only-sheet');
+        beside.forEach((other) => other.classList.remove('etp-not-the-sheet'));
     });
 </script>

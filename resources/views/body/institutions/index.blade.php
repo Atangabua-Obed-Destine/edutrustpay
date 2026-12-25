@@ -39,7 +39,8 @@
 
     <x-institution-filter :filter="$filter" />
 
-    @if ($expected > 0)
+    {{-- One school alone needs no count: its own row says it. --}}
+    @if ($expected > 1)
         <p class="mb-4 text-sm text-ink-soft">
             {{ __(':count of :total :many are up to date.', ['count' => $of->get('up_to_date', 0), 'total' => $expected] + institution_words()) }}
             @if ($sum !== '') {{ \Illuminate\Support\Str::ucfirst($sum) }}. @endif

@@ -16,9 +16,10 @@ use Illuminate\Support\Collection;
  * listed, unless somebody there holds it: then it must be seen, and can be
  * taken away.
  *
- * It decides what a page OFFERS, never what a person may do: that is the
- * permission itself, checked where it is used. The platform operator sees all,
- * and so does a body over both schools and health.
+ * It decides which roles a page OFFERS and which may be given, never what a
+ * person may do: that is the permission itself, checked where it is used. The
+ * platform operator sees and may give all, and so does a body over both schools
+ * and health.
  */
 final class RoleFit
 {

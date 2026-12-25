@@ -111,4 +111,28 @@ class RoleFitTest extends TestCase
 
         $this->assertCount(Role::count(), $this->as($operator)->get(route('admin.users.create'))->assertOk()->viewData('roles'));
     }
+
+    public function test_a_role_that_is_not_offered_is_refused_when_it_is_sent_by_hand(): void
+    {
+        [$archdiocese, $admin] = $this->adminOf('schools');
+        $role = fn (string $name) => Role::where('name', $name)->value('id');
+        $send = fn (string $email, array $roles) => $this->post(route('body.manage.users.store'), ['name' => 'New person', 'email' => $email, 'body_id' => $archdiocese->id, 'role_ids' => array_map($role, $roles)]);
+
+        $this->as($admin);
+        $send('one@example.test', ['health_coordinator'])->assertSessionHasErrors(['role_ids' => 'You cannot give somebody the role Health Coordinator.']);
+        $send('two@example.test', ['education_secretary', 'health_coordinator'])->assertSessionHasErrors('role_ids');
+        $this->assertFalse(User::where('email', 'one@example.test')->orWhere('email', 'two@example.test')->exists());
+        $send('three@example.test', ['education_secretary'])->assertSessionHasNoErrors();
+
+        // Nor to somebody already here.
+        $agnes = $this->person('Sr Agnes', 'education_secretary', $archdiocese);
+        $this->as($admin)->put(route('body.manage.users.update', $agnes), ['role_ids' => [$role('health_coordinator')]])->assertSessionHasErrors('role_ids');
+        $this->assertSame(['education_secretary'], $agnes->roles()->pluck('name')->all());
+
+        // The platform operator may give any; once somebody holds it, it is offered here, and saved with the rest.
+        $operator = User::create(['name' => 'Operator', 'email' => 'operator@example.test', 'password' => 'password', 'role' => 'super_admin', 'body_id' => null]);
+        $this->as($operator)->put(route('admin.users.update', $agnes), ['role_ids' => [$role('education_secretary'), $role('health_coordinator')]])->assertSessionHasNoErrors();
+        $this->as($admin)->put(route('body.manage.users.update', $agnes), ['role_ids' => [$role('health_coordinator')]])->assertSessionHasNoErrors();
+        $this->assertSame(['health_coordinator'], $agnes->roles()->pluck('name')->all());
+    }
 }

@@ -339,8 +339,11 @@ class UserController extends Controller
         $body = Body::find($data['body_id']);
         $roles = Role::with('permissions:id,name')->whereIn('id', $data['role_ids'])->get();
 
+        // Nor one made for another kind of body, which the form does not offer: it can be sent by hand.
+        $offered = RoleFit::roles($roles)->pluck('id');
+
         foreach ($roles as $candidate) {
-            if (! $candidate->grantsNoMoreThan($request->user()) || ! $candidate->availableTo($body)) {
+            if (! $candidate->grantsNoMoreThan($request->user()) || ! $candidate->availableTo($body) || ! $offered->contains($candidate->id)) {
                 throw ValidationException::withMessages([
                     'role_ids' => __('You cannot give somebody the role :role.', ['role' => $candidate->display_name]),
                 ]);

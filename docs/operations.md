@@ -33,8 +33,16 @@ uses the cloudflared tunnel. The tunnel is only for browser links into the schoo
 3. File its history: `php artisan edutrustpay:report --months=12 --send`, then `php artisan edutrustpay:daybook --months=12 --send` and `php artisan edutrustpay:budget-sheet --months=12 --send`
 4. Make sure its jobs run:
    - **Linux:** the usual `schedule:run` cron line.
-   - **Windows:** Task Scheduler running `schedule:run`, or for reporting alone,
-     `scripts\windows\install-tasks.ps1 -Schools <path to the school>`.
+   - **Windows:** Task Scheduler running `schedule:run`, or for reporting alone, this
+     whole line, with the two folders as they are on that computer:
+     `powershell -ExecutionPolicy Bypass -File "C:\path\to\edutrustpay\scripts\windows\install-tasks.ps1" -Schools "C:\path\to\its\system"`.
+     It stops with "No school system in ..." when the folder is not a school's system.
+
+   The settings page of step 2 says **Running** beside **Automatic sending** once they
+   run. With `install-tasks.ps1`, an older version of the school's system goes on saying
+   **Not set up on this computer** although it sends: it only watches `schedule:run`.
+   Look at the console instead. **Last check-in** on the school's set-up page must be
+   less than a day old.
 5. Check it. The two school systems do this differently:
    - **edutrustshsm:** on the settings page of step 2, click **Test connection**, then
      **Send reports now**. For the figures without sending anything, run

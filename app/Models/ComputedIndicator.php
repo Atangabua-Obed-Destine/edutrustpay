@@ -28,6 +28,10 @@ class ComputedIndicator extends Model
      * @var array<string, list<array{0: string, 1: string, 2: string, 3: list<string>, 4: list<string>, 5: int, 6: string, 7: string}>>
      */
     public const USUAL = [
+        // The schools' example form (database/data/schools-example-form.json): an example too, nobody's official figure.
+        'EXAMPLE-SCHOOLS' => [
+            ['PUPILS_PER_TEACHER', 'Pupils per teacher', 'Élèves par enseignant', ['PUPILS.NURSERY', 'PUPILS.C1-3', 'PUPILS.C4-6', 'PUPILS.F1-3', 'PUPILS.F4-5', 'PUPILS.SIXTH'], ['TEACHERS'], 1, 'pupils per teacher', 'élèves par enseignant'],
+        ],
         'RMA2-2026' => [
             ['RDT_POS_RATE', 'Malaria RDT positivity', 'Positivité des TDR du paludisme', ['V3.15', 'V3.16', 'V3.17'], ['V3.14'], 100, '%', '%'],
             ['MICRO_POS_RATE', 'Malaria microscopy positivity', 'Positivité de la microscopie du paludisme', ['V3.19', 'V3.20', 'V3.21', 'V3.22', 'V3.23'], ['V3.18'], 100, '%', '%'],

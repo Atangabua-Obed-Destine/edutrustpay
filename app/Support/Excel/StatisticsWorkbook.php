@@ -9,7 +9,9 @@ use App\Models\IndicatorDataset;
 use App\Models\IndicatorSubmission;
 use App\Models\IndicatorValue;
 use App\Services\IndicatorService;
-use App\Support\MonthRange;
+use App\Support\FormCalendar;
+use App\Support\FormPeriods;
+use App\Support\Sector;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -17,15 +19,19 @@ use Illuminate\Support\Collection;
  * A data set's figures as an Excel workbook, the same figures as the Data set
  * report page: what the file is and how to read it, the report itself, the
  * sex and age tables, each facility's own figures, month by month, and who
- * sent their report when.
+ * sent their report when. In the schools panel it speaks of schools and leaves
+ * the DHIS2 codes out.
  */
 final class StatisticsWorkbook
 {
     public function __construct(private IndicatorService $indicators) {}
 
     /** @param  Collection<int, \App\Models\Institution>  $institutions */
-    public function build(IndicatorDataset $dataset, MonthRange $range, string $unitName, Collection $institutions): Workbook
+    public function build(IndicatorDataset $dataset, FormPeriods $range, string $unitName, Collection $institutions): Workbook
     {
+        $w = statistics_words();
+        $dhis2 = ! Sector::isSchools();
+        $of = ['of' => FormCalendar::one($range->frequency)];
         $months = $range->months();
         $several = count($months) > 1;
         $ids = $institutions->pluck('id');
@@ -50,41 +56,47 @@ final class StatisticsWorkbook
         $sheets = [
             __('Report') => __('Each line of the form, part by part, with its total for :unit over :months.', ['unit' => $unitName, 'months' => $range->span()]),
             __('Sex and age') => __('The lines asked by sex and age, laid out as on the paper form.'),
-            __('By facility') => $several
-                ? __('One row for each facility and month: what each one sent. Use the filter arrows to pick a facility or a month.')
-                : __('One row for each facility: what each one sent.'),
+            __('By :one', $w) => $several
+                ? __('One row for each :one and :of: what each one sent. Use the filter arrows to pick a :one or a :of.', $w + $of)
+                : __('One row for each :one: what each one sent.', $w),
         ];
         if ($several) {
-            $sheets[__('By month')] = __('The total of each line month by month, to see it rise or fall.');
+            $sheets[__('By :of', $of)] = __('The total of each line :of by :of, to see it rise or fall.', $of);
         }
-        $sheets[__('Who reported')] = __('Which facility sent which month, and the day it first arrived.');
+        $sheets[__('Who reported')] = __('Which :one sent which :of, and the day it first arrived.', $w + $of);
 
         $book->about(
             $dataset->name(),
-            __('The figures the facilities sent for this form, added up the way the console\'s Data set report adds them.'),
+            $dhis2 ? __('The figures the facilities sent for this form, added up the way the console\'s Data set report adds them.') : __('The figures the :many gave for this form, added up the way the console adds them.', $w),
             [
-                __('Form') => $dataset->name().' ('.$dataset->code.')'.($dataset->dhis2_code ? ' · DHIS2 '.$dataset->dhis2_code : ''),
-                __('For') => $unitName.' · '.trans_choice('{1}:count facility|[2,*]:count facilities', $ids->count()),
-                __('Months') => $range->span(),
+                __('Form') => $dataset->name().' ('.$dataset->code.')'.($dhis2 && $dataset->dhis2_code ? ' · DHIS2 '.$dataset->dhis2_code : ''),
+                __('For') => $unitName.' · '.$ids->count().' '.($ids->count() === 1 ? $w['one'] : $w['many']),
+                ($range->frequency === FormCalendar::MONTHLY ? __('Months') : __('When')) => $range->span(),
                 __('Reports received') => $several
-                    ? __(':sent of the :expected monthly reports expected (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate])
-                    : __(':sent of :expected facilities (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]),
+                    ? ($range->frequency === FormCalendar::MONTHLY
+                        ? __(':sent of the :expected monthly reports expected (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate])
+                        : __(':sent of the :expected expected (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]))
+                    : __(':sent of :expected :many (:rate%).', $w + ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]),
             ],
             array_values(array_filter([
-                __('Totals add up the facilities that sent the line. A facility that did not send its report is left out, never counted as zero, so compare "Reports received" above before comparing two totals.'),
-                __('"not recorded" means the facility sent its report but left that line empty. "does not apply" means the line is not part of that facility\'s work. Neither is a zero.'),
-                $several ? __('Over several months each line is read as it counts: what happened (patients seen, deliveries, money) is added up month by month; opening stock is taken from the first month; closing stock, beds and staff in post from the last month; average monthly consumption is averaged.') : null,
-                __('A rate a facility works out itself (bed occupancy, a percentage) is never added up: read each facility\'s own figure on "By facility".'),
-                __('On "By facility", the + above a line\'s column opens its breakdown by sex and age.'),
-                __('Every figure is the latest version the facility sent for that month: when a facility corrects a month, the correction replaces it here.'),
-                __('The DHIS2 code column shows the code agreed with the district or national DHIS2 team, where one has been entered. An empty one has not been agreed yet; it is never guessed.'),
+                __('Totals add up the :many that sent the line. :A_one that did not send its report is left out, never counted as zero, so compare "Reports received" above before comparing two totals.', $w),
+                __('"not recorded" means the :one sent its report but left that line empty. "does not apply" means the line is not part of that :one\'s work. Neither is a zero.', $w),
+                FormCalendar::rule($range->frequency) ?: null,
+                $several && ! $dhis2 ? __('Over several of them each line is read as it counts: a head count (pupils, teachers) is the last one given, because the same people are counted again each time; what happened is added up. "How it is counted" on "Report" says which.') : null,
+                $several && $dhis2 ? __('Over several months each line is read as it counts: what happened (patients seen, deliveries, money) is added up month by month; opening stock is taken from the first month; closing stock, beds and staff in post from the last month; average monthly consumption is averaged.') : null,
+                $dhis2
+                    ? __('A rate a facility works out itself (bed occupancy, a percentage) is never added up: read each facility\'s own figure on "By facility".')
+                    : __('A number with decimals (an average, a percentage) is never added up: read each :one\'s own figure on "By :one".', $w),
+                __('On "By :one", the + above a line\'s column opens its breakdown by sex and age.', $w),
+                __('Every figure is the latest one given: when :a_one corrects its figures, the correction replaces them here.', $w),
+                ! $dhis2 ? null : __('The DHIS2 code column shows the code agreed with the district or national DHIS2 team, where one has been entered. An empty one has not been agreed yet; it is never guessed.'),
             ])),
             $sheets,
         );
 
         $this->report($book, $dataset, $lines, $totals, $months, $unitName, $range);
         $this->breakdowns($book, $lines, $totals, $unitName, $range);
-        $this->byFacility($book, $lines, $institutions, $months, $submissions, $bodies, $several);
+        $this->byFacility($book, $dataset, $lines, $institutions, $months, $submissions, $bodies, $several);
         if ($several) {
             $this->byMonth($book, $dataset, $lines, $months, $ids);
         }
@@ -93,13 +105,14 @@ final class StatisticsWorkbook
         return $book;
     }
 
-    private function report(Workbook $book, IndicatorDataset $dataset, Collection $lines, array $totals, array $months, string $unitName, MonthRange $range): void
+    private function report(Workbook $book, IndicatorDataset $dataset, Collection $lines, array $totals, array $months, string $unitName, FormPeriods $range): void
     {
-        $several = count($months) > 1;
+        $w = statistics_words();
+        $dhis2 = ! Sector::isSchools();
         $s = $book->sheet(__('Report'));
-        $s->widths([52, 16, 30, 14, 12, 18]);
-        $s->heading($dataset->name().' — '.$unitName, $range->span(), 6);
-        $s->header([__('Line'), __('Total'), __('How it is counted'), __('Facilities that gave it'), __('Sent it empty'), __('DHIS2 code')]);
+        $s->widths($dhis2 ? [52, 16, 30, 14, 12, 18] : [52, 16, 38, 14, 12]);
+        $s->heading($dataset->name().' — '.$unitName, $range->span(), $dhis2 ? 6 : 5);
+        $s->header(array_merge([__('Line'), __('Total'), __('How it is counted'), __(':Many that gave it', $w), __('Sent it empty')], $dhis2 ? [__('DHIS2 code')] : []));
 
         foreach ($lines->groupBy(fn ($i) => $i->section() ?? '') as $section => $group) {
             if ($section !== '') {
@@ -108,18 +121,17 @@ final class StatisticsWorkbook
             foreach ($group as $ind) {
                 $t = $totals[$ind->id] ?? null;
                 $due = collect($months)->contains(fn ($m) => $ind->isDue($m));
-                $s->row([
+                $s->row(array_merge([
                     $ind->name(),
                     $this->totalCell($ind, $t, $due),
-                    $this->howCounted($ind, $t, $several),
+                    $this->howCounted($ind, $t, $range),
                     $t ? $t['reported'] : 0,
                     $t && $t['missing'] ? $t['missing'] : null,
-                    $ind->dhis2_code ?: ['v' => __('not agreed yet'), 'muted' => true],
-                ], indent: 1);
+                ], $dhis2 ? [$ind->dhis2_code ?: ['v' => __('not agreed yet'), 'muted' => true]] : []), indent: 1);
             }
         }
 
-        $s->gap()->row([__('Totals add up the facilities that gave the line; one that did not is left out, never counted as zero.')], 'note');
+        $s->gap()->row([__('Totals add up the :many that gave the line; one that did not is left out, never counted as zero.', $w)], 'note');
         $s->finish(1, filter: false, portrait: true);
     }
 
@@ -137,30 +149,34 @@ final class StatisticsWorkbook
                 : ['v' => __('not recorded'), 'muted' => true];
         }
         if (($t['over'] ?? null) === 'rate') {
-            return ['v' => __('see By facility'), 'muted' => true];
+            return ['v' => __('see By :one', statistics_words()), 'muted' => true];
         }
 
         return Workbook::num($t['total']) ?? ['v' => __('not recorded'), 'muted' => true];
     }
 
-    private function howCounted(Indicator $ind, ?array $t, bool $several): string
+    private function howCounted(Indicator $ind, ?array $t, FormPeriods $range): string
     {
+        $w = statistics_words();
         if ($ind->value_type === 'option') {
-            return __('facilities per answer');
+            return __(':many per answer', $w);
         }
-        $over = $t['over'] ?? $ind->overTime();
-        $words = match ($over) {
-            'rate' => __('each facility\'s own rate'),
-            'first' => $several ? __('first month, added up') : __('added up'),
-            'last' => $several ? __('last month, added up') : __('added up'),
+        $several = $range->several();
+        $of = ['of' => FormCalendar::one($range->frequency)];
+        $words = match ($t['over'] ?? $ind->overTime()) {
+            'rate' => __('each :one\'s own rate', $w),
+            'first' => $several ? __('first :of, added up', $of) : __('added up'),
+            // Said for a school in so many words: added up over the schools, not over the months.
+            'last' => ! $several ? __('added up') : (Sector::isSchools() ? __('the last :of of each :one, added up', $of + $w) : __('last :of, added up', $of)),
             'average' => $several ? __('monthly average, added up') : __('added up'),
-            default => $several ? __('added up over the months') : __('added up'),
+            default => $several ? __('added up over the :ofs', $of) : __('added up'),
         };
+        $often = FormCalendar::word($ind->frequency ?? FormCalendar::MONTHLY);
 
-        return ($ind->frequency ?? 'monthly') === 'quarterly' ? $words.' · '.__('quarterly') : $words;
+        return $often ? $words.' · '.$often : $words;
     }
 
-    private function breakdowns(Workbook $book, Collection $lines, array $totals, string $unitName, MonthRange $range): void
+    private function breakdowns(Workbook $book, Collection $lines, array $totals, string $unitName, FormPeriods $range): void
     {
         $s = $book->sheet(__('Sex and age'));
         $s->heading(__('By sex and age').' — '.$unitName, $range->span(), 10);
@@ -212,10 +228,11 @@ final class StatisticsWorkbook
         $s->printSetup();
     }
 
-    private function byFacility(Workbook $book, Collection $lines, Collection $institutions, array $months, Collection $submissions, Collection $bodies, bool $several): void
+    private function byFacility(Workbook $book, IndicatorDataset $dataset, Collection $lines, Collection $institutions, array $months, Collection $submissions, Collection $bodies, bool $several): void
     {
-        $s = $book->sheet(__('By facility'));
-        $labels = array_merge($several ? [__('Month')] : [], [__('Facility'), __('Under'), __('Report')]);
+        $w = statistics_words();
+        $s = $book->sheet(__('By :one', $w));
+        $labels = array_merge($several ? [$dataset->frequency() === FormCalendar::MONTHLY ? __('Month') : __('When')] : [], [__(':One', $w), __('Under'), __('Report')]);
         $first = count($labels);
         $folds = [];
         $col = $first;
@@ -232,7 +249,7 @@ final class StatisticsWorkbook
             }
         }
 
-        $s->heading(__('Each facility\'s figures'), __('Empty: the facility sent nothing for that month. Grey words: sent, but left empty or not part of its work. The + above a column opens its sex and age breakdown.'), min(count($labels), 8));
+        $s->heading(__('Each :one\'s figures', $w), __('Empty: the :one sent nothing for that :of. Grey words: sent, but left empty or not part of its work. The + above a column opens its sex and age breakdown.', $w + ['of' => FormCalendar::one($dataset->frequency())]), min(count($labels), 8));
         $s->header($labels, 64);
 
         foreach ($months as $month) {
@@ -240,7 +257,7 @@ final class StatisticsWorkbook
                 $sub = $submissions->get($institution->id.'|'.$month);
                 $values = $sub ? $sub->values->keyBy('indicator_id') : collect();
                 $row = array_merge(
-                    $several ? [period_text($month)] : [],
+                    $several ? [$dataset->periodName($month)] : [],
                     [$institution->name, $bodies[$institution->body_id] ?? '', $sub ? ($sub->status === 'complete' ? __('complete') : __('partly filled')) : ['v' => __('not sent'), 'bad' => true]],
                 );
                 foreach ($lines as $ind) {
@@ -256,7 +273,7 @@ final class StatisticsWorkbook
             }
         }
 
-        $s->widths(array_merge($several ? [14] : [], [30, 20, 13], array_fill(0, max(0, count($labels) - $first), 13)));
+        $s->widths(array_merge($several ? [$dataset->frequency() === FormCalendar::MONTHLY ? 14 : 28] : [], [30, 20, 13], array_fill(0, max(0, count($labels) - $first), 13)));
         foreach ($folds as [$from, $to]) {
             $s->fold($from, $to);
         }
@@ -296,9 +313,10 @@ final class StatisticsWorkbook
 
     private function byMonth(Workbook $book, IndicatorDataset $dataset, Collection $lines, array $months, Collection $ids): void
     {
-        $s = $book->sheet(__('By month'));
-        $s->heading(__('Month by month'), __('Each month\'s total across the facilities that sent it. A rate is not added up: see By facility.'), count($months) + 2);
-        $s->header(array_merge([__('Line')], array_map(fn ($m) => period_text($m), $months)));
+        $of = ['of' => FormCalendar::one($dataset->frequency())];
+        $s = $book->sheet(__('By :of', $of));
+        $s->heading(__(':Of by :of', $of), __('Each :of\'s total across the :many that sent it. A rate is not added up: see By :one.', $of + statistics_words()), count($months) + 2);
+        $s->header(array_merge([__('Line')], array_map(fn ($m) => $dataset->periodName($m), $months)));
         $each = collect($months)->mapWithKeys(fn ($m) => [$m => $this->indicators->totalsOver($dataset, [$m], $ids)]);
 
         foreach ($lines->groupBy(fn ($i) => $i->section() ?? '') as $section => $group) {
@@ -321,8 +339,9 @@ final class StatisticsWorkbook
     private function whoReported(Workbook $book, IndicatorDataset $dataset, Collection $institutions, array $months, Collection $submissions, Collection $firstSent, Collection $bodies): void
     {
         $s = $book->sheet(__('Who reported'));
-        $s->heading(__('Who reported'), __('The day each month\'s report first arrived. A correction sent later does not change it. "late" means after the form\'s deadline; "not sent" is in red.'), count($months) + 3);
-        $s->header(array_merge([__('Facility'), __('Under')], array_map(fn ($m) => period_text($m), $months), [__('Months sent')]));
+        $w = statistics_words() + ['of' => FormCalendar::one($dataset->frequency())];
+        $s->heading(__('Who reported'), __('The day each :of\'s report first arrived. A correction sent later does not change it. "late" means after the form\'s deadline; "not sent" is in red.', $w), count($months) + 3);
+        $s->header(array_merge([__(':One', $w), __('Under')], array_map(fn ($m) => $dataset->periodName($m), $months), [$dataset->frequency() === FormCalendar::MONTHLY ? __('Months sent') : __('Sent')]));
         $deadlines = collect($months)->mapWithKeys(fn ($m) => [$m => $dataset->deadline($m)]);
         $perMonth = array_fill_keys($months, 0);
 
@@ -340,12 +359,12 @@ final class StatisticsWorkbook
                 $count++;
                 $perMonth[$m]++;
                 $late = $deadlines[$m] && $at->gt($deadlines[$m]);
-                $row[] = ['v' => $at->translatedFormat('j M Y').($late ? ' · '.__('late') : ''), 'center' => true, 'muted' => $late];
+                $row[] = ['v' => local_time($at, 'j M Y').($late ? ' · '.__('late') : ''), 'center' => true, 'muted' => $late];
             }
             $row[] = __(':n of :total', ['n' => $count, 'total' => count($months)]);
             $s->row($row);
         }
-        $s->row(array_merge([__('Facilities that sent'), ''], array_map(fn ($n) => ['v' => __(':n of :total', ['n' => $n, 'total' => $institutions->count()]), 'center' => true], array_values($perMonth)), ['']), 'total');
+        $s->row(array_merge([__(':Many that sent', $w), ''], array_map(fn ($n) => ['v' => __(':n of :total', ['n' => $n, 'total' => $institutions->count()]), 'center' => true], array_values($perMonth)), ['']), 'total');
 
         $s->widths(array_merge([32, 22], array_fill(0, count($months), 15), [13]));
         $s->finish(1);

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Support\FormCalendar;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -16,7 +17,7 @@ class Indicator extends Model
 
     protected $fillable = [
         'indicator_dataset_id', 'code', 'dhis2_code', 'name_en', 'name_fr', 'section_en', 'section_fr',
-        'value_type', 'scale', 'disaggregation', 'breakdown', 'options', 'frequency', 'rule', 'starter_fingerprint', 'sort_order', 'is_active',
+        'value_type', 'scale', 'disaggregation', 'breakdown', 'options', 'frequency', 'over_months', 'rule', 'starter_fingerprint', 'sort_order', 'is_active',
     ];
 
     protected function casts(): array
@@ -142,14 +143,56 @@ class Indicator extends Model
         return $option ? (app()->getLocale() === 'fr' ? $option['name_fr'] : $option['name_en']) : (string) $code;
     }
 
-    /** Whether it is due for a month: a quarterly line only in a quarter's last month. */
+    /** Whether it is due for a month: a quarterly line only in a quarter's last month, a termly one in a term's. */
     public function isDue(string $period): bool
     {
-        return \EdutrustPay\Contract\Indicators::isDue($this->frequency ?? 'monthly', $period);
+        return FormCalendar::isDue($this->frequency ?? 'monthly', $period);
+    }
+
+    /** Whether it counts something out of a health record: patients, tests, medicines, beds. */
+    public function countsHealth(): bool
+    {
+        $health = fn (array $rule): bool => ! in_array($rule['kind'] ?? 'none', ['none', 'staff', 'finance', 'sum'], true)
+            || collect((array) ($rule['of'] ?? []))->contains(fn ($part) => is_array($part) && ! in_array($part['kind'] ?? 'none', ['none', 'staff', 'finance'], true));
+
+        return filled($this->dhis2_code) || $health((array) ($this->rule ?? []));
+    }
+
+    /** What a person may choose for "Over several months". Only a count is offered it: see overTime(). */
+    public const OVER_MONTHS = ['sum', 'last'];
+
+    /** Whether "Over several months" is a choice for this line, or follows from what it is. */
+    public function choosesOverMonths(): bool
+    {
+        return $this->value_type === 'integer' && ! in_array($this->rule['kind'] ?? 'none', ['stock'], true);
+    }
+
+    /** Words that name what is there, and is there again next month, in the names a person gives a line. */
+    public const HEAD_COUNTS = '\b(pupils?|students?|learners?|teachers?|lecturers?|staff|employees?|boarders?|orphans?|enrol\w*|on roll|classrooms?|desks?|beds?|élèves?|eleves?|étudiants?|etudiants?|enseignants?|professeurs?|personnel|effectifs?|inscrits?|internes?|salles?|tables?-bancs?|lits?)\b';
+
+    /** Words that make it something that happened in the month after all: "pupils absent", "teachers trained". */
+    public const EVENTS = '\b(absen\w*|dismiss\w*|suspen\w*|expel\w*|admitted|registered for|sat|pass\w*|fail\w*|train\w*|vaccinat\w*|treated|tested|seen|visit\w*|died|deaths?|left|joined|new|days?|hours?|jours?|heures?|renvoy\w*|exclu\w*|admis\w*|nouveaux?|nouvelles?|form[ée]\w*|partis?|reçus?|échec\w*)\b';
+
+    /**
+     * What "Over several months" is suggested as, from what the line counts: a
+     * head count (pupils, teachers, desks) is the same people again each month,
+     * so the last month is taken; what happens in a month is added up.
+     */
+    public static function suggestOverMonths(?string $name, ?array $rule = null): string
+    {
+        $kind = $rule['kind'] ?? 'none';
+
+        return match (true) {
+            $kind === 'beds_available' => 'last',
+            $kind === 'staff' => in_array($rule['measure'] ?? null, ['in_post', 'paid_state', 'paid_local'], true) ? 'last' : 'sum',
+            $kind !== 'none' => 'sum',
+            default => preg_match('/'.self::HEAD_COUNTS.'/iu', (string) $name) && ! preg_match('/'.self::EVENTS.'/iu', (string) $name) ? 'last' : 'sum',
+        };
     }
 
     /**
-     * How the line reads over several months, from what it counts:
+     * How the line reads over several months: as a person chose, or else from
+     * what it counts:
      *   sum      what happened in each month, added up (cases, stock used);
      *   first    where the months started (opening stock);
      *   last     where they ended (closing stock, beds, staff in post, an answer);
@@ -160,6 +203,9 @@ class Indicator extends Model
     {
         if ($this->value_type === 'option') {
             return 'last';
+        }
+        if ($this->over_months !== null && $this->choosesOverMonths()) {
+            return $this->over_months;
         }
         $rule = (array) ($this->rule ?? []);
         $kind = $rule['kind'] ?? 'none';

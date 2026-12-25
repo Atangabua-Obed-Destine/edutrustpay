@@ -47,6 +47,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | The school year
+    |--------------------------------------------------------------------------
+    |
+    | First and last month of each term, in the order of the school year, for
+    | the statistics forms filled once a term or once a year. The year runs from
+    | the first month of the first term to the last month of the last one. The
+    | long holiday belongs to the third term, so that every month is in one.
+    |
+    */
+
+    'school_terms' => [[9, 12], [1, 3], [4, 8]],
+
+    /*
+    |--------------------------------------------------------------------------
     | Default accent colour
     |--------------------------------------------------------------------------
     |

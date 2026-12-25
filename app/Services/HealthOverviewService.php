@@ -124,8 +124,10 @@ class HealthOverviewService
             'trends' => $trends,
             'alerts' => collect($alerts)->sortByDesc('cases')->values(),
             'stockouts' => collect($stockouts)->sortByDesc('months')->values(),
+            // Health forms and health facilities only: a school given the same form is counted in its own panel.
             'statistics' => IndicatorDataset::query()->where('is_active', true)->orderBy('code')->get()
-                ->map(fn (IndicatorDataset $d) => (object) ['dataset' => $d, 'completeness' => app(IndicatorService::class)->completeness($d, $period)])
+                ->filter(fn (IndicatorDataset $d) => $d->madeFor() !== \App\Support\Sector::SCHOOLS)
+                ->map(fn (IndicatorDataset $d) => (object) ['dataset' => $d, 'completeness' => app(IndicatorService::class)->completeness($d, $d->periodOf($period), $d->assignedInstitutions()->whereIn('id', $institutions->pluck('id'))->values())])
                 ->filter(fn ($row) => $row->completeness['institutions']->isNotEmpty())->values(),
         ];
     }

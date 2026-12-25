@@ -1,0 +1,92 @@
+{
+  "datasets": [
+    {
+      "code": "EXAMPLE-SCHOOLS",
+      "name_en": "Example form: pupils, teachers and days taught",
+      "name_fr": "Formulaire d'exemple : élèves, enseignants et jours de classe",
+      "period_type": "monthly",
+      "indicators": [
+        {
+          "code": "PUPILS.NURSERY",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: nursery",
+          "name_fr": "Élèves : maternelle",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "PUPILS.C1-3",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: Classes 1 to 3",
+          "name_fr": "Élèves : SIL, CP et CE1",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "PUPILS.C4-6",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: Classes 4 to 6",
+          "name_fr": "Élèves : CE2, CM1 et CM2",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "PUPILS.F1-3",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: Forms 1 to 3",
+          "name_fr": "Élèves : 6e, 5e et 4e",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "PUPILS.F4-5",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: Forms 4 and 5",
+          "name_fr": "Élèves : 3e et 2nde",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "PUPILS.SIXTH",
+          "section_en": "Pupils on roll at the end of the month",
+          "section_fr": "Élèves inscrits à la fin du mois",
+          "name_en": "Pupils: Lower and Upper Sixth",
+          "name_fr": "Élèves : 1re et terminale",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "TEACHERS",
+          "section_en": "Teachers",
+          "section_fr": "Enseignants",
+          "name_en": "Teachers in post",
+          "name_fr": "Enseignants en poste",
+          "value_type": "integer",
+          "disaggregation": "sex",
+          "over_months": "last"
+        },
+        {
+          "code": "DAYS.TAUGHT",
+          "section_en": "Teaching",
+          "section_fr": "Enseignement",
+          "name_en": "Days taught in the month",
+          "name_fr": "Jours de classe dans le mois",
+          "value_type": "integer",
+          "disaggregation": "none",
+          "over_months": "sum"
+        }
+      ]
+    }
+  ]
+}

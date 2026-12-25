@@ -12,7 +12,9 @@ use App\Models\IndicatorSubmission;
 use App\Models\Institution;
 use App\Services\IndicatorService;
 use App\Support\BodyContext;
-use App\Support\MonthRange;
+use App\Support\FormCalendar;
+use App\Support\FormPeriods;
+use App\Support\Sector;
 use EdutrustPay\Contract\Indicators;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -26,6 +28,11 @@ use Illuminate\Validation\Rule;
  * facilities beneath him or to the few running a project, sees who has
  * reported for the month and who to call, reads the totals with their trends,
  * downloads them, and types in the figures of a facility with no computer.
+ * An education secretary does the same for her schools, with forms of her own.
+ *
+ * Each panel is about its own institutions (IndicatorService::formsSeen and
+ * institutionsSeen): the schools panel never lists a health form, and the
+ * Ministry's sets and the DHIS2 codes are only in the health panel.
  */
 class IndicatorController extends Controller
 {
@@ -33,67 +40,67 @@ class IndicatorController extends Controller
 
     public function __construct(private IndicatorService $indicators) {}
 
-    /** The month most recently finished, unless one is chosen. */
     /**
      * The months a report covers: a range picked as on Analyse, or the one
-     * month an older link (or the month button) names.
+     * month an older link (or the month button) names; for a form filled less
+     * often, one quarter, term or school year, or the last few.
      */
-    private function months(Request $request): MonthRange
+    private function months(Request $request, IndicatorDataset $dataset): FormPeriods
     {
-        if ($request->hasAny(['range', 'from', 'to'])) {
-            return MonthRange::fromRequest($request, 'last_month', BodyContext::currentBody()?->fiscal_year_start_month);
-        }
-        $period = $this->period($request);
-
-        return MonthRange::custom($period, $period);
-    }
-
-    private function period(Request $request): string
-    {
-        $period = (string) $request->query('period', '');
-
-        return preg_match('/^\d{4}-\d{2}$/', $period) ? $period : now()->subMonthNoOverflow()->format('Y-m');
+        return FormPeriods::fromRequest($request, $dataset, 'last_month', BodyContext::currentBody()?->fiscal_year_start_month);
     }
 
     /**
-     * Datasets this body defined, and those defined above it that reach it.
+     * The month most recently finished, unless one is chosen. For a form
+     * filled once a quarter, a term or a year, the one holding that month.
      */
-    private function visibleDatasets()
+    private function period(Request $request, ?IndicatorDataset $dataset = null): string
     {
-        $body = BodyContext::currentBody();
-        $above = $body ? array_map('intval', array_filter(explode('/', (string) $body->path))) : [];
+        $period = (string) $request->query('period', '');
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : now()->startOfMonth()->subMonthNoOverflow()->format('Y-m');
 
-        return IndicatorDataset::withoutGlobalScopes()
-            ->where(fn ($q) => $q->whereIn('body_id', BodyContext::scopeIds() ?: [0])->orWhereIn('body_id', $above ?: [0]))
-            ->withCount('indicators')
-            ->orderBy('code')
-            ->get();
+        return $dataset ? $dataset->periodOf($period) : $period;
     }
 
-    /** A dataset this body may change: its own or one below it, never one handed down. */
+    /** A dataset this body may change: its own or one below it, never one handed down, and one this panel lists. */
     private function ownedOrAbort(IndicatorDataset $dataset): void
     {
         abort_unless(in_array($dataset->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin(), 403);
+        abort_if(! BodyContext::isSuperAdmin() && ! $this->isListed($dataset), 404);
     }
 
     private function visibleOrAbort(IndicatorDataset $dataset): void
     {
-        abort_unless($this->visibleDatasets()->contains('id', $dataset->id), 404);
+        abort_unless($this->isListed($dataset), 404);
+    }
+
+    private function isListed(IndicatorDataset $dataset): bool
+    {
+        return $this->indicators->formsSeen()->contains('id', $dataset->id);
+    }
+
+    /** The panel a form is made in, kept on it: a schools form is for schools. */
+    private static function madeIn(): ?string
+    {
+        return in_array(Sector::panel(), [Sector::SCHOOLS, Sector::HEALTH], true) ? Sector::panel() : null;
     }
 
     public function index(Request $request)
     {
         $period = $this->period($request);
 
-        $datasets = $this->visibleDatasets()->map(fn (IndicatorDataset $d) => (object) [
+        $datasets = $this->indicators->formsSeen()->map(fn (IndicatorDataset $d) => (object) [
             'dataset' => $d,
-            'completeness' => $this->indicators->completeness($d, $period),
+            // A termly form is counted for the term holding the month shown.
+            'period' => $d->periodOf($period),
+            'completeness' => $this->indicators->completeness($d, $d->periodOf($period), $this->indicators->institutionsSeen($d)),
         ]);
 
         return view('body.indicators.index', [
             'period' => $period,
             'datasets' => $datasets,
             'canManage' => auth()->user()->can('indicator.manage'),
+            'health' => Sector::isHealth(),
         ]);
     }
 
@@ -108,9 +115,9 @@ class IndicatorController extends Controller
         $body = BodyContext::currentBody();
         abort_unless($body, 403);
 
-        $dataset = IndicatorDataset::withoutGlobalScopes()->create($data + ['body_id' => $body->id, 'period_type' => 'monthly']);
+        $dataset = IndicatorDataset::withoutGlobalScopes()->create($data + ['body_id' => $body->id, 'period_type' => FormCalendar::MONTHLY, 'sector' => self::madeIn()]);
 
-        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Dataset created. Add its indicators, then choose who reports it.'));
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __(':Form created. Add its :lines, then choose who reports it.', statistics_words()));
     }
 
     public function edit(IndicatorDataset $dataset)
@@ -128,6 +135,11 @@ class IndicatorController extends Controller
         // A code that has been reported against stays as it is: reports name it.
         if ($dataset->submissions()->exists()) {
             unset($data['code']);
+        }
+
+        // A form from before forms were kept apart is given to the panel that claims it.
+        if ($request->boolean('this_panel_only') && $dataset->madeFor() === null) {
+            $data['sector'] = self::madeIn();
         }
 
         $dataset->update($data);
@@ -148,7 +160,8 @@ class IndicatorController extends Controller
             'dhis2_code' => ['nullable', 'string', 'max:64'],
             'due_day' => ['nullable', 'integer', 'min:1', 'max:28'],
             'dhis2_coc_map' => ['nullable', 'json'],
-        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as CHS-MONTHLY.')]);
+            'period_type' => ['nullable', Rule::in(FormCalendar::ALL)],
+        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as :example.', ['example' => Sector::isHealth() ? 'CHS-MONTHLY' : 'PUPILS-MONTHLY'])]);
 
         $map = filled($data['dhis2_coc_map'] ?? null) ? json_decode($data['dhis2_coc_map'], true) : null;
 
@@ -156,7 +169,40 @@ class IndicatorController extends Controller
             throw \Illuminate\Validation\ValidationException::withMessages(['dhis2_coc_map' => __('A map of our cells to DHIS2 codes, such as {"m.lt1": "M_LT1", "default": "default"}.')]);
         }
 
-        return ['dhis2_coc_map' => $map, 'due_day' => filled($data['due_day'] ?? null) ? (int) $data['due_day'] : null, 'is_active' => $request->boolean('is_active')] + $data;
+        $data = ['dhis2_coc_map' => $map, 'due_day' => filled($data['due_day'] ?? null) ? (int) $data['due_day'] : null, 'is_active' => $request->boolean('is_active')] + $data;
+
+        // The schools panel does not show the DHIS2 codes: what is not on the form is not wiped by it.
+        foreach (['dhis2_code', 'dhis2_coc_map', 'period_type'] as $key) {
+            if (! $request->has($key)) {
+                unset($data[$key]);
+            }
+        }
+        if (isset($data['period_type']) && $dataset?->exists && $data['period_type'] !== $dataset->period_type) {
+            $this->mayChangeHowOften($dataset, $data['period_type']);
+        }
+
+        return array_filter($data, fn ($v, $k) => $k !== 'period_type' || $v !== null, ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * How often a form is filled may change only while every figure already in
+     * still stands for a whole month, quarter, term or year of the new kind:
+     * October's pupils must not turn into a term's.
+     */
+    private function mayChangeHowOften(IndicatorDataset $dataset, string $to): void
+    {
+        $fail = fn (string $message) => throw \Illuminate\Validation\ValidationException::withMessages(['period_type' => $message]);
+
+        $misfit = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->distinct()->pluck('period')
+            ->first(fn ($period) => ! FormCalendar::isDue($to, (string) $period));
+        if ($misfit) {
+            $fail(__('Figures are already in for :when, so this cannot change any more. Make a new :form for the other calendar.', ['when' => $dataset->periodName((string) $misfit)] + statistics_words()));
+        }
+
+        $line = $dataset->indicators()->get()->first(fn (Indicator $line) => ! array_key_exists($line->frequency ?? FormCalendar::MONTHLY, FormCalendar::lineOptions($to)));
+        if ($line) {
+            $fail(__('":line" has its own "How often" that does not fit. Change that :line_word first.', ['line' => $line->name(), 'line_word' => statistics_words()['line']]));
+        }
     }
 
     /**
@@ -170,9 +216,20 @@ class IndicatorController extends Controller
      * statistics, not finances, unless he decides otherwise.
      */
     private const STARTERS = [
-        'chs' => ['file' => 'chs-indicators-starter.json', 'skip' => [], 'due_day' => null, 'assign_first' => true],
-        'rma2-2026' => ['file' => 'rma2-2026-starter.json', 'skip' => ['RMA2-2026-FIN'], 'due_day' => 5, 'assign_first' => false],
+        'chs' => ['file' => 'chs-indicators-starter.json', 'skip' => [], 'due_day' => null, 'assign_first' => true, 'sector' => Sector::HEALTH],
+        'rma2-2026' => ['file' => 'rma2-2026-starter.json', 'skip' => ['RMA2-2026-FIN'], 'due_day' => 5, 'assign_first' => false, 'sector' => Sector::HEALTH],
+        // An example a secretariat changes to suit it: nobody's official form, and given to no school until it says so.
+        'schools-example' => ['file' => 'schools-example-form.json', 'skip' => [], 'due_day' => null, 'assign_first' => false, 'sector' => Sector::SCHOOLS],
     ];
+
+    /** A set is offered, and loaded, only in the panel it is for. */
+    private static function starterOrAbort(string $which): array
+    {
+        $starter = self::STARTERS[$which] ?? abort(404);
+        abort_unless($starter['sector'] === Sector::panel(), 404);
+
+        return $starter;
+    }
 
     public function starter(Request $request)
     {
@@ -180,7 +237,7 @@ class IndicatorController extends Controller
         abort_unless($body, 403);
 
         $which = (string) $request->input('set', 'chs');
-        $starter = self::STARTERS[$which] ?? abort(404);
+        $starter = self::starterOrAbort($which);
         $seed = json_decode((string) file_get_contents(database_path('data/'.$starter['file'])), true);
         $made = 0;
 
@@ -188,7 +245,7 @@ class IndicatorController extends Controller
         foreach (array_values(array_filter($seed['datasets'], fn ($set) => ! in_array($set['code'], $starter['skip'], true))) as $i => $set) {
             $dataset = IndicatorDataset::withoutGlobalScopes()->firstOrCreate(
                 ['body_id' => $body->id, 'code' => $set['code']],
-                ['starter' => $which, 'name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'due_day' => $starter['due_day'], 'is_active' => true]
+                ['starter' => $which, 'sector' => $starter['sector'], 'name_en' => $set['name_en'], 'name_fr' => $set['name_fr'], 'period_type' => $set['period_type'] ?? 'monthly', 'due_day' => $starter['due_day'], 'is_active' => true]
             );
 
             if (! $dataset->wasRecentlyCreated) {
@@ -202,7 +259,8 @@ class IndicatorController extends Controller
             }
             \App\Models\ComputedIndicator::addUsual($dataset);
 
-            // The service-wide set goes to everyone; a project set waits to be assigned.
+            // The service-wide set goes to every health facility beneath the body (never to its
+            // schools: IndicatorDataset::suits); a project set waits to be assigned.
             if ($i === 0 && $starter['assign_first']) {
                 IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $body->id]);
             }
@@ -213,6 +271,14 @@ class IndicatorController extends Controller
 
         if ($made) {
             AuditLog::log('indicator.starter_loaded', IndicatorDataset::class, null, null, ['set' => $which, 'datasets' => $made]);
+        }
+
+        if ($which === 'schools-example') {
+            return ($form = IndicatorDataset::withoutGlobalScopes()->where('body_id', $body->id)->where('code', $seed['datasets'][0]['code'])->first())
+                ? redirect()->route('body.indicators.show', $form)->with('success', $made
+                    ? __('The example form is here. It is only an example, and no school has it yet. Change its name and its lines to what you want to ask, then choose below which schools fill it.')
+                    : __('The example form is already here.'))
+                : redirect()->route('body.indicators.index');
         }
 
         if ($which === 'rma2-2026') {
@@ -242,7 +308,7 @@ class IndicatorController extends Controller
             'options' => $row['value_type'] === 'option' ? ($row['options'] ?? []) : null,
             'frequency' => $row['frequency'] ?? 'monthly',
             'rule' => $row['rule'] ?? null,
-        ];
+        ] + (isset($row['over_months']) ? ['over_months' => $row['over_months']] : []);
     }
 
     /** A starter line, remembering how it looked so a later revision knows whether it was edited. */
@@ -325,7 +391,8 @@ class IndicatorController extends Controller
     public function starterUpdate(string $set)
     {
         $body = BodyContext::currentBody();
-        abort_unless($body && isset(self::STARTERS[$set]), 404);
+        abort_unless($body, 404);
+        self::starterOrAbort($set);
 
         return view('body.indicators.starter-update', ['set' => $set, 'plan' => $this->starterPlan($body, $set)]);
     }
@@ -333,12 +400,13 @@ class IndicatorController extends Controller
     public function applyStarterUpdate(string $set)
     {
         $body = BodyContext::currentBody();
-        abort_unless($body && isset(self::STARTERS[$set]), 404);
+        abort_unless($body, 404);
+        self::starterOrAbort($set);
         $plan = $this->starterPlan($body, $set);
 
         DB::transaction(function () use ($plan, $body, $set) {
             foreach ($plan['new_datasets'] as $new) {
-                $dataset = IndicatorDataset::withoutGlobalScopes()->create(['body_id' => $body->id, 'code' => $new['set']['code'], 'starter' => $set, 'name_en' => $new['set']['name_en'], 'name_fr' => $new['set']['name_fr'], 'period_type' => $new['set']['period_type'] ?? 'monthly', 'due_day' => self::STARTERS[$set]['due_day'], 'is_active' => true]);
+                $dataset = IndicatorDataset::withoutGlobalScopes()->create(['body_id' => $body->id, 'code' => $new['set']['code'], 'starter' => $set, 'sector' => self::STARTERS[$set]['sector'], 'name_en' => $new['set']['name_en'], 'name_fr' => $new['set']['name_fr'], 'period_type' => $new['set']['period_type'] ?? 'monthly', 'due_day' => self::STARTERS[$set]['due_day'], 'is_active' => true]);
                 foreach ($new['set']['indicators'] as $order => $row) {
                     self::createStarterLine($dataset, $row, ($order + 1) * 10);
                 }
@@ -418,15 +486,6 @@ class IndicatorController extends Controller
     }
 
     /**
-     * The institutions a person here may see figures for, among those a
-     * dataset is assigned to.
-     */
-    private function visibleInstitutions(IndicatorDataset $dataset)
-    {
-        return $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin())->values();
-    }
-
-    /**
      * Which org unit a report is for: a whole body (and everything beneath it)
      * or one facility, as chosen; the current body by default.
      *
@@ -434,7 +493,7 @@ class IndicatorController extends Controller
      */
     private function orgUnit(Request $request, IndicatorDataset $dataset): array
     {
-        $all = $this->visibleInstitutions($dataset);
+        $all = $this->indicators->institutionsSeen($dataset);
         $choice = (string) $request->query('unit', '');
 
         if (str_starts_with($choice, 'i') && ($one = $all->firstWhere('id', (int) substr($choice, 1)))) {
@@ -459,14 +518,14 @@ class IndicatorController extends Controller
     public function report(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $range = $this->months($request);
+        $range = $this->months($request, $dataset);
         $months = $range->months();
         $period = $range->to;
         [$unitName, $institutions] = $this->orgUnit($request, $dataset);
         $ids = $institutions->pluck('id');
 
         // Reporting: facilities for one month; facility-months for several.
-        $completeness = $this->indicators->completeness($dataset, $period);
+        $completeness = $this->indicators->completeness($dataset, $period, $institutions);
         $sent = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->whereIn('period', $months)
             ->where('is_current', true)->whereIn('institution_id', $ids->all() ?: [0])->get(['institution_id', 'period'])
             ->unique(fn ($s) => $s->institution_id.'|'.$s->period)->count();
@@ -484,7 +543,9 @@ class IndicatorController extends Controller
             'expected' => $ids->count() * count($months),
             'reported' => $sent,
             'onTime' => count($months) === 1 && $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
-            'unmapped' => $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],
+            // DHIS2 is the health service's: the schools panel says nothing about it.
+            'unmapped' => Sector::isSchools() ? [] : $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],
+            'dhis2' => ! Sector::isSchools(),
             'units' => $this->unitChoices($dataset),
             // The same form for the same dates in each facility's own system, where it has it.
             'ownLinks' => $this->ownStatistics($dataset, $institutions, $range),
@@ -497,7 +558,7 @@ class IndicatorController extends Controller
      *
      * @return list<object{institution: Institution, url: string}>
      */
-    private function ownStatistics(IndicatorDataset $dataset, $institutions, MonthRange $range): array
+    private function ownStatistics(IndicatorDataset $dataset, $institutions, FormPeriods $range): array
     {
         $from = $range->from.'-01';
         $to = min(Carbon::createFromFormat('!Y-m', $range->to)->endOfMonth()->format('Y-m-d'), now()->format('Y-m-d'));
@@ -520,7 +581,7 @@ class IndicatorController extends Controller
             $choices['b'.$body->id] = str_repeat('· ', (int) $body->depth).$body->name;
         }
 
-        foreach ($this->visibleInstitutions($dataset) as $institution) {
+        foreach ($this->indicators->institutionsSeen($dataset) as $institution) {
             $choices['i'.$institution->id] = '— '.$institution->name;
         }
 
@@ -535,8 +596,8 @@ class IndicatorController extends Controller
     public function dhis2(Request $request, IndicatorDataset $dataset, string $format)
     {
         $this->visibleOrAbort($dataset);
-        abort_unless(in_array($format, ['json', 'csv'], true), 404);
-        $range = $this->months($request);
+        abort_unless(in_array($format, ['json', 'csv'], true) && ! Sector::isSchools(), 404);
+        $range = $this->months($request, $dataset);
         $period = $range->to;
         [, $institutions] = $this->orgUnit($request, $dataset);
 
@@ -579,19 +640,20 @@ class IndicatorController extends Controller
     public function show(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $period = $this->period($request);
+        $period = $this->period($request, $dataset);
         $body = BodyContext::currentBody();
+        $completeness = $this->indicators->completeness($dataset, $period, $this->indicators->institutionsSeen($dataset));
 
         return view('body.indicators.show', [
             'dataset' => $dataset->load(['indicators', 'assignments.body', 'assignments.institution']),
             'period' => $period,
-            'completeness' => $this->indicators->completeness($dataset, $period),
+            'completeness' => $completeness,
             'owned' => in_array($dataset->body_id, BodyContext::scopeIds(), true),
             'bodies' => Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get(),
             'institutions' => Institution::query()->where('is_active', true)->orderBy('name')->get(),
             'currentBody' => $body,
             'rules' => $dataset->validationRules()->with(['left', 'right'])->get(),
-            'breaches' => $this->indicators->completeness($dataset, $period)['submissions']->map(fn ($s) => count($this->indicators->violations($s, $dataset))),
+            'breaches' => $completeness['submissions']->map(fn ($s) => count($this->indicators->violations($s, $dataset))),
         ]);
     }
 
@@ -608,7 +670,10 @@ class IndicatorController extends Controller
 
         $institutions = Institution::query()->whereIn('id', $data['institutions'] ?? [])->pluck('id')->all();
 
-        $dataset->assignments()->delete();
+        // Only what this page shows is replaced: a school given the form stays when
+        // the health panel saves its facilities, and one in another deanery too.
+        $shown = Institution::query()->pluck('id')->all();
+        $dataset->assignments()->where(fn ($q) => $q->whereIn('body_id', $scope ?: [0])->orWhereIn('institution_id', $shown ?: [0]))->delete();
 
         foreach ($data['bodies'] ?? [] as $bodyId) {
             IndicatorDatasetAssignment::create(['indicator_dataset_id' => $dataset->id, 'body_id' => $bodyId]);
@@ -620,7 +685,9 @@ class IndicatorController extends Controller
 
         AuditLog::log('indicator.assigned', IndicatorDataset::class, $dataset->id, null, ['bodies' => $data['bodies'] ?? [], 'institutions' => $institutions]);
 
-        return back()->with('success', __('Saved. Facilities see the change the next time their system fetches its indicators.'));
+        return back()->with('success', Sector::isSchools()
+            ? __('Saved. The form can be filled in for these schools now.')
+            : __('Saved. Facilities see the change the next time their system fetches its indicators.'));
     }
 
     public function createIndicator(IndicatorDataset $dataset)
@@ -638,7 +705,7 @@ class IndicatorController extends Controller
         $this->ownedOrAbort($dataset);
         $dataset->indicators()->create($this->validatedIndicator($request, $dataset));
 
-        return redirect()->route('body.indicators.show', $dataset)->with('success', __('Indicator added.'));
+        return redirect()->route('body.indicators.show', $dataset)->with('success', __(':Line added.', statistics_words()));
     }
 
     public function editIndicator(IndicatorDataset $dataset, Indicator $indicator)
@@ -662,7 +729,7 @@ class IndicatorController extends Controller
             // Options may be renamed or added to, never taken away: old answers are read by them.
             $kept = array_column($data['options'] ?? [], 'code');
             if ($indicator->value_type === 'option' && array_diff(array_column($indicator->options ?? [], 'code'), $kept)) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['options' => __('Facilities have answered with these options, so each one stays. You may rename them or add more.')]);
+                throw \Illuminate\Validation\ValidationException::withMessages(['options' => __(':Many have answered with these options, so each one stays. You may rename them or add more.', statistics_words())]);
             }
         }
 
@@ -687,11 +754,20 @@ class IndicatorController extends Controller
             'by_pregnancy' => ['nullable', 'boolean'],
             'age_groups' => ['nullable', 'string', 'max:2000'],
             'options' => ['nullable', 'required_if:value_type,option', 'string', 'max:4000'],
-            'frequency' => ['nullable', Rule::in(Indicators::FREQUENCIES)],
+            'frequency' => ['nullable', Rule::in(array_keys(FormCalendar::lineOptions($dataset->period_type ?: FormCalendar::MONTHLY)))],
+            'over_months' => ['nullable', Rule::in(Indicator::OVER_MONTHS)],
             'rule' => ['nullable', 'json'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'dhis2_code' => ['nullable', 'string', 'max:64'],
-        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as OPD.NEW.')]);
+        ], ['code.regex' => __('Use capitals, digits, dots, dashes or underscores, such as :example.', ['example' => Sector::isHealth() ? 'OPD.NEW' : 'PUPILS.F1'])]);
+
+        // What the schools panel does not show stays as it is: DHIS2 codes, how a
+        // system counts the line, whether it is split by pregnancy.
+        foreach (['dhis2_code' => $indicator?->dhis2_code, 'rule' => $indicator?->rule ? json_encode($indicator->rule) : null] as $key => $kept) {
+            if (! $request->has($key)) {
+                $data[$key] = $kept;
+            }
+        }
 
         $rule = $data['rule'] ?? null ? json_decode($data['rule'], true) : null;
         $fail = fn (string $field, string $message) => throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);
@@ -704,7 +780,7 @@ class IndicatorController extends Controller
 
         if ($data['disaggregation'] === 'custom') {
             try {
-                $breakdown = self::normalBreakdown(['sex' => $request->boolean('by_sex'), 'pregnancy' => $request->boolean('by_pregnancy'), 'age_groups' => self::parseAgeGroups((string) ($data['age_groups'] ?? ''))]);
+                $breakdown = self::normalBreakdown(['sex' => $request->boolean('by_sex'), 'pregnancy' => $request->has('by_pregnancy') ? $request->boolean('by_pregnancy') : (bool) ($indicator?->breakdown['pregnancy'] ?? false), 'age_groups' => self::parseAgeGroups((string) ($data['age_groups'] ?? ''))]);
             } catch (\InvalidArgumentException $e) {
                 $fail('age_groups', $e->getMessage());
             }
@@ -757,6 +833,9 @@ class IndicatorController extends Controller
             'breakdown' => $breakdown,
             'options' => $options,
             'frequency' => $data['frequency'] ?? 'monthly',
+            // Left out, a new line is read as its name suggests, and one already here as it was.
+            'over_months' => $data['value_type'] !== 'integer' ? null
+                : ($data['over_months'] ?? ($indicator ? $indicator->over_months : (($rule['kind'] ?? 'none') === 'none' ? Indicator::suggestOverMonths($data['name_en']) : null))),
             'rule' => $rule,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_active' => $request->boolean('is_active', true),
@@ -825,20 +904,25 @@ class IndicatorController extends Controller
     }
 
     /**
-     * The figures for a month: each indicator added up across the facilities
-     * that reported it, its breakdown, and its trend over a year.
+     * The figures for a month (or a term, or a year): each indicator added up
+     * across the facilities that reported it, its breakdown, and its trend.
      */
     public function results(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $period = $this->period($request);
-        $institutions = $dataset->assignedInstitutions()->filter(fn ($i) => in_array($i->body_id, BodyContext::scopeIds(), true) || BodyContext::isSuperAdmin());
+        $period = $this->period($request, $dataset);
+        $institutions = $this->indicators->institutionsSeen($dataset);
         $ids = $institutions->pluck('id');
         $indicators = $dataset->indicators()->where('is_active', true)->get();
 
         $totals = $this->indicators->totals($dataset, $period, $ids);
 
-        $months = collect(range(11, 0))->map(fn ($back) => Carbon::createFromFormat('Y-m-d', $period.'-01')->subMonthsNoOverflow($back)->format('Y-m'));
+        // A year of months, or as many terms or years as the list offers at once.
+        $often = $dataset->frequency();
+        $months = collect([$period]);
+        while ($months->count() < ([FormCalendar::MONTHLY => 12, FormCalendar::YEARLY => 5][$often] ?? 6)) {
+            $months->prepend(FormCalendar::before($often, $months->first()));
+        }
         $history = $months->mapWithKeys(fn ($m) => [$m => $this->indicators->totals($dataset, $m, $ids)]);
         $trends = $indicators->mapWithKeys(fn ($ind) => [$ind->id => $months->map(fn ($m) => ['period' => $m, 'value' => isset($history[$m][$ind->id]['total']) ? (float) $history[$m][$ind->id]['total'] : null])->all()]);
 
@@ -854,7 +938,8 @@ class IndicatorController extends Controller
             'totals' => $totals,
             'trends' => $trends,
             'institutions' => $institutions,
-            'completeness' => $this->indicators->completeness($dataset, $period),
+            'trendOver' => FormCalendar::count($often, $months->count()),
+            'completeness' => $this->indicators->completeness($dataset, $period, $institutions),
             'focus' => $focus,
             'byFacility' => $byFacility,
             'levels' => BodyContext::currentBody() ? $this->indicators->byLevel($dataset, $period, $institutions, BodyContext::currentBody()) : collect(),
@@ -869,7 +954,7 @@ class IndicatorController extends Controller
     public function export(Request $request, IndicatorDataset $dataset)
     {
         $this->visibleOrAbort($dataset);
-        $range = $this->months($request);
+        $range = $this->months($request, $dataset);
         [$unitName, $institutions] = $this->orgUnit($request, $dataset);
 
         AuditLog::log('indicator.exported', IndicatorDataset::class, $dataset->id, null, ['from' => $range->from, 'period' => $range->to, 'unit' => $unitName]);
@@ -897,7 +982,7 @@ class IndicatorController extends Controller
     {
         $this->visibleOrAbort($dataset);
         $this->mayEnterOrAbort($dataset, $institution);
-        $period = $this->period($request);
+        $period = $this->period($request, $dataset);
 
         $current = IndicatorSubmission::withoutGlobalScopes()->with('values')
             ->where('institution_id', $institution->id)->where('indicator_dataset_id', $dataset->id)
@@ -917,14 +1002,15 @@ class IndicatorController extends Controller
     {
         $this->visibleOrAbort($dataset);
         $this->mayEnterOrAbort($dataset, $institution);
-        $period = $this->period($request);
-        abort_unless($period <= now()->format('Y-m'), 422);
+        $period = $this->period($request, $dataset);
+        // A month once it has begun; a term or a year from its first day, so that the pupils of a year can be counted in it.
+        abort_unless($dataset->hasStarted($period), 422);
 
         $values = [];
         $errors = [];
 
         foreach ($dataset->indicators()->where('is_active', true)->get() as $ind) {
-            // A quarterly line is filled only in a quarter's last month.
+            // A line filled less often than its form is asked only in the month that ends its quarter, term or year.
             if (! $ind->isDue($period)) {
                 continue;
             }
@@ -1008,8 +1094,8 @@ class IndicatorController extends Controller
         return redirect()->route('body.indicators.entry', ['dataset' => $dataset, 'institution' => $institution, 'period' => $period])
             ->with('broken', $broken)
             ->with('success', $submission->status === 'complete'
-                ? __('Saved for :month. Every figure is filled in.', ['month' => period_text($period)])
-                : __('Saved for :month. Some figures are still empty and show as "not recorded"; come back to fill them in.', ['month' => period_text($period)]));
+                ? __('Saved for :month. Every figure is filled in.', ['month' => $dataset->periodName($period)])
+                : __('Saved for :month. Some figures are still empty and show as "not recorded"; come back to fill them in.', ['month' => $dataset->periodName($period)]));
     }
 
     /** A facility's own contact may enter only its own figures. */

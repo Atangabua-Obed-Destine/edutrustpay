@@ -4,19 +4,26 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBody;
+use App\Support\FormCalendar;
+use App\Support\InstitutionType;
+use App\Support\Sector;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * A set of indicators a body defines, such as "CHS-MONTHLY" or a project set
  * like "GF-MALARIA". Assigned to a body (every institution beneath it) or to
  * named institutions.
+ *
+ * It is made for schools or for health facilities (sector), and is only ever
+ * given to those, even when a body over both gives it to everyone. It is filled
+ * every month, quarter, term or school year (period_type, see FormCalendar).
  */
 class IndicatorDataset extends Model
 {
     use Auditable;
     use BelongsToBody;
 
-    protected $fillable = ['body_id', 'code', 'starter', 'name_en', 'name_fr', 'period_type', 'dhis2_code', 'due_day', 'dhis2_coc_map', 'is_active'];
+    protected $fillable = ['body_id', 'code', 'starter', 'sector', 'name_en', 'name_fr', 'period_type', 'dhis2_code', 'due_day', 'dhis2_coc_map', 'is_active'];
 
     protected function casts(): array
     {
@@ -72,6 +79,79 @@ class IndicatorDataset extends Model
         return $this->hasMany(IndicatorSubmission::class);
     }
 
+    /**
+     * Whom the form is for: "schools", "health", or null when nothing says so.
+     * A form with no mark that counts anything out of a health record is for
+     * health, whoever it was given to.
+     */
+    public function madeFor(): ?string
+    {
+        return $this->sector ?? ($this->indicators->contains(fn (Indicator $line) => $line->countsHealth()) ? Sector::HEALTH : null);
+    }
+
+    /**
+     * Whether an institution may be asked to fill it: a health form is for
+     * health facilities (and the other institutions of a health service, such
+     * as its pharmacies), a schools form for everything else.
+     */
+    public function suits(Institution $institution): bool
+    {
+        $madeFor = $this->madeFor();
+        if ($madeFor === null) {
+            return true;
+        }
+
+        $isHealth = $institution->type === InstitutionType::HEALTH
+            || (! InstitutionType::isSchool((string) $institution->type) && Sector::ofBody(Body::withoutGlobalScopes()->find($institution->body_id)) === Sector::HEALTH);
+
+        return $isHealth === ($madeFor === Sector::HEALTH);
+    }
+
+    /**
+     * How often it is filled. A form left at "every month" whose lines are all
+     * given once a term or once a year is filled as often as its lines are:
+     * nobody is late with a month in which it asks for nothing.
+     */
+    public function frequency(): string
+    {
+        $own = $this->period_type ?: FormCalendar::MONTHLY;
+        if ($own !== FormCalendar::MONTHLY) {
+            return $own;
+        }
+
+        $lines = $this->indicators->where('is_active', true)->map(fn (Indicator $line) => $line->frequency ?? FormCalendar::MONTHLY)->unique();
+
+        return match (true) {
+            $lines->isEmpty(), $lines->diff(FormCalendar::CONSOLE_ONLY)->isNotEmpty() => FormCalendar::MONTHLY,
+            $lines->contains(FormCalendar::TERMLY) => FormCalendar::TERMLY,
+            default => FormCalendar::YEARLY,
+        };
+    }
+
+    /** The month its figures are kept under for the month, quarter, term or year holding this month. */
+    public function periodOf(string $month): string
+    {
+        return FormCalendar::periodOf($this->frequency(), $month);
+    }
+
+    /** "November 2026", or "September to December 2026" on a termly form. */
+    public function periodName(string $period): string
+    {
+        return FormCalendar::name($this->frequency(), $period);
+    }
+
+    /** Whether figures may be typed in for it yet: once its first day has come. */
+    public function hasStarted(string $period): bool
+    {
+        return FormCalendar::start($this->frequency(), $period) <= now()->format('Y-m');
+    }
+
+    /** A quarter, term or year not over yet, for which nobody is late. A month is judged as it always was. */
+    public function isOpen(string $period): bool
+    {
+        return $this->frequency() !== FormCalendar::MONTHLY && $period >= now()->format('Y-m');
+    }
+
     /** The name in the reader's language. */
     public function name(): string
     {
@@ -80,7 +160,8 @@ class IndicatorDataset extends Model
 
     /**
      * Every active institution this dataset is assigned to, directly or through
-     * a body above it.
+     * a body above it, and that it is made for: a health form given to a whole
+     * archdiocese goes to its health facilities, not to its schools.
      *
      * @return \Illuminate\Support\Collection<int, Institution>
      */
@@ -98,6 +179,8 @@ class IndicatorDataset extends Model
             ->where('is_active', true)
             ->where(fn ($q) => $q->whereIn('body_id', $subtree ?: [0])->orWhereIn('id', $institutionIds ?: [0]))
             ->orderBy('name')
-            ->get();
+            ->get()
+            ->filter(fn (Institution $i) => $this->suits($i))
+            ->values();
     }
 }

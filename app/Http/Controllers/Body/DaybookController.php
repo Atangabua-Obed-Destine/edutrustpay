@@ -175,6 +175,9 @@ class DaybookController extends Controller
         $num = fn ($money) => Workbook::num($money->value());
         $share = fn ($value) => $value === null ? ['v' => __('cannot be worked out'), 'muted' => true] : ['v' => $value / 100, 'fmt' => '0%'];
         $notSent = ['v' => __('not sent'), 'muted' => true];
+        // Nothing sent and nothing expected yet: not one that failed to send.
+        $settingUp = ['v' => __('still being set up'), 'muted' => true];
+        $waitedFor = $rows->mapWithKeys(fn ($row) => [$row->institution->id => $row->institution->counts($row->has_data)]);
         $currency = __('Amounts in :currency.', ['currency' => config('platform.currency')]);
         $subtitle = $range->span().($filter->isOn() ? ' · '.$filter->label() : '');
 
@@ -202,7 +205,7 @@ class DaybookController extends Controller
         $s->header([__(':One', $words), __('Months sent'), __('Of'), __('Money in'), __('Money out'), __('In less out'), __('Fees'), __('Staff pay through payroll'), __('Staff pay outside payroll'), __('Other spending'), __('Income from fees'), __('Spending on staff pay'), __('Money in taken as cash')], 45);
         foreach ($rows as $row) {
             if (! $row->has_data) {
-                $s->row([$row->institution->name, 0, $row->months_total, $notSent]);
+                $s->row($waitedFor[$row->institution->id] ? [$row->institution->name, 0, $row->months_total, $notSent] : [$row->institution->name, null, null, $settingUp]);
 
                 continue;
             }
@@ -216,7 +219,7 @@ class DaybookController extends Controller
             ]);
         }
         if ($totals = $comparison['totals']) {
-            $s->row([$totals->complete ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            $s->row([$totals->complete && $totals->setting_up === 0 ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
             if (! $totals->complete) {
                 $s->row([__('Sent every month: :n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of])], 'note');
             }
@@ -260,7 +263,7 @@ class DaybookController extends Controller
         $s->header([__(':One', $words), '', ...array_map('period_text', $months)], 45);
         foreach ($comparison['monthly'] as $line) {
             foreach (['in' => __('Money in'), 'out' => __('Money out')] as $side => $label) {
-                $s->row([$line->institution->name, $label, ...array_map(fn ($m) => $line->cells[$m] ? $num($line->cells[$m]->{$side}) : $notSent, $months)]);
+                $s->row([$line->institution->name, $label, ...array_map(fn ($m) => $line->cells[$m] ? $num($line->cells[$m]->{$side}) : ($waitedFor[$line->institution->id] ?? true ? $notSent : $settingUp), $months)]);
             }
         }
         $s->widths([36, 12, ...array_fill(0, count($months), 14)]);

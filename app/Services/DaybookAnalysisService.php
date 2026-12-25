@@ -367,7 +367,9 @@ class DaybookAnalysisService
             'covered' => count($rows),
             'of' => $of,
             'sent_every_month' => $every,
-            'complete' => $every === $listed,
+            'complete' => $every === $of,
+            // Listed, with nothing sent and nothing expected yet.
+            'setting_up' => $listed - $of,
             'knows_staff_pay' => collect($rows)->every(fn ($row) => $row->knows_staff_pay || $row->money_out->isZero()),
             'money_in' => $total('money_in'),
             'money_out' => $total('money_out'),

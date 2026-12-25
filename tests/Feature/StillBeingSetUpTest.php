@@ -210,4 +210,48 @@ class StillBeingSetUpTest extends TestCase
         $this->get(route('body.indicators.report', $form))->assertOk()->assertSee('Reporting rate 4 of 5 (80%).')->assertDontSee('being set up');
         $this->get(route('body.indicators.analyse', $year))->assertOk()->assertSee('from 4 of 5 schools.');
     }
+
+    public function test_compare_schools_too_on_the_page_and_in_the_workbook(): void
+    {
+        foreach (['St Albert', 'St Bede', 'St Cyril', 'St Damian'] as $name) {
+            foreach (['2026-10', '2026-11'] as $period) {
+                $this->daybook(Institution::withoutBodyScope()->where('name', $name)->sole(), $period);
+            }
+        }
+        $both = ['from' => '2026-10', 'to' => '2026-11'];
+        $url = route('body.daybook.compare', $both);
+
+        $html = $this->get($url)->assertOk()
+            ->assertSeeInOrder(['St Agatha', 'still being set up', 'Total for 4 of 4 schools'])
+            ->assertDontSee('no daybook sent for these months')
+            ->assertDontSee('0 of 2')
+            // Everyone who is expected to sent every month: nothing is missing.
+            ->assertDontSee('A month that did not arrive is not in it')
+            ->assertDontSee('sent every month')->getContent();
+        $this->assertStringNotContainsString('text-amber-700">–', $html);
+
+        $book = $this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['Side by side'], ['St Agatha', 'still being set up']);
+        $this->assertWorkbookRow($book['Side by side'], ['Total for 4 of 4 schools']);
+        $this->assertWorkbookRow($book['Month by month'], ['St Agatha', 'Money in', 'still being set up', 'still being set up']);
+        $this->assertStringNotContainsString('Sent every month', json_encode($book));
+        $this->assertStringNotContainsString('St Agatha","Money in","not sent', json_encode($book));
+
+        // Live and silent, it is one that did not send, as before.
+        $this->moving->forceFill(['live_from' => null])->saveQuietly();
+        $this->get($url)->assertOk()->assertSee('no daybook sent for these months')->assertSee('0 of 2')->assertSee('Total for 4 of 5 schools');
+        $this->assertWorkbookRow($this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->streamedContent())['Month by month'], ['St Agatha', 'Money in', 'not sent', 'not sent']);
+    }
+
+    private function daybook(Institution $school, string $period): void
+    {
+        $filing = \App\Models\DaybookFiling::withoutBodyScope()->create([
+            'body_id' => $school->body_id, 'institution_id' => $school->id, 'period' => $period, 'sequence' => 1, 'is_current' => true, 'currency' => 'XAF',
+            'money_in' => 0, 'money_out' => 0, 'line_count' => 1, 'payload_hash' => hash('sha256', $school->id.$period), 'generated_at' => now(), 'received_at' => now(),
+        ]);
+        \App\Models\DaybookLine::withoutBodyScope()->create([
+            'daybook_filing_id' => $filing->id, 'body_id' => $school->body_id, 'institution_id' => $school->id, 'line_date' => $period.'-05', 'ref' => 'R1',
+            'description' => 'A line', 'heading' => 'Tuition', 'kind' => 'fee', 'direction' => 'in', 'amount' => 1000, 'method' => 'cash', 'source_id' => 'fee:1',
+        ]);
+    }
 }

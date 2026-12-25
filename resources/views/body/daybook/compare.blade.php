@@ -63,7 +63,8 @@
                                     {{ $row->institution->name }}
                                 @endif
                             </td>
-                            <td data-label="{{ __('Months sent') }}" class="whitespace-nowrap px-4 py-2 {{ $row->months_sent < $row->months_total ? 'font-medium text-amber-700' : 'text-ink-soft' }}">{{ __(':sent of :total', ['sent' => $row->months_sent, 'total' => $row->months_total]) }}</td>
+                            @php $settingUp = ! $row->institution->counts($row->has_data); @endphp
+                            <td data-label="{{ $settingUp ? '' : __('Months sent') }}" class="{{ $settingUp ? 'stack-skip' : '' }} whitespace-nowrap px-4 py-2 {{ ! $settingUp && $row->months_sent < $row->months_total ? 'font-medium text-amber-700' : 'text-ink-soft' }}">{{ $settingUp ? '–' : __(':sent of :total', ['sent' => $row->months_sent, 'total' => $row->months_total]) }}</td>
                             @if ($row->has_data)
                                 <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->money_in->value()) }}</td>
                                 <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->money_out->value()) }}</td>
@@ -88,7 +89,7 @@
                                     <td data-label="{{ __('Other spending') }}" class="px-4 py-2 text-right tabular-nums"><div>{{ money_text($row->money_out->value()) }}<span class="block text-xs font-normal text-ink-muted">{{ __('salaries included') }}</span></div></td>
                                 @endif
                             @else
-                                <td colspan="6" class="px-4 py-2 text-right text-sm italic text-ink-muted">{{ __('no daybook sent for these months') }}</td>
+                                <td colspan="6" class="px-4 py-2 text-right text-sm italic text-ink-muted">{{ $settingUp ? __('still being set up') : __('no daybook sent for these months') }}</td>
                             @endif
                         </tr>
                     @endforeach
@@ -96,7 +97,7 @@
                 @if ($totals = $comparison['totals'])
                     <tfoot class="border-t border-rule-strong bg-surface-sunk font-medium">
                         <tr>
-                            <td class="px-4 py-2 text-ink">{{ $totals->complete ? __('Total, every :one', institution_words()) : __('Total for :covered of :total :many', institution_words() + ['covered' => $totals->covered, 'total' => $totals->of]) }}</td>
+                            <td class="px-4 py-2 text-ink">{{ $totals->complete && $totals->setting_up === 0 ? __('Total, every :one', institution_words()) : __('Total for :covered of :total :many', institution_words() + ['covered' => $totals->covered, 'total' => $totals->of]) }}</td>
                             <td @if (! $totals->complete) data-label="{{ __('Sent every month') }}" @endif class="{{ $totals->complete ? 'stack-skip' : '' }} px-4 py-2 text-xs font-normal text-amber-700">@unless ($totals->complete){{ __(':n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of]) }}<span class="max-sm:hidden">{{ ' '.__('sent every month') }}</span>@endunless</td>
                             <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_in->value()) }}</td>
                             <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_out->value()) }}</td>

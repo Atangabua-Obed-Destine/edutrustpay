@@ -61,7 +61,7 @@ class FindingController extends Controller
             // Hidden from this person, and said so: an empty list must not read as "all is well".
             'hidden' => match (true) {
                 ! in_array($status, [Finding::OPEN, 'all'], true) || $request->user()->can('finance.view') => 0,
-                $filter->isOn() && ! $school => $institutions->sum(fn (Institution $i) => Finding::hiddenOpenCount($i->id)),
+                $filter->isOn() && ! $school => Finding::hiddenOpenCounts($institutions->pluck('id'))->sum(),
                 default => Finding::hiddenOpenCount($school?->id),
             },
             'openFindingCount' => $count($this->inTab($all, Finding::OPEN)),

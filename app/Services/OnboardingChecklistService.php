@@ -6,7 +6,6 @@ use App\Models\BudgetSheet;
 use App\Models\DaybookFiling;
 use App\Models\Institution;
 use App\Models\OnboardingStep;
-use App\Models\PeriodReport;
 use App\Support\ReportingState;
 
 /**
@@ -106,14 +105,16 @@ class OnboardingChecklistService
     {
         $recorded = OnboardingStep::where('institution_id', $institution->id)->get()->keyBy('step');
 
-        // In the first days of a month the one just finished is not late yet,
-        // so the month before it is what counts.
-        $month = ReportingState::lastDueMonth();
+        // The month that shows whether its nightly job works, in and whole: the
+        // same judgement as on every other page. In the first days of a month
+        // the one just finished is not late yet, so the one before it counts.
+        $state = ReportingState::of($institution);
+        $month = $state->nightlyJobMonth();
 
         $observed = [
             'credentials_issued' => $institution->credentials()->active()->exists(),
             'first_push' => $institution->last_report_at !== null,
-            'last_month' => PeriodReport::withoutBodyScope()->where('institution_id', $institution->id)->whereIn('period', [$month, ReportingState::lastFinishedMonth()])->exists(),
+            'last_month' => $state->isWhole($month),
             'first_daybook' => DaybookFiling::withoutBodyScope()->where('institution_id', $institution->id)->exists(),
             'first_budget_sheet' => BudgetSheet::withoutBodyScope()->where('institution_id', $institution->id)->exists(),
         ];

@@ -334,6 +334,56 @@ class ReportingStateTest extends TestCase
         $this->assertSame('quiet for 50 days', ReportingState::of($shop)->text);
     }
 
+    public function test_a_shop_that_never_sent_anything_is_not_up_to_date(): void
+    {
+        $shop = $this->school('Bafoussam', [], ['last_heartbeat_at' => null, 'created_at' => now()->subDays(2)], 'business');
+        $state = ReportingState::of($shop);
+
+        $this->assertFalse($shop->isSilent());
+        $this->assertSame([ReportingState::NEVER, 'warn', 'has not sent anything yet'], [$state->key, $state->tone, $state->text]);
+        $this->assertSame('It has not sent anything yet. It was added here on 13 December 2026.', $state->sentence);
+
+        // Its first check-in puts it right; a long time without any is silence, in red.
+        $shop->forceFill(['last_heartbeat_at' => now()])->saveQuietly();
+        $this->assertSame('up to date', ReportingState::of($shop)->text);
+        $shop->forceFill(['last_heartbeat_at' => null, 'created_at' => now()->subDays(60)])->saveQuietly();
+        $this->assertSame(['bad', 'never sent anything'], [ReportingState::of($shop)->tone, ReportingState::of($shop)->text]);
+
+        // Its sales came, though it never checked in: it has been heard from.
+        \App\Models\TradeDay::withoutGlobalScopes()->create(['body_id' => $shop->body_id, 'institution_id' => $shop->id, 'date' => '2026-12-14', 'currency' => 'XAF', 'categories' => [], 'sellers' => [], 'checks' => [], 'generated_at' => '2026-12-14T09:00:00Z', 'received_at' => now()->subDay()]);
+        $this->assertFalse($shop->fresh()->isSilent());
+        $this->assertSame('up to date', ReportingState::of($shop->fresh())->text);
+    }
+
+    public function test_a_month_sent_only_in_part_is_not_named_as_the_latest_received(): void
+    {
+        Carbon::setTestNow('2027-01-10 09:00:00');
+        $school = $this->school('St Bede', ['2026-10' => '2026-11-01 03:00', '2026-12' => '2026-12-02 03:00'], ['last_heartbeat_at' => null]);
+        $state = ReportingState::of($school);
+
+        $this->assertSame('November 2026 not received; December 2026 only in part', $state->text);
+        $this->assertSame('November 2026 has not arrived. The latest finished month received is October 2026. December 2026 was sent on 2 December, before the month ended, and the end of it is missing.', $state->sentence);
+
+        // In the days of grace December is due, and November alone is late.
+        Carbon::setTestNow('2027-01-04 09:00:00');
+        $state = ReportingState::of($school->fresh());
+        $this->assertSame('November 2026 not received', $state->text);
+        $this->assertSame('November 2026 has not arrived. The latest finished month received is October 2026. December 2026 is due by 5 January.', $state->sentence);
+    }
+
+    public function test_a_start_date_moved_later_names_that_month_as_the_first(): void
+    {
+        $school = $this->school('St Bede', ['2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10'], ['live_from' => '2026-12-01']);
+        $state = ReportingState::of($school);
+
+        $this->assertSame([ReportingState::DUE, 'December 2026, its first month, is still running', 'Its first month here, December 2026, has not finished yet.'], [$state->key, $state->text, $state->sentence]);
+
+        Carbon::setTestNow('2027-01-03 09:00:00');
+        $this->assertSame('December 2026 is due by 5 January', ReportingState::of($school->fresh())->text);
+        Carbon::setTestNow('2027-01-06 09:00:00');
+        $this->assertSame('December 2026 not received', ReportingState::of($school->fresh())->text);
+    }
+
     public function test_old_texts_with_fractions_of_a_day_are_put_right(): void
     {
         $school = $this->school('St Bede');

@@ -24,6 +24,9 @@ final class InstitutionFilter
     /** @var Collection<int, string> body id => name */
     private Collection $parts;
 
+    /** @var Collection<int, string> of these, the ones other parts belong to: body id => name */
+    private Collection $above;
+
     /** @var Collection<string, string> type => label */
     private Collection $kinds;
 
@@ -44,9 +47,12 @@ final class InstitutionFilter
         $filter->total = $institutions->count();
 
         $ids = $institutions->pluck('body_id')->filter()->unique();
-        $filter->parts = $ids->count() > 1
-            ? Body::withoutGlobalScopes()->whereIn('id', $ids)->orderBy('name')->pluck('name', 'id')
-            : collect();
+        $bodies = $ids->count() > 1 ? Body::withoutGlobalScopes()->whereIn('id', $ids)->orderBy('name')->get(['id', 'name', 'path']) : collect();
+        // One with other parts beneath it is chosen for its own institutions
+        // alone. Under its bare name a print of two schools reads as the
+        // figures of the whole archdiocese.
+        $filter->above = $bodies->filter(fn (Body $body) => $bodies->contains(fn (Body $other) => $other->id !== $body->id && str_starts_with((string) $other->path, (string) $body->path)))->pluck('name', 'id');
+        $filter->parts = $bodies->mapWithKeys(fn (Body $body) => [$body->id => $filter->above->has($body->id) ? __('Directly under :name', ['name' => $body->name]) : $body->name]);
 
         $types = $institutions->pluck('type')->filter()->unique();
         $filter->kinds = $types->count() > 1
@@ -94,6 +100,14 @@ final class InstitutionFilter
         return $this->isOn()
             ? collect([$this->part !== null ? $this->parts[$this->part] : null, $this->kind !== null ? $this->kinds[$this->kind] : null])->filter()->implode(' · ')
             : null;
+    }
+
+    /** The same inside a sentence: "Only the schools directly under Archdiocese of Bamenda." */
+    public function inWords(): ?string
+    {
+        return $this->part !== null && $this->above->has($this->part)
+            ? collect([__('the :many directly under :name', institution_words() + ['name' => $this->above[$this->part]]), $this->kind !== null ? $this->kinds[$this->kind] : null])->filter()->implode(' · ')
+            : $this->label();
     }
 
     /** For links that must keep the choice: route('…', ['period' => $p] + $filter->query()). */

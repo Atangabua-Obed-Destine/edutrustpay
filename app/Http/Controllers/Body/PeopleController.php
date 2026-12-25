@@ -377,6 +377,6 @@ class PeopleController extends Controller
     {
         $period = $request->query('period');
 
-        return is_string($period) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : now()->startOfMonth()->subMonth()->format('Y-m');
+        return is_string($period) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
     }
 }

@@ -84,7 +84,7 @@
                                 @foreach ($columns as $column => $label)
                                     <td data-label="{{ $column === 'statutory_liabilities' ? __('Tax and insurance to pay over') : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums">
                                         <div><span class="whitespace-nowrap">{{ $totals[$column]->hasFigures() ? $totals[$column]->formatted() : __('not sent') }}</span>
-                                        <span class="block text-xs font-normal text-ink-muted">{{ __('from :n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $rows->count()]) }}</span></div>
+                                        <span class="block text-xs font-normal text-ink-muted">{{ __('from :n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $totals[$column]->total_sources()]) }}</span></div>
                                     </td>
                                 @endforeach
                             @endforeach
@@ -95,13 +95,13 @@
         </div>
         <p class="mt-2 max-w-4xl text-xs text-ink-muted">
             {{ __('Amounts are in :currency.', ['currency' => config('platform.currency')]) }}
-            {{ __('Each total says how many of the :total :many it adds up: one that did not send a figure is not in it.', $words + ['total' => $rows->count()]) }}
+            {{ __('Each total says how many of the :total :many it adds up: one that did not send a figure is not in it.', $words + ['total' => $counted]) }}
             {{ __('What is owed to :a_one is mostly unpaid fees, from its books. Staff pay counts payroll only; salaries recorded as ordinary spending are not in it.', $words) }}
         </p>
 
         @if ($silent->isNotEmpty())
             <div class="mt-6 rounded border border-rule bg-surface px-4 py-3">
-                <p class="text-sm font-medium text-amber-700">{{ __(':count of :total :many sent none of these figures for :month.', $words + ['count' => $rows->count() - $sends->count(), 'total' => $rows->count(), 'month' => period_text($period)]) }}</p>
+                <p class="text-sm font-medium text-amber-700">{{ __(':count of :total :many sent none of these figures for :month.', $words + ['count' => $counted - $sends->count(), 'total' => $counted, 'month' => period_text($period)]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
                 <x-names-fold :groups="$silent->all()" />
             </div>
         @endif

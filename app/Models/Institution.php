@@ -197,6 +197,10 @@ class Institution extends Model
     /** The month its latest budget sheet's year opens, or null with no sheet. */
     public function budgetYearStartMonth(): ?int
     {
+        if ($this->budgetYearStartRead !== false) {
+            return $this->budgetYearStartRead;
+        }
+
         $starts = BudgetSheet::withoutGlobalScopes()
             ->where('institution_id', $this->id)
             ->where('is_current', true)
@@ -206,10 +210,46 @@ class Institution extends Model
         return $starts ? (int) \Illuminate\Support\Carbon::parse($starts)->month : null;
     }
 
+    /** What readForAll() found for budgetYearStartMonth(); false when it was not asked. */
+    protected int|false|null $budgetYearStartRead = false;
+
+    /**
+     * Reads for many institutions at once what each would ask for by itself:
+     * the month its budget year opens and its own names for the account groups.
+     * For a page over the whole body; it lasts as long as these objects do.
+     *
+     * @param  \Illuminate\Support\Collection<int, Institution>  $institutions
+     */
+    public static function readForAll(\Illuminate\Support\Collection $institutions): void
+    {
+        $ids = $institutions->pluck('id');
+
+        // Oldest first, so the latest one wins.
+        $starts = BudgetSheet::withoutGlobalScopes()->whereIn('institution_id', $ids)->where('is_current', true)
+            ->orderBy('period')->pluck('budget_starts', 'institution_id');
+        $names = PeriodReport::query()->whereIn('institution_id', $ids)->where('is_current', true)->whereNotNull('group_names')
+            ->orderBy('period')->orderBy('sequence')->get(['institution_id', 'group_names'])->groupBy('institution_id');
+
+        foreach ($institutions as $institution) {
+            $start = $starts->get($institution->id);
+            $institution->budgetYearStartRead = $start ? (int) \Illuminate\Support\Carbon::parse($start)->month : null;
+            $institution->classNamesCache = self::latestNames($names->get($institution->id, collect())->pluck('group_names'));
+        }
+    }
+
     /** Not still moving to its system: from this date on it is checked and expected to send. */
     public function isLive(): bool
     {
         return $this->live_from === null || ! $this->live_from->isFuture();
+    }
+
+    /**
+     * Is it one of the "of 41 schools" a total is measured against? One still
+     * being set up is not, until it has sent something.
+     */
+    public function counts(bool $hasSent): bool
+    {
+        return $hasSent || $this->isLive();
     }
 
     /**
@@ -221,10 +261,13 @@ class Institution extends Model
         return $this->type !== \App\Support\InstitutionType::BUSINESS;
     }
 
-    /** When its computer was last in touch at all, with a report or a check-in. */
+    /** When its computer was last in touch at all, with a report or a check-in, or, for a shop, a day of sales. */
     public function inTouchAt(): ?\Illuminate\Support\Carbon
     {
-        return collect([$this->last_report_at, $this->last_heartbeat_at])->filter()->max();
+        $sales = $this->reportsMonthly() || ! $this->exists ? null
+            : TradeDay::withoutGlobalScopes()->where('institution_id', $this->id)->max('received_at');
+
+        return collect([$this->last_report_at, $this->last_heartbeat_at, $sales ? \Illuminate\Support\Carbon::parse($sales) : null])->filter()->max();
     }
 
     /** The day it could first be expected to send: when it was added here, or went live. */
@@ -249,36 +292,29 @@ class Institution extends Model
         return $last ? (int) $last->diffInDays(now()) : null;
     }
 
+    /** Is it longer than its limit of days since a report came, or since it was first expected to send one? */
+    public function isPastItsLimit(): bool
+    {
+        return ($this->daysSilent() ?? (int) ($this->expectedSince()?->diffInDays(now()) ?? 0)) > $this->notReportingDays();
+    }
+
     /**
-     * Has it gone quiet: a finished month is missing, and it is longer than its
-     * threshold since a report came? See App\Support\ReportingState for the
-     * words; the nightly sweep raises the question from this.
+     * Has it gone quiet: the last month that should be in is missing or came
+     * only in part, and it is past its limit since a report came? What is
+     * missing is App\Support\ReportingState's answer, the one every page
+     * shows; the nightly sweep raises the question from this.
+     *
+     * @param  \App\Support\ReportingState|null  $state  when the page has it already
      */
-    public function isSilent(): bool
+    public function isSilent(?\App\Support\ReportingState $state = null): bool
     {
         // Not expected to send, so not late.
         if ($this->is_active === false || ! $this->isLive()) {
             return false;
         }
 
-        // Never sent one, and expected long enough ago that it should have.
-        $days = $this->daysSilent() ?? (int) ($this->expectedSince()?->diffInDays(now()) ?? 0);
-
-        return $days > $this->notReportingDays() && ! ($this->reportsMonthly() && $this->hasSentLastDueMonth());
-    }
-
-    /**
-     * Is the last month that should be in by now in, and whole? A report sent
-     * while that month was running counts only if its computer has been in touch
-     * since the end of it, because it would then have sent any change.
-     */
-    private function hasSentLastDueMonth(): bool
-    {
-        $due = \App\Support\ReportingState::lastDueMonth();
-
-        return $this->last_period_received !== null
-            && $this->last_period_received >= $due
-            && $this->inTouchAt()?->greaterThanOrEqualTo(\App\Support\ReportingState::endOf($due)) === true;
+        return $this->isPastItsLimit()
+            && (! $this->reportsMonthly() || ($state ?? \App\Support\ReportingState::of($this))->isBehind());
     }
 
     /** Its computer checks in, and its reports do not come: the reports stopped, not the machine. */
@@ -327,14 +363,21 @@ class Institution extends Model
             return $this->classNamesCache;
         }
 
-        $names = [];
-
-        $lists = $this->periodReports()
+        return $this->classNamesCache = self::latestNames($this->periodReports()
             ->where('is_current', true)
             ->whereNotNull('group_names')
             ->orderBy('period')
             ->orderBy('sequence')
-            ->pluck('group_names');
+            ->pluck('group_names'));
+    }
+
+    /**
+     * @param  iterable<int, array<string, string>|null>  $lists  oldest first
+     * @return array<string, string>
+     */
+    private static function latestNames(iterable $lists): array
+    {
+        $names = [];
 
         foreach ($lists as $list) {
             foreach ((array) $list as $group => $name) {
@@ -342,7 +385,7 @@ class Institution extends Model
             }
         }
 
-        return $this->classNamesCache = $names;
+        return $names;
     }
 
     public function reportFor(string $period): ?PeriodReport

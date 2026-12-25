@@ -68,6 +68,7 @@ class ComplianceService
 
         $totals = [self::COMPLIES => 0, self::BREACH => 0, self::UNKNOWN => 0, self::WAIVED => 0, self::NOT_LIVE => 0];
         $rows = [];
+        $records = $this->records($regulations, $institutions);
 
         foreach ($institutions as $institution) {
             $cells = [];
@@ -79,7 +80,7 @@ class ComplianceService
                     continue;
                 }
 
-                $cells[$regulation->id] = $this->check($regulation, $institution);
+                $cells[$regulation->id] = $this->check($regulation, $institution, $records);
                 $totals[$cells[$regulation->id]->state]++;
             }
 
@@ -93,18 +94,41 @@ class ComplianceService
     }
 
     /**
-     * One rule against one institution.
+     * What people decided about these rules at these institutions, and the fee
+     * figures they are held against, read once for all of them. The keys are
+     * "rule|institution"; of several waivers or confirmations the newest stands.
+     *
+     * @param  Collection<int, Regulation>  $regulations
+     * @param  Collection<int, Institution>  $institutions
      */
-    public function check(Regulation $regulation, Institution $institution): object
+    private function records(Collection $regulations, Collection $institutions): object
     {
-        $waiver = RegulationWaiver::query()->active()
-            ->where('regulation_id', $regulation->id)
-            ->where('institution_id', $institution->id)
-            ->with('grantor')->latest('id')->first();
+        $rules = $regulations->pluck('id');
+        $ids = $institutions->pluck('id');
+        $pair = fn ($record) => $record->regulation_id.'|'.$record->institution_id;
+        $here = fn ($query) => $query->whereIn('regulation_id', $rules)->whereIn('institution_id', $ids)->orderBy('id');
+
+        return (object) [
+            'waivers' => $here(RegulationWaiver::query()->active())->with('grantor')->get()->keyBy($pair),
+            'attestations' => $here(RegulationAttestation::query())->with('attester')->get()->keyBy($pair),
+            'mappings' => $here(RegulationMapping::query())->get()->groupBy($pair),
+            'reports' => $this->latestFeeReports($regulations->contains('check_type', Regulation::FEE_SCHEDULE) ? $ids->all() : []),
+        ];
+    }
+
+    /**
+     * One rule against one institution.
+     *
+     * @param  object|null  $records  from records(), when many are checked at once
+     */
+    public function check(Regulation $regulation, Institution $institution, ?object $records = null): object
+    {
+        $records ??= $this->records(collect([$regulation]), collect([$institution]));
+        $waiver = $records->waivers->get($regulation->id.'|'.$institution->id);
 
         $result = $regulation->check_type === Regulation::FEE_SCHEDULE
-            ? $this->checkFees($regulation, $institution)
-            : $this->checkAttestation($regulation, $institution);
+            ? $this->checkFees($regulation, $institution, $records)
+            : $this->checkAttestation($regulation, $institution, $records);
 
         // What the rule found stays visible underneath, so a waiver never hides it.
         $result->found = $result->state;
@@ -124,9 +148,9 @@ class ComplianceService
         return $result;
     }
 
-    private function checkFees(Regulation $regulation, Institution $institution): object
+    private function checkFees(Regulation $regulation, Institution $institution, object $records): object
     {
-        $report = $this->latestFeeReport($institution);
+        $report = $records->reports->get($institution->id);
 
         if (! $report) {
             return $this->result(self::UNKNOWN, __('No fee figures have been received from this :one.', institution_words()));
@@ -141,7 +165,7 @@ class ComplianceService
         }
 
         $block = $report->decodedPayload()['operational']['fees_charged'] ?? null;
-        $lines = $this->compare($regulation, $institution, (array) ($block['rows'] ?? []));
+        $lines = $this->compare($regulation, $records->mappings->get($regulation->id.'|'.$institution->id, collect()), (array) ($block['rows'] ?? []));
 
         $over = $lines->where('state', 'over')->count();
         $under = $lines->where('state', 'under')->count();
@@ -177,12 +201,9 @@ class ComplianceService
         return $this->result($state, __(':summary. Figures for :period.', ['summary' => implode('; ', $parts), 'period' => period_text($report->period)]), $lines, $report);
     }
 
-    private function checkAttestation(Regulation $regulation, Institution $institution): object
+    private function checkAttestation(Regulation $regulation, Institution $institution, object $records): object
     {
-        $latest = RegulationAttestation::query()
-            ->where('regulation_id', $regulation->id)
-            ->where('institution_id', $institution->id)
-            ->with('attester')->latest('id')->first();
+        $latest = $records->attestations->get($regulation->id.'|'.$institution->id);
 
         if (! $latest) {
             return $this->result(self::UNKNOWN, __('Nobody has confirmed this yet.'));
@@ -206,18 +227,16 @@ class ComplianceService
     /**
      * Each fee the school charges, against the schedule.
      *
+     * @param  Collection<int, RegulationMapping>  $mappings  what people said this school's own names stand for
      * @param  array<int, array<string, mixed>>  $rows
      * @return Collection<int, object>
      */
-    private function compare(Regulation $regulation, Institution $institution, array $rows): Collection
+    private function compare(Regulation $regulation, Collection $mappings, array $rows): Collection
     {
         $items = $regulation->feeItems;
         $byName = $items->keyBy(fn ($item) => $this->key($item->level, $item->category));
 
-        $mappings = RegulationMapping::query()
-            ->where('regulation_id', $regulation->id)
-            ->where('institution_id', $institution->id)
-            ->get()
+        $mappings = $mappings
             ->keyBy(fn (RegulationMapping $m) => $this->key($m->school_level, $m->school_category));
 
         // Two amounts for one class and fee mean people in a class pay differently.
@@ -271,13 +290,29 @@ class ComplianceService
      */
     public function latestFeeReport(Institution $institution): ?PeriodReport
     {
-        return PeriodReport::withoutBodyScope()
-            ->where('institution_id', $institution->id)
+        return $this->latestFeeReports([$institution->id])->get($institution->id);
+    }
+
+    /**
+     * The same for many institutions at once: first which report it is, from
+     * each one's six newest, then those reports alone, because a report is
+     * large and all the others would only fill the memory.
+     *
+     * @param  array<int, int>  $institutionIds
+     * @return Collection<int, PeriodReport>  keyed by institution id
+     */
+    private function latestFeeReports(array $institutionIds): Collection
+    {
+        $newest = PeriodReport::withoutBodyScope()
+            ->whereIn('institution_id', $institutionIds)
             ->where('is_current', true)
             ->orderByDesc('period')
-            ->limit(6)
-            ->get()
-            ->first(fn (PeriodReport $r) => $r->declares(Capability::FEES_CHARGED));
+            ->get(['id', 'institution_id', 'period', 'capabilities'])
+            ->groupBy('institution_id')
+            ->map(fn (Collection $own) => $own->take(6)->first(fn (PeriodReport $r) => $r->declares(Capability::FEES_CHARGED))?->id)
+            ->filter();
+
+        return PeriodReport::withoutBodyScope()->whereIn('id', $newest->values())->get()->keyBy('institution_id');
     }
 
     /**
@@ -295,8 +330,10 @@ class ComplianceService
 
     /**
      * The follow-ups that concern one person: those he was given, whatever
-     * their date, and those he opened whose date has passed. Only at the
-     * institutions he can see, soonest first.
+     * their date, and of those whose date has passed the ones he opened and,
+     * for whoever may follow up, the ones given to nobody: else a late one
+     * without a name is nobody's. Only at the institutions he can see, soonest
+     * first.
      *
      * @return Collection<int, ComplianceCase>
      */
@@ -308,7 +345,9 @@ class ComplianceService
 
         return ComplianceCase::query()->open()
             ->where(fn ($q) => $q->where('assigned_to', $user->id)
-                ->orWhere(fn ($w) => $w->where('opened_by', $user->id)->whereDate('due_on', '<', today())))
+                ->orWhere(fn ($w) => $w->whereDate('due_on', '<', today())
+                    ->where(fn ($late) => $late->where('opened_by', $user->id)
+                        ->when($user->can('compliance.follow_up'), fn ($any) => $any->orWhereNull('assigned_to')))))
             ->whereIn('institution_id', Institution::query()->pluck('id'))
             ->with('regulation', 'institution', 'assignee', 'opener')
             ->orderByRaw('due_on IS NULL')->orderBy('due_on')

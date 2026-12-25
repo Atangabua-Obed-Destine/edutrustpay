@@ -135,12 +135,13 @@ class ConsolidationController extends Controller
         $period = (string) $request->query('period', '');
 
         if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
-            $period = Carbon::now()->subMonth()->format('Y-m');
+            $period = \App\Support\ReportingState::lastFinishedMonth();
         }
 
         $everyone = Institution::query()->active()->with(['capabilities', 'body'])->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
         $institutions = $filter->apply($everyone);
+        Institution::readForAll($institutions);
 
         $starts = $this->yearStarts($institutions, $period);
         $from = $request->query('from');
@@ -156,6 +157,7 @@ class ConsolidationController extends Controller
 
         // Those with nothing to add are named once, with the coverage. More
         // than a handful of rows saying only "doesn't send this" hide the rest.
+        $settingUp = fn ($row) => $row->income->state() === Figure::SETTING_UP;
         [$listed, $unlisted] = collect($position['rows'])->partition(fn ($row) => $row->income->hasValue() || $row->expenditure->hasValue());
         if ($unlisted->count() <= 5) {
             [$listed, $unlisted] = [collect($position['rows']), collect()];
@@ -174,7 +176,8 @@ class ConsolidationController extends Controller
             'institutions' => $institutions,
             'position' => $position,
             'listed' => $listed,
-            'unlisted' => $unlisted->count(),
+            'unlisted' => $unlisted->reject($settingUp)->count(),
+            'counted' => collect($position['rows'])->reject($settingUp)->count(),
             'income' => $ranged ? $position['groups']['income'] : $consolidation->byOhadaGroup($institutions, $period, 'income'),
             'expenditure' => $ranged ? $position['groups']['expenditure'] : $consolidation->byOhadaGroup($institutions, $period, 'expenditure'),
             'leftOut' => $this->leftOut($position['income'], $quiet),
@@ -200,7 +203,7 @@ class ConsolidationController extends Controller
                 $row->never_reported => ' ('.__('has never sent anything').')',
                 default => ' ('.__('no report for :days days', ['days' => $row->days_silent]).')',
             };
-        })->all())->all();
+        })->all())->all() + $aggregate->settingUpByReason();
     }
 
     /**

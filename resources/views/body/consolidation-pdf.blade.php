@@ -27,7 +27,7 @@
 
 <h1>{{ $body?->name ?? platform_name() }}</h1>
 @if ($filter->isOn())
-    <p style="margin: 0 0 2px; font-weight: bold;">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->label()]) }}</p>
+    <p style="margin: 0 0 2px; font-weight: bold;">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->inWords()]) }}</p>
 @endif
 <p class="muted">
     {{ __('All :many together', institution_words()) }} · {{ $span }} ·
@@ -163,7 +163,7 @@
 @endif
 
 @if ($unlisted)
-    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
+    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => $counted]) }}</p>
 @endif
 
 {{-- Who is missing, once, at the end: on the first page the names of thirty

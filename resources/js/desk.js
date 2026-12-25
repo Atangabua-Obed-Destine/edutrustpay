@@ -524,6 +524,9 @@ function initActivity() {
     const GROUPS = ['now', 'unfinished', 'progress'];
     let items = [];
     function rowHtml(it) {
+        if (it.more) {
+            return '<a class="etp-act-more" href="' + esc(it.url) + '">' + esc(it.title) + ' →</a>';
+        }
         let act = it.url ? '<a class="etp-act-go" href="' + esc(it.url) + '">' + esc(it.action) + '</a>' : '';
         if (it.snooze) {
             act = '<span class="etp-act-acts">' + act + '<button type="button" class="etp-act-later" data-later="' + esc(it.id) + '" title="' + esc(L.snooze_title) + '">' + esc(L.snooze) + '</button></span>';
@@ -563,9 +566,12 @@ function initActivity() {
         d = d || { items: [] };
         lastData = d;
         const later = snoozed(), t = today();
-        items = (d.items || []).filter((it) => !(it.snooze && later[it.id] === t));
-        const now = items.filter((it) => it.group === 'now');
-        const n = now.length, total = items.length;
+        const off = (d.items || []).filter((it) => it.snooze && later[it.id] === t);
+        items = (d.items || []).filter((it) => off.indexOf(it) < 0);
+        const now = items.filter((it) => it.group === 'now' && !it.more);
+        // A long list comes cut: the server's own counts are the true ones, less what was put off here.
+        const n = Math.max(now.length, (d.needs || 0) - off.filter((it) => it.group === 'now').length);
+        const total = Math.max(items.length, (d.total || 0) - off.length);
         root.hidden = false;
         root.classList.toggle('etp-act-hot', n > 0);
         badge.hidden = total === 0;

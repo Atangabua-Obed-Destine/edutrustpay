@@ -66,7 +66,7 @@ class ConsoleTest extends TestCase
     public function test_the_overview_does_not_pass_off_a_partial_total_as_the_whole(): void
     {
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
+            ->get(route('body.dashboard', ['period' => now()->startOfMonth()->subMonth()->format('Y-m')]))
             ->assertOk()
             // Never a bare number: brief §7.4 requires coverage to be explicit.
             ->assertSee('for 1 of 2 schools');
@@ -77,14 +77,14 @@ class ConsoleTest extends TestCase
         $this->pushMonths($this->silent, 3);
 
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
+            ->get(route('body.dashboard', ['period' => now()->startOfMonth()->subMonth()->format('Y-m')]))
             ->assertOk()
             ->assertDontSee('for 1 of 2 schools');
     }
 
     public function test_the_overview_says_in_words_who_reported_and_who_did_not(): void
     {
-        $month = now()->subMonth();
+        $month = now()->startOfMonth()->subMonth();
 
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
             ->get(route('body.dashboard', ['period' => $month->format('Y-m')]))
@@ -100,7 +100,7 @@ class ConsoleTest extends TestCase
         $this->pushMonths($this->silent, 3);
 
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.dashboard', ['period' => now()->addMonth()->format('Y-m')]))
+            ->get(route('body.dashboard', ['period' => now()->startOfMonth()->addMonth()->format('Y-m')]))
             ->assertOk()
             ->assertSee('has not finished, so no report is due yet')
             ->assertDontSee('Still missing');
@@ -116,7 +116,7 @@ class ConsoleTest extends TestCase
 
     public function test_a_capability_that_was_never_declared_renders_as_words_not_zero(): void
     {
-        $period = now()->subMonth()->format('Y-m');
+        $period = now()->startOfMonth()->subMonth()->format('Y-m');
 
         $response = $this->actingAsBodyUser('bursary_head', $this->bamenda)
             ->get(route('body.institutions.show', ['institution' => $this->reporting, 'period' => $period]))
@@ -134,7 +134,7 @@ class ConsoleTest extends TestCase
             ->assertOk()
             ->assertSee('St Augustine College')
             // Never reported at all reads differently from having stopped.
-            ->assertSee('never reported');
+            ->assertSee('Has not sent anything yet');
     }
 
     public function test_the_capability_matrix_separates_a_closing_gap_from_a_permanent_one(): void
@@ -153,7 +153,7 @@ class ConsoleTest extends TestCase
     public function test_the_consolidated_statement_exports_as_a_pdf(): void
     {
         $response = $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.consolidation.export', ['period' => now()->subMonth()->format('Y-m')]));
+            ->get(route('body.consolidation.export', ['period' => now()->startOfMonth()->subMonth()->format('Y-m')]));
 
         $response->assertOk();
         $this->assertSame('application/pdf', $response->headers->get('content-type'));
@@ -165,7 +165,7 @@ class ConsoleTest extends TestCase
         // Who exported the group's financial position, and when, is part of the
         // evidence in a system whose purpose is oversight.
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
-            ->get(route('body.consolidation.export', ['period' => now()->subMonth()->format('Y-m')]));
+            ->get(route('body.consolidation.export', ['period' => now()->startOfMonth()->subMonth()->format('Y-m')]));
 
         $this->assertDatabaseHas('audit_logs', ['action' => 'consolidation.exported']);
     }

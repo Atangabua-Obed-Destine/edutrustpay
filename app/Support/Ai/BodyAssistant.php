@@ -12,6 +12,7 @@ use App\Services\OverviewService;
 use App\Support\BodyContext;
 use App\Support\ConsoleMenu;
 use App\Support\FigureAggregate;
+use App\Support\ReportingState;
 use App\Support\Sector;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -80,7 +81,7 @@ final class BodyAssistant
             return $this->businessBrief($user, $body);
         }
 
-        $period = now()->subMonthNoOverflow()->format('Y-m');
+        $period = ReportingState::lastFinishedMonth();
         $health = Sector::isHealth();
         $money = $user->can('finance.view');
         $words = institution_words();
@@ -106,11 +107,12 @@ final class BodyAssistant
         // Every institution: has it reported, is it breaking a rule, what to look into.
         try {
             $position = $consolidation->position($institutions, $period);
-            $silent = $consolidation->notReporting($institutions);
+            $states = ReportingState::forMany($institutions);
+            $silent = $consolidation->notReporting($institutions, $states);
             $collections = $consolidation->collections($institutions, $period);
             $compliance = $user->can('compliance.view') ? app(ComplianceService::class)->board($institutions) : null;
             $groups = Finding::grouped(Finding::query()->open()->with('institution')->get());
-            $ov = app(OverviewService::class)->build($institutions, $period, $position, $collections, $compliance, $groups, $silent);
+            $ov = app(OverviewService::class)->build($institutions, $period, $position, $collections, $compliance, $groups, $states);
 
             $b['headlines'] = array_map(fn ($h) => strip_tags((string) $h->text), $ov->headlines);
             $b['key_figures'] = array_map(fn ($t) => array_filter(['what' => $t->label, 'value' => $t->value, 'note' => $t->hint ? strip_tags((string) $t->hint) : null]), $ov->tiles);

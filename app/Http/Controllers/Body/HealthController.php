@@ -13,7 +13,6 @@ use App\Support\MonthRange;
 use App\Support\Sector;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 /**
  * The health console's own pages: the diseases the authorities must be told
@@ -27,7 +26,7 @@ class HealthController extends Controller
     {
         $period = (string) $request->query('period', '');
 
-        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : Carbon::now()->subMonth()->format('Y-m');
+        return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
     }
 
     private function facilities()

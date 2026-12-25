@@ -6,6 +6,7 @@ use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Support\Figure;
 use App\Support\FigureAggregate;
+use App\Support\ReportingState;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Carbon;
@@ -44,12 +45,15 @@ class ConsolidationService
      * needs a different conversation.
      *
      * @param  Collection<int, Institution>  $institutions
+     * @param  Collection<int, ReportingState>|null  $states  by id, when the page has them already
      * @return array<int, object>
      */
-    public function notReporting(Collection $institutions): array
+    public function notReporting(Collection $institutions, ?Collection $states = null): array
     {
+        $states ??= ReportingState::forMany($institutions);
+
         return $institutions
-            ->map(function (Institution $institution) {
+            ->map(function (Institution $institution) use ($states) {
                 $days = $institution->daysSilent();
                 $threshold = $institution->notReportingDays();
 
@@ -59,7 +63,7 @@ class ConsolidationService
                     'never_reported' => $days === null,
                     'threshold' => $threshold,
                     'last_period' => $institution->last_period_received,
-                    'overdue' => $institution->isSilent(),
+                    'overdue' => $institution->isSilent($states->get($institution->id)),
                     // Its computer checks in and no report comes, whether it once
                     // sent some or never did. That is a different problem from a
                     // machine that has stopped.
@@ -202,7 +206,7 @@ class ConsolidationService
 
             $none = match (true) {
                 $sent->isNotEmpty() => null,
-                $own->isEmpty() => Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name])),
+                $own->isEmpty() => $this->noReport($institution),
                 default => Figure::notCapable(__(':name does not report a ledger yet.', ['name' => $institution->name])),
             };
 
@@ -282,6 +286,7 @@ class ConsolidationService
             ->where('period', $period)
             ->where('is_current', true)
             ->get()
+            ->each($this->knowingItsInstitution($institutions))
             ->keyBy('institution_id');
 
         $figures = array_fill_keys(array_keys($columns), []);
@@ -512,6 +517,7 @@ class ConsolidationService
      *
      * The order of these checks is the whole rule:
      *   not applicable  -> could never report it
+     *   setting up      -> no report, and none is expected before it is live
      *   no report       -> could report it, but this month has not arrived
      *   not capable     -> the report came, but without this capability
      *   stale / reported
@@ -534,10 +540,18 @@ class ConsolidationService
         }
 
         if (! $report) {
-            return Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]));
+            return $this->noReport($institution);
         }
 
         return $report->figure($column, $capability, Carbon::now()->subDays($this->staleDays));
+    }
+
+    /** Nothing came for the month: missing, or not expected yet of one still being set up. */
+    private function noReport(Institution $institution): Figure
+    {
+        return $institution->isLive()
+            ? Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]))
+            : Figure::settingUp(__(':name is still being set up, until :date.', ['name' => $institution->name, 'date' => $institution->live_from->translatedFormat('j F Y')]));
     }
 
     /**
@@ -547,7 +561,7 @@ class ConsolidationService
     private function groupAggregate(Institution $institution, ?PeriodReport $report, string $section): Figure
     {
         if (! $report) {
-            return Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]));
+            return $this->noReport($institution);
         }
 
         if (! $report->declares(Capability::LEDGER)) {
@@ -593,6 +607,20 @@ class ConsolidationService
             ->where('period', $period)
             ->where('is_current', true)
             ->get()
+            ->each($this->knowingItsInstitution($institutions))
             ->keyBy('institution_id');
+    }
+
+    /**
+     * Gives a report the institution the page has already read, so that a
+     * figure that did not arrive can name it without asking for it again.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     */
+    private function knowingItsInstitution(Collection $institutions): \Closure
+    {
+        $byId = $institutions->keyBy('id');
+
+        return fn (PeriodReport $report) => $report->setRelation('institution', $byId->get($report->institution_id));
     }
 }

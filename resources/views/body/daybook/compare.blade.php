@@ -282,7 +282,8 @@
 
     @php
         $withSheet = $rows->filter(fn ($row) => $budgetSheets->has($row->institution->id));
-        $noSheet = $rows->reject(fn ($row) => $budgetSheets->has($row->institution->id))->map(fn ($row) => $row->institution->name)->values();
+        // One still being set up is not waited for.
+        [$noSheet, $settingUp] = $rows->reject(fn ($row) => $budgetSheets->has($row->institution->id))->partition(fn ($row) => $row->institution->isLive())->map(fn ($set) => $set->map(fn ($row) => $row->institution->name)->values());
     @endphp
     <section class="mb-8">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Budgets at the end of :month', ['month' => period_text($to)]) }}</h2>
@@ -312,8 +313,8 @@
             </div>
         @endif
         @if ($noSheet->isNotEmpty())
-            <p class="mt-2 text-sm text-ink-muted">{{ __('No budget sheet for this month from :count of :total :many.', institution_words() + ['count' => $noSheet->count(), 'total' => $rows->count()]) }}</p>
-            <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all()]" />
+            <p class="mt-2 text-sm text-ink-muted">{{ __('No budget sheet for this month from :count of :total :many.', institution_words() + ['count' => $noSheet->count(), 'total' => $rows->count() - $settingUp->count()]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
+            <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all(), __('still being set up') => $settingUp->all()]" />
         @endif
     </section>
 
@@ -377,8 +378,9 @@
                     </table>
                 </div>
             @endforeach
-            @if ($sent->count() < $rows->count())
-                <p class="text-sm text-ink-muted">{{ __('Not listed here, because no daybook came for any of these months: :count of :total :many.', institution_words() + ['count' => $rows->count() - $sent->count(), 'total' => $rows->count()]) }}</p>
+            @php $counted = $rows->filter(fn ($row) => $row->institution->counts($row->has_data))->count(); @endphp
+            @if ($sent->count() < $counted)
+                <p class="text-sm text-ink-muted">{{ __('Not listed here, because no daybook came for any of these months: :count of :total :many.', institution_words() + ['count' => $counted - $sent->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
             @endif
         </section>
     @endif

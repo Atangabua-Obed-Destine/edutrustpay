@@ -79,7 +79,7 @@ return [
         'read' => [
             __("The month is shown at the top right. The page opens on last month, because the current month has not finished and no report is due yet."),
             __("The key figures come first: reports received, schools following your rules, and things to look into. A ✓, ! or ✕ beside each says whether all is well."),
-            __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, or a school whose reply is overdue. Red is past its date."),
+            __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, a late one given to nobody, or a school whose reply is overdue. Red is past its date."),
             __("Your schools: those that need attention come first, because a report is late, a rule is broken or a question needs action. The others are folded in one line under them. Beside a school that has not sent is the person to call."),
             __("To look into gives one line for each kind of question, with how many schools it is open at. Each is a question to ask, not proof of anything."),
             __("If you may see the money: the totals of income, spending, cash and fees, then each school. A total that is short of a school says so under it, such as “for 33 of 40 schools”."),
@@ -90,10 +90,11 @@ return [
             __("Use the buttons in the coloured band to open Compliance, To look into, All schools together or Statistics, as your role allows, or to print this page."),
             __("Under “Show”, choose one part, such as a deanery, or one type of school. Everything on the page then covers only those schools."),
             __("Click a key figure, a school's name or “See them” to go to the detail behind it. Click a line with ▸ to unfold it."),
+            __("On paper the long lists under the totals of money, fees and budgets are printed only if you have unfolded them first."),
             __("Follow the steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
         ],
         'words' => [
-            __("Not received yet, Not received") => __("Not received yet: the month is over and the report has not come. Not received, in red: the school has gone quiet for longer than allowed."),
+            __("Not received, Only in part") => __("Not received: the month is over and the report has not come. Only in part: it was sent before the month ended and nothing has come since. In red: the school has gone quiet for longer than allowed. In the first five days of a month nothing is late: it is due by the 5th."),
             __("Doesn't send this") => __("That school's system does not report this figure. It does not mean zero."),
             __("Books add up") => __("Whether the two sides of every entry in the school's books came to the same total that month. “no”, in red, is worth asking about."),
             __("Year gone, Budget used") => __("How much of the school's budget year has passed, against how much of its spending budget is used. Used well ahead of the year shows in red."),

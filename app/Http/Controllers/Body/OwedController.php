@@ -12,7 +12,6 @@ use App\Support\FigureAggregate;
 use App\Support\InstitutionFilter;
 use App\Support\Sector;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -31,7 +30,7 @@ class OwedController extends Controller
     /** The same table as a workbook, for the same month and the same schools. */
     public function export(Request $request, ConsolidationService $consolidation): StreamedResponse
     {
-        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals] = $this->build($request, $consolidation);
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted] = $this->build($request, $consolidation);
         $words = institution_words();
         $title = __('What is owed');
         $columns = [
@@ -50,7 +49,7 @@ class OwedController extends Controller
         $book->about($title, __('What each :one was owed, what it owed, its staff pay and the taxes it had not yet paid over.', $words), [
             __('At the end of') => period_text($period),
             __('Only') => $filter->label(),
-            __('Sent at least one of these') => __(':count of :total :many', $words + ['count' => $rows->where('sends', true)->count(), 'total' => $rows->count()]),
+            __('Sent at least one of these') => __(':count of :total :many', $words + ['count' => $rows->where('sends', true)->count(), 'total' => $counted]),
         ], [
             __('A figure that did not arrive says so. It is not nought, and it is in no total.'),
             __('"How many it covers", at the foot, says how many :many each total adds up.', $words),
@@ -64,25 +63,29 @@ class OwedController extends Controller
             $s->row([$row->institution->name, ...array_map(fn ($column) => $cell($row->{$column}), array_keys($columns))]);
         }
         $s->row([__('Total'), ...array_map(fn ($column) => $totals[$column]->hasFigures() ? Workbook::num($totals[$column]->total()->value()) : null, array_keys($columns))], 'total');
-        $s->row([__('How many it covers'), ...array_map(fn ($column) => __(':n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $rows->count()]), array_keys($columns))], 'note');
+        $s->row([__('How many it covers'), ...array_map(fn ($column) => __(':n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $totals[$column]->total_sources()]), array_keys($columns))], 'note');
         $s->widths([38, ...array_fill(0, count($columns), 15)]);
         $s->finish(1);
 
         return $book->download(Workbook::filename($title, (string) $filter->label(), $period));
     }
 
-    /** @return array{period: string, filter: InstitutionFilter, rows: \Illuminate\Support\Collection<int, object>, totals: array<string, FigureAggregate>} */
+    /** @return array{period: string, filter: InstitutionFilter, rows: \Illuminate\Support\Collection<int, object>, totals: array<string, FigureAggregate>, counted: int} */
     private function build(Request $request, ConsolidationService $consolidation): array
     {
         abort_if(Sector::isHealth() || Sector::isBusiness(), 404);
 
         $period = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : Carbon::now()->startOfMonth()->subMonth()->format('Y-m');
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
 
         $everyone = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
         $owed = $consolidation->owed($filter->apply($everyone), $period);
 
-        return ['period' => $period, 'filter' => $filter, 'rows' => collect($owed['rows']), 'totals' => $owed['totals']];
+        $rows = collect($owed['rows']);
+
+        return ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $owed['totals'],
+            // One still being set up, with nothing sent, is not waited for.
+            'counted' => $rows->reject(fn ($row) => $row->receivables_total->state() === Figure::SETTING_UP)->count()];
     }
 }

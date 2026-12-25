@@ -60,6 +60,19 @@ class BodyContext
 
     private static ?int $currentId = null;
 
+    /** The current body itself, read once: every query asks which body it is in, and what the body manages. */
+    private static ?Body $currentBody = null;
+
+    /** @var array<int, array<int, int>> body id => that body and all beneath it */
+    private static array $subtrees = [];
+
+    /**
+     * Whom, and which choice of his, the memo was made for. When either differs
+     * the memo is thrown away before it is read, so it cannot answer for
+     * anybody else, whoever forgot to flush.
+     */
+    private static ?string $madeFor = null;
+
     /**
      * Whether there is an authenticated user to scope by.
      *
@@ -162,6 +175,8 @@ class BodyContext
      */
     public static function accessibleIds(): array
     {
+        self::forgetIfForSomebodyElse();
+
         return self::$accessibleIds ??= self::resolveAccessibleIds();
     }
 
@@ -205,6 +220,14 @@ class BodyContext
      */
     public static function subtreeIds(int $bodyId): array
     {
+        self::forgetIfForSomebodyElse();
+
+        return self::$subtrees[$bodyId] ??= self::resolveSubtreeIds($bodyId);
+    }
+
+    /** @return array<int, int> */
+    private static function resolveSubtreeIds(int $bodyId): array
+    {
         $body = Body::query()->find($bodyId);
 
         if (! $body) {
@@ -237,6 +260,8 @@ class BodyContext
      */
     public static function current(): int
     {
+        self::forgetIfForSomebodyElse();
+
         return self::$currentId ??= self::resolveCurrent();
     }
 
@@ -276,7 +301,7 @@ class BodyContext
     {
         $id = self::current();
 
-        return $id ? Body::query()->find($id) : null;
+        return $id ? self::$currentBody ??= Body::query()->find($id) : null;
     }
 
     /**
@@ -343,11 +368,36 @@ class BodyContext
      * the memo leaks across requests under Octane, and across tests and queued
      * jobs in the same process — which would show one body's figures to another
      * body's user, the single failure this system cannot have.
+     *
+     * Body calls it too when a body is saved or deleted, so a page that changes
+     * the tree goes on with the tree as it now is.
      */
     public static function flush(): void
     {
         self::$accessibleIds = null;
         self::$currentId = null;
+        self::$currentBody = null;
+        self::$subtrees = [];
+        self::$madeFor = null;
+    }
+
+    /**
+     * The memo holds for one person with one choice of body. With nobody signed
+     * in nothing is remembered at all: a queue worker or a command serves many
+     * bodies in one process and must look each time.
+     */
+    private static function forgetIfForSomebodyElse(): void
+    {
+        $user = auth()->user();
+        $for = $user === null ? null : implode('|', [
+            $user->getAuthIdentifier(), $user->role, $user->body_id,
+            session(self::SESSION_KEY), session(self::IMPERSONATION_KEY),
+        ]);
+
+        if ($for === null || $for !== self::$madeFor) {
+            self::flush();
+            self::$madeFor = $for;
+        }
     }
 
     /**

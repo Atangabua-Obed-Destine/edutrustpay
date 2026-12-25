@@ -103,6 +103,33 @@ class FollowUpsTest extends TestCase
         $this->assertStringNotContainsString('ollow-up', $this->bubble($other));
     }
 
+    public function test_an_overdue_one_given_to_nobody_reaches_those_who_may_follow_up(): void
+    {
+        $opener = $this->person('Fr Paul', 'body_admin', $this->body);
+        $this->followUp(['assigned_to' => null, 'opened_by' => $opener->id, 'due_on' => '2026-12-10']);
+        $words = 'Overdue follow-up, given to nobody: St Mary';
+
+        // She neither opened it nor was given it; the one who opened it reads the same words.
+        foreach ([$this->secretary, $opener] as $person) {
+            $this->as($person)->get(route('body.dashboard'))->assertOk()->assertSee($words)->assertSee('was due 10 December 2026')
+                ->assertSee(route('body.compliance.show', [$this->rule->id, $this->school]).'#follow-up', false);
+            $this->assertStringContainsString($words, $this->bubble($person));
+        }
+
+        // Who only reads the rules cannot act on it, and a person of the other deanery does not see the school.
+        $this->assertStringNotContainsString('ollow-up', $this->bubble($this->auditor));
+        $this->assertStringNotContainsString('ollow-up', $this->bubble($this->person('Dean of the South', 'education_secretary', $this->south)));
+    }
+
+    public function test_one_given_to_nobody_that_is_not_late_waits_on_the_page_of_the_rules(): void
+    {
+        $this->followUp(['assigned_to' => null, 'due_on' => '2026-12-15']);
+        $this->assertStringNotContainsString('ollow-up', $this->bubble($this->person('Mr Tabi', 'bursary_head', $this->body)));
+
+        $this->travelTo('2026-12-16 08:00:00');
+        $this->assertStringContainsString('given to nobody', $this->bubble(User::where('name', 'Mr Tabi')->firstOrFail()));
+    }
+
     public function test_the_person_it_was_given_to_records_how_it_ended(): void
     {
         $case = $this->followUp();

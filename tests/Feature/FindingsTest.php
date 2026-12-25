@@ -163,7 +163,7 @@ class FindingsTest extends TestCase
 
         $payload = $this->generator->build(
             $this->institution,
-            now()->subMonth()->format('Y-m'),
+            now()->startOfMonth()->subMonth()->format('Y-m'),
             0, 1, 'clean',
             [Capability::LEDGER, Capability::INTEGRITY]
         );

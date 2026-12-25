@@ -87,16 +87,42 @@ class Finding extends Model
             return 0;
         }
 
-        return static::withoutBodyScope()
-            ->open()
-            ->whereIn('rule', self::MONEY_RULES)
-            // Institution still goes through the body scope: his body, his school, his panel.
-            ->whereIn('institution_id', Institution::query()->select('id'))
+        return static::hiddenOpen()
             ->when($institutionId !== null, fn ($q) => $q->where('institution_id', $institutionId))
             ->toBase()
             ->distinct()
             ->get(['institution_id', 'rule'])
             ->count();
+    }
+
+    /**
+     * The same for each of these institutions, in one question to the database.
+     *
+     * @param  iterable<int, int>  $institutionIds
+     * @return \Illuminate\Support\Collection<int, int>  institution id => how many; one with none is not in it
+     */
+    public static function hiddenOpenCounts(iterable $institutionIds): \Illuminate\Support\Collection
+    {
+        if (! auth()->check() || auth()->user()->can('finance.view')) {
+            return collect();
+        }
+
+        return static::hiddenOpen()
+            ->whereIn('institution_id', collect($institutionIds))
+            ->toBase()
+            ->distinct()
+            ->get(['institution_id', 'rule'])
+            ->countBy('institution_id');
+    }
+
+    /** The open questions about money at the institutions this person may open. */
+    private static function hiddenOpen(): Builder
+    {
+        return static::withoutBodyScope()
+            ->open()
+            ->whereIn('rule', self::MONEY_RULES)
+            // Institution still goes through the body scope: his body, his school, his panel.
+            ->whereIn('institution_id', Institution::query()->select('id'));
     }
 
     public const OPEN = 'open';

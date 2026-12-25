@@ -24,7 +24,7 @@ class SharedConsolePiecesTest extends TestCase
         parent::setUp();
         BodyContext::flush();
         $this->top = Body::create(['name' => 'Archdiocese', 'type' => 'archdiocese']);
-        $this->deanery = Body::create(['name' => 'Njinikom', 'type' => 'deanery', 'parent_id' => $this->top->id]);
+        $this->deanery = Body::create(['name' => 'Njinikom', 'type' => 'deanery', 'parent_body_id' => $this->top->id]);
     }
 
     private function school(string $name, Body $body, string $type = 'school_secondary'): Institution
@@ -51,6 +51,34 @@ class SharedConsolePiecesTest extends TestCase
 
         $filter = InstitutionFilter::from(Request::create('/x?part='.$this->deanery->id.'&kind=school_primary'), $this->all());
         $this->assertSame(['C'], $filter->apply($this->all())->pluck('name')->all());
+    }
+
+    public function test_the_body_itself_is_offered_as_those_directly_under_it(): void
+    {
+        $this->school('A', $this->top);
+        $this->school('B', $this->deanery);
+
+        $filter = InstitutionFilter::from(Request::create('/x?part='.$this->top->id), $this->all());
+        $under = 'Directly under '.$this->top->name;
+        $this->assertSame(['A'], $filter->apply($this->all())->pluck('name')->all());
+        $this->assertEqualsCanonicalizing([$under, 'Njinikom'], $filter->parts()->values()->all());
+        $this->assertSame($under, $filter->label());
+
+        $html = (string) $this->blade('<x-institution-filter :filter="$filter" />', ['filter' => $filter]);
+        $this->assertStringContainsString('>'.$under.'</option>', $html);
+        $this->assertStringContainsString('Only the schools directly under '.$this->top->name.'. Every figure', $html);
+        $this->assertStringNotContainsString('>'.$this->top->name.'<', $html);
+
+        // On a page and in the name of its download.
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $user = \App\Models\User::create(['body_id' => $this->top->id, 'name' => 'X', 'email' => 'x@example.test', 'password' => 'password', 'role' => 'bursary_head']);
+        $user->roles()->sync([\App\Models\Role::where('name', 'bursary_head')->value('id')]);
+        $this->actingAs($user);
+        \App\Support\BodyContext::flush();
+        $this->get(route('body.dashboard', ['part' => $this->top->id]))->assertOk()->assertSee($under);
+        $this->get(route('body.owed.xlsx', ['part' => $this->top->id]))->assertOk()
+            ->assertHeader('content-disposition', 'attachment; filename='.\App\Support\Excel\Workbook::filename(__('What is owed'), $under, \App\Support\ReportingState::lastFinishedMonth()));
+        $this->get(route('body.dashboard'))->assertOk()->assertDontSee('Only the schools');
     }
 
     public function test_an_unknown_choice_shows_everything_and_a_single_part_offers_no_choice(): void

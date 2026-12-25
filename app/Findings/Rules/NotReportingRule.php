@@ -40,18 +40,19 @@ class NotReportingRule implements Rule
     {
         $institution = $context->institution;
 
-        if (! $institution->is_active || ! $institution->isSilent()) {
-            return null;
+        if (! $institution->reportsMonthly()) {
+            return $institution->is_active && $institution->isSilent() ? $this->shop($institution) : null;
         }
 
-        return $institution->reportsMonthly() ? $this->monthly($institution) : $this->shop($institution);
+        $state = ReportingState::of($institution);
+
+        return $institution->is_active && $institution->isSilent($state) ? $this->monthly($institution, $state) : null;
     }
 
-    private function monthly(Institution $institution): FindingDraft
+    private function monthly(Institution $institution, ReportingState $state): FindingDraft
     {
         $days = $institution->daysSilent();
         $threshold = $institution->notReportingDays();
-        $state = ReportingState::of($institution);
         $connected = $institution->checksInWithoutReporting();
         $words = ['name' => $institution->name] + institution_words_for($institution->type);
 

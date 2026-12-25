@@ -40,7 +40,7 @@
                                 <span class="block text-xs font-normal text-ink-muted">{{ $row->report->note }}</span>
                             @endif
                             {{-- No report: the next step is a call, so the number stands here. --}}
-                            @if (in_array($row->report->key, ['missing', 'waiting'], true) && ! $overview->oneSchool)
+                            @if ($row->report->call && ! $overview->oneSchool)
                                 <x-who-to-call :institution="$row->institution" />
                             @endif
                         </span>

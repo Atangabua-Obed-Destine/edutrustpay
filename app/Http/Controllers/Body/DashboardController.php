@@ -9,6 +9,8 @@ use App\Models\Institution;
 use App\Services\ComplianceService;
 use App\Services\ConsolidationService;
 use App\Services\OverviewService;
+use App\Services\WaitingService;
+use App\Support\InstitutionFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -17,12 +19,15 @@ use Illuminate\Support\Carbon;
  *
  * ORDERED BY WHAT NEEDS ATTENTION, NOT BY WHAT IS EASY TO RENDER (brief §10):
  *
- *   0. a welcome saying what the console is for, and a guide until it is hidden
+ *   0. a welcome saying what the console is for, what waits for this person by
+ *      name, and a guide until it is hidden
  *   1. key figures: who reported, who is breaking a rule, what to look into,
  *      then the money, each saying what it leaves out
- *   2. one row per school, so a problem has a name beside it
- *   3. findings, most serious first
- *   4. the money and fees, school by school, totalled only when all sent them
+ *   2. one row per school that needs something, with whom to call where no
+ *      report came; the rest folded under their number
+ *   3. questions, one line a kind, most serious first
+ *   4. the money and fees, each total saying how many schools it covers, then
+ *      school by school
  *   5. budget against actual, once anyone sends it
  *
  * No total comes first. Someone who sees a healthy-looking number before they
@@ -60,14 +65,24 @@ class DashboardController extends Controller
         // possible to forget.
         $institutions = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
 
+        // One deanery or one type of school, when chosen: everything below covers those alone.
+        $filter = InstitutionFilter::from($request, $institutions);
+        $institutions = $filter->apply($institutions);
+
         $position = $consolidation->position($institutions, $period);
 
         $notReporting = $consolidation->notReporting($institutions);
         $compliance = $request->user()->can('compliance.view') ? app(ComplianceService::class)->board($institutions) : null;
-        $findingGroups = Finding::grouped(Finding::query()->open()->with('institution')->get());
+        $allFindings = Finding::grouped(Finding::query()->open()->with('institution')->get());
+        $findingGroups = $filter->isOn()
+            ? $allFindings->whereIn('latest.institution_id', $institutions->pluck('id'))->values()
+            : $allFindings;
         $collections = $consolidation->collections($institutions, $period);
 
         return view('body.dashboard', [
+            'filter' => $filter,
+            // Given to this person, or late: before anything that concerns everybody.
+            'waitingForYou' => app(WaitingService::class)->for($request->user(), $filter->isOn() ? $institutions : null),
             'period' => $period,
             'periodOptions' => $this->periodOptions(),
             'institutions' => $institutions,
@@ -76,10 +91,10 @@ class DashboardController extends Controller
             'compliance' => $compliance,
             'findingGroups' => $findingGroups,
             // Issues, not months: one finding seen for twelve months is one thing to ask about.
-            'openFindingCount' => $findingGroups->count(),
+            // For the menu, so of the whole body, as on every other page.
+            'openFindingCount' => $allFindings->count(),
             'position' => $position,
             'collections' => $collections,
-            'budget' => $consolidation->budget($institutions, $period),
             'budgetSheets' => BudgetSheet::query()->where('period', $period)->where('is_current', true)
                 ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id'),
         ]);

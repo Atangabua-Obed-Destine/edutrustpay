@@ -13,8 +13,11 @@ use Illuminate\Support\Carbon;
  * What the activity bubble shows a body's person, in three groups:
  *
  *   now         serious alerts from the last 30 days still open: a maternal
- *               death, a notifiable disease, a cash shortfall;
- *   unfinished  institutions gone quiet, and last month's reports not yet in;
+ *               death, a notifiable disease, a cash shortfall (one already
+ *               asked about waits quietly until its reply is late);
+ *   unfinished  follow-ups given to this person or overdue, replies that did
+ *               not come by the day expected, institutions gone quiet, and
+ *               last month's reports not yet in;
  *   progress    reports that came in today.
  *
  * Every query goes through the body scope, so a person sees their body's
@@ -26,7 +29,7 @@ class ActivityService
 {
     public const MAX_PER_GROUP = 8;
 
-    public function __construct(private ConsolidationService $consolidation) {}
+    public function __construct(private ConsolidationService $consolidation, private WaitingService $waiting) {}
 
     /**
      * @return array{items: list<array<string, mixed>>, needs: int, total: int, poll: int, at: string}
@@ -37,7 +40,7 @@ class ActivityService
         $needs = 0;
 
         if ($user->can('finding.view')) {
-            $serious = Finding::query()->open()
+            $serious = Finding::query()->open()->where('awaiting_reply', false)
                 ->whereIn('severity', ['critical', 'high'])
                 ->where('last_seen_at', '>=', now()->subDays(30))
                 ->with('institution:id,name')
@@ -86,6 +89,23 @@ class ActivityService
             $institutions = Institution::query()->active()->orderBy('name')->get();
             $isHealth = Sector::isHealth();
 
+            // Work given to this person by name, before what concerns everybody.
+            foreach ($this->waiting->for($user)->take(self::MAX_PER_GROUP) as $line) {
+                $items[] = [
+                    'id' => $line->id,
+                    'group' => 'unfinished',
+                    'tone' => $line->overdue ? 'serious' : 'warning',
+                    'title' => $line->title,
+                    'text' => $line->text,
+                    'at' => null,
+                    'url' => $line->url,
+                    'action' => __('Open'),
+                    'icon' => 'list-check',
+                    'color' => $line->overdue ? '#d92d20' : '#dc6803',
+                    'snooze' => true,
+                ];
+            }
+
             // Gone quiet: past the body's silence threshold, or never reported.
             $silent = $this->consolidation->notReporting($institutions);
             foreach (array_slice($silent, 0, self::MAX_PER_GROUP) as $row) {
@@ -96,7 +116,7 @@ class ActivityService
                     'title' => $row->institution->name,
                     'text' => $row->never_reported
                         ? __('Has never sent a report.')
-                        : trans_choice('{1}Nothing received for 1 day.|[2,*]Nothing received for :count days.', $row->days_silent, ['count' => $row->days_silent]),
+                        : trans_choice('{0}No report received.|{1}No report for 1 day.|[2,*]No report for :count days.', (int) $row->days_silent, ['count' => (int) $row->days_silent]),
                     'at' => null,
                     'url' => route('body.institutions.show', $row->institution),
                     'action' => __('See'),
@@ -110,18 +130,21 @@ class ActivityService
             // Last month: who has not sent it yet.
             $last = now()->subMonthNoOverflow()->format('Y-m');
             $sent = PeriodReport::query()->where('period', $last)->where('is_current', true)->pluck('institution_id')->unique();
-            $missing = $institutions->whereNotIn('id', $sent)->values();
+            // One still being moved to its system owes no report yet, as on the Overview.
+            $owing = $isHealth ? $institutions : $institutions->reject(fn ($i) => $i->live_from?->isFuture())->values();
+            $missing = $owing->whereNotIn('id', $sent)->values();
 
-            if ($institutions->isNotEmpty() && $missing->isNotEmpty()) {
+            if ($missing->isNotEmpty()) {
                 $month = Carbon::createFromFormat('!Y-m', $last)->translatedFormat('F Y');
                 $items[] = [
                     'id' => 'missing:'.$last.':'.$missing->count(),
                     'group' => 'unfinished',
                     'tone' => 'warning',
-                    'title' => __(':n of :total have not sent :month yet', ['n' => $missing->count(), 'total' => $institutions->count(), 'month' => $month]),
+                    'title' => __(':n of :total have not sent :month yet', ['n' => $missing->count(), 'total' => $owing->count(), 'month' => $month]),
                     'text' => $missing->take(4)->pluck('name')->implode(', ').($missing->count() > 4 ? ' …' : ''),
                     'at' => null,
-                    'url' => route('body.dashboard', ['period' => $last]),
+                    // The list of schools, those that sent nothing first, each with whom to call.
+                    'url' => route('body.dashboard', ['period' => $last]).($isHealth ? '' : '#schools'),
                     'action' => __('See'),
                     'icon' => 'list-check',
                     'color' => '#dc6803',

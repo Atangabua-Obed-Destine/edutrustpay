@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Finding;
 use App\Models\Institution;
 use Illuminate\Support\Collection;
 
@@ -17,6 +18,15 @@ class OverviewService
 {
     /** Set while building: why a money figure is empty when no report has arrived at all. */
     private ?string $noReportsYet = null;
+
+    /** The person reads for one school only: the rules are set for it, not by him. */
+    private bool $oneSchool = false;
+
+    /** How many open questions about money are kept from him (Finding::hiddenOpenCount). */
+    private int $hidden = 0;
+
+    /** On the Overview a list longer than this folds what needs nothing. */
+    public const FOLD_ABOVE = 8;
 
     /**
      * @param  Collection<int, Institution>  $institutions
@@ -39,15 +49,22 @@ class OverviewService
         $silent = collect($notReporting)->keyBy(fn ($row) => $row->institution->id);
         $boards = collect($compliance['rows'] ?? [])->keyBy(fn ($row) => $row->institution->id);
         $issues = $findingGroups->groupBy(fn ($group) => $group->latest->institution_id);
+        $this->oneSchool = auth()->user()?->institution_id !== null;
+        $hidden = (auth()->user()?->can('finance.view') ?? true)
+            ? collect()
+            : $institutions->mapWithKeys(fn (Institution $i) => [$i->id => Finding::hiddenOpenCount($i->id)]);
+        $this->hidden = (int) $hidden->sum();
 
         $rows = $institutions->map(fn (Institution $institution) => (object) [
             'institution' => $institution,
             'report' => $this->reportState($institution, $period, $position['reports']->get($institution->id), $silent->get($institution->id)),
             'rules' => $compliance === null ? null : $this->ruleState($boards->get($institution->id)),
-            'issues' => $this->issueState($issues->get($institution->id, collect())),
+            'issues' => $this->issueState($issues->get($institution->id, collect()), $hidden->get($institution->id, 0)),
             'collected' => $money->get($institution->id)?->collected,
             'owed' => $money->get($institution->id)?->receivables,
         ])->values();
+
+        [$attention, $others] = $rows->partition(fn ($row) => $this->attentionRank($row) !== null);
 
         $areSchools = $institutions->every(fn (Institution $i) => \App\Support\InstitutionType::isSchool($i->type));
         $areHealth = $institutions->isNotEmpty() && $institutions->every(fn (Institution $i) => $i->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE);
@@ -73,6 +90,12 @@ class OverviewService
             'one' => $one,
             'many' => $many,
             'rows' => $rows,
+            // Those to act on first, the most pressing on top; the rest can be folded away.
+            'attention' => $attention->sortBy(fn ($row) => $this->attentionRank($row))->values(),
+            'others' => $others->values(),
+            'questions' => $this->questions($findingGroups),
+            'hidden' => $this->hidden,
+            'oneSchool' => $this->oneSchool,
             'headlines' => array_values(array_filter([$reportHeadline, $ruleHeadline, $issueHeadline])),
             'tiles' => $rows->isEmpty() ? [] : array_values(array_filter([
                 $this->reportTile($rows, $period, $reportHeadline),
@@ -115,8 +138,10 @@ class OverviewService
 
     private function ruleTile(Collection $rows, array $compliance, object $headline): object
     {
+        $label = $this->oneSchool ? __('Following the rules') : __('Following your rules');
+
         if ($compliance['regulations']->isEmpty()) {
-            return $this->tile(__('Following your rules'), __('no rules set'), 'muted', $headline->text, $headline->href);
+            return $this->tile($label, $compliance['notChecked']->isEmpty() ? __('no rules set') : __('none in force'), 'muted', $headline->text, $headline->href);
         }
 
         // A school none of the rules apply to is neither following nor breaking them.
@@ -124,7 +149,7 @@ class OverviewService
         $following = $judged->filter(fn ($row) => $row->rules->broken === 0 && $row->rules->unknown === 0)->count();
 
         return $this->tile(
-            __('Following your rules'),
+            $label,
             __(':following of :total', ['following' => $following, 'total' => $judged->count()]),
             $headline->tone,
             $headline->text,
@@ -135,19 +160,88 @@ class OverviewService
     private function issueTile(Collection $findingGroups): object
     {
         $count = $findingGroups->count();
-        $urgent = $findingGroups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count();
+        $urgent = $findingGroups->filter(fn ($group) => $this->isUrgent($group))->count();
+        $waiting = $findingGroups->filter(fn ($group) => $group->waiting)->count();
 
-        return $this->tile(
+        $tile = $this->tile(
             __('To look into'),
             (string) $count,
-            $urgent > 0 ? 'warn' : ($count > 0 ? 'muted' : 'good'),
-            match (true) {
-                $count === 0 => __('Nothing at the moment.'),
-                $urgent > 0 => trans_choice('{1}1 needs action.|[2,*]:count need action.', $urgent, ['count' => $urgent]),
-                default => __('None needs action now.'),
-            },
+            // Hidden questions are open questions: never a tick over them.
+            $urgent > 0 ? 'warn' : ($count > 0 || $this->hidden > 0 ? 'muted' : 'good'),
+            implode(' ', array_filter([
+                match (true) {
+                    $count === 0 => $this->hidden > 0 ? null : __('Nothing at the moment.'),
+                    $urgent > 0 => trans_choice('{1}1 needs action.|[2,*]:count need action.', $urgent, ['count' => $urgent]),
+                    default => __('None needs action now.'),
+                },
+                $waiting > 0 ? trans_choice('{1}1 is asked and waiting for a reply.|[2,*]:count are asked and waiting for a reply.', $waiting, ['count' => $waiting]) : null,
+            ])) ?: null,
             auth()->user()?->can('finding.view') ? route('body.findings.index') : '#look-into'
         );
+        $tile->caveat = $this->hiddenText();
+
+        return $tile;
+    }
+
+    /** What is kept from this person, by its number only, or null when nothing is. */
+    private function hiddenText(): ?string
+    {
+        return $this->hidden === 0 ? null : trans_choice('{1}1 question about money is open. Your role does not show it.|[2,*]:count questions about money are open. Your role does not show them.', $this->hidden, ['count' => $this->hidden]);
+    }
+
+    /**
+     * Does this question still call for action? One already put to somebody
+     * waits, until the day the reply was expected has passed.
+     */
+    private function isUrgent(object $group): bool
+    {
+        return in_array($group->severity, ['critical', 'high'], true) && (! $group->waiting || $group->overdue);
+    }
+
+    /**
+     * How pressing a school is, 0 first, or null when nothing about it calls
+     * for action: no report late, no rule broken, no question needing action.
+     */
+    private function attentionRank(object $row): ?int
+    {
+        return match (true) {
+            $row->report->tone === 'bad' => 0,
+            $row->report->key === 'waiting' => 1,
+            ($row->rules?->broken ?? 0) > 0 => 2,
+            $row->issues->urgent > 0 => 3,
+            default => null,
+        };
+    }
+
+    /**
+     * The questions as the Overview lists them: one line for each kind, with
+     * how many schools it is open at, the most serious and the most common
+     * first. Twenty-six lines saying the same of twenty-six schools bury the
+     * one that says something else.
+     *
+     * @return Collection<int, object{rule: string, label: string, groups: Collection, severity: string, waiting: int, overdue: int}>
+     */
+    private function questions(Collection $findingGroups): Collection
+    {
+        $rank = array_flip(Finding::SEVERITIES);
+
+        return $findingGroups
+            ->groupBy(fn ($group) => $group->latest->rule)
+            ->map(function (Collection $groups, string $rule) use ($rank) {
+                // What was already asked does not make the line look urgent.
+                $fresh = $groups->reject(fn ($group) => $group->waiting && ! $group->overdue);
+
+                return (object) [
+                    'rule' => $rule,
+                    'label' => $groups->first()->latest->kindLabel(),
+                    'groups' => $groups->values(),
+                    'severity' => ($fresh->isEmpty() ? $groups : $fresh)->sortBy(fn ($group) => $rank[$group->severity] ?? 9)->first()->severity,
+                    'waiting' => $groups->filter(fn ($group) => $group->waiting)->count(),
+                    'overdue' => $groups->filter(fn ($group) => $group->overdue)->count(),
+                ];
+            })
+            ->sortBy(fn ($line) => sprintf('%d|%d|%05d', $line->waiting === $line->groups->count() && $line->overdue === 0 ? 1 : 0, $rank[$line->severity] ?? 9, 99999 - $line->groups->count()))
+            ->values();
     }
 
     /**
@@ -257,9 +351,9 @@ class OverviewService
 
         if ($silent) {
             return $this->state('missing', 'bad', __('Not received'), trans_choice(
-                '{1}Nothing for 1 day|[2,*]Nothing for :count days',
-                $silent->days_silent,
-                ['count' => $silent->days_silent]
+                '{0}No report for some time|{1}No report for 1 day|[2,*]No report for :count days',
+                (int) $silent->days_silent,
+                ['count' => (int) $silent->days_silent]
             ));
         }
 
@@ -298,11 +392,13 @@ class OverviewService
         ];
     }
 
-    private function issueState(Collection $groups): object
+    private function issueState(Collection $groups, int $hidden = 0): object
     {
         return (object) [
             'count' => $groups->count(),
-            'urgent' => $groups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count(),
+            'urgent' => $groups->filter(fn ($group) => $this->isUrgent($group))->count(),
+            'waiting' => $groups->filter(fn ($group) => $group->waiting)->count(),
+            'hidden' => $hidden,
         ];
     }
 
@@ -315,7 +411,9 @@ class OverviewService
         $month = period_text($period);
         $expected = $rows->filter(fn ($row) => ! in_array($row->report->key, ['not_live', 'not_due'], true));
         $missing = $expected->filter(fn ($row) => $row->report->key !== 'received');
-        $names = $missing->map(fn ($row) => $row->institution->name)->implode(', ');
+        // Every one of them is named in the list of schools; here, the first few.
+        $names = $missing->take(6)->map(fn ($row) => $row->institution->name)->implode(', ')
+            .($missing->count() > 6 ? ' '.__('and :count more', ['count' => $missing->count() - 6]) : '');
         $total = $expected->count();
 
         if ($total === 0) {
@@ -355,11 +453,23 @@ class OverviewService
         $link = route('body.compliance.index');
 
         if ($compliance['regulations']->isEmpty()) {
-            return $this->headline('muted', __('You have not set any rules yet, so nothing is being compared.'), $link);
+            return $this->headline('muted', match (true) {
+                $compliance['notChecked']->isNotEmpty() => __('No rule is in force today, so nothing is being compared.'),
+                $this->oneSchool => __('No rule has been set for your :one yet.', ['one' => $one]),
+                default => __('You have not set any rules yet, so nothing is being compared.'),
+            }, $link);
         }
 
         $breaking = $rows->filter(fn ($row) => $row->rules->broken > 0)->count();
         $unknown = $rows->filter(fn ($row) => $row->rules->broken === 0 && $row->rules->unknown > 0)->count();
+
+        if ($this->oneSchool) {
+            return match (true) {
+                $breaking > 0 => $this->headline('bad', trans_choice('{1}Your :one is breaking 1 of the rules set for it.|[2,*]Your :one is breaking :count of the rules set for it.', $rows->sum(fn ($row) => $row->rules->broken), ['count' => $rows->sum(fn ($row) => $row->rules->broken), 'one' => $one]), $link),
+                $unknown > 0 => $this->headline('warn', trans_choice('{1}1 rule cannot be checked yet.|[2,*]:count rules cannot be checked yet.', $rows->sum(fn ($row) => $row->rules->unknown), ['count' => $rows->sum(fn ($row) => $row->rules->unknown)]), $link),
+                default => $this->headline('good', __('The rules are being followed, going by what its system records.'), $link),
+            };
+        }
 
         if ($breaking > 0) {
             $text = $breaking === 1
@@ -385,11 +495,13 @@ class OverviewService
     private function issueHeadline(Collection $findingGroups): object
     {
         if ($findingGroups->isEmpty()) {
-            return $this->headline('good', __('Nothing needs looking into.'));
+            return $this->hidden > 0
+                ? $this->headline('muted', $this->hiddenText(), '#look-into')
+                : $this->headline('good', __('Nothing needs looking into.'));
         }
 
         $count = $findingGroups->count();
-        $urgent = $findingGroups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count();
+        $urgent = $findingGroups->filter(fn ($group) => $this->isUrgent($group))->count();
 
         $text = $count === 1 ? __('1 thing to look into') : __(':count things to look into', ['count' => $count]);
 

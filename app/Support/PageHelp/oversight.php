@@ -78,15 +78,17 @@ return [
         'read' => [
             __("The month is shown at the top right. The page opens on last month, because the current month has not finished and no report is due yet."),
             __("The key figures come first: reports received, schools following your rules, and things to look into. A ✓, ! or ✕ beside each says whether all is well."),
-            __("Your schools: one row per school. Red is a report not received or a rule broken; amber is a report not received yet or a rule that cannot be checked."),
-            __("To look into lists what the system noticed, most serious first. Each is a question to ask, not proof of anything. Click one to read it."),
-            __("If you may see the money: income, spending, cash, fees and budgets, school by school. A total is given only when every school sent that figure; otherwise it says how many did."),
+            __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, or a school whose reply is overdue. Red is past its date."),
+            __("Your schools: those that need attention come first, because a report is late, a rule is broken or a question needs action. The others are folded in one line under them. Beside a school that has not sent is the person to call."),
+            __("To look into gives one line for each kind of question, with how many schools it is open at. Each is a question to ask, not proof of anything."),
+            __("If you may see the money: the totals of income, spending, cash and fees, then each school. A total that is short of a school says so under it, such as “for 33 of 40 schools”."),
             __("Rules and things to look into are as they stand today. Reports, money and fees are for the month chosen."),
         ],
         'do' => [
             __("Step a month back or forward with ‹ and ›, or click the month to pick another."),
             __("Use the buttons in the coloured band to open Compliance, To look into, All schools together or Statistics, as your role allows, or to print this page."),
-            __("Click a key figure or a school's name to go to the detail behind it."),
+            __("Under “Show”, choose one part, such as a deanery, or one type of school. Everything on the page then covers only those schools."),
+            __("Click a key figure, a school's name or “See them” to go to the detail behind it. Click a line with ▸ to unfold it."),
             __("Follow the four steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
         ],
         'words' => [
@@ -106,15 +108,17 @@ return [
             __("Click a line to open it: what was seen, and each month it was seen in."),
             __("None of these is proof of wrongdoing. Most have an ordinary explanation; the point is to know it."),
             __("The number beside each tab counts questions, not months: one question seen in twelve months counts once."),
+            __("“Asked, waiting” beside a line means somebody has asked and no answer is recorded yet. It is still open. “Reply overdue” means the date given for the reply has passed."),
         ],
         'do' => [
-            __("Choose Open, Explained, Accepted or All at the top right to see what is still waiting or what was already answered."),
-            __("If you have more than one facility or school, choose one in the list to see only its questions."),
-            __("Click Answer beside a month to record what happened, if your role may answer. Once someone has, click Read the answer."),
+            __("Choose Open, Asked, waiting, Explained, Accepted or All at the top right to see what is still waiting or what was already answered."),
+            __("If you have more than one facility or school, choose one in the list, or one part or type, to see only those questions. “About” shows one kind of question everywhere."),
+            __("Click Answer beside a month to record what happened, or whom you asked, if your role may answer. Once someone has answered, click Read the answer."),
             __("Print the list with the print button."),
         ],
         'words' => [
             __("Act now, Needs action, Worth a look") => __("How serious a question is. None of them is proof of wrongdoing; each is something to ask."),
+            __("Asked, waiting") => __("Somebody asked the facility or school and is waiting for the reply. It stays in the Open list until an answer is recorded."),
             __("Explained") => __("Answered: there is a good reason for what was seen."),
             __("Accepted") => __("Answered: noted, and no further action is needed."),
         ],
@@ -132,6 +136,8 @@ return [
         'do' => [
             __("Click “Open the report this came from” to see the whole month it was found in."),
             __("If your role may answer: choose Explained or Accepted, write what you found out and who you spoke to, then click Record. It is kept with your name."),
+            __("If the same question is open for other months, tick “Use this answer for all open months” and every open month gets the same answer. Each month keeps its own record."),
+            __("If you have asked and have no answer yet, open “No answer yet? Say whom you asked” and write whom you asked and by when you expect the reply. The question stays open and reads “Asked, waiting”."),
             __("An answered question leaves the Open list but is never deleted; anyone who can see it can read the answer."),
             __("Print it with the print button."),
         ],
@@ -150,11 +156,13 @@ return [
             __("“does not apply” means the rule is not for that type of facility or school. “not live yet” means it is still moving to its system."),
             __("Only what is recorded in each system is compared. Money collected off the books cannot show here, so a clean board is not proof of a clean facility or school."),
             __("Open follow-ups lists the work still under way, who has it and when it is due. Overdue ones are in red."),
+            __("“Not checked today” names the rules that have not started yet or have ended. Nobody is compared with them, so their absence from the table is not a good result."),
         ],
         'do' => [
             __("Click a cell to see that rule at that facility or school in detail, and to act on it."),
+            __("Under “Show”, choose one part or one type to see only those."),
             __("Click Rules to see every rule, or New fee schedule to write one, if your role may set rules."),
-            __("Click a name under Open follow-ups to see the work, and close it once done if your role may."),
+            __("Click a name under Open follow-ups to see the work. You can record how it ended if it was given to you, or if your role may record follow-ups."),
             __("Print the board with the print button."),
         ],
         'words' => [
@@ -177,8 +185,10 @@ return [
         ],
         'do' => [
             __("Where a fee is named differently from your rule, choose under “Counts as” which line it is, then click Save matching. It stays matched. (If your role may set rules.)"),
+            __("If many fees are not covered by this rule, put all that are left in one class, or all that are left, outside the rule with one click. (If your role may set rules.)"),
             __("Record what you found for a rule confirmed by a person: followed or not, how you know, and until when. (If your role may record follow-ups.)"),
-            __("Open a follow-up: what needs doing, who has it, when it is due. Close it later by saying how it ended."),
+            __("Open a follow-up: what needs doing, who has it, when it is due. It then shows on that person's Overview. You can give it to somebody else or change its date later; each change is kept."),
+            __("Close a follow-up by saying how it ended. The person it was given to can always do this."),
             __("Grant a waiver with a reason and an end date, or end one early. (If your role may allow exceptions.)"),
         ],
         'words' => [
@@ -192,17 +202,18 @@ return [
     'body.compliance.regulations.index' => [
         'for' => __("Every rule your facilities or schools are expected to follow, in force or retired."),
         'read' => [
-            __("Each rule shows its area, how it is checked, which type it applies to, the date it took effect, and whether it is in force or retired."),
+            __("Each rule shows its area, how it is checked, which type it applies to, the dates it starts and ends, and whether it is checked today: “starts on” a date, in force, “ended on” a date, or retired."),
             __("“The system, N fees” is a fee schedule checked by itself. “A person” is a rule someone confirms."),
             __("Retired rules are greyed out. They are kept, because a follow-up or waiver may point at them."),
         ],
         'do' => [
             __("Click New fee schedule or “New rule, confirmed by a person” to write a rule, if your role may set rules."),
             __("Click Edit to change a rule. How it is checked cannot be changed afterwards."),
+            __("Click Copy for next year when a new year begins: the rule is copied with its lines and with each facility's or school's matching, and this one ends the day before the new one starts."),
             __("Click Retire to take a rule off the board for every facility or school, or Restore to bring it back."),
         ],
         'words' => [
-            __("In force, retired") => __("In force rules are checked on the Compliance board. Retired ones are not, but are never deleted."),
+            __("In force, retired") => __("In force rules are checked on the Compliance board. Rules that have not started, have ended or are retired are not checked, but are never deleted."),
         ],
         'ask' => __("Which of our rules have no facility or school breaking them?"),
     ],
@@ -213,10 +224,24 @@ return [
         'do' => [
             __("For a fee schedule, choose a facility or school under “Start from what … charges” to fill in its amounts, then change them to what you allow."),
             __("Add a line for each class and fee; remove the ones you do not need."),
-            __("Click “Put in force”. The rule appears on the Compliance board straight away."),
+            __("Click “Put in force”. The rule is checked from the date it takes effect: at once if that date has come, otherwise from that day. The message after saving says which."),
         ],
         'words' => $ruleForm['words'],
         'ask' => __("How should I set up a fee schedule, and what counts as a breach?"),
+    ],
+
+    'body.compliance.regulations.next' => [
+        'for' => __("Make next year's rule from this one, so that nobody has to type it or match the fees again."),
+        'read' => [
+            __("The new rule gets the same area, type, lines and amounts, and the same matching for each facility or school."),
+            __("This rule ends the day before the new one starts, so there is never a day with both. It is kept, with everything recorded on it."),
+            __("Waivers, follow-ups and confirmations stay with this rule. They are not copied."),
+        ],
+        'do' => [
+            __("Check the name and the date the new rule starts, then click the button to copy it."),
+            __("The new rule opens for editing: change the amounts that are different next year, and save."),
+        ],
+        'ask' => __("What should I change in a fee schedule when a new year begins?"),
     ],
 
     'body.compliance.regulations.edit' => [

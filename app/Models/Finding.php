@@ -99,14 +99,6 @@ class Finding extends Model
             ->count();
     }
 
-    /** The same for one month of one institution, for that month's own page. */
-    public static function hiddenInMonth(Institution $institution, string $period): int
-    {
-        return auth()->check() && ! auth()->user()->can('finance.view')
-            ? static::withoutBodyScope()->open()->whereIn('rule', self::MONEY_RULES)->where('institution_id', $institution->id)->where('period', $period)->count()
-            : 0;
-    }
-
     public const OPEN = 'open';
 
     public const EXPLAINED = 'explained';
@@ -157,6 +149,14 @@ class Finding extends Model
     public function wasClosedByTheConsole(): bool
     {
         return $this->status === self::EXPLAINED && $this->resolved_by === null;
+    }
+
+    /** How many questions about money stay hidden (see hiddenOpenCount) in one month of one institution, for that month's own page. */
+    public static function hiddenInMonth(Institution $institution, string $period): int
+    {
+        return auth()->check() && ! auth()->user()->can('finance.view')
+            ? static::withoutBodyScope()->open()->whereIn('rule', self::MONEY_RULES)->where('institution_id', $institution->id)->where('period', $period)->count()
+            : 0;
     }
 
     protected function casts(): array

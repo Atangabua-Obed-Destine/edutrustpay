@@ -105,6 +105,20 @@ class SchoolStatisticsTest extends TestCase
         return $over + ['code' => 'DESKS', 'name_en' => 'Desks', 'name_fr' => 'Tables-bancs', 'value_type' => 'integer', 'disaggregation' => 'none', 'is_active' => 1];
     }
 
+    /**
+     * The figure beside a line on Figures or on the report. Looked for in its
+     * cell: three digits can stand in any address or key on the page.
+     */
+    private function figureOf(\Illuminate\Testing\TestResponse $page, string $line): string
+    {
+        $dom = new \DOMDocument;
+        @$dom->loadHTML('<?xml encoding="utf-8"?>'.$page->getContent());
+        $cells = (new \DOMXPath($dom))->query('//tr[td[1][contains(., "'.$line.'")]]/td[@data-label="Total"] | //div[p[contains(., "'.$line.'")]]/p[contains(@class, "font-semibold")]');
+        $this->assertCount(1, $cells, 'One cell holds the figure of '.$line.'.');
+
+        return trim(preg_replace('/\s+/u', ' ', $cells->item(0)->textContent));
+    }
+
     // ── Whose form it is ────────────────────────────────────────────────
 
     public function test_each_panel_lists_only_its_own_forms_and_counts_only_its_own_institutions(): void
@@ -233,7 +247,8 @@ class SchoolStatisticsTest extends TestCase
         foreach (['show', 'results', 'report', 'analyse'] as $page) {
             $this->get(route('body.indicators.'.$page, ['dataset' => $form, 'period' => '2026-11']))->assertOk()->assertDontSee('St Agnes')->assertDontSee('+237600000002');
         }
-        $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2026-11', 'indicator' => $this->lineOf($form, 'ROLL')->id]))->assertSee('St Jerome')->assertDontSee('St Agnes')->assertDontSee('140');
+        $page = $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2026-11', 'indicator' => $this->lineOf($form, 'ROLL')->id]))->assertSee('St Jerome')->assertDontSee('St Agnes');
+        $this->assertSame('100', $this->figureOf($page, 'Pupils on roll'), 'Without the 40 of St Agnes.');
         $sheets = json_encode($this->workbook($this->get(route('body.indicators.export', ['dataset' => $form, 'period' => '2026-11']))->assertOk()->streamedContent()));
         $this->assertStringContainsString('St Jerome', $sheets);
         $this->assertStringNotContainsString('St Agnes', $sheets);
@@ -343,7 +358,8 @@ class SchoolStatisticsTest extends TestCase
 
         // St Agnes gave nothing at all: four reports of nine do not say that.
         $page = $this->get(route('body.indicators.report', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']))->assertOk()
-            ->assertSee('4 of the 9 monthly reports expected (44%).')->assertSee('They come from 2 of 3 schools.')->assertSee('350');
+            ->assertSee('4 of the 9 monthly reports expected (44%).')->assertSee('They come from 2 of 3 schools.');
+        $this->assertSame('350', $this->figureOf($page, 'Pupils on roll'));
         // A line fewer schools gave says so itself; one they all gave does not say it again.
         $this->assertSame(1, substr_count($page->getContent(), 'from 1 of 3 schools'));
         $this->assertSame(1, substr_count($page->getContent(), 'from 2 of 3 schools'), 'Said once, in the heading.');
@@ -432,9 +448,10 @@ class SchoolStatisticsTest extends TestCase
         $this->travelTo('2027-09-10 10:00:00');
         $this->sent($form, $this->jerome, '2027-03', ['ROLL' => 310]);
         $this->sent($form, $this->jerome, '2027-08', ['ROLL' => 305]);
-        $this->get(route('body.indicators.report', ['dataset' => $form, 'period' => 'last3']))->assertOk()
-            ->assertSee('3 of the 6')->assertSee('305')->assertDontSee('915');
-        $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2027-08']))->assertOk()->assertSee('April to August 2027')->assertSee('305');
+        $page = $this->get(route('body.indicators.report', ['dataset' => $form, 'period' => 'last3']))->assertOk()->assertSee('3 of the 6');
+        $this->assertSame('305', $this->figureOf($page, 'Pupils on roll'), 'The last one given, not the 915 of three terms added up.');
+        $page = $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2027-08']))->assertOk()->assertSee('April to August 2027');
+        $this->assertSame('305', $this->figureOf($page, 'Pupils on roll'));
         $this->get(route('body.indicators.analyse', ['dataset' => $form, 'item' => 'i'.$line->id, 'period' => 'last3']))->assertOk()->assertSee('305, from 1 of 2 schools');
         $rows = collect($this->workbook($this->get(route('body.indicators.export', ['dataset' => $form, 'period' => 'last3']))->assertOk()->streamedContent()))->flatten(1);
         $this->assertTrue($rows->contains(fn ($row) => in_array('Pupils on roll', $row, true) && in_array(305, $row)));

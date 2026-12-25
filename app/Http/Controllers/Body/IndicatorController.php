@@ -185,18 +185,17 @@ class IndicatorController extends Controller
     }
 
     /**
-     * How often a form is filled may change only while every figure already in
-     * still stands for a whole month, quarter, term or year of the new kind:
-     * October's pupils must not turn into a term's.
+     * How often a form is filled may change only while no figure is in. A
+     * figure is kept under the last month of what it stands for, so a term's
+     * absences would become August's, and August's a whole year's.
      */
     private function mayChangeHowOften(IndicatorDataset $dataset, string $to): void
     {
         $fail = fn (string $message) => throw \Illuminate\Validation\ValidationException::withMessages(['period_type' => $message]);
 
-        $misfit = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->distinct()->pluck('period')
-            ->first(fn ($period) => ! FormCalendar::isDue($to, (string) $period));
-        if ($misfit) {
-            $fail(__('Figures are already in for :when, so this cannot change any more. Make a new :form for the other calendar.', ['when' => $dataset->periodName((string) $misfit)] + statistics_words()));
+        $in = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->min('period');
+        if ($in) {
+            $fail(__('Figures are already in for :when, so this cannot change any more. Make a new :form for the other calendar.', ['when' => $dataset->periodName((string) $in)] + statistics_words()));
         }
 
         $line = $dataset->indicators()->get()->first(fn (Indicator $line) => ! array_key_exists($line->frequency ?? FormCalendar::MONTHLY, FormCalendar::lineOptions($to)));

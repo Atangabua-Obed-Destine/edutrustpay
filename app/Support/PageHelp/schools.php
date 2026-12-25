@@ -154,7 +154,7 @@ return [
         'for' => __('Change a form\'s names, how often it is filled, its due day, or stop using it.'),
         'read' => [
             __('The code is greyed out once figures are in, so that they still match.'),
-            __('How often cannot change once a figure is in for a month that is not the end of a term or year. Make a new form then.'),
+            __('How often cannot change once a figure is in, because the figure would then stand for another length of time. Make a new form then.'),
         ],
         'do' => [
             __('Change what you need and press Save; Cancel returns without changing anything.'),

@@ -464,7 +464,28 @@ class SchoolStatisticsTest extends TestCase
 
         $save('termly')->assertSessionHasErrors('period_type');
         $this->assertSame('monthly', $form->fresh()->period_type);
+        // December also ends a term and a quarter: the month alone must still not become the whole of either.
         IndicatorSubmission::withoutGlobalScopes()->update(['period' => '2026-12']);
+        foreach (['termly', 'quarterly', 'yearly', 'weekly'] as $often) {
+            $save($often)->assertSessionHasErrors('period_type');
+        }
+        $this->assertSame('monthly', $form->fresh()->period_type);
+        // Nor a term or a year become one month of it, on whatever day it is tried.
+        foreach (['termly' => 'April to August 2027', 'yearly' => 'September 2026 to August 2027'] as $was => $when) {
+            IndicatorSubmission::withoutGlobalScopes()->update(['period' => '2027-08']);
+            $form->update(['period_type' => $was]);
+            foreach (['2027-09-01', '2027-09-05', '2027-09-06', '2027-10-31'] as $day) {
+                $this->travelTo($day.' 10:00:00');
+                foreach (array_diff(['monthly', 'quarterly', 'termly', 'yearly'], [$was]) as $often) {
+                    $save($often)->assertSessionHasErrors(['period_type' => 'Figures are already in for '.$when.', so this cannot change any more. Make a new form for the other calendar.']);
+                }
+            }
+            $save($was)->assertSessionHasNoErrors();
+        }
+        // The rest of the form can still be put right, and a form with nothing in may still change.
+        $this->put(route('body.indicators.update', $form), ['code' => 'PUPILS', 'name_en' => 'Our pupils', 'name_fr' => 'Nos élèves', 'period_type' => 'yearly', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['Our pupils', 'yearly'], [$form->fresh()->name_en, $form->fresh()->period_type]);
+        IndicatorSubmission::withoutGlobalScopes()->delete();
         $save('termly')->assertSessionHasNoErrors();
         $this->assertSame('termly', $form->fresh()->period_type);
         $save('weekly')->assertSessionHasErrors('period_type');

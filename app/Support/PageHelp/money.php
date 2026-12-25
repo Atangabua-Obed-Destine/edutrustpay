@@ -29,6 +29,51 @@ return [
         'ask' => __("Which schools have the oldest debts, and which have taxes still to pay over?"),
     ],
 
+    'body.budgets.compare|schools' => [
+        'for' => __("Every school's budget for the year, side by side on its totals: what each planned and how far it has got. Shown only to people who may see the money."),
+        'read' => [
+            __("One card per school. Each bar is how much of a total is used; the upright mark on it is how much of its budget year has gone."),
+            __("“ahead of the year” in red: spending more than 10 points past the year gone. “behind the year”: income more than 10 points short of it."),
+            __("Planned for the year and So far give the surplus or deficit; a deficit is in red."),
+            __("The table sets the totals side by side. Budget years can differ, so their totals may cover different twelve months."),
+            __("“So far” counts the lines of each budget only. Where a school's daybook shows more or less for the same months, the page says so and by how much: most often it is money booked to no line."),
+            __("Those with no budget sheet for the month are counted at the top; click “Which ones” for the names. Either no budget covers the month in their system, or it has not arrived. They are left out of the total, which says so."),
+        ],
+        'do' => [
+            __("Change the month at the top right: “So far” runs from the start of each budget year to the end of that month."),
+            __("Where it is offered, choose one part of your body or one type; the totals then cover those alone."),
+            __("Click a name to open its budget sheet, line by line."),
+            __("Print the page with the print button, or click “Download for Excel” if your role may."),
+        ],
+        'words' => [
+            __("Year gone") => __("How much of that school's own budget year has passed by the end of the month."),
+            __("Capital") => __("Spending on things that last, such as buildings and equipment, budgeted apart from day-to-day spending."),
+        ],
+        'ask' => __("Which budgets are being spent faster than the year is passing?"),
+    ],
+
+    'body.institutions.budget|schools' => [
+        'for' => __("One school's own budget sheet for the year, line by line, against what has come in and gone out so far. Shown only to people who may see the money."),
+        'read' => [
+            __("Four figures: the budget year and its dates, how much of the year has gone, how much of the spending budget is used, and how much budgeted income has arrived."),
+            __("Spending used more than 10 points ahead of the year gone shows in red."),
+            __("Each line: budget, this month, so far, what is left (or still to come for income) and the share used. A heading includes the lines under it."),
+            __("A line shaded red is “over budget”, or “spent with no budget”."),
+            __("If nothing is budgeted yet, spending can be seen but not measured against a plan."),
+            __("The sheet is set against the school's daybook for the same months. If the daybook shows more or less than the lines add up to, a note says by how much: most often it is money booked to no line."),
+        ],
+        'do' => [
+            __("Change the month at the top right; only months with a budget sheet can be picked."),
+            __("Click “Download for Excel” for a workbook: the budget lines part by part with budget, this month, so far, left and the share used, over-budget lines marked in red."),
+            __("Print the sheet with the print button."),
+        ],
+        'words' => [
+            __("Year gone") => __("How much of this budget year has passed by the end of the month chosen."),
+            __("Capital") => __("Spending on things that last, such as buildings and equipment, budgeted apart from day-to-day spending."),
+        ],
+        'ask' => __("Which budget lines are over or spent with no budget?"),
+    ],
+
     'body.institutions.versions|schools' => [
         'for' => __("What changed in a month a school sent more than once: two of its versions, figure by figure. Shown only to people who may see the money."),
         'read' => [

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\BudgetSheet;
 use App\Models\Institution;
+use App\Services\BudgetDaybookCheck;
 use App\Support\Excel\Workbook;
 use App\Support\InstitutionFilter;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class BudgetCompareController extends Controller
 {
+    public function __construct(private BudgetDaybookCheck $check) {}
+
     public function index(Request $request)
     {
         return view('body.budgets.compare', $this->build($request));
@@ -35,7 +38,7 @@ class BudgetCompareController extends Controller
     /** The same table as a workbook, for the same month and the same schools. */
     public function export(Request $request): StreamedResponse
     {
-        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals] = $this->build($request);
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'daybooks' => $daybooks] = $this->build($request);
         $words = institution_words();
         $title = __('Budgets compared');
         $subtitle = __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : '').' · '.__('Amounts in :currency.', ['currency' => config('platform.currency')]);
@@ -52,7 +55,8 @@ class BudgetCompareController extends Controller
             __('Compare "used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),
             __('"So far" runs from the start of each :one\'s own budget year.', $words),
             __('The total covers only the :many that sent a budget sheet for the month.', $words),
-        ], [__('Budgets') => __('One row for each :one.', $words)]);
+            ...($daybooks->checked ? [__('"So far" adds up the lines of each budget. Money booked to none of them is not in it: the sheet "Against the daybook" gives what the daybook of the same months shows.')] : []),
+        ], [__('Budgets') => __('One row for each :one.', $words)] + ($daybooks->checked ? [__('Against the daybook') => __('Income and spending so far by the budget sheet and by the daybook of the same months.')] : []));
 
         $s = $book->sheet(__('Budgets'));
         $s->heading($title, $subtitle, 14);
@@ -85,6 +89,27 @@ class BudgetCompareController extends Controller
         $s->widths([38, 26, 9, 16, 16, 10, 16, 16, 10, 16, 16, 10, 16, 16]);
         $s->finish(1);
 
+        if ($daybooks->checked) {
+            $s = $book->sheet(__('Against the daybook'));
+            $s->heading(__('The budget sheet against the daybook of the same months'), $subtitle, 7);
+            $s->header([__(':One', $words), __('Income by the budget lines'), __('Received by the daybook'), __('Daybook less budget lines'), __('Spending and capital by the budget lines'), __('Spent by the daybook'), __('Daybook less budget lines')], 45);
+            foreach ($rows as $row) {
+                if (! ($row->daybook ?? null)) {
+                    continue;
+                }
+                if ($row->daybook->state === BudgetDaybookCheck::UNKNOWN) {
+                    $s->row([$row->institution->name, ['v' => __('the daybook of these months is not complete'), 'muted' => true]]);
+
+                    continue;
+                }
+                $s->row([$row->institution->name, ...collect([$row->daybook->income, $row->daybook->spending])->flatMap(fn ($side) => [
+                    Workbook::num($side->lines), Workbook::num($side->daybook), $side->differs ? Workbook::num($side->difference) : 0,
+                ])]);
+            }
+            $s->widths([38, 18, 18, 18, 18, 18, 18]);
+            $s->finish(1);
+        }
+
         return $book->download(Workbook::filename($title, (string) $filter->label(), $period));
     }
 
@@ -105,7 +130,8 @@ class BudgetCompareController extends Controller
             ->get()
             ->keyBy('institution_id');
 
-        $rows = $institutions->map(fn (Institution $institution) => $this->row($institution, $sheets->get($institution->id)));
+        $daybooks = $this->check->of($institutions, $sheets, $period);
+        $rows = $institutions->map(fn (Institution $institution) => $this->row($institution, $sheets->get($institution->id), $daybooks[$institution->id] ?? null));
         $sent = $rows->filter(fn ($row) => $row->sheet !== null);
 
         $sum = fn (string $part, string $column) => $sent->sum(fn ($row) => $row->{$part}[$column]);
@@ -127,13 +153,35 @@ class BudgetCompareController extends Controller
             'periodOptions' => collect(range(0, 17))->map(fn (int $i) => Carbon::now()->startOfMonth()->subMonths($i)->format('Y-m'))->all(),
             'rows' => $rows,
             'totals' => $totals,
+            'daybooks' => $this->againstDaybooks($sent),
         ];
     }
 
-    private function row(Institution $institution, ?BudgetSheet $sheet): object
+    /**
+     * The sheets against the daybooks of the same months, for all of them: how
+     * many could be checked, which differ, and what is on no line of a budget.
+     *
+     * @param  \Illuminate\Support\Collection<int, object>  $sent
+     * @return object{checked: int, unknown: list<string>, differ: \Illuminate\Support\Collection<int, object>, income: float, spending: float}
+     */
+    private function againstDaybooks($sent): object
+    {
+        $asked = $sent->filter(fn ($row) => $row->daybook !== null);
+        $differ = $asked->filter(fn ($row) => $row->daybook->state === BudgetDaybookCheck::DIFFER)->values();
+
+        return (object) [
+            'checked' => $asked->count(),
+            'unknown' => $asked->filter(fn ($row) => $row->daybook->state === BudgetDaybookCheck::UNKNOWN)->map(fn ($row) => $row->institution->name)->values()->all(),
+            'differ' => $differ,
+            'income' => $differ->sum(fn ($row) => $row->daybook->income->difference),
+            'spending' => $differ->sum(fn ($row) => $row->daybook->spending->difference),
+        ];
+    }
+
+    private function row(Institution $institution, ?BudgetSheet $sheet, ?object $daybook): object
     {
         if (! $sheet) {
-            return (object) ['institution' => $institution, 'sheet' => null];
+            return (object) ['institution' => $institution, 'sheet' => null, 'daybook' => null];
         }
 
         $capital = $sheet->document()['totals']['capital'] ?? ['budget' => 0, 'to_date' => 0];
@@ -152,6 +200,7 @@ class BudgetCompareController extends Controller
         return (object) [
             'institution' => $institution,
             'sheet' => $sheet,
+            'daybook' => $daybook,
             'year_gone' => $yearGone,
             'income' => $income,
             'spending' => $spending,

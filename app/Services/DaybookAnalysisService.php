@@ -126,6 +126,44 @@ class DaybookAnalysisService
         ];
     }
 
+    /**
+     * What came in and went out of each school from a month of its own to one
+     * month for all, read as Compare schools reads it: to set beside a budget,
+     * whose year opens in another month at another school.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @param  array<int, string>  $from  institution id => its first month
+     * @return array<int, object{in: Money, out: Money, months_sent: int, months_total: int}>  by institution id
+     */
+    public function since(Collection $institutions, array $from, string $to): array
+    {
+        if ($from === []) {
+            return [];
+        }
+
+        $filings = $this->filings($institutions, min($from), $to)->filter(fn (DaybookFiling $f) => $f->period >= $from[$f->institution_id]);
+        $sent = $filings->countBy('institution_id');
+
+        $amounts = DaybookLine::query()
+            ->whereIn('daybook_filing_id', $filings->pluck('id'))
+            ->selectRaw('institution_id, kind, direction, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->groupBy('institution_id', 'kind', 'direction', 'source')
+            ->toBase()
+            ->get()
+            ->groupBy('institution_id');
+
+        return $institutions->mapWithKeys(function (Institution $institution) use ($amounts, $sent, $from, $to) {
+            $lines = $this->read($amounts->get($institution->id, collect()), $institution);
+
+            return [$institution->id => (object) [
+                'in' => $this->sum($lines->where('side', DaybookReading::IN)),
+                'out' => $this->sum($lines->where('side', DaybookReading::OUT)),
+                'months_sent' => (int) $sent->get($institution->id, 0),
+                'months_total' => count($this->months($from[$institution->id], $to)),
+            ]];
+        })->all();
+    }
+
     private function filings(Collection $institutions, string $from, string $to): Collection
     {
         return DaybookFiling::query()

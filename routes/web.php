@@ -155,6 +155,11 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('institutions/{institution}/return/{period}', [InstitutionController::class, 'monthly'])
             ->where('period', '[0-9]{4}-[0-9]{2}')
             ->name('institutions.monthly');
+        // A month sent more than once: two of its versions, figure by figure.
+        Route::get('institutions/{institution}/return/{period}/versions', \App\Http\Controllers\Body\MonthVersionsController::class)
+            ->where('period', '[0-9]{4}-[0-9]{2}')
+            ->middleware('permission:finance.view')
+            ->name('institutions.versions');
         Route::get('institutions/{institution}/budget', [BodyBudgetSheetController::class, 'show'])
             ->middleware('permission:finance.view')
             ->name('institutions.budget');

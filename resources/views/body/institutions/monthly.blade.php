@@ -44,6 +44,19 @@
         </div>
     @else
 
+        @if ($inUse)
+            <div class="mb-6 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <p class="font-semibold">{{ __('This is version :n of :month, not the one in use.', ['n' => $report->sequence, 'month' => $month]) }}</p>
+                <p class="mt-0.5">{{ __('It came on :date and was replaced by version :current. No total in this console counts it.', ['date' => local_time($report->received_at), 'current' => $inUse->sequence]) }}</p>
+                <p class="no-print mt-1 flex flex-wrap gap-x-4">
+                    <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}" class="font-medium underline underline-offset-2">{{ __('Open the version in use') }}</a>
+                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                        <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $report->sequence, 'to' => $inUse->sequence]) }}" class="font-medium underline underline-offset-2">{{ __('See what changed since') }}</a>
+                    @endif
+                </p>
+            </div>
+        @endif
+
         {{-- ══════════════════════════════════════════════════════════
              What arrived, and whether it is still exactly what arrived.
 
@@ -53,13 +66,13 @@
              ══════════════════════════════════════════════════════════ --}}
         <section class="mb-6 rounded border border-rule bg-surface px-5 py-4 text-[15px] leading-snug text-ink">
             <p>
-                {{ __('Sent on :date.', ['date' => $report->generated_at->toDayDateTimeString()]) }}
+                {{ __('Sent on :date.', ['date' => local_time($report->generated_at)]) }}
                 @if ($report->isFinal())
                     {{ __('The month is closed, so these figures should not change.') }}
                 @else
                     {{ __('The month is still open, so these figures may still change.') }}
                 @endif
-                @if ($versions->count() > 1)
+                @if ($versions->count() > 1 && ! $inUse)
                     {{ __('This is version :n; the earlier ones are kept at the foot of the page.', ['n' => $report->sequence]) }}
                 @endif
             </p>
@@ -71,7 +84,7 @@
             <details class="mt-2 text-xs text-ink-muted">
                 <summary class="cursor-pointer select-none">{{ __('Technical details') }}</summary>
                 <dl class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                    <div><dt class="inline">{{ __('Received') }}:</dt> <dd class="inline">{{ $report->received_at?->toDayDateTimeString() }}</dd></div>
+                    <div><dt class="inline">{{ __('Received') }}:</dt> <dd class="inline">{{ local_time($report->received_at) }}</dd></div>
                     <div><dt class="inline">{{ __('Version') }}:</dt> <dd class="inline">{{ $report->sequence }}</dd></div>
                     <div><dt class="inline">{{ __('Report format') }}:</dt> <dd class="inline">{{ $report->contract_version }}</dd></div>
                     <div><dt class="inline">{{ __('Signing key') }}:</dt> <dd class="inline font-mono">{{ $report->key_id }}</dd></div>
@@ -641,9 +654,13 @@
         @if ($versions->count() > 1)
             <section>
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => $month, 'count' => $versions->count()]) }}</h2>
-                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}
+                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                        <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period]) }}" class="no-print font-medium text-accent underline-offset-2 hover:underline">{{ __('See what changed') }}</a>
+                    @endif
+                </p>
                 <div class="overflow-x-auto rounded border border-rule">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Version') }}</th>
@@ -656,15 +673,23 @@
                         <tbody class="divide-y divide-rule bg-surface">
                             @foreach ($versions as $version)
                                 <tr>
-                                    <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2 text-ink-muted">{{ $version->generated_at->toDayDateTimeString() }}</td>
-                                    <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
-                                    @can('finance.view')<td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
+                                    <td class="px-4 py-2 tabular-nums"><span class="sm:hidden">{{ __('Version') }}</span> {{ $version->sequence }}</td>
+                                    <td data-label="{{ __('Sent') }}" class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
+                                    <td data-label="{{ __('The month was') }}" class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
+                                    @can('finance.view')<td data-label="{{ __('Income less spending') }}" class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
                                     <td class="px-4 py-2 text-xs">
                                         @if ($version->is_current)
                                             <span class="font-medium text-emerald-700">{{ __('in use') }}</span>
                                         @else
                                             <span class="text-ink-muted">{{ __('replaced, kept') }}</span>
+                                        @endif
+                                        @if ($version->is($report))
+                                            <span class="ml-2 text-ink-muted">{{ __('on this page') }}</span>
+                                        @else
+                                            <a href="{{ route('body.institutions.monthly', array_filter(['institution' => $institution, 'period' => $period, 'version' => $version->is_current ? null : $version->sequence])) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('Open') }}</a>
+                                        @endif
+                                        @if (! $isHealth && ! $loop->last && auth()->user()->can('finance.view'))
+                                            <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $versions[$loop->index + 1]->sequence, 'to' => $version->sequence]) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('What changed') }}</a>
                                         @endif
                                     </td>
                                 </tr>

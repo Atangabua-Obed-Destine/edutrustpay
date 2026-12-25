@@ -92,6 +92,7 @@ class DashboardController extends Controller
             // For the menu, so of the whole body, as on every other page.
             'openFindingCount' => $allFindings->count(),
             'position' => $position,
+            'parts' => \App\Support\PartMonths::among($institutions, $position['reports']),
             'collections' => $collections,
             'budgetSheets' => BudgetSheet::query()->where('period', $period)->where('is_current', true)
                 ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id'),

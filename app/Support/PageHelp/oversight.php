@@ -82,7 +82,7 @@ return [
             __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, a late one given to nobody, or a school whose reply is overdue. Red is past its date."),
             __("Your schools: those that need attention come first, because a report is late, a rule is broken or a question needs action. The others are folded in one line under them. Beside a school that has not sent is the person to call."),
             __("To look into gives one line for each kind of question, with how many schools it is open at. Each is a question to ask, not proof of anything."),
-            __("If you may see the money: the totals of income, spending, cash and fees, then each school. A total that is short of a school says so under it, such as “for 33 of 40 schools”."),
+            __("If you may see the money: the totals of income, spending, cash and fees, then each school. A total that is short of a school says so under it, such as “for 33 of 40 schools”. A month sent only in part is counted as it came, and a line in amber under the key figures names it."),
             __("Rules and things to look into are as they stand today. Reports, money and fees are for the month chosen."),
         ],
         'do' => [
@@ -271,6 +271,7 @@ return [
         'read' => [
             __("Which facilities or schools are in the totals comes first. One whose figure is missing is left out, never counted as zero. Click “Which ones” for the names, by reason, with how long each has been silent."),
             __("Over several months, “Months counted” is in amber where one or more did not come, or came without income and spending. Those months are not in the totals, and “Which months are missing” names them."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
             __("Income and Spending are by account class, with how many facilities or schools each amount comes from. “Total for 3 of 4” means one is left out."),
             __("Income less spending and Cash at the end of the month follow, saying “From N of M only” when someone is missing. Cash is as it stood at the end of the last month, never a sum."),
             __("By facility or school shows each one's share, so a total can be traced back."),
@@ -297,6 +298,7 @@ return [
             __("Planned for the year and So far give the surplus or deficit; a deficit is in red."),
             __("The table sets the totals side by side. Budget years can differ, so their totals may cover different twelve months."),
             __("Those with no budget sheet for the month are counted at the top; click “Which ones” for the names. Either no budget covers the month in their system, or it has not arrived. They are left out of the total, which says so."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
         ],
         'do' => [
             __("Change the month at the top right: “So far” runs from the start of each budget year to the end of that month."),
@@ -316,6 +318,7 @@ return [
         'read' => [
             __("Built from every line in each daybook, but no person is named. They differ in size, so the percentages compare better than the totals."),
             __("Check “Months sent” first: in amber when a facility or school has not sent every month, so its totals cover less time."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
             __("Side by side gives money in and out, fees, staff pay and other spending. Where salaries are not paid through payroll, they are counted in other spending."),
             __("How each compares: the share of income from fees, of spending on staff pay, and of money in taken as cash. A dash means it cannot be worked out."),
             __("What each spends most on uses its own headings, so names can differ. Month by month shows money in on top and money out under it, or “not sent”."),
@@ -415,7 +418,7 @@ return [
     'body.institutions.annual|schools' => [
         'for' => __("One school's year so far: its monthly income and spending added up by account class. Shown only to people who may see the money."),
         'read' => [
-            __("First, which months arrived. Green means arrived with income and spending (click to open it). Amber is missing, or came without income and spending. Dashed is still to come."),
+            __("First, which months arrived. Green means arrived with income and spending (click to open it). Amber is missing, or came without income and spending. Amber with ½ is in the totals but is not the whole month. Dashed is still to come."),
             __("If a month is missing, the totals leave it out. The real income and spending are then likely to be higher than shown. If none of the earlier months came, their column says “not sent”."),
             __("Three figures: income so far, spending so far, and income less spending so far."),
             __("Each table shows, per account class, the chosen month, the earlier months and the year so far."),

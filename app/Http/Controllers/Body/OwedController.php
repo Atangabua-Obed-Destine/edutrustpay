@@ -10,6 +10,7 @@ use App\Support\Excel\Workbook;
 use App\Support\Figure;
 use App\Support\FigureAggregate;
 use App\Support\InstitutionFilter;
+use App\Support\PartMonths;
 use App\Support\Sector;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -30,7 +31,7 @@ class OwedController extends Controller
     /** The same table as a workbook, for the same month and the same schools. */
     public function export(Request $request, ConsolidationService $consolidation): StreamedResponse
     {
-        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted] = $this->build($request, $consolidation);
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted, 'parts' => $parts] = $this->build($request, $consolidation);
         $words = institution_words();
         $title = __('What is owed');
         $columns = [
@@ -50,6 +51,7 @@ class OwedController extends Controller
             __('At the end of') => period_text($period),
             __('Only') => $filter->label(),
             __('Sent at least one of these') => __(':count of :total :many', $words + ['count' => $rows->where('sends', true)->count(), 'total' => $counted]),
+            __('Only in part') => $parts->text(),
         ], [
             __('A figure that did not arrive says so. It is not nought, and it is in no total.'),
             __('"How many it covers", at the foot, says how many :many each total adds up.', $words),
@@ -71,7 +73,7 @@ class OwedController extends Controller
         return $book->download(Workbook::filename($title, (string) $filter->label(), $period));
     }
 
-    /** @return array{period: string, filter: InstitutionFilter, rows: \Illuminate\Support\Collection<int, object>, totals: array<string, FigureAggregate>, counted: int} */
+    /** @return array{period: string, filter: InstitutionFilter, rows: \Illuminate\Support\Collection<int, object>, totals: array<string, FigureAggregate>, counted: int, parts: PartMonths} */
     private function build(Request $request, ConsolidationService $consolidation): array
     {
         abort_if(Sector::isHealth() || Sector::isBusiness(), 404);
@@ -81,11 +83,14 @@ class OwedController extends Controller
 
         $everyone = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
-        $owed = $consolidation->owed($filter->apply($everyone), $period);
+        $institutions = $filter->apply($everyone);
+        $owed = $consolidation->owed($institutions, $period);
 
         $rows = collect($owed['rows']);
 
         return ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $owed['totals'],
+            // Of those with a figure here.
+            'parts' => PartMonths::among($institutions, $owed['reports']->whereIn('institution_id', $rows->where('sends', true)->pluck('institution.id'))),
             // One still being set up, with nothing sent, is not waited for.
             'counted' => $rows->reject(fn ($row) => $row->receivables_total->state() === Figure::SETTING_UP)->count()];
     }

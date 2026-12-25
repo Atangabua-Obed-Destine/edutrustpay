@@ -183,6 +183,7 @@ class DaybookController extends Controller
             __('Months') => $range->span(),
             __('Only') => $filter->label(),
             __('Daybooks') => __(':count of :total :many sent at least one of these months.', $words + ['count' => $sent->count(), 'total' => $rows->filter(fn ($row) => $row->institution->counts($row->has_data))->count()]),
+            __('Only in part') => $data['parts']->text(),
         ], array_values(array_filter([
             __('Look at "Months sent" first: :many that sent fewer months have smaller totals for that reason alone.', $words),
             __('A payment that was reversed, or a receipt that was cancelled, is taken off what it corrected.'),
@@ -293,6 +294,7 @@ class DaybookController extends Controller
             'yearStart' => $yearStart,
             'filter' => $filter,
             'comparison' => $comparison,
+            'parts' => \App\Support\PartMonths::among($institutions, $comparison['filings']),
             'heading' => $heading,
             'budgetSheets' => \App\Models\BudgetSheet::query()->where('period', $to)->where('is_current', true)
                 ->whereIn('institution_id', $institutions->pluck('id'))->get()->keyBy('institution_id'),

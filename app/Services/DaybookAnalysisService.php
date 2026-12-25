@@ -28,7 +28,7 @@ class DaybookAnalysisService
 {
     /**
      * @param  Collection<int, Institution>  $institutions
-     * @return array{months: array<int, string>, rows: array<int, object>, totals: ?object, monthly: array<int, object>, headings: Collection<string, int>}
+     * @return array{months: array<int, string>, rows: array<int, object>, totals: ?object, monthly: array<int, object>, headings: Collection<string, int>, filings: Collection<int, DaybookFiling>}
      */
     public function compare(Collection $institutions, string $from, string $to): array
     {
@@ -59,6 +59,7 @@ class DaybookAnalysisService
             'rows' => $rows,
             'totals' => $this->totals($rows, count($months)),
             'monthly' => $this->monthly($months, $institutions, $filings),
+            'filings' => $filings,
             // The schools' own headings, and how many schools use each.
             'headings' => $amounts
                 ->flatMap(fn (Collection $set) => $set->pluck('heading')->filter(fn ($h) => trim((string) $h) !== '')->unique()->values())

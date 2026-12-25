@@ -61,6 +61,7 @@
     @if ($rows->isEmpty())
         <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">{{ __('No :many are connected yet.', institution_words()) }}</div>
     @elseif ($withSheet->isNotEmpty())
+        <x-part-months :parts="$parts" class="mb-6" />
         {{-- 1. AT A GLANCE: one card per school. Many of them fill ten sheets of
              paper with what the table says on two, so only the table prints. --}}
         @php $cardsOff = $withSheet->count() > 6 ? 'print:hidden' : ''; @endphp

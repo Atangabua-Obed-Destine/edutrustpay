@@ -178,6 +178,7 @@ class ConsolidationService
      *     income: FigureAggregate, expenditure: FigureAggregate,
      *     surplus: FigureAggregate, cash_closing: FigureAggregate,
      *     groups: array{income: array<string, FigureAggregate>, expenditure: array<string, FigureAggregate>},
+     *     reports: Collection<int, PeriodReport>,
      *     rows: array<int, object>
      * }
      */
@@ -257,6 +258,7 @@ class ConsolidationService
             'months' => $months,
             ...array_map($sum, $figures),
             'groups' => array_map(fn (array $set) => array_map($sum, $set), $groups),
+            'reports' => $reports->flatten(1),
             'rows' => $rows,
         ];
     }
@@ -273,7 +275,7 @@ class ConsolidationService
      * by side so that neither is quoted for the other.
      *
      * @param  Collection<int, Institution>  $institutions
-     * @return array{rows: array<int, object>, totals: array<string, FigureAggregate>}
+     * @return array{rows: array<int, object>, totals: array<string, FigureAggregate>, reports: Collection<int, PeriodReport>}
      */
     public function owed(Collection $institutions, string $period): array
     {
@@ -286,7 +288,7 @@ class ConsolidationService
         $columns += ['fees_owed' => Capability::FEES, 'staff_cost' => Capability::PAYROLL, 'statutory_liabilities' => Capability::PAYROLL];
 
         $reports = PeriodReport::query()
-            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'capabilities', 'generated_at', ...array_keys($columns)])
+            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'capabilities', 'generated_at', 'received_at', ...array_keys($columns)])
             ->whereIn('institution_id', $institutions->pluck('id'))
             ->where('period', $period)
             ->where('is_current', true)
@@ -311,7 +313,7 @@ class ConsolidationService
 
         $names = $this->names($institutions);
 
-        return ['rows' => $rows, 'totals' => array_map(fn (array $set) => Figure::sum($set, $names), $figures)];
+        return ['rows' => $rows, 'totals' => array_map(fn (array $set) => Figure::sum($set, $names), $figures), 'reports' => $reports];
     }
 
     /**

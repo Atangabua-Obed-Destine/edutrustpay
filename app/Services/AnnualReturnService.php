@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Support\Figure;
+use App\Support\PartMonths;
+use App\Support\ReportingState;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
@@ -91,6 +93,8 @@ class AnnualReturnService
      *     reported: list<string>,
      *     missing: list<string>,
      *     without_ledger: list<string>,
+     *     parts: PartMonths,
+     *     running: ?string,
      *     sections: array<string, array{rows: list<object>, totals: object}>,
      *     complete: bool
      * }
@@ -120,6 +124,13 @@ class AnnualReturnService
         $withoutLedger = array_values(array_filter($arrived, fn (string $m) => ! $reports->get($m)->declares(Capability::LEDGER)));
         $missing = array_values(array_filter($elapsed, fn (string $m) => ! $reports->has($m) || in_array($m, $withoutLedger, true)));
 
+        // Counted as they came, and not the whole of their month: one sent before
+        // the month was over with nothing heard since, and one still running.
+        $counted = $reports->toBase()->only(array_diff($elapsed, $missing))->values();
+        $parts = PartMonths::among(collect([$institution]), $counted);
+        $state = ReportingState::of($institution);
+        $running = $counted->pluck('period')->first(fn (string $m) => $m > ReportingState::lastFinishedMonth() && ! $state->isWhole($m));
+
         $sections = [];
 
         foreach (['income', 'expenditure'] as $section) {
@@ -139,7 +150,9 @@ class AnnualReturnService
             'missing' => $missing,
             'without_ledger' => $withoutLedger,
             'sections' => $sections,
-            'complete' => $missing === [],
+            'parts' => $parts,
+            'running' => $running,
+            'complete' => $missing === [] && $parts->isEmpty() && $running === null,
             // A school that does not send income and spending has nothing to add
             // up, and its statement must say so rather than look like an empty year.
             'sends_ledger' => $reports->contains(fn (PeriodReport $r) => $r->declares(Capability::LEDGER)),
@@ -242,9 +255,18 @@ class AnnualReturnService
      *
      * @param  list<string>  $missing  every month that is not in the totals
      * @param  list<string>  $withoutLedger  those of them whose report came without income and spending
+     * @param  int  $notWhole  how many of those in the totals are not the whole of their month
      */
-    public function coverageStatement(int $elapsed, array $missing, array $withoutLedger = []): string
+    public function coverageStatement(int $elapsed, array $missing, array $withoutLedger = [], int $notWhole = 0): string
     {
+        if ($missing === [] && $notWhole > 0) {
+            return trans_choice(
+                '{0}No month of the year so far has arrived whole.|{1}1 of the :total months of the year so far has arrived whole.|[2,*]:count of the :total months of the year so far have arrived whole.',
+                $elapsed - $notWhole,
+                ['total' => $elapsed]
+            );
+        }
+
         if ($missing === []) {
             return trans_choice(
                 '{1}The year so far is one month, and it has arrived.|[2,*]All :count months of the year so far have arrived.',

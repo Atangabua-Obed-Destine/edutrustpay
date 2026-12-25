@@ -197,7 +197,7 @@ return [
         'for' => __('Only if you may see the money: one facility\'s income and spending added up from the start of its financial year to the month picked, as its accountant reads them.'),
         'read' => [
             __('First, which months arrived. If any are missing, an amber box says so: the totals leave them out, so the real income and spending are likely to be higher than shown.'),
-            __('The row of months: green arrived, amber missing, dashed still to come. The month picked is ringed.'),
+            __('The row of months: green arrived, amber missing, amber with ½ in the totals but not the whole month, dashed still to come. The month picked is ringed.'),
             __('Three figures: income so far, spending so far, and income less spending so far, in red when spending is higher.'),
             __('Income and Spending by account class: this month, earlier months, and the year so far. The class names are the facility\'s own.'),
             __('If the facility sends its report but not its income and spending, the page says so: missing information, not a year of zeroes.'),

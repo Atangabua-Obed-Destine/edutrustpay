@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Services\BudgetDaybookCheck;
 use App\Support\Excel\Workbook;
 use App\Support\InstitutionFilter;
+use App\Support\PartMonths;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -37,7 +38,7 @@ class BudgetCompareController extends Controller
     /** The same table as a workbook, for the same month and the same schools. */
     public function export(Request $request): StreamedResponse
     {
-        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted, 'daybooks' => $daybooks] = $this->build($request);
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted, 'daybooks' => $daybooks, 'parts' => $parts] = $this->build($request);
         $words = institution_words();
         $title = __('Budgets compared');
         $subtitle = __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : '').' · '.__('Amounts in :currency.', ['currency' => config('platform.currency')]);
@@ -50,6 +51,7 @@ class BudgetCompareController extends Controller
             __('Up to') => __('the end of :month', ['month' => period_text($period)]),
             __('Only') => $filter->label(),
             __('Budget sheets') => __(':count of :total :many sent one for this month.', $words + ['count' => $totals?->covered ?? 0, 'total' => $counted]),
+            __('Only in part') => $parts->text(),
         ], [
             __('Compare "used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),
             __('"So far" runs from the start of each :one\'s own budget year.', $words),
@@ -160,6 +162,7 @@ class BudgetCompareController extends Controller
             'totals' => $totals,
             'counted' => $counted,
             'daybooks' => $this->againstDaybooks($sent),
+            'parts' => PartMonths::among($institutions, $sheets),
         ];
     }
 

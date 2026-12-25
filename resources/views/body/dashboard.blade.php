@@ -135,6 +135,9 @@
                 </a>
             @endforeach
         </section>
+        @can('finance.view')
+            <x-part-months :parts="$parts" class="-mt-3 mb-6" />
+        @endcan
 
         {{-- 2. WHERE TO START, until the person hides it. --}}
         @if ($showGuide)

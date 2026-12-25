@@ -256,6 +256,16 @@ final class ReportingState
         return self::whole($period, $this->received, $this->inTouchAt, $this->closed);
     }
 
+    /**
+     * Was something sent before its month was over, and nothing heard since?
+     * For a daybook or a budget sheet, which arrive beside the monthly report.
+     * What a school sent of a month that it then closed is whole.
+     */
+    public function isCutShort(string $period, Carbon $arrived): bool
+    {
+        return $period <= self::lastFinishedMonth() && ! self::whole($period, collect([$period => $arrived->toDateTimeString()]), $this->inTouchAt, $this->closed);
+    }
+
     /** Is its computer on and connected, as far as the console can tell? */
     public function inTouch(): bool
     {

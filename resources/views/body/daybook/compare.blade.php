@@ -35,6 +35,8 @@
         </p>
     @endif
 
+    <x-part-months :parts="$parts" class="mb-4" />
+
     <section class="mb-8">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Side by side') }}</h2>
         <div class="print-wide overflow-x-auto rounded border border-rule">

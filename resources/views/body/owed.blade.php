@@ -43,6 +43,7 @@
             <p class="mt-1 text-sm text-ink-muted">{{ __('That does not mean nothing is owed. Nothing has arrived here yet.') }}</p>
         </div>
     @else
+        <x-part-months :parts="$parts" class="mb-4" />
         <div class="print-wide overflow-x-auto rounded border border-rule">
             <table class="stack min-w-full divide-y divide-rule text-sm">
                 <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">

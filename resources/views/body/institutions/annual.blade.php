@@ -43,6 +43,8 @@
     --}}
     @php
         $elapsed = count($statement['elapsed']);
+        // In the totals, and not the whole of their month.
+        $inPart = array_filter([...array_column($statement['parts']->all(), 'period'), $statement['running']]);
         $ownStart = $institution->fiscal_year_start_month;
         $budgetStart = $ownStart ? $institution->budgetYearStartMonth() : null;
     @endphp
@@ -63,13 +65,17 @@
     @if ($statement['sends_ledger'] || $statement['arrived'] === [])
     <div class="mb-4 rounded border-l-4 px-4 py-3 text-sm
                 {{ $statement['complete'] ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : 'border-amber-400 bg-amber-50 text-amber-900' }}">
-        <p class="font-medium">{{ $annual->coverageStatement($elapsed, $statement['missing'], $statement['without_ledger']) }}</p>
+        <p class="font-medium">{{ $annual->coverageStatement($elapsed, $statement['missing'], $statement['without_ledger'], count($inPart)) }}</p>
+        <x-part-months :parts="$statement['parts']" class="mt-1" />
+        @if ($statement['running'])
+            <p class="mt-1">{{ __(':month is still running, so its amounts are not final.', ['month' => period_text($statement['running'])]) }}</p>
+        @endif
 
-        @unless ($statement['complete'])
+        @if ($statement['missing'] !== [])
             <p class="mt-1 text-xs">
                 {{ __('The totals below leave those months out. They are missing, not zero: the real income and spending are likely to be higher than shown, and the result can be higher or lower.') }}
             </p>
-        @endunless
+        @endif
     </div>
     @endif
 
@@ -92,6 +98,10 @@
             @elseif ($isMissing)
                 <span class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"
                       title="{{ __('Nothing arrived for this month') }}">{{ $label }}</span>
+            @elseif (in_array($m, $inPart, true))
+                <a href="{{ route('body.institutions.monthly', [$institution, $m]) }}"
+                   @class(['rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100', 'ring-2 ring-amber-500' => $m === $period])
+                   title="{{ $m === $statement['running'] ? __('Still running: open what was sent so far') : __('Only part of this month arrived: open what was sent') }}">{{ $label }} ½</a>
             @else
                 <a href="{{ route('body.institutions.monthly', [$institution, $m]) }}"
                    @class([
@@ -105,7 +115,7 @@
     </div>
     <p class="mb-8 text-xs text-ink-muted">{{ $statement['without_ledger'] !== []
         ? __('Green arrived (click to open it). Amber is not in the totals: no report came, or, where it is underlined, one came without income and spending. Dashed is still to come.')
-        : __('Green arrived (click to open it), amber is missing, dashed is still to come.') }}</p>
+        : __('Green arrived (click to open it), amber is missing, dashed is still to come.') }}@if ($inPart) {{ __('½ is in the totals, but is not the whole month.') }}@endif</p>
 
     @if (! $statement['sends_ledger'] && $statement['arrived'] !== [])
         <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">

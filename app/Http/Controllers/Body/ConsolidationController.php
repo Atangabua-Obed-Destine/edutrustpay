@@ -11,6 +11,7 @@ use App\Support\Excel\Workbook;
 use App\Support\Figure;
 use App\Support\InstitutionFilter;
 use App\Support\MonthRange;
+use App\Support\PartMonths;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -68,6 +69,7 @@ class ConsolidationController extends Controller
             __('Months') => $span,
             __('Only') => $filter->label(),
             __('Covers') => $position['income']->coverageStatement(),
+            __('Only in part') => $data['parts']->text(),
             __('Months missing') => $data['gaps']->isEmpty() ? null : trans_choice('{1}One :one in the totals did not send every month.|[2,*]:count :many in the totals did not send every month.', $data['gaps']->count(), $words + ['count' => $data['gaps']->count()]),
         ], [
             __('A :one whose figure is missing is left out of the total and named on the last sheet, never counted as nought.', $words),
@@ -123,6 +125,9 @@ class ConsolidationController extends Controller
         }
         foreach ($data['gaps'] as $row) {
             $s->row([$row->institution->name, __('In the totals, without :months', ['months' => implode(', ', array_map('period_text', $row->missing_months))])]);
+        }
+        foreach ($data['parts']->all() as $part) {
+            $s->row([$part->institution->name, __('In the totals, with :month only in part, sent on :date', ['month' => period_text($part->period), 'date' => $part->date])]);
         }
         $s->widths([44, 60]);
         $s->finish(1);
@@ -184,6 +189,8 @@ class ConsolidationController extends Controller
             'income' => $ranged ? $position['groups']['income'] : $consolidation->byOhadaGroup($institutions, $period, 'income'),
             'expenditure' => $ranged ? $position['groups']['expenditure'] : $consolidation->byOhadaGroup($institutions, $period, 'expenditure'),
             'leftOut' => $this->leftOut($position['income'], $quiet),
+            // Of those in the totals: a report without income and spending adds nothing here.
+            'parts' => PartMonths::among($institutions, $position['reports']->filter(fn ($report) => $report->declares(\EdutrustPay\Contract\Capability::LEDGER))),
             'gaps' => $ranged ? collect($position['rows'])->filter(fn ($row) => $row->missing_months !== [])->values() : collect(),
             'classNames' => $this->classNames($institutions),
         ];

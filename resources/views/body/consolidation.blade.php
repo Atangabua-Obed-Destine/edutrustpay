@@ -50,6 +50,7 @@
     {{-- Which schools are in the totals comes first, before any total. --}}
     <div class="mb-6 rounded border border-rule bg-surface px-4 py-3">
         <x-coverage :aggregate="$position['income']" :names="$leftOut" />
+        <x-part-months :parts="$parts" class="mt-2" />
         @if ($gaps->isNotEmpty())
             <p class="mt-2 text-sm font-medium text-amber-700">{{ trans_choice('{1}One :one in the totals did not send every month. The months it did not send are not counted.|[2,*]:count :many in the totals did not send every month. The months they did not send are not counted.', $gaps->count(), institution_words() + ['count' => $gaps->count()]) }}</p>
             <x-print-open />

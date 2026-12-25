@@ -43,7 +43,7 @@
     export would be the most authoritative-looking and least honest thing the
     platform produces.
 --}}
-<div class="coverage {{ $position['income']->isUnqualified() ? 'complete' : '' }}">
+<div class="coverage {{ $position['income']->isUnqualified() && $parts->isEmpty() ? 'complete' : '' }}">
     <strong>{{ $position['income']->coverageStatement() }}</strong>
     @if ($position['income']->hasStale())
         {{ __('Some of these figures were sent more than :count days ago.', ['count' => (int) config('findings.stale_after_days', 45)]) }}
@@ -53,6 +53,9 @@
     @endif
     @if ($leftOut || $gaps->isNotEmpty())
         {{ __('Their names are at the end.') }}
+    @endif
+    @if ($parts->text() !== null)
+        <br>{{ $parts->text() }}
     @endif
 </div>
 

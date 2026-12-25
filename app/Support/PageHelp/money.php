@@ -13,6 +13,7 @@ return [
             __("A school that does not send one of these figures says so in that column. It is not nought, and it is in no total."),
             __("“Of which fees for this school year” is the part still unpaid of the fees charged for the year, from the school's fee records. It is the figure the Overview adds up. “In all” comes from the school's books and can hold older fees and other debts."),
             __("Under each total is how many schools it adds up. A total from 6 of 40 is not the total of your schools."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
             __("Schools that sent none of these figures are counted under the table; click “Which ones” for their names."),
         ],
         'do' => [
@@ -38,6 +39,7 @@ return [
             __("The table sets the totals side by side. Budget years can differ, so their totals may cover different twelve months."),
             __("“So far” counts the lines of each budget only. Where a school's daybook shows more or less for the same months, the page says so and by how much: most often it is money booked to no line. A budget sheet that explains the difference itself, with its loans and its bills paid later, is not named."),
             __("Those with no budget sheet for the month are counted at the top; click “Which ones” for the names. Either no budget covers the month in their system, or it has not arrived. They are left out of the total, which says so."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
         ],
         'do' => [
             __("Change the month at the top right: “So far” runs from the start of each budget year to the end of that month."),
@@ -123,6 +125,7 @@ return [
         'read' => [
             __("Built from every line in each daybook, but no person is named. Schools differ in size, so the percentages compare better than the totals."),
             __("Check “Months sent” first: in amber when a school has not sent every month, so its totals cover less time."),
+            __("A month sent before it ended, with nothing after it, is only part of that month. Its amounts are counted as they came, and a line in amber names it."),
             __("The last row adds the schools up and says how many of them it covers. One that sent no daybook is not in it."),
             __("Side by side gives money in and out, fees, staff pay and other spending. A reversed payment or cancelled receipt is taken off what it corrected."),
             __("Staff pay adds what went through payroll and what was recorded under a heading that names salaries, and gives both parts when there are two."),

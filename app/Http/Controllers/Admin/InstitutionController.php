@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\InstitutionRequest;
+use App\Models\AuditLog;
 use App\Models\Body;
 use App\Models\Institution;
 use App\Models\InstitutionCapability;
@@ -12,6 +13,7 @@ use App\Support\BodyContext;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Enrolling and configuring institutions.
@@ -33,7 +35,7 @@ class InstitutionController extends Controller
      */
     private function availableBodies()
     {
-        return Body::whereIn('id', BodyContext::accessibleIds())->orderBy('path')->get();
+        return Body::whereIn('id', InstitutionRequest::bodyIds(request()))->orderBy('path')->get();
     }
 
     public function index(Request $request)
@@ -107,11 +109,24 @@ class InstitutionController extends Controller
 
     public function update(InstitutionRequest $request, Institution $institution)
     {
-        $institution->update($request->validated() + ['is_active' => $request->boolean('is_active')]);
+        $before = $institution->body_id;
+
+        // Together or not at all: a move takes everything it ever sent along
+        // (InstitutionMoveService, from the model), and half a move is worse than none.
+        DB::transaction(function () use ($request, $institution, $before) {
+            $institution->update($request->validated() + ['is_active' => $request->boolean('is_active')]);
+
+            // For the part it left, whose people can no longer open it.
+            if ($institution->wasChanged('body_id')) {
+                AuditLog::log('institution.moved', Institution::class, $institution->id, ['body_id' => $before], ['body_id' => $institution->body_id, 'institution_id' => $institution->id], $before);
+            }
+        });
 
         return redirect()
             ->to(manage_route('institutions.show', $institution))
-            ->with('success', __('Saved.'));
+            ->with('success', ! $institution->wasChanged('body_id')
+                ? __('Saved.')
+                : __('Saved. :name is now part of :body, and everything it has sent went with it: reports, daybooks, budget sheets, questions and notes.', ['name' => $institution->name, 'body' => $institution->load('body')->body?->name]));
     }
 
     /**

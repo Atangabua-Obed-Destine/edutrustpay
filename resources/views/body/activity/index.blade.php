@@ -40,6 +40,8 @@
             'user.invite_accepted' => __('accepted their invitation'),
             'role.permissions_changed' => __('changed what a role may do'),
             'platform.installed' => __('installed the console'),
+            'institution.moved' => __('moved :school to another part', ['school' => $school ?? institution_words()['a_one']]),
+            'finding.asked_again' => __('asked again about figures that changed after the answer').$of.$for,
             'created' => __('added :thing', ['thing' => $things[$type] ?? __('a record')]).$of,
             'updated' => ($type === 'Finding' ? __('answered an item to look into') : __('changed :thing', ['thing' => $things[$type] ?? __('a record')])).$of,
             'deleted' => __('removed :thing', ['thing' => $things[$type] ?? __('a record')]).$of,

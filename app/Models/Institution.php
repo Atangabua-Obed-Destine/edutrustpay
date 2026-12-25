@@ -50,6 +50,13 @@ class Institution extends Model
             $institution->uuid ??= (string) Str::uuid();
             $institution->slug = $institution->slug ?: Str::slug($institution->name);
         });
+
+        // Moved to another part of the body: everything it ever sent goes with it.
+        static::updated(function (Institution $institution) {
+            if ($institution->wasChanged('body_id')) {
+                app(\App\Services\InstitutionMoveService::class)->bringAlong($institution->unsetRelation('body'));
+            }
+        });
     }
 
     public function getRouteKeyName(): string

@@ -77,6 +77,7 @@ class InstitutionController extends Controller
         $institution = Institution::withoutBodyScope()->create(
             $request->validated() + ['is_active' => $request->boolean('is_active', true)]
         );
+        Sector::openPanelOf($institution->type);
 
         return redirect()
             ->to(manage_route('institutions.show', $institution))
@@ -126,6 +127,7 @@ class InstitutionController extends Controller
                 AuditLog::log('institution.moved', Institution::class, $institution->id, ['body_id' => $before], ['body_id' => $institution->body_id, 'institution_id' => $institution->id], $before);
             }
         });
+        Sector::openPanelOf($institution->type);
 
         return redirect()
             ->to(manage_route('institutions.show', $institution))

@@ -228,4 +228,25 @@ class PanelWordsTest extends TestCase
         $this->get(route('body.compliance.show', [$fees->id, $this->school]))->assertOk()->assertSee('Tuition');
         $this->get(route('body.compliance.regulations.create'))->assertOk()->assertSee('New fee schedule')->assertSee('Nursery and primary schools');
     }
+
+    /** Adding a hospital from the Schools panel saved it, then said "This page does not exist". */
+    public function test_a_new_institution_opens_in_the_panel_of_its_own_kind(): void
+    {
+        $form = ['body_id' => $this->body->id, 'system' => 'posinnova', 'connectivity_mode' => 'push', 'contract_version' => \EdutrustPay\Contract\ContractVersion::CURRENT, 'is_active' => 1];
+
+        $this->in('schools', 'body_admin')->followingRedirects()
+            ->post(route('body.manage.institutions.store'), $form + ['name' => 'St Vitus Health Centre', 'type' => 'health'])
+            ->assertOk()->assertSee('St Vitus Health Centre has been added.');
+        $this->assertTrue(\App\Support\Sector::isHealth());
+
+        $this->followingRedirects()->post(route('body.manage.institutions.store'), ['system' => 'edutrustshsm'] + $form + ['name' => 'St Bede College', 'type' => 'school_secondary'])
+            ->assertOk()->assertSee('St Bede College has been added.');
+        $this->assertTrue(\App\Support\Sector::isSchools());
+
+        // A type put right takes the reader along too.
+        $school = Institution::withoutBodyScope()->where('name', 'St Bede College')->firstOrFail();
+        $this->followingRedirects()->put(route('body.manage.institutions.update', $school), $form + ['name' => 'St Bede Clinic', 'type' => 'health'])
+            ->assertOk()->assertSee('St Bede Clinic');
+        $this->assertTrue(\App\Support\Sector::isHealth());
+    }
 }

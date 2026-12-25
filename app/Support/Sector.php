@@ -148,6 +148,18 @@ final class Sector
         return 'sector.panel.'.(BodyContext::currentBody()?->id ?? 0);
     }
 
+    /**
+     * Go to the panel an institution of this type is in, so that its page opens
+     * after it was added or its type was put right. One that either panel holds
+     * leaves the reader where he is.
+     */
+    public static function openPanelOf(?string $type): void
+    {
+        if (self::hasPanels() && request()->hasSession() && ! in_array($type, self::types(self::panel()), true)) {
+            request()->session()->put(self::sessionKey(), $type === InstitutionType::HEALTH ? self::HEALTH : self::SCHOOLS);
+        }
+    }
+
     /** Whether the body works across both sectors, so its pages need a panel switch. */
     public static function hasPanels(): bool
     {

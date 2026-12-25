@@ -156,13 +156,15 @@ final class Sector
 
     /**
      * The institution types this request may see, or null when nothing needs
-     * narrowing: only a body over both sectors is narrowed, to its panel.
+     * narrowing: only a body over both sectors is narrowed, to its panel. The
+     * operator's own console has no panels: it lists every institution of the
+     * platform, and must open each of them.
      *
      * @return list<string>|null
      */
     public static function panelTypes(): ?array
     {
-        return self::hasPanels() ? self::types(self::panel()) : null;
+        return ! BodyContext::isSuperAdmin() && self::hasPanels() ? self::types(self::panel()) : null;
     }
 
     public static function isHealth(): bool

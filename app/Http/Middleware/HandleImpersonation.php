@@ -20,9 +20,11 @@ use Symfony\Component\HttpFoundation\Response;
  * So the rule is one sentence, which is why it is enforceable: while
  * impersonating, every request that is not a plain read is refused.
  *
- * Two exceptions, both necessary rather than convenient:
+ * Three exceptions, all necessary rather than convenient:
  *   - leaving impersonation, which is the way back out;
- *   - signing out, which must never be something a user cannot do.
+ *   - signing out, which must never be something a user cannot do;
+ *   - choosing the Schools or the Health panel, which writes nothing but this
+ *     session's view, and without which half of a body over both is out of sight.
  *
  * The operator surface is redirected rather than refused. Its pages would still
  * render — `role:super_admin` reads the account's role, which has not changed —
@@ -33,7 +35,7 @@ use Symfony\Component\HttpFoundation\Response;
 class HandleImpersonation
 {
     /** Routes that stay available while impersonating. */
-    private const ALWAYS_ALLOWED = ['impersonate.stop', 'logout'];
+    private const ALWAYS_ALLOWED = ['impersonate.stop', 'logout', 'body.panel'];
 
     public function handle(Request $request, Closure $next): Response
     {

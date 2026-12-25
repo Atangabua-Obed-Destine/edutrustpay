@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
+use App\Models\BudgetSheet;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\ReportLine;
@@ -240,6 +241,55 @@ class AnnualReturnTest extends TestCase
             ->assertOk()
             ->assertSee('not its income and spending')
             ->assertDontSee('Income so far');
+    }
+
+    /**
+     * A school that begins to send its ledger in the middle of the year.
+     */
+    public function test_a_month_sent_without_income_and_spending_has_not_arrived_in_the_year(): void
+    {
+        $this->report('2026-05', income: '100000.00');
+        $this->report('2026-07', income: '1.00')->forceFill(['capabilities' => ['receivables']])->save();
+        $this->report('2026-08', income: '300000.00');
+
+        $statement = $this->annual->build($this->institution, '2026-08');
+
+        $this->assertFalse($statement['complete']);
+        $this->assertSame(['2026-07'], $statement['without_ledger']);
+        $this->assertContains('2026-07', $statement['missing']);
+        $this->assertSame(['2026-05', '2026-08'], $statement['reported']);
+        $this->assertSame('400000.00', $statement['sections']['income']['totals']->cumulative->value(), 'July is left out, not added as it stands.');
+
+        // July itself, looked at: not a zero.
+        $july = $this->annual->build($this->institution, '2026-07');
+        $this->assertFalse($july['sections']['income']['totals']->month->hasValue());
+
+        $this->actingAsBursar();
+        $this->get(route('body.institutions.annual', $this->institution).'?period=2026-08')
+            ->assertOk()
+            ->assertSee('2 of the 8 months of the year so far have arrived with their income and spending.')
+            ->assertSee('A report came without them for: July 2026.')
+            ->assertSee('No report came for: January 2026, February 2026, March 2026, April 2026, June 2026.')
+            ->assertDontSee('have arrived. Missing');
+    }
+
+    public function test_the_year_page_says_when_the_budget_starts_in_another_month(): void
+    {
+        $this->report('2026-08', income: '300000.00');
+        $this->institution->forceFill(['fiscal_year_start_month' => 10])->save();
+        BudgetSheet::withoutGlobalScopes()->create([
+            'body_id' => $this->institution->body_id, 'institution_id' => $this->institution->id, 'period' => '2026-08', 'sequence' => 1, 'is_current' => true,
+            'budget_title' => '2025/2026', 'budget_starts' => '2025-09-01', 'budget_ends' => '2026-08-31', 'currency' => 'XAF',
+            'income_budget' => 0, 'income_to_date' => 0, 'expenditure_budget' => 0, 'expenditure_to_date' => 0,
+            'payload' => '{}', 'payload_hash' => str_repeat('b', 64), 'generated_at' => now(), 'received_at' => now(),
+        ]);
+        $this->actingAsBursar();
+
+        $page = route('body.institutions.annual', $this->institution).'?period=2026-08';
+        $this->get($page)->assertOk()->assertSee('Its year is set to start in October, but its budget year starts in September.');
+
+        $this->institution->forceFill(['fiscal_year_start_month' => 9])->save();
+        $this->get($page)->assertOk()->assertDontSee('Its year is set to start in');
     }
 
     public function test_a_month_that_is_not_a_month_does_not_break_the_pages(): void

@@ -41,12 +41,29 @@
         always have every month, the console may not, and a year-so-far that
         quietly skipped a month would be a confident wrong number.
     --}}
-    @php $elapsed = count($statement['elapsed']); @endphp
+    @php
+        $elapsed = count($statement['elapsed']);
+        $ownStart = $institution->fiscal_year_start_month;
+        $budgetStart = $ownStart ? $institution->budgetYearStartMonth() : null;
+    @endphp
 
-    @if ($statement['sends_ledger'] || $statement['reported'] === [])
+    @if ($ownStart && $budgetStart && $ownStart !== $budgetStart)
+        {{-- The same words as on the school's set-up page, where the setting is. --}}
+        <div class="mb-4 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {{ __('Its year is set to start in :own, but its budget year starts in :budget. "The year so far" adds up from :own, the budget sheet from :budget. If the budget year is right, clear "Its year starts in" on Edit.', [
+                'own' => \Carbon\Carbon::create(null, $ownStart, 1)->translatedFormat('F'),
+                'budget' => \Carbon\Carbon::create(null, $budgetStart, 1)->translatedFormat('F'),
+            ]) }}
+            @can('institution.update')
+                <a href="{{ route('body.manage.institutions.edit', $institution) }}" class="no-print whitespace-nowrap font-medium underline underline-offset-2">{{ __('Open Edit') }}</a>
+            @endcan
+        </div>
+    @endif
+
+    @if ($statement['sends_ledger'] || $statement['arrived'] === [])
     <div class="mb-4 rounded border-l-4 px-4 py-3 text-sm
                 {{ $statement['complete'] ? 'border-emerald-400 bg-emerald-50 text-emerald-900' : 'border-amber-400 bg-amber-50 text-amber-900' }}">
-        <p class="font-medium">{{ $annual->coverageStatement($elapsed, $statement['missing']) }}</p>
+        <p class="font-medium">{{ $annual->coverageStatement($elapsed, $statement['missing'], $statement['without_ledger']) }}</p>
 
         @unless ($statement['complete'])
             <p class="mt-1 text-xs">
@@ -63,11 +80,15 @@
                 $label = \Carbon\Carbon::createFromFormat('!Y-m', $m)->translatedFormat('M Y');
                 $isFuture = $m > $statement['period'];
                 $isMissing = in_array($m, $statement['missing'], true);
+                $isPartial = in_array($m, $statement['without_ledger'], true);
             @endphp
 
             @if ($isFuture)
                 <span class="rounded border border-dashed border-rule px-2 py-1 text-xs text-ink-muted opacity-60"
                       title="{{ __('Still to come') }}">{{ $label }}</span>
+            @elseif ($isPartial)
+                <a href="{{ route('body.institutions.monthly', [$institution, $m]) }}" class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 underline decoration-dotted underline-offset-2 hover:bg-amber-100"
+                   title="{{ __('A report came for this month, without income and spending. Open it.') }}">{{ $label }}</a>
             @elseif ($isMissing)
                 <span class="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900"
                       title="{{ __('Nothing arrived for this month') }}">{{ $label }}</span>
@@ -82,13 +103,15 @@
             @endif
         @endforeach
     </div>
-    <p class="mb-8 text-xs text-ink-muted">{{ __('Green arrived (click to open it), amber is missing, dashed is still to come.') }}</p>
+    <p class="mb-8 text-xs text-ink-muted">{{ $statement['without_ledger'] !== []
+        ? __('Green arrived (click to open it). Amber is not in the totals: no report came, or, where it is underlined, one came without income and spending. Dashed is still to come.')
+        : __('Green arrived (click to open it), amber is missing, dashed is still to come.') }}</p>
 
-    @if (! $statement['sends_ledger'] && $statement['reported'] !== [])
+    @if (! $statement['sends_ledger'] && $statement['arrived'] !== [])
         <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">
             {{ __(':school sends its monthly report but not its income and spending, so there is nothing here to add up. That is missing information, not a year of zeroes.', institution_words_for($institution->type ?? null) +  ['school' => $institution->name]) }}
         </p>
-    @elseif ($statement['reported'] === [])
+    @elseif ($statement['arrived'] === [])
         <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">
             {{ __('Nothing has arrived for this year yet.') }}
         </p>
@@ -124,7 +147,7 @@
                     </p>
                 @else
                     <div class="overflow-x-auto rounded border border-rule bg-surface">
-                        <table class="min-w-full text-sm">
+                        <table class="stack min-w-full text-sm">
                             <thead>
                                 <tr class="border-b border-rule bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                                     <th class="px-4 py-2 font-semibold">{{ __('Account class') }}</th>
@@ -138,9 +161,9 @@
                                 @foreach ($section['rows'] as $row)
                                     <tr>
                                         <td class="px-4 py-2 text-ink-soft">{{ class_label($row->group, $classNames[$row->group] ?? null) }}</td>
-                                        <td class="px-4 py-2 text-right"><x-figure :figure="$row->month" /></td>
-                                        <td class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ money_text($row->brought->value()) }}</td>
-                                        <td class="px-4 py-2 text-right font-medium tabular-nums">{{ money_text($row->cumulative->value()) }}</td>
+                                        <td class="px-4 py-2 text-right" data-label="{{ $month }}"><x-figure :figure="$row->month" /></td>
+                                        <td class="px-4 py-2 text-right tabular-nums text-ink-soft" data-label="{{ __('Earlier months') }}">{{ money_text($row->brought->value()) }}</td>
+                                        <td class="px-4 py-2 text-right font-medium tabular-nums" data-label="{{ __('Year so far') }}">{{ money_text($row->cumulative->value()) }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>
@@ -148,9 +171,9 @@
                             <tfoot>
                                 <tr class="border-t-2 border-rule-strong font-semibold">
                                     <td class="px-4 py-2">{{ __('Total') }}</td>
-                                    <td class="px-4 py-2 text-right"><x-figure :figure="$section['totals']->month" /></td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($section['totals']->brought->value()) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($section['totals']->cumulative->value()) }}</td>
+                                    <td class="px-4 py-2 text-right" data-label="{{ $month }}"><x-figure :figure="$section['totals']->month" /></td>
+                                    <td class="px-4 py-2 text-right tabular-nums" data-label="{{ __('Earlier months') }}">{{ money_text($section['totals']->brought->value()) }}</td>
+                                    <td class="px-4 py-2 text-right tabular-nums" data-label="{{ __('Year so far') }}">{{ money_text($section['totals']->cumulative->value()) }}</td>
                                 </tr>
                             </tfoot>
                         </table>
@@ -158,7 +181,7 @@
 
                     @if (! empty($section['brought_missing']))
                         <p class="mt-2 text-xs italic text-amber-700">
-                            {{ __('"Earlier months" covers :n of the :total months before :month. Missing: :missing.', [
+                            {{ __('"Earlier months" covers :n of the :total months before :month. Not in it: :missing.', [
                                 'n' => $section['brought_months'] - count($section['brought_missing']),
                                 'total' => $section['brought_months'],
                                 'month' => $month,

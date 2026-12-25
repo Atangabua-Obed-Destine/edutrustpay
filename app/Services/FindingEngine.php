@@ -48,6 +48,8 @@ class FindingEngine
      */
     private const FACTS = [
         'final_restated' => ['new_surplus', 'new_ledger_hash'],
+        // The answer explains the difference. Both months can move and leave it as it was.
+        'opening_cash_gap' => ['gap'],
     ];
 
     /**
@@ -372,6 +374,7 @@ class FindingEngine
             'by' => $finding->resolver?->name,
             'by_id' => $finding->resolved_by,
             'at' => $finding->resolved_at?->toDateTimeString(),
+            'asked' => $finding->asked_who,
             // What he was looking at when he answered.
             'title' => $finding->title,
             'explanation' => $finding->explanation,
@@ -383,6 +386,13 @@ class FindingEngine
             'resolved_by' => null,
             'resolved_at' => null,
             'resolution_note' => null,
+            // Nobody at the school has been asked about the new figures yet.
+            'awaiting_reply' => false,
+            'asked_who' => null,
+            'asked_note' => null,
+            'asked_at' => null,
+            'asked_by' => null,
+            'reply_by' => null,
             'earlier_answers' => array_merge((array) $finding->earlier_answers, [$answer]),
         ])->saveQuietly();
 

@@ -198,7 +198,7 @@ class ConsolidationController extends Controller
             return $missing->name.match (true) {
                 $row === null => '',
                 $row->never_reported => ' ('.__('has never sent anything').')',
-                default => ' ('.__('nothing received for :days days', ['days' => $row->days_silent]).')',
+                default => ' ('.__('no report for :days days', ['days' => $row->days_silent]).')',
             };
         })->all())->all();
     }

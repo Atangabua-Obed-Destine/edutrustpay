@@ -24,7 +24,9 @@ use Illuminate\Support\Carbon;
  *   they agree now                      an open question is closed, with a note
  *   closed that way, and differ again   it is opened again, saying so
  *
- * An answer a person wrote is never touched here.
+ * An answer a person wrote stands as long as the difference is the one he
+ * answered for. When it becomes another, the question is asked again and his
+ * answer is kept beside it (FindingEngine::askAgain).
  */
 class OpeningCashCheck
 {
@@ -108,7 +110,7 @@ class OpeningCashCheck
             } elseif ($question->status === Finding::EXPLAINED && $question->resolved_by === null) {
                 $this->reopen($question, $institution, $previous, $report, $config);
                 $done->raised++;
-            } elseif ($question->isOpen() && $this->changed($question, $previous, $report)) {
+            } elseif ($question->isOpen() ? $this->changed($question, $previous, $report) : (float) ($question->figures['gap'] ?? 0) !== (float) $gap->value()) {
                 $this->engine->evaluateReport(PeriodReport::withoutBodyScope()->findOrFail($report->id), [OpeningCashRule::class]);
             }
         }

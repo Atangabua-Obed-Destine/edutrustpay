@@ -103,7 +103,7 @@ class LocalTimesTest extends TestCase
             foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($folder, \FilesystemIterator::SKIP_DOTS)) as $file) {
                 $path = str_replace('\\', '/', $file->getPathname());
                 // The business pages use each shop's own zone, and what is sent to a machine stays in UTC.
-                if (preg_match('#/(business|Business|BusinessService|ShopController|BranchMove|BodyAssistant|Console)[^/]*(/|$)#', $path) || str_ends_with($path, 'institutions/show.blade.php')) {
+                if (preg_match('#/(business|Business|BusinessService|ShopController|BranchMove|BodyAssistant|Console)[^/]*(/|$)#', $path)) {
                     continue;
                 }
                 // toDateTimeString() is how a moment is put away in a record; it is wrong only where somebody reads it: on a page, never where a rule keeps it among its figures.

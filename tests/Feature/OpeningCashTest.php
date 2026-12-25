@@ -128,6 +128,33 @@ class OpeningCashTest extends TestCase
         $this->assertSame('A gift was put into the bank and booked late.', $question->resolution_note);
     }
 
+    public function test_an_answer_stands_for_the_difference_it_was_given_for_and_another_is_asked_about(): void
+    {
+        $this->push('2026-08', '100000.00', '200000.00');
+        $this->push('2026-09', '900000.00', '950000.00');
+        $bursar = $this->person('bursary_head');
+        $question = $this->question('2026-09');
+        $question->ask($bursar, 'Sr Example', now()->addWeek(), 'By telephone.');
+        $question->resolve(Finding::ACCEPTED, $bursar, 'A gift booked late.');
+
+        // September again, with other figures but the same start: the difference is the same.
+        $this->push('2026-09', '900000.00', '990000.00', 2);
+        $this->artisan('edutrustpay:sweep')->assertSuccessful();
+        $this->assertSame(Finding::ACCEPTED, $this->question('2026-09')->status);
+
+        // August again, ending with more: it does not agree yet, and the difference is another.
+        $this->push('2026-08', '100000.00', '250000.00', 2);
+        $question = $this->question('2026-09');
+        $this->assertTrue($question->isOpen());
+        $this->assertSame('650000.00', $question->figures['gap']);
+        $answer = $question->earlier_answers[0];
+        $this->assertSame(['A gift booked late.', 'Sr Example', '700000.00'], [$answer['note'], $answer['asked'], $answer['figures']['gap']]);
+        // Nobody has been asked about the new difference.
+        $this->assertFalse($question->isWaiting());
+        $this->assertNull($question->askedLine());
+        $this->assertSame(1, Finding::withoutBodyScope()->where('rule', 'opening_cash_gap')->count());
+    }
+
     // -------------------------------------------------------------- helpers
 
     private function push(string $period, string $opening, string $closing, int $sequence = 1, ?Institution $school = null, ?PushClient $client = null): void

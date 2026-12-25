@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Institution;
+use App\Support\DaybookReading;
+use App\Support\InstitutionType;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -17,27 +19,25 @@ use Illuminate\Support\Collection;
  * stated beside its totals, because six months against four is not a comparison.
  * Percentages are used where schools differ in size, and each is null when there
  * is nothing to take a share of, rather than a misleading 0%.
+ *
+ * What a line does to money in and money out is decided in one place, for every
+ * figure here: DaybookReading.
  */
 class DaybookAnalysisService
 {
     /**
      * @param  Collection<int, Institution>  $institutions
-     * @return array{months: array<int, string>, rows: array<int, object>, totals: ?object, monthly: array<int, object>}
+     * @return array{months: array<int, string>, rows: array<int, object>, totals: ?object, monthly: array<int, object>, headings: Collection<string, int>}
      */
     public function compare(Collection $institutions, string $from, string $to): array
     {
         $months = $this->months($from, $to);
-
-        $filings = DaybookFiling::query()
-            ->whereIn('institution_id', $institutions->pluck('id'))
-            ->where('is_current', true)
-            ->whereBetween('period', [$from, $to])
-            ->get();
+        $filings = $this->filings($institutions, $from, $to);
 
         $amounts = DaybookLine::query()
             ->whereIn('daybook_filing_id', $filings->pluck('id'))
-            ->selectRaw('institution_id, kind, direction, method, heading, SUM(amount) as total')
-            ->groupBy('institution_id', 'kind', 'direction', 'method', 'heading')
+            ->selectRaw('institution_id, kind, direction, method, heading, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->groupBy('institution_id', 'kind', 'direction', 'method', 'heading', 'source')
             ->toBase()
             ->get()
             ->groupBy('institution_id');
@@ -45,7 +45,7 @@ class DaybookAnalysisService
         $rows = $institutions->map(fn (Institution $institution) => $this->row(
             $institution,
             $filings->where('institution_id', $institution->id),
-            $amounts->get($institution->id, collect()),
+            $this->read($amounts->get($institution->id, collect()), $institution),
             count($months)
         ))->values()->all();
 
@@ -54,43 +54,172 @@ class DaybookAnalysisService
             'rows' => $rows,
             'totals' => $this->totals($rows, count($months)),
             'monthly' => $this->monthly($months, $institutions, $filings),
+            // The schools' own headings, and how many schools use each.
+            'headings' => $amounts
+                ->flatMap(fn (Collection $set) => $set->pluck('heading')->filter(fn ($h) => trim((string) $h) !== '')->unique()->values())
+                ->countBy()
+                ->sortKeys(SORT_NATURAL | SORT_FLAG_CASE),
         ];
     }
 
-    private function row(Institution $institution, Collection $filings, Collection $amounts, int $monthCount): object
+    /**
+     * One heading, as the schools name it, by school and month: what came in
+     * and what went out under it. A month a school did not send is null, and a
+     * month it sent with nothing under the heading is zero. Schools that never
+     * use the heading are counted, not listed: another name is not a nought.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return object{heading: string, months: list<string>, rows: Collection<int, object>, totals: object, sides: list<string>, without: int, incomplete: bool}
+     */
+    public function heading(Collection $institutions, string $from, string $to, string $heading): object
     {
-        $sum = fn (Collection $set) => Money::sum($set->map(fn ($a) => Money::of(number_format((float) $a->total, 2, '.', ''))));
-        $money = fn (string $direction, ?string $kind = null) => $sum($amounts
-            ->where('direction', $direction)
-            ->when($kind, fn ($set) => $set->where('kind', $kind)));
+        $months = $this->months($from, $to);
+        $filings = $this->filings($institutions, $from, $to);
+        $sent = $filings->groupBy('institution_id');
 
-        $in = $money('in');
-        $out = $money('out');
+        $found = DaybookLine::query()
+            ->whereIn('daybook_filing_id', $filings->pluck('id'))
+            ->where('heading', $heading)
+            ->selectRaw('institution_id, daybook_filing_id, kind, direction, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->groupBy('institution_id', 'daybook_filing_id', 'kind', 'direction', 'source')
+            ->toBase()
+            ->get()
+            ->groupBy('institution_id');
 
-        // Some schools pay salaries as ordinary expenses rather than through payroll.
-        // Their staff pay is then unknown here, not zero.
-        $hasPayroll = $amounts->contains(fn ($a) => $a->kind === 'payroll');
-        $cash = $sum($amounts->where('direction', 'in')->where('method', 'cash'));
-        $known = $sum($amounts->where('direction', 'in')->whereNotNull('method'));
+        $rows = $institutions->filter(fn (Institution $i) => $found->has($i->id))->map(function (Institution $institution) use ($found, $sent, $months) {
+            $lines = $this->read($found[$institution->id], $institution)->groupBy('daybook_filing_id');
+            $cells = [];
+
+            foreach ($months as $month) {
+                $filing = $sent[$institution->id]->firstWhere('period', $month);
+                $cells[$month] = $filing === null ? null : $this->bothWays($lines->get($filing->id, collect()));
+            }
+
+            $got = array_filter($cells);
+
+            return (object) [
+                'institution' => $institution,
+                'cells' => $cells,
+                'in' => Money::sum(array_column($got, 'in')),
+                'out' => Money::sum(array_column($got, 'out')),
+                'months_sent' => count($got),
+            ];
+        })->values();
+
+        $byMonth = [];
+        foreach ($months as $month) {
+            $cells = $rows->map(fn ($row) => $row->cells[$month])->filter();
+            $byMonth[$month] = $cells->isEmpty() ? null : (object) ['in' => Money::sum($cells->pluck('in')->all()), 'out' => Money::sum($cells->pluck('out')->all())];
+        }
+
+        $totals = (object) ['cells' => $byMonth, 'in' => Money::sum($rows->pluck('in')->all()), 'out' => Money::sum($rows->pluck('out')->all())];
+
+        return (object) [
+            'heading' => $heading,
+            'months' => $months,
+            'rows' => $rows,
+            'totals' => $totals,
+            // Most headings are one way only; both are shown when a school uses one both ways.
+            'sides' => array_values(array_filter(['in', 'out'], fn (string $side) => $rows->contains(fn ($row) => ! $row->{$side}->isZero()))),
+            'without' => $institutions->filter(fn (Institution $i) => $sent->has($i->id) && ! $found->has($i->id))->count(),
+            'incomplete' => $rows->contains(fn ($row) => $row->months_sent < count($months)),
+        ];
+    }
+
+    private function filings(Collection $institutions, string $from, string $to): Collection
+    {
+        return DaybookFiling::query()
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->where('is_current', true)
+            ->whereBetween('period', [$from, $to])
+            ->get();
+    }
+
+    /**
+     * The grouped sums, each with the side it belongs to and its signed amount.
+     */
+    private function read(Collection $amounts, Institution $institution): Collection
+    {
+        $school = InstitutionType::isSchool($institution->type);
+
+        return $amounts->map(function ($line) use ($school) {
+            $reading = DaybookReading::of($line->kind, $line->direction, $line->source, $school);
+            $amount = (float) $line->total * $reading['sign'];
+
+            return (object) [
+                'side' => $reading['side'],
+                'kind' => $reading['kind'],
+                'direction' => $line->direction,
+                'method' => $line->method ?? null,
+                'heading' => (string) ($line->heading ?? ''),
+                'amount' => $amount,
+                // Taken off something else: reversed, cancelled or negative.
+                'taken_off' => $reading['side'] !== DaybookReading::APART && $amount < 0 ? -$amount : 0.0,
+                'daybook_filing_id' => $line->daybook_filing_id ?? null,
+            ];
+        });
+    }
+
+    /** What came in and went out, money that is neither income nor spending counted by its direction. */
+    private function bothWays(Collection $lines): object
+    {
+        return (object) [
+            'in' => $this->sum($lines->filter(fn ($l) => $l->side === DaybookReading::IN || ($l->side === DaybookReading::APART && $l->direction === 'in'))),
+            'out' => $this->sum($lines->filter(fn ($l) => $l->side === DaybookReading::OUT || ($l->side === DaybookReading::APART && $l->direction !== 'in'))),
+        ];
+    }
+
+    private function sum(Collection $lines): Money
+    {
+        return Money::sum($lines->map(fn ($l) => Money::of(number_format($l->amount, 2, '.', '')))->values()->all());
+    }
+
+    private function row(Institution $institution, Collection $filings, Collection $lines, int $monthCount): object
+    {
+        $in = $lines->where('side', DaybookReading::IN);
+        $out = $lines->where('side', DaybookReading::OUT);
+        $apart = $lines->where('side', DaybookReading::APART);
+
+        $moneyIn = $this->sum($in);
+        $moneyOut = $this->sum($out);
+
+        // Some schools pay salaries, or part of them, as ordinary expenses. The
+        // two parts are kept apart, because payroll alone then reads as if the
+        // school paid its staff next to nothing.
+        $payroll = $this->sum($out->where('kind', 'payroll'));
+        $outside = InstitutionType::isSchool($institution->type)
+            ? $this->sum($out->where('kind', 'expense')->filter(fn ($l) => DaybookReading::namesSalaries($l->heading)))
+            : Money::zero();
+        $hasPayroll = $lines->contains(fn ($l) => $l->kind === 'payroll');
+        $staffPay = $payroll->add($outside);
+        $knowsStaffPay = $hasPayroll || ! $outside->isZero();
 
         return (object) [
             'institution' => $institution,
             'months_sent' => $filings->count(),
             'months_total' => $monthCount,
             'has_data' => $filings->isNotEmpty(),
-            'money_in' => $in,
-            'money_out' => $out,
-            'difference' => $in->subtract($out),
-            'fees' => $money('in', 'fee'),
-            'other_income' => $money('in', 'income'),
-            'expenses' => $money('out', 'expense'),
-            'payroll' => $money('out', 'payroll'),
-            'fee_share' => $this->share($money('in', 'fee'), $in),
-            'has_payroll' => $hasPayroll,
-            'payroll_share' => $hasPayroll ? $this->share($money('out', 'payroll'), $out) : null,
+            'money_in' => $moneyIn,
+            'money_out' => $moneyOut,
+            'difference' => $moneyIn->subtract($moneyOut),
+            'fees' => $this->sum($in->where('kind', 'fee')),
+            'payroll' => $payroll,
+            'outside_payroll' => $outside,
+            'staff_pay' => $staffPay,
+            'other_spending' => $moneyOut->subtract($staffPay),
+            // Neither payroll nor a heading that names salaries: unknown, not zero.
+            'knows_staff_pay' => $knowsStaffPay,
+            'taken_off' => Money::of(number_format($lines->sum('taken_off'), 2, '.', '')),
+            'fee_share' => $this->share($this->sum($in->where('kind', 'fee')), $moneyIn),
+            'staff_share' => $knowsStaffPay ? $this->share($staffPay, $moneyOut) : null,
             // Only of what has a recorded method, or unrecorded money would read as not cash.
-            'cash_share' => $this->share($cash, $known),
-            'top_spending' => $this->topSpending($amounts, $out),
+            'cash_share' => $this->share($this->sum($in->where('method', 'cash')), $this->sum($in->whereNotNull('method'))),
+            'top_spending' => $this->topSpending($out, $moneyOut),
+            'apart' => $apart->groupBy('heading')->map(fn (Collection $set, string $heading) => (object) [
+                'heading' => $heading,
+                'in' => $this->sum($set->where('direction', 'in')),
+                'out' => $this->sum($set->where('direction', '!=', 'in')),
+            ])->sortBy('heading')->values()->all(),
         ];
     }
 
@@ -99,16 +228,16 @@ class DaybookAnalysisService
      *
      * @return array<int, object>
      */
-    private function topSpending(Collection $amounts, Money $out): array
+    private function topSpending(Collection $out, Money $total): array
     {
-        return $amounts->where('direction', 'out')
-            ->groupBy('heading')
+        return $out->groupBy('heading')
             ->map(fn (Collection $set, string $heading) => (object) [
                 'heading' => $heading,
-                'amount' => $total = (float) $set->sum('total'),
-                'share' => (float) $out->value() > 0 ? round($total / (float) $out->value() * 100) : null,
+                'amount' => $amount = $this->sum($set)->value(),
+                'share' => $this->share(Money::of($amount), $total),
             ])
-            ->sortByDesc('amount')
+            ->filter(fn ($item) => (float) $item->amount > 0)
+            ->sortByDesc(fn ($item) => (float) $item->amount)
             ->take(5)
             ->values()
             ->all();
@@ -128,40 +257,60 @@ class DaybookAnalysisService
         $total = fn (string $key) => Money::sum(array_map(fn ($row) => $row->{$key}, $rows));
 
         return (object) [
-            'payroll_known' => collect($rows)->every(fn ($row) => $row->has_payroll || $row->money_out->isZero()),
+            'knows_staff_pay' => collect($rows)->every(fn ($row) => $row->knows_staff_pay || $row->money_out->isZero()),
             'money_in' => $total('money_in'),
             'money_out' => $total('money_out'),
             'difference' => $total('difference'),
             'fees' => $total('fees'),
-            'other_income' => $total('other_income'),
-            'expenses' => $total('expenses'),
-            'payroll' => $total('payroll'),
+            'staff_pay' => $total('staff_pay'),
+            'other_spending' => $total('other_spending'),
         ];
     }
 
     /**
-     * Money in and out per school, month by month. A cell is null if nothing was sent.
+     * Money in and out per school, month by month, read as the totals are. A
+     * cell is null if nothing was sent.
      *
      * @param  array<int, string>  $months
-     * @return array<int, object>
+     * @return array<int, object{institution: Institution, cells: array<string, ?object>}>
      */
     private function monthly(array $months, Collection $institutions, Collection $filings): array
     {
-        return array_map(fn (string $month) => (object) [
-            'period' => $month,
-            'cells' => $institutions->mapWithKeys(function (Institution $institution) use ($month, $filings) {
-                return [$institution->id => $filings
-                    ->where('institution_id', $institution->id)
-                    ->firstWhere('period', $month)];
-            })->all(),
-        ], array_reverse($months));
+        $amounts = DaybookLine::query()
+            ->whereIn('daybook_filing_id', $filings->pluck('id'))
+            ->selectRaw('daybook_filing_id, kind, direction, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->groupBy('daybook_filing_id', 'kind', 'direction', 'source')
+            ->toBase()
+            ->get()
+            ->groupBy('daybook_filing_id');
+
+        return $institutions->map(function (Institution $institution) use ($months, $filings, $amounts) {
+            $own = $filings->where('institution_id', $institution->id)->keyBy('period');
+            $cells = [];
+
+            foreach ($months as $month) {
+                $filing = $own->get($month);
+                $lines = $filing ? $this->read($amounts->get($filing->id, collect()), $institution) : null;
+                $cells[$month] = $lines === null ? null : (object) [
+                    'in' => $this->sum($lines->where('side', DaybookReading::IN)),
+                    'out' => $this->sum($lines->where('side', DaybookReading::OUT)),
+                ];
+            }
+
+            return (object) ['institution' => $institution, 'cells' => $cells];
+        })->values()->all();
     }
 
+    /** Null when there is no whole, or when corrections leave a part that is not a share of it. */
     private function share(Money $part, Money $whole): ?int
     {
-        return (float) $whole->value() > 0
-            ? (int) round((float) $part->value() / (float) $whole->value() * 100)
-            : null;
+        if ((float) $whole->value() <= 0) {
+            return null;
+        }
+
+        $share = (float) $part->value() / (float) $whole->value() * 100;
+
+        return $share < 0 || $share > 100 ? null : (int) round($share);
     }
 
     /**

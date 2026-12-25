@@ -20,7 +20,7 @@ class ActivityController extends Controller
     private const KINDS = [
         'signins' => ['auth.login'],
         'opened' => ['viewed', 'daybook.viewed', 'staff.viewed'],
-        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported'],
+        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'budgets_compared.exported', 'daybook_comparison.exported', 'owed.exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
         'people' => ['user.invited', 'user.invite_accepted', 'role.permissions_changed'],
     ];

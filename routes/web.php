@@ -201,6 +201,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
     Route::get('daybook/compare', [BodyDaybookController::class, 'compare'])
         ->middleware(['permission:daybook.compare', 'permission:finance.view'])
         ->name('daybook.compare');
+    Route::get('daybook/compare.xlsx', [BodyDaybookController::class, 'compareXlsx'])
+        ->middleware(['permission:daybook.compare', 'permission:finance.view'])
+        ->name('daybook.compare.xlsx');
 
     Route::prefix('compliance')->name('compliance.')->group(function () {
         Route::get('/', [ComplianceController::class, 'index'])->middleware('permission:compliance.view')->name('index');

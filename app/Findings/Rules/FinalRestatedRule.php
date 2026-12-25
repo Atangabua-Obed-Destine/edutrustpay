@@ -4,6 +4,7 @@ namespace App\Findings\Rules;
 
 use App\Findings\ChangedMonth;
 use App\Findings\FindingDraft;
+use App\Findings\MonthChanges;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
 use App\Models\Finding;
@@ -285,36 +286,12 @@ class FinalRestatedRule implements Rule
             'new_ledger_hash' => $report->ledger_hash,
         ];
 
-        foreach (array_keys($this->otherChanges($previous, $report)) as $column) {
-            $figures[$column.'_before'] = $previous->{$column};
-            $figures[$column.'_after'] = $report->{$column};
+        foreach (MonthChanges::between($previous, $report) as $column => $change) {
+            $figures[$column.'_before'] = $change->before;
+            $figures[$column.'_after'] = $change->after;
         }
 
         return array_filter($figures, fn ($v) => $v !== null);
-    }
-
-    /**
-     * Figures of the month itself besides its result, when both versions sent
-     * them and they differ. Most schools send no ledger: without these their
-     * question would say that a month changed and not what.
-     *
-     * @return array<string, string>  column => sentence
-     */
-    private function otherChanges(PeriodReport $previous, PeriodReport $report): array
-    {
-        $changes = [];
-
-        foreach (['collected' => __('Fees collected so far'), 'enrolment' => __('The number of students'), 'staff_cost' => __('Staff pay'), 'budget_actual' => __('Spending against the budget')] as $column => $what) {
-            $before = $previous->{$column};
-            $after = $report->{$column};
-
-            if ($before !== null && $after !== null && round((float) $before, 2) !== round((float) $after, 2)) {
-                $text = fn ($value) => $column === 'enrolment' ? count_text((int) $value) : money_text($value);
-                $changes[$column] = __(':what went from :before to :after.', ['what' => $what, 'before' => $text($before), 'after' => $text($after)]);
-            }
-        }
-
-        return $changes;
     }
 
     /**
@@ -325,10 +302,12 @@ class FinalRestatedRule implements Rule
      */
     private function movement(PeriodReport $previous, PeriodReport $report, bool $updated = false): array
     {
-        $others = implode(' ', $this->otherChanges($previous, $report));
+        $others = implode(' ', array_column(MonthChanges::between($previous, $report), 'text'));
+        // Opened again, and nothing else: that is said by itself.
+        $unnamed = $others === '' && $previous->status === $report->status;
 
         if ($previous->surplus_deficit === null && $report->surplus_deficit === null) {
-            return ['sentence' => $others ?: __('Another figure of the month changed.'), 'delta' => null];
+            return ['sentence' => $unnamed ? __('Another figure of the month changed.') : $others, 'delta' => null];
         }
 
         if ($previous->surplus_deficit === null || $report->surplus_deficit === null) {
@@ -347,7 +326,9 @@ class FinalRestatedRule implements Rule
         if ($delta->isZero() && $previous->ledger_hash && $previous->ledger_hash === $report->ledger_hash) {
             // The same books: saying entries were reclassified would be false.
             return [
-                'sentence' => trim(__('Its income, spending and cash entries are the same; another figure of the month changed.').' '.$others),
+                'sentence' => trim(($unnamed
+                    ? __('Its income, spending and cash entries are the same; another figure of the month changed.')
+                    : __('Its income, spending and cash entries are the same.')).' '.$others),
                 'delta' => $delta->value(),
             ];
         }

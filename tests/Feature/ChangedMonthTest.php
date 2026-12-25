@@ -231,6 +231,76 @@ class ChangedMonthTest extends TestCase
         $this->assertSame('critical', $this->question()->severity);
     }
 
+    /** "Another figure of the month changed" cannot be answered. */
+    public function test_every_figure_that_changed_is_named(): void
+    {
+        $m = fn (string $v) => Money::of($v);
+        $was = [
+            'staff' => fn (PayloadBuilder $r) => $r->payroll($m('800000.00'), $m('90000.00')),
+            'budget' => fn (PayloadBuilder $r) => $r->budget($m('5000000.00'), $m('1000000.00')),
+            'bank' => fn (PayloadBuilder $r) => $r->bankRecon($m('700000.00'), $m('650000.00'), 'S-1'),
+            'fees' => fn (PayloadBuilder $r) => $r->enrolment(120, $m('2000000.00'), $m('1000000.00'), '0.5000', '0.9302'),
+        ];
+        $changed = [
+            'Tax and social insurance on staff pay went from 90 000 to 95 000.' => ['staff' => fn (PayloadBuilder $r) => $r->payroll($m('800000.00'), $m('95000.00'))],
+            'The budget went from 5 000 000 to 6 000 000.' => ['budget' => fn (PayloadBuilder $r) => $r->budget($m('6000000.00'), $m('1000000.00'))],
+            'The balance on the bank statement went from 700 000 to 710 000. The bank balance in the books went from 650 000 to 660 000.' => ['bank' => fn (PayloadBuilder $r) => $r->bankRecon($m('710000.00'), $m('660000.00'), 'S-1')],
+            'The share of fees paid in cash went from 93% to 99.6%. The number of students went from 120 to 121.' => ['fees' => fn (PayloadBuilder $r) => $r->enrolment(121, $m('2000000.00'), $m('1000000.00'), '0.5000', '0.9960')],
+            'Staff pay was not in the earlier version; it is 800 000 now.' => [],
+        ];
+
+        foreach ($changed as $sentence => $parts) {
+            Finding::withoutBodyScope()->delete();
+            PeriodReport::withoutBodyScope()->delete();
+            $write = function (int $sequence, array $parts) {
+                $report = $this->october($sequence);
+                array_map(fn ($part) => $part($report), $parts);
+                $this->send($report, $sequence);
+            };
+            $write(1, $parts === [] ? array_diff_key($was, ['staff' => 1]) : $was);
+            $write(2, $parts + $was);
+
+            $question = $this->question();
+            $this->assertSame('final_restated', $question->rule);
+            $this->assertStringContainsString($sentence, $question->explanation);
+            $this->assertStringNotContainsStringIgnoringCase('another figure of the month', $question->explanation);
+            foreach (array_keys($question->figureLines()) as $label) {
+                $this->assertDoesNotMatchRegularExpression('/_| before$| after$/', str_replace([', before', ', after'], '', $label));
+            }
+        }
+    }
+
+    public function test_the_entries_are_the_same_and_what_changed_is_named(): void
+    {
+        $this->sendBooks(1, '500000.00', unposted: 3);
+        $this->sendBooks(2, '500000.00', unposted: 9);
+        $this->assertStringContainsString('Its income, spending and cash entries are the same. The number of entries not posted yet went from 3 to 9.', $this->question()->explanation);
+        $this->assertStringNotContainsString('another figure', $this->question()->explanation);
+
+        // The result moved: its entries and cash moved with it, and are not told one by one.
+        $this->sendBooks(3, '400000.00', unposted: 9);
+        $this->assertStringContainsString('The surplus moved from 500 000 to 400 000, a change of -100 000.', $this->question()->explanation);
+        $this->assertStringNotContainsString('The change in cash', $this->question()->explanation);
+    }
+
+    public function test_a_health_facility_is_told_which_patient_figures_changed(): void
+    {
+        $this->school->forceFill(['type' => 'health', 'system' => 'other', 'name' => 'Mbingo Clinic'])->save();
+        $counts = array_fill_keys(PayloadBuilder::HEALTH_COUNTS, 10) + [];
+        $counts['maternal_deaths'] = 0;
+        $this->send($this->october(1)->healthActivity($counts), 1);
+        $this->send($this->october(2)->healthActivity(['admissions' => 14, 'lab_tests' => 30] + $counts), 2);
+
+        $question = $this->question();
+        $this->assertStringContainsString('The number of admissions went from 10 to 14. The number of laboratory tests went from 10 to 30.', $question->explanation);
+        $this->assertStringNotContainsString('Another figure', $question->explanation);
+        $this->assertDoesNotMatchRegularExpression('/school|pupil|student|fees/i', $question->explanation);
+        $this->assertSame('14', $question->figureLines()['The number of admissions, after']);
+
+        $this->send($this->october(3)->healthActivity(array_map(fn ($n) => $n + 1, $counts)), 3);
+        $this->assertStringContainsString('Other figures of its patients or its till changed as well.', $this->question()->explanation);
+    }
+
     public function test_a_version_that_comes_late_changes_no_question(): void
     {
         $this->sendBooks(8, '100000.00', unposted: 12);

@@ -4,6 +4,7 @@ namespace App\Findings\Rules;
 
 use App\Findings\ChangedMonth;
 use App\Findings\FindingDraft;
+use App\Findings\MonthChanges;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
 use App\Models\PeriodReport;
@@ -47,7 +48,7 @@ class CarriedTotalsRule implements Rule
         }
 
         $updated = ChangedMonth::wasUpdated($since, $report) && ! ChangedMonth::alsoChangedWithoutUpdate($since, $report);
-        $changes = $this->changes($since, $report);
+        $changes = MonthChanges::between($since, $report, ['collected', 'cash_share', 'cash_opening']);
         $words = [
             'name' => $context->institution->name,
             'period' => period_text($report->period),
@@ -96,7 +97,7 @@ class CarriedTotalsRule implements Rule
             $this->settled ? __(':first is as it was again, but later months still differ.', ['first' => period_text($this->settled)]) : '',
             __(':name sent :period again on :again, as version :new, after it had closed it.', $words),
             $since->ledger_hash !== null ? __('The entries in its books for the month are the same.') : __('What it received in the month itself is the same.'),
-            implode(' ', $changes),
+            implode(' ', array_column($changes, 'text')),
             __('Such a total counts everything from the beginning.'),
             $cause,
             $this->later > 0 ? trans_choice('{1}The closed month after it changed with it, and is not asked about again.|[2,*]The :count closed months after it changed with it, and are not asked about one by one.', $this->later, ['count' => $this->later]) : '',
@@ -137,24 +138,6 @@ class CarriedTotalsRule implements Rule
             figures: array_filter($figures + ['later_months' => $this->later, 'further_changes' => $this->further ?: null], fn ($v) => $v !== null),
             period: $this->settled ?? $report->period,
         );
-    }
-
-    /** @return array<string, string>  column => sentence */
-    private function changes(PeriodReport $since, PeriodReport $report): array
-    {
-        $changes = [];
-
-        foreach (['collected' => __('Fees collected so far'), 'cash_share' => __('The share of fees paid in cash'), 'cash_opening' => __('The cash the month starts with')] as $column => $what) {
-            $before = $since->{$column};
-            $after = $report->{$column};
-
-            if ($before !== null && $after !== null && (float) $before !== (float) $after) {
-                $text = fn ($value) => $column === 'cash_share' ? round((float) $value * 100, 1).'%' : money_text($value);
-                $changes[$column] = __(':what went from :before to :after.', ['what' => $what, 'before' => $text($before), 'after' => $text($after)]);
-            }
-        }
-
-        return $changes;
     }
 
     /** "100 000 from March 2026, 340 000 from May 2026", three at most. */

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Findings\MonthChanges;
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBody;
 use Illuminate\Database\Eloquent\Builder;
@@ -515,6 +516,12 @@ class Finding extends Model
             'after_hours_files' => [__('Files opened after hours'), $plain],
             'usual_before' => [__('Usual in earlier months'), $plain],
         ];
+
+        // What changed in a month sent again: named as in the question itself.
+        foreach (MonthChanges::named() as $column => [$what, $as]) {
+            $text = fn ($v) => MonthChanges::text($as, $v);
+            $known += [$column.'_before' => [__(':what, before', ['what' => $what]), $text], $column.'_after' => [__(':what, after', ['what' => $what]), $text]];
+        }
 
         $lines = [];
 

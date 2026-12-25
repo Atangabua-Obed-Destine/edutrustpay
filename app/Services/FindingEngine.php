@@ -389,6 +389,11 @@ class FindingEngine
                 || (isset($answered->figures['later_months']) && ($answered->figures['further_changes'] ?? []) != ($draft->figures['further_changes'] ?? []));
         }
 
+        // The same two sets of figures, told in other words.
+        if ($draft->rule === 'final_restated' && ChangedMonth::tellsTheSame($answered, $draft)) {
+            return false;
+        }
+
         $before = (array) $answered->figures;
         $after = $draft->figures;
 

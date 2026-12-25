@@ -31,7 +31,7 @@
 @endphp
 
 @section('content')
-@if ($health->expected === 0)
+@if ($health->facilities->isEmpty())
     <div class="rounded-2xl border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">
         {{ __('No health facilities are connected yet. Once one is, this page shows how the service is doing.') }}
     </div>
@@ -42,14 +42,7 @@
     <section data-slide data-slide-title="{{ __('The month at a glance') }}" aria-label="{{ __('The month at a glance') }}">
         <h2 class="{{ $h2 }} mb-3">{!! \App\Support\Icon::svg('layout-dashboard', 'h-5 w-5 text-ink-soft') !!} {{ __('The month at a glance') }} <span class="text-sm font-normal text-ink-muted">· {{ period_text($period) }}</span></h2>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <a href="{{ route('body.dashboard', ['period' => $period]) }}#reporting" class="flex items-center gap-4 {{ $card }} p-4 transition hover:-translate-y-px">
-                <x-ring :value="$health->reported" :max="$health->expected" :size="84" :color="$health->missing->isEmpty() ? '#16a34a' : '#f59e0b'" :label="__(':n of :all reported', ['n' => $health->reported, 'all' => $health->expected])" />
-                <div class="min-w-0">
-                    <p class="text-[13px] font-medium text-ink-soft">{{ __('Reported for :month', ['month' => period_text($period)]) }}</p>
-                    <p class="text-[28px] font-bold leading-tight tabular-nums text-ink">{{ $health->reported }} <span class="text-base font-medium text-ink-muted">{{ __('of :n', ['n' => $health->expected]) }}</span></p>
-                    <p class="text-xs {{ $health->missing->isEmpty() ? 'text-emerald-700' : 'font-semibold text-amber-700' }}">{{ $health->missing->isEmpty() ? __('Every facility has reported.') : trans_choice('{1}1 still to call|[2,*]:count still to call', $health->missing->count(), ['count' => $health->missing->count()]) }}</p>
-                </div>
-            </a>
+            @include('body.partials.health-reported-tile', ['reporting' => $health->reporting, 'href' => route('body.dashboard', ['period' => $period]).'#reporting', 'size' => 84, 'big' => 'text-[28px]'])
             <x-kpi :label="__('Outpatient visits')" :value="$health->totals['outpatients'] === null ? null : count_text($health->totals['outpatients'])" icon="stethoscope" tone="blue"
                    :delta="$delta('outpatients')" :series="$health->trends['outpatients']" :sub="$from" href="#twelve" />
             <x-kpi :label="__('Admissions')" :value="$health->totals['admissions'] === null ? null : count_text($health->totals['admissions'])" icon="bed" tone="violet"
@@ -86,7 +79,10 @@
                                 <th class="max-w-[14rem] truncate py-1 pr-3 text-left font-medium"><a href="{{ route('body.institutions.show', $row->institution) }}" class="text-ink hover:underline">{{ $row->institution->name }}</a></th>
                                 @foreach ($row->months as $i => $sent)
                                     <td class="px-0.5 py-1 text-center">
-                                        @if ($sent)
+                                        @if ($sent === 'part')
+                                            <a href="{{ route('body.institutions.monthly', ['institution' => $row->institution, 'period' => $months[$i]]) }}" title="{{ $row->institution->name }} · {{ $monthLabels[$i] }}: {{ __('only in part') }}"
+                                               class="inline-flex h-6 w-full min-w-6 items-center justify-center rounded bg-amber-200 font-bold text-amber-900 hover:brightness-95">½</a>
+                                        @elseif ($sent)
                                             <a href="{{ route('body.institutions.monthly', ['institution' => $row->institution, 'period' => $months[$i]]) }}" title="{{ $row->institution->name }} · {{ $monthLabels[$i] }}: {{ __('reported') }}"
                                                class="inline-flex h-6 w-full min-w-6 items-center justify-center rounded bg-emerald-500 text-white hover:bg-emerald-600">{!! \App\Support\Icon::svg('check', 'h-3.5 w-3.5') !!}</a>
                                         @else
@@ -98,7 +94,7 @@
                         @endforeach
                     </tbody>
                 </table>
-                <p class="{{ $note }}"><span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-500 align-middle"></span> {{ __('reported') }} · <span class="inline-block h-2.5 w-2.5 rounded-sm bg-[#f2f4f7] ring-1 ring-[#eaecf0] align-middle"></span> {{ __('not sent: missing, never a zero') }}. {{ __('Click a green square for that facility\'s month.') }}</p>
+                <p class="{{ $note }}"><span class="inline-block h-2.5 w-2.5 rounded-sm bg-emerald-500 align-middle"></span> {{ __('reported') }} · <span class="inline-block h-2.5 w-2.5 rounded-sm bg-amber-200 align-middle"></span> {{ __('only in part: sent before the month ended') }} · <span class="inline-block h-2.5 w-2.5 rounded-sm bg-[#f2f4f7] ring-1 ring-[#eaecf0] align-middle"></span> {{ __('not sent: missing, never a zero') }}. {{ __('Click a green square for that facility\'s month.') }}</p>
             </div>
         </div>
     </section>

@@ -6,10 +6,10 @@ return [
     'body.dashboard|health' => [
         'for' => __('Your first stop each month: who has reported, the service\'s main figures, diseases to report, medicines that ran out, and what to ask about. It opens on last month, the month just ended.'),
         'read' => [
-            __('What needs you, in coloured pills: amber for facilities that have not reported, red for notifiable diseases and drugs out, violet for things to look into. A green pill means nothing is waiting.'),
+            __('What needs you, in coloured pills: amber for facilities to call about a missing month, red for notifiable diseases and drugs out, violet for things to look into. A green pill means nothing is waiting.'),
             __('The key figures add up only the facilities that reported, and say so: "from 3 of 5 facilities". A missing report is never counted as zero.'),
             __('Under a figure, the change since last month shows only when the same facilities sent both months; otherwise it says why. For deaths, green means fewer and red means more.'),
-            __('Reporting: each statistics form with how many facilities sent it (green full, amber part-filled), then the facilities still to send, with the person and phone to call.'),
+            __('Reporting: each statistics form with how many facilities sent it (green full, amber part-filled), then whom to call: each facility with a month missing or sent only in part, with the person and phone. In the first five days of a month the month just ended is due, and nobody is late with it.'),
             __('Disease alerts give this month\'s cases and the month before. A drug out this month only is amber; out two months or more running, red.'),
             __('The facilities table: "not sent" means that part did not arrive. Beds used is amber above 100% or below 30%. If you may see the money, insurers owed and cash short appear too.'),
         ],
@@ -21,7 +21,7 @@ return [
             __('Print gives the page on paper. The twelve-month chart changes with its tabs: visits, admissions, deliveries or deaths.'),
         ],
         'words' => [
-            __('Reported') => __('A facility whose month has arrived with its patient figures. The others are listed under Who to call.'),
+            __('Reported') => __('A facility whose whole month has arrived. One sent before the month ended, with nothing after it, is only in part: it is listed under Who to call, and what it sent is in the figures.'),
             __('Beds used') => __('The nights patients spent in beds over the nights the beds were available.'),
             __('Notifiable disease') => __('A disease the health authorities must be told about, such as measles or cholera. Exact counts, from the facility\'s own records.'),
             __('Not sent') => __('That part of the facility\'s month has not arrived. It is missing, never a zero.'),
@@ -58,7 +58,7 @@ return [
         'for' => __('The service in a few large charts, for one month and the year before it: who reported, the patients, births and deaths, the facilities side by side, diagnoses, notifiable diseases and essential drugs. Made to read at a glance and to show in a meeting.'),
         'read' => [
             __('The month at a glance: how many facilities reported, then the main figures with their change since last month and a year\'s trend. Each figure adds up only the facilities that reported, and says so.'),
-            __('Who reported: a green square is a facility\'s month that arrived; a grey one has not arrived. It is missing, never a zero.'),
+            __('Who reported: a green square is a facility\'s month that arrived; an amber one (½) was sent before the month ended, so its last days are missing; a grey one has not arrived. It is missing, never a zero.'),
             __('The twelve months: one chart per figure. A month nobody reported is left empty.'),
             __('Side by side: the facilities for the month, largest first. A facility that has not reported shows a dash.'),
             __('Diagnoses are added up from each facility\'s ten most common. Notifiable diseases are exact counts; the darker the red, the more cases.'),

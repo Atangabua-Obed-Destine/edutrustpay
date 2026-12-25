@@ -10,6 +10,9 @@
     $mayStats = auth()->user()?->can('indicator.view');
     $analyse = $mayStats ? ($health->statistics->first(fn ($row) => str_starts_with($row->dataset->code, 'RMA')) ?? $health->statistics->first()) : null;
 
+    // Whom to call: the same facilities, in the same words, as on the list of them and in the bubble.
+    $toCall = $health->reporting->toCall;
+
     // Change since last month, only when both months come from the same facilities.
     $delta = fn (string $key, ?string $good = null) => \App\Support\HealthDelta::of($health->trends[$key], $good);
     $from = fn () => $health->reported < $health->expected ? __('from :n of :all facilities', ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
@@ -25,11 +28,11 @@
 
 @section('hero')
     @include('body.partials.hero', [
-        'line' => ($body?->name).' · '.trans_choice('{1}1 health facility|[2,*]:count health facilities', $health->expected, ['count' => $health->expected]),
+        'line' => ($body?->name).' · '.trans_choice('{1}1 health facility|[2,*]:count health facilities', $health->facilities->count(), ['count' => $health->facilities->count()]),
         'actions' => array_values(array_filter([
             $user->can('institution.view') ? ['label' => __('Dashboard'), 'url' => route('body.health.dashboard', ['period' => $period]), 'icon' => 'chart-pie', 'primary' => true] : null,
             $analyse ? ['label' => __('Analyse the statistics'), 'url' => route('body.indicators.analyse', ['dataset' => $analyse->dataset, 'period' => $period]), 'icon' => 'chart-bar'] : null,
-            $health->missing->isNotEmpty() ? ['label' => __('Who to call'), 'url' => '#reporting', 'icon' => 'phone', 'badge' => $health->missing->count()] : null,
+            $toCall->isNotEmpty() ? ['label' => __('Who to call'), 'url' => '#reporting', 'icon' => 'phone', 'badge' => $toCall->count()] : null,
             $recent->senders->isNotEmpty() ? ['label' => __('Day by day'), 'url' => route('body.health.days'), 'icon' => 'calendar-event'] : null,
             ['label' => __('Disease alerts'), 'url' => route('body.health.diseases', ['period' => $period]), 'icon' => 'bug'],
             ['label' => __('Pharmacy and stock'), 'url' => route('body.health.pharmacy', ['period' => $period]), 'icon' => 'pill'],
@@ -39,7 +42,7 @@
 @endsection
 
 @section('content')
-    @if ($health->expected === 0)
+    @if ($health->facilities->isEmpty())
         <div class="mb-8 rounded-2xl border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">
             {{ __('No health facilities are connected yet. Once one is, this page shows how it is doing.') }}
         </div>
@@ -47,8 +50,12 @@
         {{-- 1. WHAT NEEDS YOU, in one line of coloured pills. --}}
         @php
             $needs = [];
-            if ($health->missing->isNotEmpty()) {
-                $needs[] = ['amber', 'phone', trans_choice('{1}1 facility has not reported :month|[2,*]:count facilities have not reported :month', $health->missing->count(), ['count' => $health->missing->count(), 'month' => period_text($period)]), '#reporting'];
+            if ($toCall->isNotEmpty()) {
+                // This month and nothing of it: said plainly. Else the list below says which month, or which part.
+                $plain = $toCall->every(fn ($row) => in_array($row->report->key, [\App\Support\ReportingState::MISSING, \App\Support\ReportingState::NEVER], true) && ! $row->report->other);
+                $needs[] = ['amber', 'phone', $plain
+                    ? trans_choice('{1}1 facility has not reported :month|[2,*]:count facilities have not reported :month', $toCall->count(), ['count' => $toCall->count(), 'month' => period_text($period)])
+                    : trans_choice('{1}1 facility has a month missing|[2,*]:count facilities have a month missing', $toCall->count(), ['count' => $toCall->count()]), '#reporting'];
             }
             foreach ($health->alerts->take(3) as $alert) {
                 $needs[] = ['red', 'bug', __(':disease at :place: :n', ['disease' => $alert->disease, 'place' => $alert->institution->name, 'n' => trans_choice('{1}1 case|[2,*]:count cases', $alert->cases, ['count' => $alert->cases])]), '#alerts'];
@@ -94,14 +101,7 @@
 
         {{-- 2. THE KEY FIGURES, each with its change and its year. --}}
         <section aria-label="{{ __('Key figures') }}" class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <a href="#reporting" class="flex items-center gap-4 rounded-2xl border border-rule bg-surface p-4 shadow-[0_1px_2px_rgba(16,24,40,.05)] transition hover:-translate-y-px hover:shadow-[0_6px_16px_rgba(16,24,40,.10)]">
-                <x-ring :value="$health->reported" :max="$health->expected" :size="76" :color="$health->missing->isEmpty() ? '#16a34a' : '#f59e0b'" :label="__(':n of :all reported', ['n' => $health->reported, 'all' => $health->expected])" />
-                <div class="min-w-0">
-                    <p class="text-[13px] font-medium text-ink-soft">{{ __('Reported for :month', ['month' => period_text($period)]) }}</p>
-                    <p class="text-[26px] font-bold leading-tight tabular-nums text-ink">{{ $health->reported }} <span class="text-base font-medium text-ink-muted">{{ __('of :n', ['n' => $health->expected]) }}</span></p>
-                    <p class="text-xs {{ $health->missing->isEmpty() ? 'text-emerald-700' : 'font-semibold text-amber-700' }}">{{ $health->missing->isEmpty() ? __('Every facility has reported.') : trans_choice('{1}1 still to call|[2,*]:count still to call', $health->missing->count(), ['count' => $health->missing->count()]) }}</p>
-                </div>
-            </a>
+            @include('body.partials.health-reported-tile', ['reporting' => $health->reporting, 'href' => '#reporting', 'size' => 76, 'big' => 'text-[26px]'])
             <x-kpi :label="__('Outpatient visits')" :value="$health->totals['outpatients'] === null ? null : count_text($health->totals['outpatients'])" icon="stethoscope" tone="blue"
                    :delta="$delta('outpatients')" :series="$health->trends['outpatients']" :sub="$from()" />
             <x-kpi :label="__('Admissions')" :value="$health->totals['admissions'] === null ? null : count_text($health->totals['admissions'])" icon="bed" tone="violet"
@@ -148,7 +148,7 @@
                         <{{ $mayStats ? 'a' : 'div' }} @if ($mayStats) href="{{ route('body.indicators.show', ['dataset' => $row->dataset, 'period' => $period]) }}" @endif class="block rounded-lg p-1 -m-1 {{ $mayStats ? 'hover:bg-surface-sunk' : '' }}">
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <span class="truncate font-medium text-ink" title="{{ $row->dataset->name() }}">{{ $row->dataset->code }}</span>
-                                <span class="tabular-nums font-semibold {{ $done < $all ? 'text-amber-700' : 'text-emerald-700' }}">{{ __(':done of :all', ['done' => $done, 'all' => $all]) }}</span>
+                                <span class="tabular-nums font-semibold {{ $done >= $all ? 'text-emerald-700' : ($health->reporting->due > 0 || $health->reporting->expected === 0 ? 'text-ink-soft' : 'text-amber-700') }}">{{ __(':done of :all', ['done' => $done, 'all' => $all]) }}</span>
                             </div>
                             <div class="mt-1.5 flex h-2 overflow-hidden rounded-full bg-[#eaecf0]">
                                 <div class="bg-emerald-500" style="width: {{ $all ? round($c['complete'] / $all * 100) : 0 }}%"></div>
@@ -159,24 +159,28 @@
                     @endforeach
 
                     <div>
-                        <p class="text-sm font-semibold text-ink">{{ __('Not yet sent, with who to call') }}</p>
-                        @if ($health->missing->isEmpty())
-                            <p class="mt-1 text-sm text-emerald-700">{{ __('All :n facilities have sent :month.', ['n' => $health->expected, 'month' => period_text($period)]) }}</p>
+                        @if ($toCall->isEmpty())
+                            {{-- All of it in, or nobody late with it yet: the sentence of the schools' Overview, in facility words. --}}
+                            <p class="text-sm {{ $health->reporting->tone === 'good' ? 'text-emerald-700' : 'text-ink-soft' }}">{{ $health->reporting->headline?->text }}</p>
                         @else
+                            <p class="text-sm font-semibold text-ink">{{ __('Who to call') }}</p>
                             <ul class="mt-2 space-y-1">
-                                @foreach ($health->missing as $institution)
-                                    <li>
-                                        <a href="{{ route('body.institutions.show', $institution) }}" class="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-sunk">
-                                            <span class="flex h-8 w-8 flex-none items-center justify-center rounded-lg bg-amber-50 text-xs font-bold text-amber-800">{{ collect(preg_split('/\s+/', $institution->name))->filter(fn ($w) => preg_match('/^\p{Lu}/u', $w))->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('') }}</span>
-                                            <span class="min-w-0 flex-1">
-                                                <span class="block truncate text-sm font-medium text-ink">{{ $institution->name }}</span>
-                                                <span class="block truncate text-xs text-ink-muted">{{ collect([$institution->contact_name, $institution->contact_phone])->filter()->implode(' · ') ?: __('no contact recorded') }}</span>
-                                            </span>
-                                            <span class="flex-none rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">{{ __('not sent') }}</span>
-                                        </a>
+                                @foreach ($toCall as $row)
+                                    @php $institution = $row->institution; $bad = $row->report->tone === 'bad'; @endphp
+                                    <li class="flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-sunk">
+                                        <span class="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-xs font-bold {{ $bad ? 'bg-rose-50 text-rose-800' : 'bg-amber-50 text-amber-800' }}">{{ collect(preg_split('/\s+/', $institution->name))->filter(fn ($w) => preg_match('/^\p{Lu}/u', $w))->take(2)->map(fn ($w) => mb_substr($w, 0, 1))->implode('') }}</span>
+                                        <span class="min-w-0 flex-1">
+                                            <a href="{{ route('body.institutions.show', $institution) }}" class="block truncate text-sm font-medium text-ink hover:underline">{{ $institution->name }}</a>
+                                            <span class="block text-xs font-semibold {{ $bad ? 'text-rose-800' : 'text-amber-800' }}">{{ $row->report->text }}</span>
+                                            @if ($row->report->note)<span class="block text-xs text-ink-muted">{{ $row->report->note }}</span>@endif
+                                            <x-who-to-call :institution="$institution" />
+                                        </span>
                                     </li>
                                 @endforeach
                             </ul>
+                            @if ($health->reporting->due > 0)
+                                <p class="mt-2 text-xs text-ink-muted">{{ trans_choice('{1}1 facility has until :date to send :month.|[2,*]:count facilities have until :date to send :month.', $health->reporting->due, ['count' => $health->reporting->due, 'date' => \App\Support\ReportingState::dueBy(), 'month' => period_text($period)]) }}</p>
+                            @endif
                         @endif
                     </div>
                 </div>

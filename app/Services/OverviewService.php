@@ -115,6 +115,34 @@ class OverviewService
         ];
     }
 
+    /**
+     * Who sent the month, by itself: for the health Overview, whose other parts
+     * are its own. The same rows, count and sentence as on the schools' one.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @param  Collection<int, ReportingState>|null  $states
+     * @return object{rows: Collection, expected: int, received: int, toCall: Collection, due: int, headline: ?object}
+     */
+    public function reporting(Collection $institutions, string $period, string $one, string $many, ?Collection $states = null): object
+    {
+        $states ??= ReportingState::forMany($institutions);
+        $rows = $institutions->map(fn (Institution $institution) => (object) [
+            'institution' => $institution,
+            'report' => $this->reportState($institution, $period, $states->get($institution->id)),
+        ])->values();
+        $expected = $rows->filter(fn ($row) => $this->isExpected($row));
+
+        return (object) [
+            'rows' => $rows,
+            'expected' => $expected->count(),
+            'received' => $expected->filter(fn ($row) => $row->report->key === ReportingState::RECEIVED)->count(),
+            'toCall' => $rows->filter(fn ($row) => $row->report->call)->sortBy(fn ($row) => $row->report->tone === 'bad' ? 0 : 1)->values(),
+            // Still in the first days of the month: asked for, and not late.
+            'due' => $expected->filter(fn ($row) => $row->report->key === ReportingState::DUE)->count(),
+            'headline' => $this->reportHeadline($rows, $period, $one, $many),
+        ];
+    }
+
     /*
      * The key figures across the top of the Overview.
      *

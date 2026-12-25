@@ -6,6 +6,8 @@
 --}}
 @php
     $sent = $rows->filter(fn ($r) => $r->month?->activity);
+    // One still being set up is not left out of the total: nobody waits for it yet.
+    $counted = $rows->filter(fn ($r) => $r->institution->counts($r->month !== null))->count();
     // A total of nobody is not zero.
     $sum = fn (string ...$keys) => $sent->isEmpty() ? null : (int) $sent->sum(fn ($r) => array_sum(array_map(fn ($key) => $r->month->count($key) ?? 0, $keys)));
     $dash = '<span class="text-xs italic text-ink-muted">'.e(__('not sent')).'</span>';
@@ -82,8 +84,8 @@
                     <tr>
                         <td class="px-4 py-2 text-ink">
                             {{ __('All facilities') }}
-                            @if ($sent->count() < $rows->count())
-                                <span class="block text-xs font-normal text-ink-muted">{{ __('From :sent of :all only', ['sent' => $sent->count(), 'all' => $rows->count()]) }}</span>
+                            @if ($sent->count() < $counted)
+                                <span class="block text-xs font-normal text-ink-muted">{{ __('From :sent of :all only', ['sent' => $sent->count(), 'all' => $counted]) }}</span>
                             @endif
                         </td>
                         <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('outpatients_new', 'outpatients_returning')) }}</td>

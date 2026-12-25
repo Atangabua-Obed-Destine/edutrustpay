@@ -6,6 +6,7 @@ use App\Models\IndicatorDataset;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Support\HealthPosition;
+use App\Support\ReportingState;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -111,15 +112,23 @@ class HealthOverviewService
             }
         }
 
+        // Who is late is ReportingState's answer, as on the list of facilities and
+        // in the bubble. The counts below it say something else: from how many
+        // facilities the figures come, a month sent only in part included.
+        $states = ReportingState::forMany($facilities);
+        // One still being set up is waited for by nobody, until it sends something.
+        $expected = $facilities->filter(fn (Institution $i) => $i->counts(isset($now[$i->id])))->count();
+
         return (object) [
             'facilities' => $facilities,
+            'states' => $states,
+            'reporting' => $this->reporting($facilities, $period, $states),
             'months' => $months,
             'positions' => $positions,
             'rows' => $facilities->map(fn (Institution $i) => (object) ['institution' => $i, 'month' => $now[$i->id] ?? null]),
             'reported' => count($withActivity),
             'stock_reported' => count(array_filter($now, fn (HealthPosition $h) => $h->pharmacy !== null)), // the pharmacy part is sent on its own
-            'expected' => $facilities->count(),
-            'missing' => $facilities->reject(fn ($i) => isset($withActivity[$i->id]))->values(),
+            'expected' => $expected,
             'totals' => collect(self::TRENDS)->mapWithKeys(fn ($k) => [$k => $withActivity ? array_sum(array_map(fn ($h) => (int) $figure($h, $k), $withActivity)) : null])->all(),
             'occupancy' => $occupancy,
             'trends' => $trends,
@@ -131,5 +140,28 @@ class HealthOverviewService
                 ->map(fn (IndicatorDataset $d) => (object) ['dataset' => $d, 'completeness' => app(IndicatorService::class)->completeness($d, $d->periodOf($period), $d->assignedInstitutions()->whereIn('id', $institutions->pluck('id'))->values())])
                 ->filter(fn ($row) => $row->completeness['institutions']->isNotEmpty())->values(),
         ];
+    }
+
+    /**
+     * Who sent the month, whom to call, and the short line under the figure.
+     *
+     * @param  Collection<int, Institution>  $facilities
+     * @param  Collection<int, ReportingState>  $states
+     */
+    private function reporting(Collection $facilities, string $period, Collection $states): object
+    {
+        $reporting = app(OverviewService::class)->reporting($facilities, $period, __('health facility'), __('health facilities'), $states);
+        $calls = $reporting->toCall->count();
+
+        [$reporting->tone, $reporting->line] = match (true) {
+            $calls > 0 => ['warn', trans_choice('{1}1 still to call|[2,*]:count still to call', $calls, ['count' => $calls])],
+            // A month still running, or before their first one: nobody owes it.
+            $reporting->expected === 0 => ['muted', $reporting->headline?->text],
+            $reporting->received === $reporting->expected => ['good', __('Every facility has reported.')],
+            $reporting->received === 0 => ['muted', __('Due by :date.', ['date' => ReportingState::dueBy()])],
+            default => ['muted', __('The others have until :date.', ['date' => ReportingState::dueBy()])],
+        };
+
+        return $reporting;
     }
 }

@@ -169,8 +169,10 @@ final class BodyAssistant
             try {
                 $h = app(HealthOverviewService::class)->build($institutions, $period);
                 $b['health_'.$period] = [
-                    'facilities_reported' => $h->reported.' of '.$h->expected,
-                    'not_reported' => $h->missing->pluck('name')->all(),
+                    'facilities_reported' => $h->reporting->received.' of '.$h->reporting->expected,
+                    'reporting' => $h->reporting->headline?->text,
+                    'who_to_call' => $h->reporting->toCall->map(fn ($row) => ['facility' => $row->institution->name, 'why' => $row->report->text])->all(),
+                    'figures_come_from' => $h->reported.' of '.$h->expected,
                     'totals' => $h->totals,
                     'bed_occupancy_pct' => $h->occupancy,
                     // Not sent is null, never an empty list: an empty list reads as "none".

@@ -114,10 +114,10 @@ class HealthController extends Controller
         $now = array_filter($positions[$period] ?? [], fn ($h) => $h->activity !== null);
         $monthly = fn ($f) => route('body.institutions.monthly', ['institution' => $f, 'period' => $period]);
 
-        // Who sent each month: a row per facility, a cell per month.
+        // Who sent each month: a row per facility, a cell per month: sent, only in part, or not sent.
         $sentGrid = $facilities->map(fn (Institution $f) => (object) [
             'institution' => $f,
-            'months' => array_map(fn ($m) => ($positions[$m][$f->id] ?? null)?->activity !== null, $months),
+            'months' => array_map(fn ($m) => ($positions[$m][$f->id] ?? null)?->activity === null ? null : ($overview->states[$f->id]->isWhole($m) ? 'sent' : 'part'), $months),
         ]);
         $reportedBy = array_map(fn ($m) => count(array_filter($positions[$m], fn ($h) => $h->activity !== null)), $months);
 

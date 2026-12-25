@@ -11,6 +11,7 @@ return [
         'read' => [
             __("The figures are as they stood when each school sent the month. What is over 90 days old, and what is due for tax and social insurance, is marked in amber."),
             __("A school that does not send one of these figures says so in that column. It is not nought, and it is in no total."),
+            __("“Of which fees for this school year” is the part still unpaid of the fees charged for the year, from the school's fee records. It is the figure the Overview adds up. “In all” comes from the school's books and can hold older fees and other debts."),
             __("Under each total is how many schools it adds up. A total from 6 of 40 is not the total of your schools."),
             __("Schools that sent none of these figures are counted under the table; click “Which ones” for their names."),
         ],

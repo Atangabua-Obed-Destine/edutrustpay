@@ -16,10 +16,13 @@
     $words = institution_words();
     $sends = $rows->where('sends', true)->values();
     $silent = $rows->where('sends', false)->groupBy(fn ($row) => $row->receivables_total->label())->map(fn ($set) => $set->map(fn ($row) => $row->institution->name)->all());
+    // Fees of the year are part of what is owed in all: more of them than of that is a mistake somewhere.
+    $feesAbove = $sends->filter(fn ($row) => $row->fees_owed->hasValue() && $row->receivables_total->hasValue()
+        && (float) $row->fees_owed->money()->value() - (float) $row->receivables_total->money()->value() >= 1)->map(fn ($row) => $row->institution->name);
     // The columns, and the heading each sits under.
     $groups = [
         __('Owed to the :one', $words) => [
-            'receivables_total' => __('In all'), 'receivables_0_30' => __('Up to 30 days'), 'receivables_31_60' => __('31 to 60'), 'receivables_61_90' => __('61 to 90'), 'receivables_90_plus' => __('Over 90 days'),
+            'receivables_total' => __('In all'), 'fees_owed' => __('Of which fees for this school year'), 'receivables_0_30' => __('Up to 30 days'), 'receivables_31_60' => __('31 to 60'), 'receivables_61_90' => __('61 to 90'), 'receivables_90_plus' => __('Over 90 days'),
         ],
         __('Owed by the :one', $words) => ['payables_total' => __('In all'), 'payables_90_plus' => __('Over 90 days')],
         __('Staff') => ['staff_cost' => __('Pay in the month'), 'statutory_liabilities' => __('Tax and social insurance not yet paid over')],
@@ -96,7 +99,13 @@
         <p class="mt-2 max-w-4xl text-xs text-ink-muted">
             {{ __('Amounts are in :currency.', ['currency' => config('platform.currency')]) }}
             {{ __('Each total says how many of the :total :many it adds up: one that did not send a figure is not in it.', $words + ['total' => $rows->count()]) }}
-            {{ __('What is owed to :a_one is mostly unpaid fees, from its books. Staff pay counts payroll only; salaries recorded as ordinary spending are not in it.', $words) }}
+            {{ __('Staff pay counts payroll only; salaries recorded as ordinary spending are not in it.', $words) }}
+        </p>
+        <p class="mt-2 max-w-4xl text-sm text-ink-soft">
+            {{ __('What is owed in all comes from the books of :a_one, and can hold fees of earlier years and other debts. The fees for this school year come from its fee records, so the two can differ. When the difference is large, ask the :one what makes it up.', $words) }}
+            @if ($feesAbove->isNotEmpty())
+                {{ __('At :names the fees for this school year are more than all that is owed in the books, which cannot both be right.', ['names' => $feesAbove->implode(', ')]) }}
+            @endif
         </p>
 
         @if ($silent->isNotEmpty())

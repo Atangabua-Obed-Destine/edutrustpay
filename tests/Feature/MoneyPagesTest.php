@@ -244,12 +244,47 @@ class MoneyPagesTest extends TestCase
             ->assertSeeInOrder(['No report (1):', 'St Quiet'], false);
 
         $book = $this->workbook($this->get(route('body.owed.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
-        $this->assertWorkbookRow($book['What is owed'], ['St First', 900000, 100000, 0, 0, 800000, 70000]);
+        $this->assertWorkbookRow($book['What is owed'], ['St First', 900000, "doesn't send this", 100000, 0, 0, 800000, 70000]);
         $this->assertWorkbookRow($book['What is owed'], ['St Quiet', 'no report']);
         $this->assertWorkbookRow($book['What is owed'], ['How many it covers', '2 of 3']);
         $this->assertSame(1, \App\Models\AuditLog::where('action', 'owed.exported')->count());
 
         $this->get(route('body.owed', ['period' => '2026-08']))->assertOk()->assertSee('No school sent any of these figures for August 2026.');
+    }
+
+    /** The Overview says 2 271 667 and this page said 6 022 000: both, side by side, and why. */
+    public function test_what_is_owed_gives_the_fees_of_the_year_beside_all_that_is_owed(): void
+    {
+        $ages = fn (string $total) => ['receivables_total' => $total, 'receivables_0_30' => $total, 'receivables_31_60' => '0.00', 'receivables_61_90' => '0.00', 'receivables_90_plus' => '0.00'];
+        $fees = fn (string $owed) => ['fee_session' => '2026/2027', 'fees_expected' => '9000000.00', 'fees_collected' => '100000.00', 'fees_owed' => $owed, 'fees_overpaid' => '0.00',
+            'payload' => json_encode(['operational' => ['fees' => ['session' => '2026/2027', 'expected' => '9000000.00', 'collected' => '100000.00', 'owed' => $owed, 'overpaid' => '0.00', 'students' => [], 'rows' => []]]])];
+        $both = $this->school('St Both');
+        $this->report($both, '2026-11', [], [], ['capabilities' => ['receivables', 'fees']] + $ages('6022000.00') + $fees('2271667.00'));
+        $this->report($this->school('St Books'), '2026-11', [], [], ['capabilities' => ['receivables']] + $ages('5000.00'));
+        $why = 'What is owed in all comes from the books of a school, and can hold fees of earlier years and other debts.';
+
+        $page = $this->as('bursary_head')->get(route('body.owed', ['period' => '2026-11']))->assertOk()
+            ->assertSee('Of which fees for this school year')
+            ->assertSeeInOrder(['St Books', '5 000', "doesn't send this"])
+            ->assertSeeInOrder(['St Both', '6 022 000', '2 271 667'])
+            ->assertSeeInOrder(['Total', '6 027 000', 'from 2 of 2', '2 271 667', 'from 1 of 2'])
+            ->assertSee($why)->assertDontSee('cannot both be right');
+        $this->assertSame(1, substr_count($page->getContent(), $why));
+
+        $sheet = $this->workbook($this->get(route('body.owed.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($sheet['What is owed'], ['St Both', 6022000, 2271667]);
+        $this->assertWorkbookRow($sheet['What is owed'], ['How many it covers', '2 of 2', '1 of 2']);
+        $this->assertStringContainsString($why, json_encode($sheet['About this file'], JSON_UNESCAPED_SLASHES));
+
+        // And on the school's own return, which gave both with nothing between them.
+        $this->get(route('body.institutions.monthly', [$both, '2026-11']))->assertOk()
+            ->assertSeeInOrder(['Owed to the school', '6 022 000', 'Of which fees for this school year:', '2 271 667', $why]);
+
+        // Part of a whole cannot be more than the whole.
+        $odd = $this->school('St Odd');
+        $this->report($odd, '2026-11', [], [], ['capabilities' => ['receivables', 'fees']] + $ages('1000.00') + $fees('4000.00'));
+        $this->get(route('body.owed', ['period' => '2026-11']))->assertSee('At St Odd the fees for this school year are more than all that is owed in the books');
+        $this->get(route('body.institutions.monthly', [$odd, '2026-11']))->assertSee('Here the fees for this school year are more than all that is owed in the books');
     }
 
     /** "61 to 90 days: -14%" is no share of anything. */

@@ -35,7 +35,7 @@ class OwedController extends Controller
         $words = institution_words();
         $title = __('What is owed');
         $columns = [
-            'receivables_total' => __('Owed to it, in all'), 'receivables_0_30' => __('Owed to it, up to 30 days'), 'receivables_31_60' => __('Owed to it, 31 to 60 days'),
+            'receivables_total' => __('Owed to it, in all'), 'fees_owed' => __('Of which fees for this school year'), 'receivables_0_30' => __('Owed to it, up to 30 days'), 'receivables_31_60' => __('Owed to it, 31 to 60 days'),
             'receivables_61_90' => __('Owed to it, 61 to 90 days'), 'receivables_90_plus' => __('Owed to it, over 90 days'),
             'payables_total' => __('Owed by it, in all'), 'payables_0_30' => __('Owed by it, up to 30 days'), 'payables_31_60' => __('Owed by it, 31 to 60 days'),
             'payables_61_90' => __('Owed by it, 61 to 90 days'), 'payables_90_plus' => __('Owed by it, over 90 days'),
@@ -54,6 +54,7 @@ class OwedController extends Controller
         ], [
             __('A figure that did not arrive says so. It is not nought, and it is in no total.'),
             __('"How many it covers", at the foot, says how many :many each total adds up.', $words),
+            __('What is owed in all comes from the books of :a_one, and can hold fees of earlier years and other debts. The fees for this school year come from its fee records, so the two can differ. When the difference is large, ask the :one what makes it up.', $words),
             __('Staff pay counts what went through payroll. Salaries recorded as ordinary spending are not in it.'),
         ], [$title => __('One row for each :one.', $words)]);
 

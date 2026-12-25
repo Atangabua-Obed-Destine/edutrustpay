@@ -147,7 +147,7 @@ class LiaisonRulesTest extends TestCase
     public function test_a_hospitals_liaison_reads_the_same_pages_in_the_words_of_health(): void
     {
         $health = $this->makeBody('Health Services', null, ['sector' => 'health', 'type' => 'Health Services']);
-        $hospital = $this->makeSchool($health, 'Shisong Hospital', ['type' => 'health_facility']);
+        $hospital = $this->makeSchool($health, 'Shisong Hospital', ['type' => 'health']);
         $rule = Regulation::withoutBodyScope()->create(['body_id' => $health->id, 'area' => 'other', 'check_type' => Regulation::ATTESTATION, 'title' => 'Monthly drug count', 'effective_from' => '2026-01-01']);
         $liaison = $this->person('Liaison of Shisong', 'institution_liaison', $health, $hospital);
 
@@ -156,6 +156,24 @@ class LiaisonRulesTest extends TestCase
             $text = strip_tags(preg_replace('~<(script|style)\b.*?</\1>~s', '', $this->get($url)->assertOk()->getContent()));
             $this->assertDoesNotMatchRegularExpression('/\b(schools?|pupils?|deaner(y|ies))\b/i', $text, $url);
         }
+    }
+
+    public function test_a_body_with_both_never_names_a_rule_for_schools_on_the_health_board(): void
+    {
+        $both = $this->makeBody('Archdiocese of Both', null, ['sector' => 'both']);
+        $this->makeSchool($both, 'Shisong Hospital', ['type' => 'health']);
+        $this->makeSchool($both, 'St Clare');
+        $this->schedule($both, ['title' => 'Secondary fees', 'applies_to' => 'school_secondary']);
+        $this->schedule($both, ['title' => 'Primary fees', 'applies_to' => 'school_primary']);
+        $this->as($this->person('Sr Agnes', 'education_secretary', $both));
+
+        $this->post(route('body.panel', 'health'));
+        $this->get(route('body.compliance.index'))->assertOk()
+            ->assertSee('Shisong Hospital')->assertDontSee('Secondary fees')->assertDontSee('Primary fees');
+        // In the schools panel the rule that covers none of them yet is named.
+        $this->post(route('body.panel', 'schools'));
+        $this->get(route('body.compliance.index'))->assertOk()
+            ->assertSee('St Clare')->assertSee('Secondary fees')->assertSee('Primary fees')->assertSee('applies to none of the schools shown here');
     }
 
     public function test_the_migration_gives_the_right_to_consoles_already_running(): void

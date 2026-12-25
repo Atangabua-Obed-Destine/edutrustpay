@@ -175,5 +175,6 @@ class OverviewTest extends TestCase
             ->assertSee('class="stack', false)
             ->assertSee('Of primary schools only');
         $this->assertSame(['Fees 2026/2027'], $page->viewData('regulations')->pluck('title')->all(), 'A rule for nobody in the list takes no column.');
+        $this->assertSame(['Of primary schools only'], $page->viewData('elsewhere')->pluck('title')->all());
     }
 }

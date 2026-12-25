@@ -12,6 +12,8 @@ use App\Models\RegulationWaiver;
 use App\Models\User;
 use App\Services\ComplianceService;
 use App\Support\InstitutionFilter;
+use App\Support\InstitutionType;
+use App\Support\Sector;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -45,7 +47,9 @@ class ComplianceController extends Controller
         return view('body.compliance.index', [
             'filter' => $filter,
             'regulations' => $shown->values(),
-            'elsewhere' => $user->institution_id === null ? $elsewhere->values() : collect(),
+            // Never a rule for schools named to somebody reading about hospitals, nor the other way round.
+            'elsewhere' => $user->institution_id !== null ? collect() : $elsewhere
+                ->filter(fn (Regulation $rule) => $rule->applies_to === null || InstitutionType::isSchool($rule->applies_to) !== Sector::isHealth())->values(),
             'notChecked' => $board['notChecked'],
             'totals' => $board['totals'],
             // Whoever breaks a rule first, then whoever cannot be checked; by name within each.

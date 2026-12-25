@@ -78,7 +78,7 @@ class BackdatedEntriesRule implements Rule
         }
 
         $total = $report->journal_entry_count ?: null;
-        $share = $total ? round($report->backdated_entries / $total * 100) : null;
+        $share = $total ? share_number($report->backdated_entries / $total) : null;
 
         return new FindingDraft(
             rule: $this->code(),

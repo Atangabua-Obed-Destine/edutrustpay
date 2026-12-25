@@ -173,7 +173,7 @@ class DaybookController extends Controller
 
         $title = __('Compare :many', ['many' => $words['many']]);
         $num = fn ($money) => Workbook::num($money->value());
-        $share = fn ($value) => $value === null ? ['v' => __('cannot be worked out'), 'muted' => true] : ['v' => $value / 100, 'fmt' => '0%'];
+        $share = fn ($value) => $value === null ? ['v' => __('cannot be worked out'), 'muted' => true] : Workbook::share($value / 100);
         $notSent = ['v' => __('not sent'), 'muted' => true];
         // Nothing sent and nothing expected yet: not one that failed to send.
         $settingUp = ['v' => __('still being set up'), 'muted' => true];

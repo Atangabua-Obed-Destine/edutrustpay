@@ -39,8 +39,8 @@
         @if ($expected > 0 || $health)
         <h2 class="mb-1 font-serif text-lg text-ink">{{ __(':reported of :expected have reported for :month', ['reported' => $c['complete'] + $c['partial'], 'expected' => $expected, 'month' => $when]) }}</h2>
         @php
-            $rate = $expected ? round(($c['complete'] + $c['partial']) / $expected * 100) : 0;
-            $onTimeRate = $expected && $c['deadline'] ? round($c['on_time'] / $expected * 100) : 0;
+            $rate = $expected ? share_number(($c['complete'] + $c['partial']) / $expected) : 0;
+            $onTimeRate = $expected && $c['deadline'] ? share_number($c['on_time'] / $expected) : 0;
         @endphp
         <p class="mb-3 text-sm text-ink-muted">
             @if ($c['deadline'])

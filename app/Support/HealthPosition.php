@@ -70,8 +70,8 @@ final class HealthPosition
         return $this->activity ? $this->count('deliveries_normal') + $this->count('deliveries_caesarean') : null;
     }
 
-    /** Nights spent in beds as a share of the nights available, in whole percent. */
-    public function occupancy(): ?int
+    /** Nights spent in beds as a share of the nights available, in percent (share_number()). */
+    public function occupancy(): int|float|null
     {
         $beds = $this->count('beds');
 
@@ -81,15 +81,15 @@ final class HealthPosition
 
         $days = (int) date('t', (int) strtotime($this->period.'-01'));
 
-        return (int) round($this->count('bed_days') / ($beds * $days) * 100);
+        return share_number($this->count('bed_days') / ($beds * $days));
     }
 
-    /** Caesareans as a share of all deliveries, in whole percent. */
-    public function caesareanShare(): ?int
+    /** Caesareans as a share of all deliveries, in percent (share_number()). */
+    public function caesareanShare(): int|float|null
     {
         $all = $this->deliveries();
 
-        return $all ? (int) round($this->count('deliveries_caesarean') / $all * 100) : null;
+        return $all ? share_number($this->count('deliveries_caesarean') / $all) : null;
     }
 
     /** @return list<array{code: string, name: string, cases: ?int, fewer_than_5: bool}> */

@@ -113,10 +113,10 @@ trait IndicatorAnalytics
         if ($view === 'reporting') {
             $chartType = 'line';
             $series = [
-                ['name' => __('Reported'), 'values' => array_map(fn ($r) => $r['expected'] ? round($r['reported'] / $r['expected'] * 100, 1) : null, array_values($reporting))],
+                ['name' => __('Reported'), 'values' => array_map(fn ($r) => $r['expected'] ? share_number($r['reported'] / $r['expected'], 1) : null, array_values($reporting))],
             ];
             if ($dataset->due_day) {
-                $series[] = ['name' => __('On time'), 'values' => array_map(fn ($r) => $r['expected'] ? round($r['on_time'] / $r['expected'] * 100, 1) : null, array_values($reporting))];
+                $series[] = ['name' => __('On time'), 'values' => array_map(fn ($r) => $r['expected'] ? share_number($r['on_time'] / $r['expected'], 1) : null, array_values($reporting))];
             }
             $decimals = 0;
         }
@@ -190,7 +190,7 @@ trait IndicatorAnalytics
         foreach ($a['reporting'] as $month => $rep) {
             $r->row([
                 $a['dataset']->periodName((string) $month), $rep['expected'], $rep['reported'],
-                $rep['expected'] ? ['v' => $rep['reported'] / $rep['expected'], 'fmt' => '0%'] : null,
+                $rep['expected'] ? Workbook::share($rep['reported'] / $rep['expected']) : null,
                 $a['dataset']->due_day ? $rep['on_time'] : ['v' => __('no deadline set'), 'muted' => true],
             ]);
         }

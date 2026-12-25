@@ -61,6 +61,40 @@ if (! function_exists('ohada_group_name')) {
     }
 }
 
+if (! function_exists('share_number')) {
+    /**
+     * A share (0.996) as the number written before its % sign.
+     *
+     * Rounding must not turn nearly all into all, nor a little into nothing:
+     * 99.6% is not 100%, 0.3% is not 0%, and 100.4% of a budget is not 100%.
+     * One decimal more is given there, and where that would still say 0 or 100,
+     * the nearest number that does not.
+     */
+    function share_number(float|int|string|null $share, int $decimals = 0): int|float
+    {
+        $percent = round((float) $share * 100, 8);
+        $shown = round($percent, $decimals);
+
+        foreach ([0, 100] as $edge) {
+            if ($percent != $edge && $shown == $edge) {
+                $finer = max(1, $decimals);
+                $shown = round($percent, $finer);
+                $shown = $shown == $edge ? round($edge + ($percent > $edge ? 1 : -1) / 10 ** $finer, $finer) : $shown;
+            }
+        }
+
+        return $shown == (int) $shown ? (int) $shown : $shown;
+    }
+}
+
+if (! function_exists('share_decimals')) {
+    /** How many decimals two shares need side by side, so that two that differ do not read the same. */
+    function share_decimals(float|int|string|null $before, float|int|string|null $after): int
+    {
+        return $before !== null && $after !== null && (float) $before !== (float) $after && share_number($before, 1) === share_number($after, 1) ? 2 : 1;
+    }
+}
+
 if (! function_exists('money_text')) {
     /**
      * An amount as a reader would write it in a sentence: "1 155 341".

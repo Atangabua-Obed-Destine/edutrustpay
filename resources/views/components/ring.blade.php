@@ -10,5 +10,5 @@
     <circle cx="{{ $size / 2 }}" cy="{{ $size / 2 }}" r="{{ $r }}" fill="none" stroke="#eaecf0" stroke-width="{{ $stroke }}" />
     <circle cx="{{ $size / 2 }}" cy="{{ $size / 2 }}" r="{{ $r }}" fill="none" stroke="{{ $color }}" stroke-width="{{ $stroke }}" stroke-linecap="round"
             stroke-dasharray="{{ round($c * $share, 2) }} {{ round($c, 2) }}" transform="rotate(-90 {{ $size / 2 }} {{ $size / 2 }})" />
-    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="{{ round($size * 0.24) }}" font-weight="700" fill="#101828">{{ $max > 0 ? round($share * 100) : 0 }}%</text>
+    <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="{{ round($size * 0.24) }}" font-weight="700" fill="#101828">{{ share_number($share) }}%</text>
 </svg>

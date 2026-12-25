@@ -365,7 +365,7 @@
             $paidOfBoth = $bothSent->sum(fn ($row) => (float) $row->expected->money()->value() * (float) $row->collection_rate);
             $shareKnown = $bothSent->isNotEmpty() && ! $expectedOfBoth->isZero();
             $feeTotals[__('Share paid')] = (object) [
-                'text' => $shareKnown ? round($paidOfBoth / (float) $expectedOfBoth->value() * 100).'%' : __('not known'),
+                'text' => $shareKnown ? share_number($paidOfBoth / (float) $expectedOfBoth->value()).'%' : __('not known'),
                 'has' => $shareKnown,
                 'cover' => $shareKnown && $bothSent->count() < $feesFrom
                     ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feesFrom, 'many' => $overview->many]) : null,
@@ -389,7 +389,7 @@
             @php $low = $feeRows->filter($isLow)->sortBy(fn ($row) => (float) $row->collection_rate); @endphp
             @if ($low->isNotEmpty())
                 <p class="mt-2 text-sm text-ink-soft"><span class="font-medium text-amber-800">{{ trans_choice('{1}Less than half of the fees paid at 1 :one:|[2,*]Less than half of the fees paid at :count :many:', $low->count(), ['count' => $low->count(), 'one' => $overview->one, 'many' => $overview->many]) }}</span>
-                    {{ $low->take(5)->map(fn ($row) => $row->institution->name.' ('.round((float) $row->collection_rate * 100).'%)')->implode(', ') }}{{ $low->count() > 5 ? ' '.__('and :count more', ['count' => $low->count() - 5]) : '' }}.</p>
+                    {{ $low->take(5)->map(fn ($row) => $row->institution->name.' ('.share_number($row->collection_rate).'%)')->implode(', ') }}{{ $low->count() > 5 ? ' '.__('and :count more', ['count' => $low->count() - 5]) : '' }}.</p>
             @endif
             @include('body.partials.overview-fold')
         @endif
@@ -419,7 +419,7 @@
                             <td data-label="{{ __('Collected') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->collected" /></td>
                             <td data-label="{{ __('Still owed') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->receivables" /></td>
                             <td data-label="{{ __('Share paid') }}" class="px-4 py-2 text-right tabular-nums {{ $isLow($row) ? 'font-medium text-amber-800' : 'text-ink-soft' }}">
-                                {{ $row->collection_rate !== null ? round((float) $row->collection_rate * 100).'%' : '—' }}
+                                {{ $row->collection_rate !== null ? share_number($row->collection_rate).'%' : '—' }}
                             </td>
                         </tr>
                     @endforeach

@@ -85,7 +85,7 @@ class HealthOverviewService
         // Beds used across the service: all nights spent over all nights available.
         $beds = array_sum(array_map(fn ($h) => (int) $h->count('beds'), $withActivity));
         $days = (int) date('t', (int) strtotime($period.'-01'));
-        $occupancy = $beds > 0 ? (int) round(array_sum(array_map(fn ($h) => (int) $h->count('bed_days'), $withActivity)) / ($beds * $days) * 100) : null;
+        $occupancy = $beds > 0 ? share_number(array_sum(array_map(fn ($h) => (int) $h->count('bed_days'), $withActivity)) / ($beds * $days)) : null;
 
         $previous = $positions[$months[count($months) - 2] ?? ''] ?? [];
 

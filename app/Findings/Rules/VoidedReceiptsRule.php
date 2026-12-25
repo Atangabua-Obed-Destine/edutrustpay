@@ -45,7 +45,7 @@ class VoidedReceiptsRule extends HealthRule
             title: __(':count receipts voided, :amount', ['count' => $voided['count'], 'amount' => money_text($voided['value']->value())]),
             explanation: __(':name voided or cancelled :count receipts in :period, worth :amount:share. Ask who voided them and why: taking a payment and then voiding its receipt is how cash can leave a till with the books still balancing.', [
                 'name' => $context->institution->name, 'count' => $voided['count'], 'period' => period_text($context->report->period), 'amount' => money_text($voided['value']->value()),
-                'share' => $share !== null ? __(', :share% of the month\'s income', ['share' => round($share * 100, 1)]) : '',
+                'share' => $share !== null ? __(', :share% of the month\'s income', ['share' => share_number($share, 1)]) : '',
             ]),
             figures: array_filter(['voided_count' => $voided['count'], 'voided_value' => $voided['value']->value(), 'share_of_income' => $share !== null ? round($share, 4) : null], fn ($v) => $v !== null),
             period: $context->report->period,

@@ -20,7 +20,7 @@
      * much of the school's budget year has gone (the mark). Every bar also says
      * it in words, so nothing rests on colour.
      */
-    $meter = function (?int $share, int $yearGone, bool $warn) {
+    $meter = function (int|float|null $share, int|float $yearGone, bool $warn) {
         $fill = $share === null ? 0 : min(100, $share);
 
         return '<div class="relative mt-1.5 h-2.5 rounded-full bg-accent-soft" aria-hidden="true">'

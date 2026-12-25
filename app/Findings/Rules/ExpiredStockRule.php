@@ -39,7 +39,7 @@ class ExpiredStockRule extends HealthRule
             severity: 'medium',
             title: __('Expired stock: :amount written off', ['amount' => money_text($expired->value())]),
             explanation: __(':name wrote off :amount of expired stock in :period, :share% of what it holds. Ask whether orders match what is used, and who checked the stock before it was destroyed.', [
-                'name' => $context->institution->name, 'amount' => money_text($expired->value()), 'period' => period_text($context->report->period), 'share' => round($share * 100, 1),
+                'name' => $context->institution->name, 'amount' => money_text($expired->value()), 'period' => period_text($context->report->period), 'share' => share_number($share, 1),
             ]),
             figures: ['expired_value' => $expired->value(), 'stock_value' => $stock->value(), 'threshold' => $limit],
             period: $context->report->period,

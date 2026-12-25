@@ -297,7 +297,7 @@
                                     <tr>
                                         <td class="px-4 py-2 text-ink-soft">{{ class_label($group, $classNames[$group] ?? null) }}</td>
                                         <td class="px-4 py-2 text-right tabular-nums">{{ money_text($money->value()) }}</td>
-                                        <td class="w-16 px-4 py-2 text-right text-xs tabular-nums text-ink-muted">{{ $sectionTotal > 0 ? round((float) $money->value() / $sectionTotal * 100).'%' : '' }}</td>
+                                        <td class="w-16 px-4 py-2 text-right text-xs tabular-nums text-ink-muted">{{ $sectionTotal > 0 ? share_number((float) $money->value() / $sectionTotal).'%' : '' }}</td>
                                     </tr>
                                 @empty
                                     <tr><td class="px-4 py-3 text-sm italic text-ink-muted">{{ __('Nothing recorded in :month.', ['month' => period_text($period)]) }}</td></tr>

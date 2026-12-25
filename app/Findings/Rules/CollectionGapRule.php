@@ -71,7 +71,7 @@ class CollectionGapRule implements Rule
             rule: $this->code(),
             // A prompt to ask, so it never claims to be the most serious kind.
             severity: $rate < $minimum / 2 ? 'high' : 'medium',
-            title: __(':rate% of the fees billed so far is paid', ['rate' => round($rate * 100)]),
+            title: __(':rate% of the fees billed so far is paid', ['rate' => share_number($rate)]),
             explanation: __(
                 ':name reported :enrolment students for :period and has billed :expected in fees so far. '
                 .':rate% of that is paid and :owed is still owed. It received :collected in fees in all, which '
@@ -83,10 +83,11 @@ class CollectionGapRule implements Rule
                     'period' => period_text($report->period),
                     'expected' => money_text($expected->value()),
                     'collected' => money_text($collected->value()),
-                    'rate' => round($rate * 100),
+                    'rate' => share_number($rate),
                     'owed' => $about ? __('about :amount', ['amount' => money_text($owed)]) : money_text($owed),
                     'cash' => $cashShare !== null && $cashShare > 0.5
-                        ? __(' :share% of it was taken as physical cash.', ['share' => round($cashShare * 100)])
+                        // A credit used and money from before its system have no way of paying: they are in the fees, not in this share.
+                        ? __(' Of what was received in a known way of paying, :share% was physical cash.', ['share' => share_number($cashShare, 1)])
                         : '',
                 ]
             ),

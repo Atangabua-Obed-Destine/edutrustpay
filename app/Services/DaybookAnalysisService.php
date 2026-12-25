@@ -422,15 +422,15 @@ class DaybookAnalysisService
     }
 
     /** Null when there is no whole, or when corrections leave a part that is not a share of it. */
-    private function share(Money $part, Money $whole): ?int
+    private function share(Money $part, Money $whole): int|float|null
     {
         if ((float) $whole->value() <= 0) {
             return null;
         }
 
-        $share = (float) $part->value() / (float) $whole->value() * 100;
+        $share = (float) $part->value() / (float) $whole->value();
 
-        return $share < 0 || $share > 100 ? null : (int) round($share);
+        return $share < 0 || $share > 1 ? null : share_number($share);
     }
 
     /**

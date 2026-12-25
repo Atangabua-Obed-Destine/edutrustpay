@@ -141,7 +141,7 @@
                                     @forelse ($$section as $group => $money)
                                         <tr>
                                             <td class="px-4 py-2 text-ink-soft">{{ class_label($group, $classNames[$group] ?? null) }}</td>
-                                            <td class="w-16 px-2 py-2 text-right text-xs tabular-nums text-ink-muted">{{ $sectionTotal > 0 ? round((float) $money->value() / $sectionTotal * 100).'%' : '' }}</td>
+                                            <td class="w-16 px-2 py-2 text-right text-xs tabular-nums text-ink-muted">{{ $sectionTotal > 0 ? share_number((float) $money->value() / $sectionTotal).'%' : '' }}</td>
                                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($money->value()) }}</td>
                                         </tr>
                                     @empty
@@ -390,7 +390,7 @@
                                 @endif
                             </dt>
                             {{-- The school's own figure: it alone knows what is still owed of all it ever billed. Collected holds money paid ahead too, so the two amounts above do not give it. --}}
-                            <dd class="tabular-nums font-medium">{{ $report->collection_rate !== null ? round((float) $report->collection_rate * 100).'%' : '—' }}</dd>
+                            <dd class="tabular-nums font-medium">{{ $report->collection_rate !== null ? share_number($report->collection_rate).'%' : '—' }}</dd>
                         </div>
                         @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
@@ -399,7 +399,7 @@
                                 <span class="block text-xs text-ink-muted">{{ __('Of the fees collected up to the end of :month whose way of paying is known. Cash that never reaches a bank account is the hardest money to trace.', ['month' => $month]) }}</span>
                             </dt>
                             <dd class="tabular-nums font-medium {{ (float) $report->cash_share >= 0.8 ? 'text-rose-700' : '' }}">
-                                {{ $report->cash_share !== null ? round((float) $report->cash_share * 100, 1).'%' : '—' }}
+                                {{ $report->cash_share !== null ? share_number($report->cash_share, 1).'%' : '—' }}
                             </dd>
                         </div>
                     </dl>

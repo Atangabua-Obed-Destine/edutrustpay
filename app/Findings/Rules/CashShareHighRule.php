@@ -67,7 +67,7 @@ class CashShareHighRule implements Rule
             // Never more than worth a look: the finding itself says this is not
             // evidence of anything, only where tracing the money is hardest.
             severity: 'medium',
-            title: __(':share% of the fees collected so far came as physical cash', ['share' => round($share * 100)]),
+            title: __(':share% of the fees collected so far came as physical cash', ['share' => share_number($share, 1)]),
             // The share a school sends is of what it has collected since it
             // started, not of the month: a month cannot be read off it. A credit
             // used and money from before its system have no way of paying.
@@ -79,7 +79,7 @@ class CashShareHighRule implements Rule
                 .'school\'s cash is to be checked against a bank or mobile-money statement, start here.',
                 [
                     'name' => $context->institution->name,
-                    'share' => round($share * 100),
+                    'share' => share_number($share, 1),
                     'period' => period_text($report->period),
                     'trend' => $rising
                         ? __(', up :rise points on earlier months', ['rise' => round($rise * 100)])

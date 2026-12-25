@@ -96,7 +96,9 @@ final class MonthChanges
             return null;
         }
 
-        $words = ['what' => $what, 'before' => self::text($as, $before), 'after' => self::text($as, $after)];
+        // "From 99.9% to 99.9%" tells nobody what changed: the decimals the share is sent with, then.
+        $decimals = share_decimals($before, $after);
+        $words = ['what' => $what, 'before' => self::text($as, $before, $decimals), 'after' => self::text($as, $after, $decimals)];
 
         return (object) [
             'text' => match (true) {
@@ -109,10 +111,10 @@ final class MonthChanges
         ];
     }
 
-    public static function text(string $as, mixed $value): string
+    public static function text(string $as, mixed $value, int $decimals = 1): string
     {
         return match ($as) {
-            self::SHARE => round((float) $value * 100, 1).'%',
+            self::SHARE => share_number($value, $decimals).'%',
             self::COUNT => count_text((int) $value),
             default => money_text($value),
         };

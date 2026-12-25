@@ -12,7 +12,9 @@ use Illuminate\Support\Facades\DB;
  * the console with a note that says where it is asked. Answers stay as they are.
  *
  * The other open questions about a changed month are told again: they name every
- * figure that changed, and count the days to the version that changed it.
+ * figure that changed, and count the days to the version that changed it. So are
+ * the open ones that give a share: 99.6% was written as 100%, and the cash share
+ * was said to be of all the money received. Going back leaves these words.
  *
  * Who was asked, and when, stays with the question that is left.
  */

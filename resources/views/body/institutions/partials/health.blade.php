@@ -108,7 +108,7 @@
             @php
                 $stock = $health->pharmacyMoney('stock_value');
                 $expired = $health->pharmacyMoney('expired');
-                $expiredShare = $stock && (float) $stock->value() > 0 ? round((float) $expired->value() / (float) $stock->value() * 100, 1) : null;
+                $expiredShare = $stock && (float) $stock->value() > 0 ? share_number((float) $expired->value() / (float) $stock->value(), 1) : null;
             @endphp
             @can('finance.view')
             <dl class="divide-y divide-rule text-sm">

@@ -100,6 +100,18 @@ final class Workbook
         return $this->book;
     }
 
+    /** A share (0.996) as a cell in percent, whole unless that would say 0% or 100% of what is not (as share_number() does). */
+    public static function share(float|int $share): array
+    {
+        $decimals = 0;
+
+        while ($decimals < 4 && in_array(round($share * 100, $decimals), [0.0, 100.0], true) && ! in_array(round($share * 100, 8), [0.0, 100.0], true)) {
+            $decimals++;
+        }
+
+        return ['v' => $share, 'fmt' => '0'.($decimals ? '.'.str_repeat('0', $decimals) : '').'%'];
+    }
+
     /** A figure as a number Excel can add up: "12.000000" → 12, "72.40" → 72.4, empty → null. */
     public static function num(mixed $value): int|float|null
     {

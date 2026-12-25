@@ -47,11 +47,11 @@
         <p class="text-sm text-ink-soft">{{ __(':unit · :month', ['unit' => $unitName, 'month' => $range->span()]) }}@if ($dhis2 && $dataset->dhis2_code) · DHIS2 {{ $dataset->dhis2_code }}@endif</p>
         <p class="mt-1 text-sm text-ink-muted">
             @if (count($months) > 1 && ! $monthly)
-                {{ __('Over :length, the :many gave :reported of the :expected expected (:rate%).', $w + ['length' => $range->length(), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
+                {{ __('Over :length, the :many gave :reported of the :expected expected (:rate%).', $w + ['length' => $range->length(), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? share_number($reported / $expected) : 0]) }}
             @elseif (count($months) > 1)
-                {{ __('Over :n months, :many sent :reported of the :expected monthly reports expected (:rate%).', $w + ['n' => count($months), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
+                {{ __('Over :n months, :many sent :reported of the :expected monthly reports expected (:rate%).', $w + ['n' => count($months), 'reported' => $reported, 'expected' => $expected, 'rate' => $expected ? share_number($reported / $expected) : 0]) }}
             @else
-                {{ __('Reporting rate :reported of :expected (:rate%).', ['reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
+                {{ __('Reporting rate :reported of :expected (:rate%).', ['reported' => $reported, 'expected' => $expected, 'rate' => $expected ? share_number($reported / $expected) : 0]) }}
             @endif
             {{-- 5 reports of 27 can all come from two of nine. --}}
             @if (count($months) > 1 && $gave && $asked > 1) {{ __('They come from :gave of :asked :many.', $w + ['gave' => $gave, 'asked' => $asked]) }} @endif

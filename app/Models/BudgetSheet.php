@@ -45,18 +45,18 @@ class BudgetSheet extends Model
     }
 
     /** Share of the budget spent so far, or null when nothing was budgeted. */
-    public function spentShare(): ?int
+    public function spentShare(): int|float|null
     {
         return (float) $this->expenditure_budget > 0
-            ? (int) round((float) $this->expenditure_to_date / (float) $this->expenditure_budget * 100)
+            ? share_number((float) $this->expenditure_to_date / (float) $this->expenditure_budget)
             : null;
     }
 
     /** Share of the budgeted income received so far, or null when none was budgeted. */
-    public function receivedShare(): ?int
+    public function receivedShare(): int|float|null
     {
         return (float) $this->income_budget > 0
-            ? (int) round((float) $this->income_to_date / (float) $this->income_budget * 100)
+            ? share_number((float) $this->income_to_date / (float) $this->income_budget)
             : null;
     }
 
@@ -64,7 +64,7 @@ class BudgetSheet extends Model
      * How much of the budget year has passed by the end of this month, so spending
      * can be read against time: 60% spent is fine in month eight, not in month three.
      */
-    public function yearGoneShare(): int
+    public function yearGoneShare(): int|float
     {
         $start = $this->budget_starts->copy()->startOfDay();
         $end = $this->budget_ends->copy()->endOfDay();
@@ -72,6 +72,6 @@ class BudgetSheet extends Model
 
         $length = max(1, $start->diffInDays($end));
 
-        return (int) max(0, min(100, round($start->diffInDays($now, false) / $length * 100)));
+        return share_number(max(0, min(1, $start->diffInDays($now, false) / $length)));
     }
 }

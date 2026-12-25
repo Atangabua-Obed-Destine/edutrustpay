@@ -71,6 +71,19 @@ class FindingEngine
         'maternal_death' => ['maternal_deaths', 1.0001],
     ];
 
+    /**
+     * Questions worded from the figures of one month alone: [rule => the figure it
+     * was asked for]. Those already open can be told in new words from the very
+     * version they were asked about (tellAgain()).
+     */
+    private const TOLD_FROM_ONE_MONTH = [
+        \App\Findings\Rules\CollectionGapRule::class => 'collection_rate',
+        \App\Findings\Rules\CashShareHighRule::class => 'cash_share',
+        \App\Findings\Rules\BackdatedEntriesRule::class => 'backdated_entries',
+        \App\Findings\Rules\VoidedReceiptsRule::class => 'voided_value',
+        \App\Findings\Rules\CaesareanRateRule::class => 'caesareans',
+    ];
+
     /** Which version or limit, not what the month says: a change here is no change of fact. */
     private const NOT_A_FACT = ['previous_sequence', 'new_sequence', 'days_between', 'threshold', 'threshold_days', 'minimum_rate'];
 
@@ -210,9 +223,10 @@ class FindingEngine
     }
 
     /**
-     * Tell every open question about a changed month in the words and with the
-     * days of today. For a migration: the figures are those it was asked for, so
-     * whom was asked, when it was noticed and how often stay as they are.
+     * Tell the questions still open in the words of today: a changed month, with
+     * its days, and those that give a share. For a migration: the figures are
+     * those each was asked for, so whom was asked, when it was noticed and how
+     * often stay as they are.
      *
      * @return int  how many read otherwise now
      */
@@ -222,26 +236,65 @@ class FindingEngine
         $rule = new \App\Findings\Rules\FinalRestatedRule;
         $config = (array) config('findings.rules.'.$rule->code(), []);
 
-        foreach (Finding::withoutBodyScope()->open()->where('rule', $rule->code())->whereNotNull('period')->orderBy('id')->pluck('id') as $id) {
-            $question = Finding::withoutBodyScope()->find($id);
+        foreach ($this->openAbout($rule) as $question) {
             $report = PeriodReport::withoutBodyScope()->with('institution')
                 ->where('institution_id', $question->institution_id)->where('period', $question->period)->where('is_current', true)->first();
             $since = $report?->institution ? ChangedMonth::since($question, $report) : null;
-            $draft = $since ? $rule->evaluate(new RuleContext($report->institution, $report, collect(), $config, $since, $question)) : null;
 
-            if ($draft === null) {
-                continue;
-            }
+            $told += $this->word($question, $since ? $rule->evaluate(new RuleContext($report->institution, $report, collect(), $config, $since, $question)) : null, $config);
+        }
 
-            $question->forceFill(['severity' => $config['severity'] ?? $draft->severity, 'title' => $draft->title, 'explanation' => $draft->explanation, 'figures' => $draft->figures]);
+        foreach (self::TOLD_FROM_ONE_MONTH as $class => $figure) {
+            $rule = new $class;
+            $config = (array) config('findings.rules.'.$rule->code(), []);
 
-            if ($question->isDirty()) {
-                $question->saveQuietly();
-                $told++;
+            foreach ($this->openAbout($rule) as $question) {
+                $report = $question->periodReport()->withoutGlobalScopes()->first();
+                $asked = (array) $question->figures;
+                // The rise it was asked for, whatever arrived of the earlier months since (a hair
+                // more, so that taking it off and working it out again does not lose it).
+                $earlier = isset($asked['rise_from_earlier']) ? collect([(object) ['cash_share' => (float) ($asked['cash_share'] ?? 0) - (float) $asked['rise_from_earlier'] - 0.000001]]) : collect();
+                $institution = Institution::withoutBodyScope()->find($question->institution_id);
+                $draft = $report && $institution ? $rule->evaluate(new RuleContext($institution, $report, $earlier, $config)) : null;
+
+                // Of other figures than it was asked for: left as it is.
+                if ($draft && $this->plain($asked[$figure] ?? null) === $this->plain($draft->figures[$figure] ?? null)) {
+                    $told += $this->word($question, $draft, $config);
+                }
             }
         }
 
         return $told;
+    }
+
+    /** @return \Generator<int, Finding> */
+    private function openAbout(Rule $rule): \Generator
+    {
+        foreach (Finding::withoutBodyScope()->open()->where('rule', $rule->code())->whereNotNull('period')->orderBy('id')->pluck('id') as $id) {
+            yield Finding::withoutBodyScope()->find($id);
+        }
+    }
+
+    /**
+     * New words for an open question, and nothing else of it.
+     *
+     * @param  array<string, mixed>  $config
+     * @return int  1 when it reads otherwise now
+     */
+    private function word(Finding $question, ?FindingDraft $draft, array $config): int
+    {
+        if ($draft === null) {
+            return 0;
+        }
+
+        $question->forceFill(['severity' => $config['severity'] ?? $draft->severity, 'title' => $draft->title, 'explanation' => $draft->explanation]);
+
+        // The database may give the figures back in another order: that is no change.
+        if ($draft->figures != $question->figures) {
+            $question->figures = $draft->figures;
+        }
+
+        return $question->isDirty() ? (int) $question->saveQuietly() : 0;
     }
 
     /**

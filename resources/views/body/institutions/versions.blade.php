@@ -2,8 +2,8 @@
 
 @php
     $month = period_text($period);
-    $show = fn ($value, string $as) => $value === null ? null : match ($as) {
-        'share' => round((float) $value * 100, 1).'%',
+    $show = fn ($value, $row) => $value === null ? null : match ($row->as) {
+        'share' => share_number($value, share_decimals($row->before, $row->after)).'%',
         default => money_text($value),
     };
     $named = fn ($version) => __('Version :n, sent :date', ['n' => $version->sequence, 'date' => local_time($version->generated_at)]);
@@ -75,7 +75,7 @@
                                             @if ($value === null)
                                                 <span class="text-xs italic text-ink-muted">{{ __('not sent') }}</span>
                                             @else
-                                                {{ $show($value, $row->as) }}
+                                                {{ $show($value, $row) }}
                                             @endif
                                         </td>
                                     @endforeach
@@ -85,7 +85,7 @@
                                         @elseif ($row->change === null)
                                             <span class="font-medium text-amber-900">{{ $row->before === null ? __('sent now') : __('no longer sent') }}</span>
                                         @elseif ($row->as === 'share')
-                                            <span class="font-medium text-amber-900">{{ __(':points points', ['points' => ($row->change > 0 ? '+' : '').round($row->change * 100, 1)]) }}</span>
+                                            <span class="font-medium text-amber-900">{{ __(':points points', ['points' => ($row->change > 0 ? '+' : '').round($row->change * 100, share_decimals($row->before, $row->after))]) }}</span>
                                         @else
                                             <span class="font-medium text-amber-900">{{ ($row->change > 0 ? '+' : '').money_text($row->change) }}</span>
                                         @endif

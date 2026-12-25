@@ -124,7 +124,7 @@
                                 @php
                                     $budget = (float) $line['budget'];
                                     $soFar = (float) $line['to_date'];
-                                    $used = $budget > 0 ? (int) round($soFar / $budget * 100) : null;
+                                    $used = $budget > 0 ? share_number($soFar / $budget) : null;
                                     $over = $section !== 'income' && $budget > 0 && $soFar > $budget;
                                     $unplanned = $section !== 'income' && $budget == 0.0 && $soFar > 0;
                                     // On a phone a line with neither budget nor money says so once, not five times.

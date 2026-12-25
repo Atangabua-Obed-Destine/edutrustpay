@@ -37,7 +37,7 @@ class CaesareanRateRule extends HealthRule
         return new FindingDraft(
             rule: $this->code(),
             severity: 'low',
-            title: __(':share% of deliveries by caesarean', ['share' => round($share * 100)]),
+            title: __(':share% of deliveries by caesarean', ['share' => share_number($share)]),
             explanation: __(':name delivered :caesarean of :deliveries babies by caesarean in :period. A referral hospital sees more difficult births, but this is a question worth asking its medical director.', [
                 'name' => $context->institution->name, 'caesarean' => $month->count('deliveries_caesarean'), 'deliveries' => $deliveries, 'period' => period_text($context->report->period),
             ]),

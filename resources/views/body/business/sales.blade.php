@@ -202,7 +202,7 @@
                                     <td class="py-2 pr-4">{{ $s['shop'] }}</td>
                                     <td class="py-2 pr-4 text-right tabular-nums">{{ money_text($s['amount']) }}</td>
                                     <td class="py-2 pr-4 text-right tabular-nums">{{ count_text($s['count']) }}</td>
-                                    <td class="py-2 pr-4 text-right tabular-nums">{{ $sellerTotal > 0 ? round(100 * $s['amount'] / $sellerTotal).'%' : '—' }}</td>
+                                    <td class="py-2 pr-4 text-right tabular-nums">{{ $sellerTotal > 0 ? share_number($s['amount'] / $sellerTotal).'%' : '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

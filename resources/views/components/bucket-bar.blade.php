@@ -51,7 +51,7 @@
             <span class="inline-flex items-center gap-1">
                 <span class="inline-block h-2 w-2 rounded-sm {{ $shades[$i] ?? 'bg-ink-muted' }}"></span>
                 {{ $bucket['label'] }}
-                <span class="tabular-nums text-ink-soft">{{ $credit ? money_text($bucket['value']) : round((float) $bucket['value'] / $sum * 100).'%' }}</span>
+                <span class="tabular-nums text-ink-soft">{{ $credit ? money_text($bucket['value']) : share_number((float) $bucket['value'] / $sum).'%' }}</span>
             </span>
         @endforeach
     </div>

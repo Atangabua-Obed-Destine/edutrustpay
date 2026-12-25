@@ -66,10 +66,70 @@ class MoneyPagesTest extends TestCase
         app(FindingEngine::class)->evaluateReport($report);
 
         $finding = Finding::withoutBodyScope()->where('rule', 'cash_share_high')->sole();
-        $this->assertSame('97% of the fees collected so far came as physical cash', $finding->title);
-        $this->assertStringStartsWith('Of the fees St Jerome had collected up to the end of November 2026 whose way of paying is known, 97% came as physical cash.', $finding->explanation);
+        $this->assertSame('97.4% of the fees collected so far came as physical cash', $finding->title);
+        $this->assertStringStartsWith('Of the fees St Jerome had collected up to the end of November 2026 whose way of paying is known, 97.4% came as physical cash.', $finding->explanation);
         $this->assertStringNotContainsString('for November', $finding->explanation);
         $this->assertStringNotContainsString("\u{2014}", $finding->explanation);
+    }
+
+    public function test_nearly_all_in_cash_is_not_said_to_be_all_and_not_of_all_the_money_received(): void
+    {
+        $school = $this->school('St Jerome');
+        $report = $this->report($school, '2026-11', [], [], ['capabilities' => ['enrolment'], 'enrolment' => 30, 'expected_fees' => '1005000.00', 'collected' => '806200.00', 'collection_rate' => '0.0030', 'cash_share' => '0.9996']);
+
+        app(FindingEngine::class)->evaluateReport($report);
+
+        $gap = Finding::withoutBodyScope()->where('rule', 'collection_gap')->sole();
+        $this->assertSame('0.3% of the fees billed so far is paid', $gap->title);
+        $this->assertStringContainsString('. 0.3% of that is paid', $gap->explanation);
+        $this->assertStringContainsString(' Of what was received in a known way of paying, 99.9% was physical cash.', $gap->explanation);
+        $this->assertSame('0.3%', $gap->figureLines()['Paid, of the fees billed']);
+
+        $cash = Finding::withoutBodyScope()->where('rule', 'cash_share_high')->sole();
+        $this->assertSame('99.9% of the fees collected so far came as physical cash', $cash->title);
+        $this->assertStringContainsString('whose way of paying is known, 99.9% came as physical cash', $cash->explanation);
+        $this->assertSame('99.9%', $cash->figureLines()['Taken as physical cash, of the fees whose way of paying is known']);
+
+        $this->as('bursary_head')->get(route('body.institutions.monthly', [$school, '2026-11']))->assertOk()->assertSee('99.9%')->assertSee('0.3%')->assertDontSee('>0%<', false);
+    }
+
+    public function test_open_questions_that_give_a_share_are_told_again_and_answered_ones_are_not(): void
+    {
+        $school = $this->school('St Jerome');
+        // No earlier month is on file: the rise it tells stays the one it was asked for.
+        $report = $this->report($school, '2026-11', [], [], ['capabilities' => ['enrolment', 'journal'], 'enrolment' => 30, 'expected_fees' => '1005000.00', 'collected' => '806200.00', 'collection_rate' => '0.5000', 'cash_share' => '0.9964']);
+        $old = ['collection_gap' => ['50% of the fees billed so far is paid', '... 100% of it was taken as physical cash. ...', ['collection_rate' => '0.5000', 'cash_share' => '0.9964', 'collected' => '806200.00']],
+            'cash_share_high' => ['100% of the fees collected so far came as physical cash', '... 100% came as physical cash, up 15 points on earlier months ...', ['cash_share' => '0.9964', 'rise_from_earlier' => 0.15, 'threshold' => 0.8]]];
+        $questions = [];
+        foreach ($old as $rule => [$title, $explanation, $figures]) {
+            $questions[$rule] = Finding::withoutBodyScope()->create(['body_id' => $school->body_id, 'institution_id' => $school->id, 'period' => '2026-11', 'period_report_id' => $report->id, 'rule' => $rule, 'severity' => 'medium',
+                'title' => $title, 'explanation' => $explanation, 'figures' => $figures, 'status' => 'open', 'first_detected_at' => now()->subDays(9), 'last_seen_at' => now()->subDays(9), 'asked_who' => 'The bursar', 'asked_at' => now()->subDay(), 'reply_by' => now()->addWeek(), 'awaiting_reply' => true]);
+        }
+        $other = $this->report($this->school('St Answered'), '2026-11', [], [], ['capabilities' => ['enrolment'], 'collected' => '1000.00', 'cash_share' => '0.9964']);
+        $answered = Finding::withoutBodyScope()->create(['body_id' => $school->body_id, 'institution_id' => $other->institution_id, 'period' => '2026-11', 'period_report_id' => $other->id, 'rule' => 'cash_share_high', 'severity' => 'medium',
+            'title' => $old['cash_share_high'][0], 'explanation' => $old['cash_share_high'][1], 'figures' => ['cash_share' => '0.9964'], 'status' => 'explained', 'resolution_note' => 'No bank near.', 'first_detected_at' => now(), 'last_seen_at' => now()]);
+        // Asked for a share the month no longer has: what it was asked for is not known any more.
+        $unlike = Finding::withoutBodyScope()->create(['body_id' => $school->body_id, 'institution_id' => $other->institution_id, 'period' => '2026-10', 'period_report_id' => $other->id, 'rule' => 'cash_share_high', 'severity' => 'medium',
+            'title' => $old['cash_share_high'][0], 'explanation' => 'as it was', 'figures' => ['cash_share' => '0.9100'], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now()]);
+
+        (require database_path('migrations/2026_12_25_000070_ask_once_about_totals_carried_through_closed_months.php'))->up();
+
+        $gap = $questions['collection_gap']->fresh();
+        $this->assertStringContainsString('Of what was received in a known way of paying, 99.6% was physical cash.', $gap->explanation);
+        $cash = $questions['cash_share_high']->fresh();
+        $this->assertSame('99.6% of the fees collected so far came as physical cash', $cash->title);
+        $this->assertStringContainsString('99.6% came as physical cash, up 15 points on earlier months.', $cash->explanation);
+        $this->assertSame(0.15, $cash->figures['rise_from_earlier']);
+        foreach ([$gap, $cash] as $question) {
+            $this->assertTrue($question->awaiting_reply);
+            $this->assertSame('The bursar', $question->asked_who);
+            $this->assertSame(1, (int) $question->occurrences);
+            $this->assertSame(now()->subDays(9)->toDateString(), $question->last_seen_at->toDateString());
+        }
+        $this->assertSame($old['cash_share_high'][0], $answered->fresh()->title);
+        $this->assertSame('explained', $answered->fresh()->status);
+        $this->assertSame('as it was', $unlike->fresh()->explanation);
+        $this->assertSame(4, Finding::withoutBodyScope()->count());
     }
 
     public function test_the_cash_questions_already_on_file_are_put_right_and_can_be_put_back(): void

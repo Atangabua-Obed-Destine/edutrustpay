@@ -445,8 +445,8 @@ class Finding extends Model
     public function figureLines(): array
     {
         $money = fn ($v) => money_text($v);
-        $percent = fn ($v) => round((float) $v * ((float) $v <= 1 ? 100 : 1)).'%';
-        $share = fn ($v) => round((float) $v * 100, 1).'%';
+        $percent = fn ($v) => share_number((float) $v / ((float) $v <= 1 ? 1 : 100)).'%';
+        $share = fn ($v) => share_number($v, share_decimals($this->figures['cash_share_before'] ?? null, $this->figures['cash_share_after'] ?? null)).'%';
         $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
         // Questions stored before days were counted whole hold "5.0486111111111".
         $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
@@ -483,7 +483,7 @@ class Finding extends Model
             'staff_cost_after' => [__('Staff pay, after'), $money],
             'budget_actual_before' => [__('Spending against the budget, before'), $money],
             'budget_actual_after' => [__('Spending against the budget, after'), $money],
-            'cash_share' => [__('Taken as physical cash, of the fees whose way of paying is known'), $percent],
+            'cash_share' => [__('Taken as physical cash, of the fees whose way of paying is known'), $share],
             'threshold' => [__('Raised above'), $percent],
             'rise_from_earlier' => [__('Rise on earlier months'), $percent],
             'collected' => [__('Collected so far'), $money],

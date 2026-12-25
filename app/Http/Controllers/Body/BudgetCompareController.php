@@ -42,7 +42,7 @@ class BudgetCompareController extends Controller
         $words = institution_words();
         $title = __('Budgets compared');
         $subtitle = __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : '').' · '.__('Amounts in :currency.', ['currency' => config('platform.currency')]);
-        $share = fn (?int $value) => $value === null ? ['v' => __('nothing budgeted'), 'muted' => true] : ['v' => $value / 100, 'fmt' => '0%'];
+        $share = fn (int|float|null $value) => $value === null ? ['v' => __('nothing budgeted'), 'muted' => true] : Workbook::share($value / 100);
 
         AuditLog::log('budgets_compared.exported', null, null, null, array_filter(['period' => $period, 'only' => $filter->label()]));
 
@@ -75,7 +75,7 @@ class BudgetCompareController extends Controller
 
                 continue;
             }
-            $cells = [$row->institution->name, $row->sheet->budget_title, ['v' => $row->year_gone / 100, 'fmt' => '0%']];
+            $cells = [$row->institution->name, $row->sheet->budget_title, Workbook::share($row->year_gone / 100)];
             foreach (['income', 'spending', 'capital'] as $part) {
                 array_push($cells, Workbook::num($row->{$part}['budget']), Workbook::num($row->{$part}['to_date']), $share($row->{$part}['share']));
             }
@@ -203,7 +203,7 @@ class BudgetCompareController extends Controller
         $part = fn (float $budget, float $toDate) => [
             'budget' => $budget,
             'to_date' => $toDate,
-            'share' => $budget > 0 ? (int) round($toDate / $budget * 100) : null,
+            'share' => $budget > 0 ? share_number($toDate / $budget) : null,
         ];
 
         $income = $part((float) $sheet->income_budget, (float) $sheet->income_to_date);

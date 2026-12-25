@@ -40,7 +40,13 @@
     $categories = array_values($categories);
     $n = count($categories);
     $all = collect($series)->flatMap(fn ($s) => $s['values'])->filter(fn ($v) => $v !== null);
-    $fmt = fn ($v) => $v === null ? __('not reported') : number_format((float) $v, $decimals, '.', ' ').($unit && str_starts_with($unit, '%') ? '%' : '');
+    $percent = $unit && str_starts_with($unit, '%');
+    $fmt = function ($v) use ($decimals, $percent) {
+        // A percentage is never rounded up to 100% or down to 0% (share_number()).
+        $shown = $percent && $v !== null ? share_number((float) $v / 100, $decimals) : (float) $v;
+
+        return $v === null ? __('not reported') : number_format($shown, $percent && is_float($shown) ? max(1, $decimals) : $decimals, '.', ' ').($percent ? '%' : '');
+    };
 
     // A scale from zero to a round number above the largest value.
     // Several series in a horizontal bar chart are stacked: the scale reaches the largest row total.

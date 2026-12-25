@@ -78,17 +78,17 @@ final class FeePosition
         return $this->expected->subtract($this->owed);
     }
 
-    /** The share of what is expected that is paid, a whole number; null when nothing is billed. */
-    public function paidShare(): ?int
+    /** The share of what is expected that is paid, as share_number() writes it; null when nothing is billed. */
+    public function paidShare(): int|float|null
     {
         return self::share($this->expected, $this->owed);
     }
 
-    public static function share(Money $expected, Money $owed): ?int
+    public static function share(Money $expected, Money $owed): int|float|null
     {
         $billed = (float) $expected->value();
 
-        return $billed > 0 ? (int) round((float) $expected->subtract($owed)->value() / $billed * 100) : null;
+        return $billed > 0 ? share_number((float) $expected->subtract($owed)->value() / $billed) : null;
     }
 
     public function studentTotal(): int

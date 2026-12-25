@@ -194,7 +194,7 @@ class ExportController extends Controller
                     $l['heading'] ? ['v' => (string) $l['name'], 'bold' => true] : (string) $l['name'],
                     Workbook::num($l['budget']), Workbook::num($l['month']), Workbook::num($l['to_date']),
                     $budget > 0 ? ['v' => Workbook::num($budget - $soFar), 'bad' => $over] : null,
-                    $budget > 0 ? ['v' => $soFar / $budget, 'fmt' => '0%'] : null,
+                    $budget > 0 ? Workbook::share($soFar / $budget) : null,
                     $over ? ['v' => __('over budget'), 'bad' => true] : ($unplanned ? ['v' => __('spent with no budget'), 'bad' => true] : null),
                 ], indent: $l['heading'] ? 0 : 1);
             }
@@ -203,7 +203,7 @@ class ExportController extends Controller
                     '', __('Total').' · '.($sections[$section] ?? $section),
                     $explains ? null : Workbook::num($t['budget']), Workbook::num($t['month']), Workbook::num($t['to_date']),
                     (float) $t['budget'] > 0 ? Workbook::num((float) $t['budget'] - (float) $t['to_date']) : null,
-                    (float) $t['budget'] > 0 ? ['v' => (float) $t['to_date'] / (float) $t['budget'], 'fmt' => '0%'] : null,
+                    (float) $t['budget'] > 0 ? Workbook::share((float) $t['to_date'] / (float) $t['budget']) : null,
                     '',
                 ], 'total');
             }

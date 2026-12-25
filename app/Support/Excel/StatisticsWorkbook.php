@@ -53,7 +53,7 @@ final class StatisticsWorkbook
         $settingUp = \App\Support\FigureAggregate::settingUpText($ids->count() - $asked);
         $expected = $asked * count($months);
         $sent = $submissions->count();
-        $rate = $expected ? round($sent / $expected * 100) : 0;
+        $rate = $expected ? share_number($sent / $expected) : 0;
 
         $book = new Workbook($dataset->name().' · '.$unitName.' · '.$range->span(), __('Data set report'));
         $sheets = [

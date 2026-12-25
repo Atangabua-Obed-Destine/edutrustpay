@@ -536,10 +536,10 @@ class ConsolidationService
      *   stale / reported
      */
     /** How much of what is expected is no longer owed. Null when nothing is expected. */
-    private static function paidShare(?string $expected, ?string $owed): ?string
+    private static function paidShare(?string $expected, ?string $owed): ?float
     {
         return $owed !== null && (float) $expected > 0
-            ? number_format(((float) $expected - (float) $owed) / (float) $expected, 4, '.', '')
+            ? ((float) $expected - (float) $owed) / (float) $expected
             : null;
     }
 

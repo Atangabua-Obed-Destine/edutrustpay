@@ -460,6 +460,24 @@ class PeopleAcrossSchoolsTest extends TestCase
         $this->assertSame('1 January to 31 March 2027', $dates(true, '2027-01-04'));
         $this->assertSame('1 April to 31 August 2027', $dates(true, '2027-06-30'));
         $this->assertSame('1 October to 31 December 2026', $dates(false, '2026-12-25'));
+        $this->assertSame(['1 January to 31 March 2027', '1 September to 31 December 2026', '1 October to 31 December 2026'], [$dates(true, '2027-03-31'), $dates(true, '2026-10-31'), $dates(false, '2026-10-31')]);
+    }
+
+    public function test_the_terms_are_the_ones_the_statistics_forms_go_by(): void
+    {
+        config(['platform.school_terms' => [[10, 11], [12, 2], [3, 9]]]);
+        $dates = fn (string $day) => Term::current(true, Carbon::parse($day))->dates();
+
+        foreach (['2026-10-01', '2026-10-05', '2026-10-31', '2026-11-30'] as $day) {
+            $this->assertSame('1 October to 30 November 2026', $dates($day), $day);
+        }
+        $this->assertSame('1 March to 30 September 2027', $dates('2027-09-06'));
+        // One that runs over the new year names both.
+        $this->assertSame('1 December 2026 to 28 February 2027', $dates('2027-01-31'));
+        $this->assertSame('1 December 2026 to 28 February 2027', $dates('2026-12-06'));
+        $this->assertSame('1 October to 31 December 2026', Term::current(false, Carbon::parse('2026-12-31'))->dates(), 'A quarter is not a term.');
+        $this->travelTo('2026-11-15 10:00:00');
+        $this->as('education_secretary')->get(route('body.visits.index'))->assertOk()->assertSee('1 October to 30 November 2026');
     }
 
     // Which consoles have them

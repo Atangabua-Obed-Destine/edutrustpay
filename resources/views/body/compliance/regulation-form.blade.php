@@ -2,8 +2,8 @@
 
 @php
     $isFees = old('check_type', $regulation->check_type) === \App\Models\Regulation::FEE_SCHEDULE;
-    $typesHere = \App\Models\Regulation::typesHere();
-    $forTypes = $typesHere === null ? \App\Support\InstitutionType::plurals() : array_intersect_key(\App\Support\InstitutionType::plurals(), array_flip($typesHere));
+
+    $panels = \App\Support\Sector::hasPanels();
     $example = \App\Support\Sector::isHealth() ? __('e.g. A nurse on duty every night') : __('e.g. PTA meeting held each term');
 @endphp
 
@@ -30,8 +30,8 @@
                 <x-field name="area" :label="__('Area')" required>
                     <x-select name="area" :selected="$regulation->area" :options="\App\Models\Regulation::areas()" />
                 </x-field>
-                <x-field name="applies_to" :label="__('Applies to')">
-                    <x-select name="applies_to" :selected="$regulation->applies_to" :placeholder="__('All :many', ['many' => institution_words()['many']])" :options="$forTypes" />
+                <x-field name="applies_to" :label="__('Applies to')" :hint="$panels && ! $isFees ? __('“All institutions” includes those of the other panel.') : null">
+                    <x-select name="applies_to" :selected="$regulation->applies_to ?? ($isFees ? \App\Models\Regulation::forHere() : null)" :placeholder="$panels && $isFees ? null : \App\Models\Regulation::forAllText(\App\Models\Regulation::ATTESTATION)" :options="\App\Models\Regulation::typeOptions()" />
                 </x-field>
                 <x-field name="effective_from" :label="__('In force from')" required
                          :hint="$isFees ? __('Months before this are not judged, so :a_one whose latest report is older reads as cannot be checked until its next report.', institution_words()) : null">

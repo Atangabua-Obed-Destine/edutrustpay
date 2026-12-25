@@ -26,6 +26,9 @@ class Regulation extends Model
 
     public const ATTESTATION = 'attestation';
 
+    /** Applies to every school, of whatever type, and to no hospital: said where a body has both. */
+    public const ALL_SCHOOLS = 'schools';
+
     public const AREAS = [
         'fees' => 'Fees',
         'calendar' => 'School calendar',
@@ -201,8 +204,11 @@ class Regulation extends Model
      */
     public function coversInstitution(Institution $institution): bool
     {
-        return ($this->applies_to === null || $this->applies_to === $institution->type)
-            && ($this->check_type !== self::FEE_SCHEDULE || InstitutionType::isSchool($institution->type))
+        return match ($this->applies_to) {
+            null, $institution->type => true,
+            self::ALL_SCHOOLS => InstitutionType::isSchool($institution->type),
+            default => false,
+        } && ($this->check_type !== self::FEE_SCHEDULE || InstitutionType::isSchool($institution->type))
             && in_array($this->body_id, $institution->body?->pathIds() ?? [], true);
     }
 
@@ -217,9 +223,50 @@ class Regulation extends Model
     {
         return match (true) {
             Sector::isHealth() => [InstitutionType::HEALTH],
-            Sector::hasPanels() => Sector::types(Sector::SCHOOLS),
+            Sector::hasPanels() => [self::ALL_SCHOOLS, ...Sector::types(Sector::SCHOOLS)],
             default => null,
         };
+    }
+
+    /** Whom a rule written here is for until somebody says otherwise: in a body over both, this panel's. */
+    public static function forHere(): ?string
+    {
+        return Sector::hasPanels() ? self::typesHere()[0] : null;
+    }
+
+    /**
+     * What a form offers under "Applies to". Null, no type at all, is every
+     * institution: in a body over both that is schools and hospitals, so there
+     * it is called that.
+     *
+     * @return array<string, string>
+     */
+    public static function typeOptions(): array
+    {
+        $names = [self::ALL_SCHOOLS => __('All schools')] + InstitutionType::plurals();
+
+        return array_intersect_key($names, array_flip(self::typesHere() ?? InstitutionType::all()));
+    }
+
+    public static function forAllText(string $checkType): string
+    {
+        return match (true) {
+            ! Sector::hasPanels() => __('All :many', ['many' => institution_words()['many']]),
+            $checkType === self::FEE_SCHEDULE => __('All schools'),
+            default => __('All institutions'),
+        };
+    }
+
+    public function appliesToText(): string
+    {
+        return $this->applies_to === null
+            ? self::forAllText($this->check_type)
+            : ([self::ALL_SCHOOLS => __('All schools')] + InstitutionType::plurals())[$this->applies_to] ?? $this->applies_to;
+    }
+
+    public function isForSchools(): bool
+    {
+        return $this->applies_to === self::ALL_SCHOOLS || InstitutionType::isSchool($this->applies_to);
     }
 
     /** Whether the rule belongs on the page being read: its type is, and in the Health panel it is no fee schedule. */

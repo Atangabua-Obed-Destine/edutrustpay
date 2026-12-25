@@ -73,7 +73,7 @@ class RegulationController extends Controller
                 'check_type' => $type,
                 'fee_mode' => 'maximum',
                 'effective_from' => today(),
-                'applies_to' => $copyFrom?->type,
+                'applies_to' => $copyFrom?->type ?? Regulation::forHere(),
             ]),
             'items' => $copyFrom ? $this->itemsFrom($compliance, $copyFrom) : [],
             'institutions' => $institutions,
@@ -215,13 +215,6 @@ class RegulationController extends Controller
             'items.*.amount' => ['nullable', 'string', 'max:30'],
         ], [], ['effective_from' => __('start date'), 'effective_to' => __('end date')]);
 
-        // "All facilities", said in the Health panel of a body that also has
-        // schools, is every facility and no school. A rule written for
-        // everybody stays one.
-        $appliesTo = $validated['applies_to'] ?? null;
-        if ($appliesTo === null && Sector::isHealth() && Sector::hasPanels() && ($existing === null || $existing->applies_to !== null)) {
-            $appliesTo = InstitutionType::HEALTH;
-        }
 
         // A rule's kind decides how it is judged, so it cannot change afterwards.
         $checkType = $existing?->check_type ?? $validated['check_type'];
@@ -240,7 +233,7 @@ class RegulationController extends Controller
                 'description' => $validated['description'] ?? null,
                 'area' => $validated['area'],
                 'check_type' => $checkType,
-                'applies_to' => $appliesTo,
+                'applies_to' => $validated['applies_to'] ?? null,
                 'fee_mode' => $validated['fee_mode'] ?? 'maximum',
                 'effective_from' => $validated['effective_from'],
                 'effective_to' => $validated['effective_to'] ?? null,

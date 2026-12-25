@@ -249,4 +249,34 @@ class PanelWordsTest extends TestCase
             ->assertOk()->assertSee('St Bede Clinic');
         $this->assertTrue(\App\Support\Sector::isHealth());
     }
+
+    /** "All schools", chosen in the Schools panel, also bound every hospital: a PTA meeting stood on the hospital's board. */
+    public function test_a_rule_for_all_schools_binds_no_hospital_and_one_for_all_facilities_no_school(): void
+    {
+        $write = fn (array $more) => $this->post(route('body.compliance.regulations.store'), $more + ['area' => 'other', 'check_type' => 'attestation', 'effective_from' => '2026-09-01'])->assertRedirect()->assertSessionHasNoErrors();
+        $chosen = fn () => $this->get(route('body.compliance.regulations.create', ['type' => 'attestation']))->assertOk()->getContent();
+
+        $this->in('schools');
+        $this->assertMatchesRegularExpression('/<option value="schools"\s+selected[^>]*>\s*All schools/', $chosen());
+        $write(['title' => 'PTA meets each term', 'applies_to' => 'schools']);
+        $write(['title' => 'Fire drill once a year', 'applies_to' => '']);
+        $this->in('health');
+        $this->assertMatchesRegularExpression('/<option value="health"\s+selected/', $chosen());
+        $write(['title' => 'A nurse on duty at night', 'applies_to' => 'health']);
+        $this->post(route('body.compliance.regulations.store'), ['title' => 'x', 'area' => 'other', 'check_type' => 'attestation', 'effective_from' => '2026-09-01', 'applies_to' => 'schools'])->assertSessionHasErrors('applies_to');
+
+        $here = fn () => $this->get(route('body.compliance.index'))->assertOk()->viewData('regulations')->pluck('title')->sort()->values()->all();
+        $this->assertSame(['A nurse on duty at night', 'Fire drill once a year'], $here());
+        $this->get(route('body.compliance.regulations.index'))->assertSee('All institutions')->assertDontSee('PTA');
+        $this->in('schools');
+        $this->assertSame(['Fire drill once a year', 'PTA meets each term'], $here());
+        $this->get(route('body.compliance.regulations.index'))->assertSee('All institutions')->assertSee('All schools')->assertDontSee('A nurse on duty');
+
+        // One written before, for everybody, can be put right: it is offered.
+        $rule = Regulation::where('title', 'Fire drill once a year')->firstOrFail();
+        $this->put(route('body.compliance.regulations.update', $rule), ['title' => $rule->title, 'area' => 'other', 'check_type' => 'attestation', 'effective_from' => '2026-09-01', 'applies_to' => 'schools'])->assertSessionHasNoErrors();
+        $this->in('health');
+        $this->assertSame(['A nurse on duty at night'], $here());
+        $this->get(route('body.compliance.index'))->assertDontSee('Fire drill');
+    }
 }

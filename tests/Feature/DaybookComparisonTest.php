@@ -213,6 +213,12 @@ class DaybookComparisonTest extends TestCase
         $this->assertWorkbookRow($sheet, ['Total for 2 of 3 schools', 307000, 50000, 257000, 307000]);
         $this->assertWorkbookRow($sheet, ['Sent every month: 1 of 3']);
 
+        // One still being set up is not waited for, until it has sent something.
+        $quiet = Institution::withoutBodyScope()->where('name', 'St Quiet')->sole();
+        $quiet->update(['live_from' => now()->addYear()]);
+        $this->page($both)->assertSeeInOrder(['Total for 2 of 2 schools', '1 of 2', 'sent every month', '307 000']);
+        $this->assertWorkbookRow($this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->assertOk()->streamedContent())['Side by side'], ['Sent every month: 1 of 2']);
+
         // Everyone sent everything: a plain total.
         Institution::withoutBodyScope()->where('name', 'St Quiet')->delete();
         $this->page(['from' => '2026-11', 'to' => '2026-11'])->assertSeeInOrder(['Total, every school', '207 000'])->assertDontSee('The total adds up what was sent.');

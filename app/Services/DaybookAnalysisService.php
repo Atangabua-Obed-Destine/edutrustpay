@@ -341,16 +341,18 @@ class DaybookAnalysisService
     /**
      * What was sent, added up, and whose it is: how many schools are in it and
      * how many of them sent every month. With forty schools one month is nearly
-     * always missing, and no total at all left the sum to be done by hand.
+     * always missing, and no total at all left the sum to be done by hand. One
+     * still being set up is not waited for, until it has sent something.
      *
      * @param  array<int, object>  $rows
      */
     private function totals(array $rows, int $monthCount): ?object
     {
-        $of = count($rows);
+        $listed = count($rows);
+        $of = count(array_filter($rows, fn ($row) => $row->has_data || $row->institution->isLive()));
         $rows = array_values(array_filter($rows, fn ($row) => $row->has_data));
 
-        if ($of < 2 || $rows === []) {
+        if ($listed < 2 || $rows === []) {
             return null;
         }
 
@@ -362,7 +364,7 @@ class DaybookAnalysisService
             'covered' => count($rows),
             'of' => $of,
             'sent_every_month' => $every,
-            'complete' => $every === $of,
+            'complete' => $every === $listed,
             'knows_staff_pay' => collect($rows)->every(fn ($row) => $row->knows_staff_pay || $row->money_out->isZero()),
             'money_in' => $total('money_in'),
             'money_out' => $total('money_out'),

@@ -309,7 +309,7 @@ class SchoolStatisticsTest extends TestCase
             'Candidats inscrits' => 'last', 'Sœurs' => 'last', 'Toilettes' => 'last', 'Ordinateurs' => 'last', 'Externes' => 'last', 'Enseignants' => 'last',
             // What happened to them in the month is still added up.
             'Girls absent' => 'sum', 'Day pupils dismissed' => 'sum', 'Days taught' => 'sum', 'Days lost' => 'sum', 'Candidates who passed' => 'sum', 'Computers bought' => 'sum', 'Meals given to girls' => 'sum', 'Children baptised' => 'sum',
-            'Masses for children' => 'sum', 'Élèves renvoyés' => 'sum', 'Filles reçues' => 'sum', 'Garçons exclus' => 'sum', 'Ordinateurs achetés' => 'sum', 'Nouveaux élèves' => 'sum', 'Repas servis aux enfants' => 'sum', 'Boys trained' => 'sum', 'Children with malaria' => 'sum', 'Élèves malades' => 'sum'];
+            'Masses for children' => 'sum', 'Élèves renvoyés' => 'sum', 'Filles reçues' => 'sum', 'Garçons exclus' => 'sum', 'Ordinateurs achetés' => 'sum', 'Nouveaux élèves' => 'sum', 'Repas servis aux enfants' => 'sum', 'Boys trained' => 'sum', 'Sick children' => 'sum', 'Élèves malades' => 'sum'];
         // A hospital's names are read as before.
         $hospital = ['Children with malaria' => 'sum', 'Girls under 15 seen' => 'sum', 'Toilets' => 'sum', 'Sisters' => 'sum', 'Day cases' => 'sum', 'Beds' => 'last', 'Lits' => 'last', 'Staff in post' => 'last', 'Nurses trained' => 'sum', 'Deaths' => 'sum', 'Bed days' => 'sum'];
 

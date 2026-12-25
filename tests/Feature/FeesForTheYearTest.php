@@ -167,4 +167,60 @@ class FeesForTheYearTest extends TestCase
             ->assertOk()
             ->assertSee("St Jerome doesn't send its fees for the school year");
     }
+
+    // ------------- one set of fee totals, and what makes the other differ
+
+    /** St Jerome sends both: its fees for the year, and what it was billed and paid since it started. */
+    private function bothReport(string $billed, string $received): array
+    {
+        $m = fn (string $v) => Money::of($v);
+
+        return PayloadBuilder::for($this->schools['St Jerome']['school']->uuid, '2026-11')
+            ->status('provisional')
+            ->sequence(1)
+            ->generatedAt(now()->toIso8601String())
+            ->currency('XAF')
+            ->enrolment(30, $m($billed), $m($received), '0.80', '0.97')
+            ->fees('2026/2027', [
+                ['level' => 'Form 1', 'category' => 'Tuition Fee', 'expected' => $m('1005000.00'), 'collected' => $m('721200.00'), 'owed' => $m('283800.00'), 'overpaid' => $m('0.00')],
+            ], ['paid' => 10, 'part_paid' => 10, 'not_paid' => 10, 'not_charged' => 0])
+            ->build();
+    }
+
+    private function november(): \Illuminate\Testing\TestResponse
+    {
+        return $this->asSecretary()
+            ->get(route('body.institutions.monthly', ['institution' => $this->schools['St Jerome']['school'], 'period' => '2026-11']))
+            ->assertOk();
+    }
+
+    public function test_what_was_received_beyond_the_fees_is_its_own_line_not_a_second_set_of_totals(): void
+    {
+        $this->push('St Jerome', $this->bothReport('1005000.00', '806200.00'));
+
+        $this->november()
+            ->assertSeeInOrder(['Received, but not set against any fee', '806 200 in all, and 721 200 of it is set against the fees above', '85 000'], false)
+            ->assertDontSee('Fees billed so far')->assertDontSee('Collected so far')
+            ->assertSee('Of all fees collected up to the end of November 2026.')
+            ->assertSee('97%');
+    }
+
+    public function test_fees_paid_by_less_money_than_was_received_say_so(): void
+    {
+        $this->push('St Jerome', $this->bothReport('1005000.00', '700000.00'));
+
+        $this->november()
+            ->assertSeeInOrder(['Set against fees, but not among the payments received', '21 200'], false)
+            ->assertDontSee('-21 200');
+    }
+
+    public function test_when_the_two_count_different_years_the_page_says_they_need_not_agree(): void
+    {
+        $this->push('St Jerome', $this->bothReport('3005000.00', '2806200.00'));
+
+        $this->november()
+            ->assertSee('These amounts count every year since the school started using its system. The fees above count the 2026/2027 year alone')
+            ->assertSeeInOrder(['Fees billed so far', '3 005 000', 'Collected so far', '2 806 200'], false)
+            ->assertDontSee('not set against any fee');
+    }
 }

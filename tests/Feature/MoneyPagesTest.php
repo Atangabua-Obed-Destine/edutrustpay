@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
+use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\ReportLine;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ConsolidationService;
+use App\Services\FindingEngine;
 use App\Support\BodyContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -54,6 +56,39 @@ class MoneyPagesTest extends TestCase
             ->assertOk()
             ->assertSee('Added up from all 2 schools.')
             ->assertSee('811 111');
+    }
+
+    public function test_the_cash_question_says_what_the_share_is_of(): void
+    {
+        $school = $this->school('St Jerome');
+        $report = $this->report($school, '2026-11', [], [], ['capabilities' => ['enrolment'], 'enrolment' => 30, 'expected_fees' => '1005000.00', 'collected' => '806200.00', 'collection_rate' => '0.8022', 'cash_share' => '0.9740']);
+
+        app(FindingEngine::class)->evaluateReport($report);
+
+        $finding = Finding::withoutBodyScope()->where('rule', 'cash_share_high')->sole();
+        $this->assertSame('97% of the fees collected so far came as physical cash', $finding->title);
+        $this->assertStringStartsWith('Of all the fees St Jerome had collected up to the end of November 2026, 97% came as physical cash.', $finding->explanation);
+        $this->assertStringNotContainsString('for November', $finding->explanation);
+        $this->assertStringNotContainsString("\u{2014}", $finding->explanation);
+    }
+
+    public function test_the_cash_questions_already_on_file_are_put_right_and_can_be_put_back(): void
+    {
+        $school = $this->school('St Jerome');
+        $old = 'St Jerome collected 97% of its fees for November 2026 as physical cash, up 20 points on earlier months. This is not evidence that anything is wrong.';
+        $finding = Finding::withoutBodyScope()->create([
+            'body_id' => $school->body_id, 'institution_id' => $school->id, 'period' => '2026-11', 'rule' => 'cash_share_high', 'severity' => 'medium',
+            'title' => '97% of collections are physical cash', 'explanation' => $old, 'figures' => [], 'status' => 'open', 'first_detected_at' => now(), 'last_detected_at' => now(),
+        ]);
+        $migration = require database_path('migrations/2026_12_25_000040_say_what_the_cash_share_covers.php');
+
+        $migration->up();
+        $this->assertSame('97% of the fees collected so far came as physical cash', $finding->fresh()->title);
+        $this->assertSame('Of all the fees St Jerome had collected up to the end of November 2026, 97% came as physical cash, up 20 points on earlier months. This is not evidence that anything is wrong.', $finding->fresh()->explanation);
+
+        $migration->down();
+        $this->assertSame($old, $finding->fresh()->explanation);
+        $this->assertSame('97% of collections are physical cash', $finding->fresh()->title);
     }
 
     // -------------------------------------------------------------- helpers

@@ -148,6 +148,10 @@
                     @endforeach
                 </div>
 
+                @unless ($isHealth)
+                    <p class="mt-3 text-sm text-ink-muted">{{ __(':A_one\'s books usually count a fee as income when it is billed. The daybook counts it when it is paid. So the income here and the money in the daybook need not agree for one month.', institution_words_for($institution->type)) }}</p>
+                @endunless
+
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <x-stat :label="__('Income less spending')" :figure="$report->figure('surplus_deficit', Capability::LEDGER)" />
                     <x-stat :label="__('Cash at the start of the month')" :figure="$report->figure('cash_opening', Capability::LEDGER)" />
@@ -309,11 +313,38 @@
                 @elseif (! $report->declares(Capability::ENROLMENT))
                     <p class="text-sm italic text-ink-muted">{{ $notSent($report->declares(Capability::STUDENTS) ? __('its fees billed against fees collected. Its student numbers are below, under Students per class') : __('its student numbers or fees billed against fees collected')) }}</p>
                 @else
+                    {{-- With the fees for the year above, a second set of totals beside them only contradicts. Where both count the same fees, the one thing left to say is what was received and set against none. --}}
+                    @php
+                        $sameFees = $fees && $report->expected_fees !== null && $report->collected !== null && $fees->expected->equals(\EdutrustPay\Contract\Money::of($report->expected_fees));
+                        $unmatched = $sameFees ? \EdutrustPay\Contract\Money::of($report->collected)->subtract($fees->collected) : null;
+                    @endphp
                     <dl class="divide-y divide-rule text-sm">
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">{{ __('Students') }}</dt>
                             <dd class="tabular-nums font-medium">{{ $report->enrolment !== null ? number_format((int) $report->enrolment) : '—' }}</dd>
                         </div>
+                        @if ($sameFees && $unmatched->isZero())
+                        <div class="py-2 text-ink-soft">{{ __('The fees billed and collected are above, under Fees for the :session year. Everything received is set against a fee.', ['session' => $fees->session]) }}</div>
+                        @elseif ($sameFees && ! $unmatched->isNegative())
+                        <div class="flex items-baseline justify-between gap-4 py-2">
+                            <dt class="text-ink-soft">
+                                {{ __('Received, but not set against any fee') }}
+                                <span class="block text-xs text-ink-muted">{{ __('The :one received :all in all, and :matched of it is set against the fees above. Ask what the rest is for: it may be a payment not yet given to a student\'s fee.', institution_words_for($institution->type) + ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                            </dt>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text($unmatched->value()) }}</dd>
+                        </div>
+                        @elseif ($sameFees)
+                        <div class="flex items-baseline justify-between gap-4 py-2">
+                            <dt class="text-ink-soft">
+                                {{ __('Set against fees, but not among the payments received') }}
+                                <span class="block text-xs text-ink-muted">{{ __('The fees above count :matched as paid, and the payments received come to :all. Ask what makes the difference: it may be a bursary written down as a payment.', ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                            </dt>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text(-(float) $unmatched->value()) }}</dd>
+                        </div>
+                        @else
+                        @if ($fees)
+                        <div class="py-2 text-xs text-ink-muted">{{ __('These amounts count every year since the :one started using its system. The fees above count the :session year alone, so the two are not meant to agree.', institution_words_for($institution->type) + ['session' => $fees->session]) }}</div>
+                        @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">{{ __('Fees billed so far') }}</dt>
                             <dd><x-figure :figure="$report->figure('expected_fees', Capability::ENROLMENT)" /></dd>
@@ -333,10 +364,11 @@
                                 @endif
                             </dd>
                         </div>
+                        @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">
                                 {{ __('Taken as physical cash') }}
-                                <span class="block text-xs text-ink-muted">{{ __('Cash that never reaches a bank account is the hardest money to trace.') }}</span>
+                                <span class="block text-xs text-ink-muted">{{ __('Of all fees collected up to the end of :month. Cash that never reaches a bank account is the hardest money to trace.', ['month' => $month]) }}</span>
                             </dt>
                             <dd class="tabular-nums font-medium {{ (float) $report->cash_share >= 0.8 ? 'text-rose-700' : '' }}">
                                 {{ $report->cash_share !== null ? round((float) $report->cash_share * 100, 1).'%' : '—' }}

@@ -199,7 +199,7 @@ class Finding extends Model
             'opening' => [__('Cash at the start of this month'), $money],
             'gap' => [__('Difference between the two'), $money],
             'days_between' => [__('Days between the two'), $plain],
-            'cash_share' => [__('Taken as physical cash'), $percent],
+            'cash_share' => [__('Taken as physical cash, of all fees collected so far'), $percent],
             'threshold' => [__('Raised above'), $percent],
             'rise_from_earlier' => [__('Rise on earlier months'), $percent],
             'collected' => [__('Collected so far'), $money],

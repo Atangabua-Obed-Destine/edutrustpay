@@ -5,6 +5,7 @@
     $waiting = $group->waiting ?? false;
     // Asked once for the whole line: it can cover three years of months.
     $mayAnswer = auth()->user()?->can('finding.resolve') ?? false;
+    $mayRead = $mayAnswer || (auth()->user()?->can('finding.view') ?? false);
     $chip = $open ? ([
         'critical' => 'bg-rose-100 text-rose-800',
         'high' => 'bg-amber-100 text-amber-800',
@@ -53,9 +54,10 @@
                         <a href="{{ route('body.findings.show', $finding) }}"
                            class="shrink-0 rounded border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-sunk">{{ __('Read the answer') }}</a>
                     @else
-                        @if ($mayAnswer)
+                        {{-- Who may not answer still reads it: its figures, the month's report, whom somebody asked. --}}
+                        @if ($mayRead)
                             <a href="{{ route('body.findings.show', $finding) }}"
-                               class="shrink-0 rounded border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-sunk">{{ $finding->isWaiting() ? __('Record the reply') : __('Answer') }}</a>
+                               class="shrink-0 rounded border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-sunk">{{ ! $mayAnswer ? __('Read the question') : ($finding->isWaiting() ? __('Record the reply') : __('Answer')) }}</a>
                         @endif
                     @endif
                 </li>

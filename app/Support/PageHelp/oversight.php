@@ -115,7 +115,7 @@ return [
         'do' => [
             __("Choose Open, Asked, waiting, Explained, Accepted or All at the top right to see what is still waiting or what was already answered."),
             __("If you have more than one facility or school, choose one in the list, or one part or type, to see only those questions. “About” shows one kind of question everywhere."),
-            __("Click Answer beside a month to record what happened, or whom you asked, if your role may answer. Once someone has answered, click Read the answer."),
+            __("Click Answer beside a month to record what happened, or whom you asked, if your role may answer. If it may only read, click Read the question. Once someone has answered, click Read the answer."),
             __("Print the list with the print button."),
         ],
         'words' => [

@@ -43,6 +43,9 @@
                        class="shrink-0 rounded border border-current/30 px-2.5 py-1 text-xs font-medium hover:bg-black/5">
                         {{ __('Answer') }}
                     </a>
+                @elsecan('finding.view')
+                    <a href="{{ route('body.findings.show', $finding) }}"
+                       class="shrink-0 rounded border border-current/30 px-2.5 py-1 text-xs font-medium hover:bg-black/5">{{ __('Read the question') }}</a>
                 @endcan
             @endif
         @endif

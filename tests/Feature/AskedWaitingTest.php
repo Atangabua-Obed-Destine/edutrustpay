@@ -66,6 +66,34 @@ class AskedWaitingTest extends TestCase
         $this->assertTrue($elsewhere->fresh()->isOpen(), 'Another school\'s question is its own.');
     }
 
+    public function test_who_may_read_a_question_but_not_answer_it_opens_it_from_the_list(): void
+    {
+        $report = $this->sendReport($this->school);
+        $raised = $this->question($this->school, 'cash_share_high', '2026-11', ['period_report_id' => $report->id]);
+        $waiting = $this->question($this->other, 'cash_share_high', '2026-11', ['awaiting_reply' => true, 'asked_at' => now(), 'asked_by' => $this->secretary->id, 'asked_who' => 'The bursar', 'reply_by' => '2026-12-20']);
+        $answered = $this->question($this->school, 'cash_share_high', '2026-08', ['status' => Finding::EXPLAINED, 'resolution_note' => 'Said in August.']);
+        $link = fn (Finding $finding, string $words) => '/href="'.preg_quote(route('body.findings.show', $finding), '/').'"[^>]*>\s*'.$words.'\s*</';
+
+        $this->as($this->person('Mr Fru', 'auditor', $this->body));
+        $list = $this->get(route('body.findings.index', ['status' => 'all']))->assertOk()
+            ->assertSee('Open one to read it. Each one is')->assertDontSee('answer it once you know what happened')
+            ->assertDontSee('Record the reply')->getContent();
+        $this->assertMatchesRegularExpression($link($raised, 'Read the question'), $list);
+        $this->assertMatchesRegularExpression($link($waiting, 'Read the question'), $list);
+        $this->assertMatchesRegularExpression($link($answered, 'Read the answer'), $list);
+        $this->get(route('body.findings.show', $raised))->assertOk()->assertSee('You can read this but not answer it.');
+        // The same on the school's own page and on its month.
+        foreach ([route('body.institutions.show', $this->school), route('body.institutions.monthly', [$this->school, '2026-11'])] as $url) {
+            $this->assertMatchesRegularExpression($link($raised, 'Read the question'), $this->get($url)->assertOk()->getContent(), $url);
+        }
+
+        // Whoever answers them sees what he saw before.
+        $this->as($this->secretary);
+        $list = $this->get(route('body.findings.index', ['status' => 'all']))->assertOk()->assertDontSee('Read the question')->getContent();
+        $this->assertMatchesRegularExpression($link($raised, 'Answer'), $list);
+        $this->assertMatchesRegularExpression($link($waiting, 'Record the reply'), $list);
+    }
+
     public function test_without_the_box_only_the_month_on_the_page_is_answered(): void
     {
         $october = $this->question($this->school, 'cash_share_high', '2026-10');

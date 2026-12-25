@@ -68,7 +68,9 @@
             // The controller has them in this order already, over all the pages.
             [$asked, $fresh] = $status === \App\Models\Finding::OPEN ? $groups->partition(fn ($group) => $group->waiting)->all() : [collect(), $groups];
         @endphp
-        <p class="mb-3 text-sm text-ink-muted">{{ __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is :a_one and a kind of question; it may cover several months.', institution_words()) }}</p>
+        <p class="mb-3 text-sm text-ink-muted">{{ auth()->user()->can('finding.resolve')
+            ? __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is :a_one and a kind of question; it may cover several months.', institution_words())
+            : __('These are questions to ask, not proof of anything. Open one to read it. Each one is :a_one and a kind of question; it may cover several months.', institution_words()) }}</p>
         <div class="space-y-2">
             @foreach ($fresh as $group)
                 @include('body.partials.finding-compact', ['group' => $group])

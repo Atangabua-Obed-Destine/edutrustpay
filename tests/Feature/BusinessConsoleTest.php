@@ -418,6 +418,42 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString('2 tills closed short.', $read(route('body.live')));
     }
 
+    /** An empty list is good news only of the branches whose days came in. */
+    public function test_a_branch_that_sent_nothing_is_not_said_to_be_fine(): void
+    {
+        $this->at('2026-12-22 20:00');
+        $this->actingAs($this->boss);
+        $read = fn (string $url) => preg_replace('/\s+/', ' ', strip_tags((string) preg_replace('~^.*?<main|</main>.*$~s', '', $this->get($url)->assertOk()->getContent())));
+        // The day of the fixture has a late delivery and old debts.
+        $calm = fn () => \App\Models\ShopPosition::withoutGlobalScopes()->update(['figures' => json_encode(['as_of' => now()->toIso8601String()])]);
+        $pages = [route('body.dashboard') => 'this week', route('body.business.checks') => 'over the last 30 days'];
+
+        foreach ($pages as $page => $when) {
+            $text = $read($page);
+            $this->assertStringNotContainsString('Nothing to look into '.$when, $text);
+            $this->assertStringContainsString('No branch has sent a day '.$when.', so there is nothing to look at.', $text);
+        }
+
+        $this->traded('douala', '2026-10-20');
+        $calm();
+        BodyContext::flush();
+        foreach ($pages as $page => $when) {
+            $text = $read($page);
+            $this->assertStringContainsString('Nothing to look into '.$when, $text);
+            $this->assertStringContainsString('No day came in from Yaoundé, so nothing is known of it.', $text);
+        }
+        $this->assertStringContainsString('has sent no day over the last 30 days, so there is nothing to look at.', $read(route('body.business.checks', ['branch' => $this->shops['yaounde']['shop']->uuid])));
+
+        $this->traded('yaounde', '2026-10-20');
+        $calm();
+        BodyContext::flush();
+        foreach ($pages as $page => $when) {
+            $text = $read($page);
+            $this->assertStringContainsString('Nothing to look into '.$when, $text);
+            $this->assertStringNotContainsString('No day came in', $text);
+        }
+    }
+
     private function at(string $when): void
     {
         $this->travelTo(\Carbon\Carbon::parse($when, 'Africa/Douala'));

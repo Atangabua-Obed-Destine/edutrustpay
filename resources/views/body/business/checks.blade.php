@@ -22,14 +22,14 @@
         <p class="text-sm text-ink-soft">{{ __('Only what concerns :branch.', ['branch' => $only]) }} <a href="{{ route('body.business.checks') }}" class="no-print font-semibold text-accent hover:underline">{{ __('Show all branches') }}</a></p>
     @endif
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <x-kpi :label="__('Act now')" :value="(string) ($count['high'] ?? 0)" icon="alert-triangle" :tone="($count['high'] ?? 0) ? 'red' : 'green'" :sub="__('tills short, below cost, goods missing, a branch silent')" />
+        <x-kpi :label="__('Act now')" :value="(string) ($count['high'] ?? 0)" icon="alert-triangle" :tone="($count['high'] ?? 0) ? 'red' : ($unseen ? 'slate' : 'green')" :sub="__('tills short, below cost, goods missing, a branch silent')" />
         <x-kpi :label="__('Look into')" :value="(string) ($count['medium'] ?? 0)" icon="zoom-question" tone="amber" :sub="__('cancelled sales, discounts, losses, late, old debts')" />
         <x-kpi :label="__('Keep an eye')" :value="(string) ($count['low'] ?? 0)" icon="activity" tone="slate" :sub="__('quiet days, requests unanswered')" />
     </div>
 
     <section class="rounded-2xl border border-rule bg-surface p-5">
         @if (! $checks)
-            <p class="text-sm text-emerald-700">{{ __('Nothing to look into over the last 30 days.') }}</p>
+            @include('body.partials.shops-nothing', ['of' => $only ? 1 : $shops->count(), 'when' => __('over the last 30 days')])
         @else
             <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">

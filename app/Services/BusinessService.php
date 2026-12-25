@@ -122,6 +122,19 @@ class BusinessService
         return $out;
     }
 
+    /**
+     * Short names of the branches that sent no day over the last $span days: of
+     * them an empty list of things to look into says nothing.
+     *
+     * @return list<string>
+     */
+    public function unseen(int $span, ?Institution $only = null): array
+    {
+        $days = $this->days(CarbonImmutable::now()->subDays($span)->toDateString());
+
+        return ($only ? collect([$only]) : $this->shops())->reject(fn (Institution $s) => isset($days[$s->id]))->map(fn (Institution $s) => $this->shortName($s))->values()->all();
+    }
+
     /** Before its opening hours, and on a Sunday, a branch that has sent nothing today is not a silent one. */
     public function maybeClosed(Institution $shop): bool
     {

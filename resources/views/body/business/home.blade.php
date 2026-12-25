@@ -208,7 +208,7 @@
                     </div>
                 </div>
             @empty
-                <p class="mt-3 text-sm text-emerald-700">{{ __('Nothing to look into this week.') }}</p>
+                <div class="mt-3">@include('body.partials.shops-nothing', ['of' => count($today), 'when' => __('this week')])</div>
             @endforelse
         </section>
 

@@ -37,6 +37,7 @@ class BusinessController extends Controller
             'stockValue' => $stock['value'],
             'checks' => array_slice($checks, 0, 6),
             'checkCount' => count($checks),
+            'unseen' => $checks ? [] : $this->shops->unseen(7),
             'moves' => $this->shops->moves(7),
         ]);
     }
@@ -84,9 +85,10 @@ class BusinessController extends Controller
         $only = $request->filled('branch') ? $this->shops->shops()->firstWhere('uuid', $request->query('branch')) : null;
 
         return view('body.business.checks', [
-            'checks' => $only ? $this->shops->checksOf($only, 30, $money) : $this->shops->checks(30, $money),
+            'checks' => $checks = $only ? $this->shops->checksOf($only, 30, $money) : $this->shops->checks(30, $money),
             'shops' => $this->shops->shops(),
             'only' => $only ? $this->shops->shortName($only) : null,
+            'unseen' => $checks ? [] : $this->shops->unseen(30, $only),
         ]);
     }
 

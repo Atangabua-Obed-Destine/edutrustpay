@@ -8,7 +8,7 @@ namespace EdutrustPay\Contract;
  * Whether a month's books have changed since it was last filed.
  *
  * Comparing raw bytes cannot answer that: generated_at differs on every build.
- * Ageing, fees charged and the audit count are also left out on purpose. They are
+ * Ageing, fees billed and charged and the audit count are left out on purpose. They are
  * snapshots of the system today, so they move whenever a student pays or someone
  * signs in, and including them would refile every old month daily. The contract
  * version and capability list only say how the report was written, not what it says.
@@ -29,6 +29,13 @@ final class Fingerprint
             $payload['contract_version'],
             $payload['capabilities'],
             $payload['operational']['fees_charged'],
+            // What was billed, and the share of it collected, move for the same
+            // reason as the fee position below: a bursary granted or a fine for
+            // late payment is written onto the fee itself, whatever month it was
+            // billed in. Counting them made a closed month look changed when a
+            // school gave a discount. An open month is refiled when they change.
+            $payload['operational']['expected_fees'],
+            $payload['operational']['collection_rate'],
             // Who is on the staff and how many students each class holds are read
             // from the institution's records as they stand today. Counting them would
             // refile every closed month the day either first appears, and again
@@ -115,7 +122,7 @@ final class Fingerprint
             return self::indicatorsChanged($filed, $current);
         }
 
-        foreach ([['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators'], ['operational', 'daily']] as [$block, $key]) {
+        foreach ([['operational', 'expected_fees'], ['operational', 'collection_rate'], ['operational', 'fees_charged'], ['financial', 'group_names'], ['operational', 'students'], ['operational', 'staff'], ['operational', 'fees'], ['operational', 'pharmacy'], ['financial', 'insurance'], ['operational', 'indicators'], ['operational', 'daily']] as [$block, $key]) {
             if (json_encode($filed[$block][$key] ?? null) !== json_encode($current[$block][$key] ?? null)) {
                 return true;
             }

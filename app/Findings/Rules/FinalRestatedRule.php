@@ -52,8 +52,12 @@ class FinalRestatedRule implements Rule
             return null;
         }
 
-        // Refiled with only snapshots or the contract version different: the
-        // month itself did not change, so there is nothing to explain.
+        // Refiled with only snapshots, what was billed or the contract version
+        // different: the month itself did not change, so there is nothing to
+        // explain. Judged here from the two reports, with the console's own copy
+        // of Fingerprint. A school's copy only decides whether it sends the month
+        // again; an older copy sends one for every discount or fine, and that
+        // must not read as an accusation.
         if ($previous->status === 'final' && $previous->payload !== '{}'
             && Fingerprint::ofJson($previous->payload) === Fingerprint::ofJson($report->payload)) {
             return null;
@@ -188,6 +192,14 @@ class FinalRestatedRule implements Rule
         $before = Money::of($previous->surplus_deficit);
         $after = Money::of($report->surplus_deficit);
         $delta = $after->subtract($before);
+
+        if ($delta->isZero() && $previous->ledger_hash && $previous->ledger_hash === $report->ledger_hash) {
+            // The same books: saying entries were reclassified would be false.
+            return [
+                'sentence' => __('Its income, spending and cash entries are the same; another figure of the month changed.'),
+                'delta' => $delta->value(),
+            ];
+        }
 
         if ($delta->isZero()) {
             /*

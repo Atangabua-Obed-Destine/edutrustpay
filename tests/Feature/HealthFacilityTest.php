@@ -156,7 +156,7 @@ class HealthFacilityTest extends TestCase
         ]));
 
         $page = $this->asDirector()->get(route('body.health.days', ['range' => 'last_7']))->assertOk()
-            ->assertSee('1 of 1 facilities send their days')->assertSee('4 of 7 days')
+            ->assertSee('1 of 1 facility sends its days')->assertSee('4 of 7 days')
             ->assertSee('Cholera')->assertSee('St Blaise Hospital (3)')
             ->assertSee('Oxytocin 10 IU injection · out since Thu 3 Dec')
             ->assertSee('Money in and out, each day');
@@ -228,7 +228,7 @@ class HealthFacilityTest extends TestCase
         $this->assertSame(0, Finding::withoutBodyScope()->where('rule', 'final_restated')->count());
 
         $this->asDirector()->get(route('body.health.days', ['range' => 'custom', 'from' => '2026-10-01', 'to' => '2026-10-31', 'by' => 'week']))->assertOk()
-            ->assertSee('1 of 1 facilities send their days')->assertSee('3 007', false);
+            ->assertSee('1 of 1 facility sends its days')->assertSee('3 007', false);
     }
 
     public function test_a_hospital_report_is_accepted_with_its_four_parts(): void
@@ -517,8 +517,8 @@ class HealthFacilityTest extends TestCase
 
         foreach (['body.dashboard', 'body.health.dashboard'] as $page) {
             $november = route($page, ['period' => '2026-11']);
-            $this->assertSame('Disease alerts — from 0 of 1 facilities', $this->tile($november, 'Disease alerts'));
-            $this->assertSame('Essential drugs out — from 0 of 1 facilities', $this->tile($november, 'Essential drugs out'));
+            $this->assertSame('Disease alerts — from 0 of 1 facility', $this->tile($november, 'Disease alerts'));
+            $this->assertSame('Essential drugs out — from 0 of 1 facility', $this->tile($november, 'Essential drugs out'));
         }
 
         $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()

@@ -234,7 +234,7 @@ class MoneyPagesTest extends TestCase
         $primary = $this->school('St Small', null, 'school_primary');
 
         $page = $this->as('bursary_head')->get(route('body.budgets.compare', ['period' => '2026-11', 'kind' => 'school_primary']))->assertOk()
-            ->assertSee('from 1 of 1 schools');
+            ->assertSee('from 1 of 1 school');
         $this->assertStringNotContainsString('St Elsewhere', $this->main($page->getContent()));
         $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11', 'kind' => 'school_primary']))->assertOk()->streamedContent());
         $this->assertWorkbookRow($book['Budgets'], [$primary->name, 'no budget sheet for this month']);

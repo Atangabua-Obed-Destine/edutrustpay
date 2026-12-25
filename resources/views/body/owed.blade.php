@@ -99,7 +99,7 @@
         </div>
         <p class="mt-2 max-w-4xl text-xs text-ink-muted">
             {{ __('Amounts are in :currency.', ['currency' => config('platform.currency')]) }}
-            {{ __('Each total says how many of the :total :many it adds up: one that did not send a figure is not in it.', $words + ['total' => $counted]) }}
+            {{ trans_choice('{1}A figure that was not sent is in no total.|[0,*]Each total says how many of the :total :many it adds up: one that did not send a figure is not in it.', $counted, $words + ['total' => $counted]) }}
             {{ __('Staff pay counts payroll only; salaries recorded as ordinary spending are not in it.', $words) }}
         </p>
         <p class="mt-2 max-w-4xl text-sm text-ink-soft">
@@ -111,7 +111,7 @@
 
         @if ($silent->isNotEmpty())
             <div class="mt-6 rounded border border-rule bg-surface px-4 py-3">
-                <p class="text-sm font-medium text-amber-700">{{ __(':count of :total :many sent none of these figures for :month.', $words + ['count' => $counted - $sends->count(), 'total' => $counted, 'month' => period_text($period)]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
+                <p class="text-sm font-medium text-amber-700">{{ __(':count of :total :many sent none of these figures for :month.', institution_words_of($counted, $words) + ['count' => $counted - $sends->count(), 'total' => $counted, 'month' => period_text($period)]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
                 <x-names-fold :groups="$silent->all()" />
             </div>
         @endif

@@ -2,7 +2,7 @@
 
 @section('title', __('All :many', ['many' => institution_words()['many']]))
 @section('subtitle', $filter->isOn()
-    ? __(':count of :total :many', ['count' => $institutions->count(), 'total' => $filter->total()] + institution_words())
+    ? __(':count of :total :many', ['count' => $institutions->count(), 'total' => $filter->total()] + institution_words_of($filter->total()))
     : trans_choice('{1}1 :one|[2,*]:count :many', $institutions->count(), ['count' => $institutions->count()] + institution_words()))
 
 @section('header-actions')

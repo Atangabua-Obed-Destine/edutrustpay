@@ -15,9 +15,9 @@
     $from = fn (object $total) => match (true) {
         $total->value === null => __('No :one sent this for :month.', $words + ['month' => $month]),
         $total->from === $total->of => $o->setting_up->isNotEmpty()
-            ? __('From :from of :of :many.', $words + ['from' => $total->from, 'of' => $total->of])
+            ? __('From :from of :of :many.', institution_words_of($total->of, $words) + ['from' => $total->from, 'of' => $total->of])
             : trans_choice('{1}From the one :one here.|[2,*]From all :count :many.', $total->of, $words + ['count' => $total->of]),
-        default => __('From :from of :of :many.', $words + ['from' => $total->from, 'of' => $total->of]),
+        default => __('From :from of :of :many.', institution_words_of($total->of, $words) + ['from' => $total->from, 'of' => $total->of]),
     };
     $signed = fn (int $n) => $n === 0 ? '0' : ($n > 0 ? '+' : '−').count_text(abs($n));
     // Somebody with one school is not told of "the same schools".
@@ -99,7 +99,7 @@
             <div class="grid gap-4 lg:grid-cols-5">
                 <div class="rounded border border-rule bg-surface p-4 lg:col-span-3">
                     @if ($drawn->count() > 1)
-                        <x-chart type="column" :height="240" :label="__('Pupils month by month in the same :count :many', $words + ['count' => $trend->same])"
+                        <x-chart type="column" :height="240" :label="trans_choice('{1}Pupils month by month in 1 :one|[2,*]Pupils month by month in the same :count :many', $trend->same, $words + ['count' => $trend->same])"
                                  :categories="$drawn->map(fn ($m) => \Illuminate\Support\Carbon::createFromFormat('!Y-m', $m->period)->translatedFormat('M y'))->all()"
                                  :series="[['name' => __('Pupils'), 'values' => $drawn->pluck('same')->all()]]" />
                     @else

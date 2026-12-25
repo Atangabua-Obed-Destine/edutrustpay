@@ -90,7 +90,7 @@ final class BodyAssistant
         $b = ['body' => [
             'name' => $body?->name,
             'kind' => $health ? 'health facilities (Catholic health services)' : 'schools',
-            'oversees' => $institutions->count().' '.($health ? 'health facilities' : $words['many']),
+            'oversees' => $institutions->count().' '.institution_words_of($institutions->count(), $words)['many'],
             'country' => $body?->country,
             'currency' => 'XAF',
             'today' => local_today()->format('Y-m-d'),

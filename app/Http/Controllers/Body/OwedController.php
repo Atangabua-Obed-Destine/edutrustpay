@@ -50,7 +50,7 @@ class OwedController extends Controller
         $book->about($title, __('What each :one was owed, what it owed, its staff pay and the taxes it had not yet paid over.', $words), [
             __('At the end of') => period_text($period),
             __('Only') => $filter->label(),
-            __('Sent at least one of these') => __(':count of :total :many', $words + ['count' => $rows->where('sends', true)->count(), 'total' => $counted]),
+            __('Sent at least one of these') => __(':count of :total :many', institution_words_of($counted, $words) + ['count' => $rows->where('sends', true)->count(), 'total' => $counted]),
             __('Only in part') => $parts->text(),
         ], [
             __('A figure that did not arrive says so. It is not nought, and it is in no total.'),

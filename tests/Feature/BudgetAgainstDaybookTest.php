@@ -53,7 +53,7 @@ class BudgetAgainstDaybookTest extends TestCase
 
         $this->get(route('body.budgets.compare', ['period' => '2026-11']))->assertOk()
             ->assertSee('Its daybook for the same months shows 85 200 more received than its budget lines.')
-            ->assertSee('At 1 of 1 schools the daybook of the same months shows other amounts than the lines of the budget add up to.')
+            ->assertSee('At 1 of 1 school the daybook of the same months shows other amounts than the lines of the budget add up to.')
             ->assertSee('In all: 85 200 more received.')
             ->assertSeeInOrder(['St Jerome', '420 000', '505 200', '85 200 more', '150 000', '150 000']);
         $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
@@ -105,7 +105,7 @@ class BudgetAgainstDaybookTest extends TestCase
             ->assertSee('This sheet cannot be checked against the daybook: the daybook arrived for 1 of the 3 months since the budget year began.')
             ->assertDontSee('Its daybook for the same months');
         $this->get(route('body.budgets.compare', ['period' => '2026-11']))->assertOk()
-            ->assertSee('For 1 of 1 schools it cannot be told, because the daybook did not arrive for every month since the budget year began.')
+            ->assertSee('For 1 of 1 school it cannot be told, because the daybook did not arrive for every month since the budget year began.')
             ->assertDontSee('other amounts than');
         $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
         $this->assertWorkbookRow($book['Against the daybook'], ['St Jerome', 'the daybook of these months is not complete']);

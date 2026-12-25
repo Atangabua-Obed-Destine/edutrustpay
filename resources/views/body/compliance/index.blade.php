@@ -52,7 +52,7 @@
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-2xl font-semibold tabular-nums {{ $totals[$key] > 0 ? $colour : '' }}">{{ $totals[$key] }}</p>
                     @if ($rows->count() > 1 && $at > 0)
-                        <p class="text-xs text-ink-muted">{{ __('at :count of :total :many', institution_words() + ['count' => $at, 'total' => $rows->count() - $settingUp]) }}</p>
+                        <p class="text-xs text-ink-muted">{{ __('at :count of :total :many', institution_words_of($rows->count() - $settingUp) + ['count' => $at, 'total' => $rows->count() - $settingUp]) }}</p>
                     @endif
                 </div>
             @endforeach

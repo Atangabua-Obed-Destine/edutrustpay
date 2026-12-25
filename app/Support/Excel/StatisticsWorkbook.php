@@ -79,7 +79,7 @@ final class StatisticsWorkbook
                     ? ($range->frequency === FormCalendar::MONTHLY
                         ? __(':sent of the :expected monthly reports expected (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate])
                         : __(':sent of the :expected expected (:rate%).', ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]))
-                    : __(':sent of :expected :many (:rate%).', $w + ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]),
+                    : __(':sent of :expected :many (:rate%).', institution_words_of((int) $expected, $w) + ['sent' => $sent, 'expected' => $expected, 'rate' => $rate]),
             ],
             array_values(array_filter([
                 __('Totals add up the :many that sent the line. :A_one that did not send its report is left out, never counted as zero, so compare "Reports received" above before comparing two totals.', $w),

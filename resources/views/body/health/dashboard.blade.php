@@ -23,7 +23,7 @@
     $monthLabels = array_map($label, $months);
     $here = fn (string $m) => route('body.health.dashboard', ['period' => $m]);
     $monthLinks = array_map($here, $months);
-    $from = $health->reported < $health->expected ? __('from :n of :all facilities', ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
+    $from = $health->reported < $health->expected ? trans_choice('{1}from :n of :all facility|[2,*]from :n of :all facilities', $health->expected, ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
     $delta = fn (string $key, ?string $good = null) => \App\Support\HealthDelta::of($health->trends[$key], $good);
     $card = 'rounded-2xl border border-rule bg-surface p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]';
     $h2 = 'flex items-center gap-2 text-[17px] font-bold text-ink';
@@ -63,7 +63,7 @@
         <div class="mt-4 grid gap-6 xl:grid-cols-5">
             <div class="xl:col-span-2">
                 <x-chart type="column" :height="240" :scale-to="$health->expected" :categories="$monthLabels" :series="[['name' => __('Facilities that reported'), 'values' => $reportedBy]]" :links="$monthLinks" :label="__('Facilities that reported')" />
-                <p class="{{ $note }}">{{ __('How many of the :n facilities sent each whole month: one sent only in part is not counted. Click a month to open it.', ['n' => $health->expected]) }}</p>
+                <p class="{{ $note }}">{{ trans_choice('{1}Whether the facility sent each whole month: one sent only in part is not counted. Click a month to open it.|[2,*]How many of the :n facilities sent each whole month: one sent only in part is not counted. Click a month to open it.', $health->expected, ['n' => $health->expected]) }}</p>
             </div>
             <div class="relative overflow-x-auto xl:col-span-3">
                 <table class="min-w-full text-xs">

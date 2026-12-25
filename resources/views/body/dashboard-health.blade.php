@@ -15,7 +15,7 @@
 
     // Change since last month, only when both months come from the same facilities.
     $delta = fn (string $key, ?string $good = null) => \App\Support\HealthDelta::of($health->trends[$key], $good);
-    $from = fn () => $health->reported < $health->expected ? __('from :n of :all facilities', ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
+    $from = fn () => $health->reported < $health->expected ? trans_choice('{1}from :n of :all facility|[2,*]from :n of :all facilities', $health->expected, ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
     $chartMonths = array_map(fn ($m) => \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $m.'-01')->translatedFormat('M y'), $health->months);
     $charts = [
         'outpatients' => [__('Outpatient visits'), '#257de0'],
@@ -98,7 +98,7 @@
                 <span class="flex items-center gap-2 text-sm font-bold text-ink">{!! \App\Support\Icon::svg('calendar-event', 'h-5 w-5 text-ink-soft') !!} {{ __('Yesterday') }} <span class="font-normal text-ink-muted">· {{ \App\Support\DayRange::short($yesterday['date']) }}</span></span>
                 <span class="text-sm text-ink">{{ $bits ? implode(' · ', $bits) : __('Not sent yet.') }}</span>
                 @if ($yesterday['maternal_deaths'])<span class="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-800 ring-1 ring-rose-200">{{ trans_choice('{1}1 maternal death|[2,*]:count maternal deaths', $yesterday['maternal_deaths'], ['count' => $yesterday['maternal_deaths']]) }}</span>@endif
-                <span class="ml-auto text-xs text-ink-muted">{{ __('from :n of :all facilities that send their days', ['n' => $yesterday['from'], 'all' => $recent->senders->count()]) }} · <span class="font-semibold text-accent">{{ __('Day by day') }} →</span></span>
+                <span class="ml-auto text-xs text-ink-muted">{{ trans_choice('{1}from :n of :all facility that sends its days|[2,*]from :n of :all facilities that send their days', $recent->senders->count(), ['n' => $yesterday['from'], 'all' => $recent->senders->count()]) }} · <span class="font-semibold text-accent">{{ __('Day by day') }} →</span></span>
             </a>
         @endif
 

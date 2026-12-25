@@ -53,7 +53,7 @@
     @endphp
     @if ($rows->isNotEmpty() && $noSheet->isNotEmpty())
         <div class="mb-6 rounded border border-rule bg-surface px-4 py-3">
-            <p class="text-sm font-medium text-amber-700">{{ __('No budget sheet for :month from :count of :total :many. Either no budget covers this month, or it has not arrived yet.', institution_words() + ['month' => period_text($period), 'count' => $noSheet->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
+            <p class="text-sm font-medium text-amber-700">{{ __('No budget sheet for :month from :count of :total :many. Either no budget covers this month, or it has not arrived yet.', institution_words_of($counted) + ['month' => period_text($period), 'count' => $noSheet->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
             <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all(), __('still being set up') => $settingUp->all()]" />
         </div>
     @endif
@@ -169,7 +169,7 @@
                         <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
                             <tr>
                                 <td class="px-4 py-2 text-ink" colspan="2">
-                                    {{ $totals->covered === $totals->of ? __('All :count :many', institution_words() +  ['count' => $totals->of]) : __('Total for :covered of :total :many', institution_words() +  ['covered' => $totals->covered, 'total' => $totals->of]) }}
+                                    {{ $totals->covered === $totals->of ? trans_choice('{1}Total|[2,*]All :count :many', $totals->of, institution_words() + ['count' => $totals->of]) : __('Total for :covered of :total :many', institution_words_of($totals->of) + ['covered' => $totals->covered, 'total' => $totals->of]) }}
                                 </td>
                                 @foreach ($parts as $key => $partName)
                                     <td data-label="{{ $partName }}, {{ mb_strtolower(__('Budgeted')) }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->{$key}['budget']) }}</td>
@@ -199,7 +199,7 @@
                 <h2 class="text-sm font-semibold text-ink">{{ __('Do the budget sheets agree with the daybooks?') }}</h2>
                 @if ($daybooks->differ->isNotEmpty())
                     <p class="mt-1 max-w-4xl text-sm text-ink-soft">
-                        {{ __('At :count of :total :many the daybook of the same months shows other amounts than the lines of the budget add up to.', institution_words() + ['count' => $daybooks->differ->count(), 'total' => $daybooks->checked]) }}
+                        {{ __('At :count of :total :many the daybook of the same months shows other amounts than the lines of the budget add up to.', institution_words_of($daybooks->checked) + ['count' => $daybooks->differ->count(), 'total' => $daybooks->checked]) }}
                         @if ($daybooks->by_lines > 0)
                         {{ __('In all: :what.', ['what' => collect(['income' => $daybooks->income, 'spending' => $daybooks->spending])->filter(fn ($by) => abs($by) >= 1)->map(fn ($by, $part) => $difference($part, $by))->implode(__(' and ')) ?: __('the differences cancel out')]) }}
                         {{ __('"So far" on this page counts the lines of each budget only. Money booked to no line is not in it, and that is most often the reason.') }}
@@ -247,7 +247,7 @@
                     <x-print-open />
                 @endif
                 @if ($daybooks->unknown !== [])
-                    <p class="mt-2 max-w-4xl text-sm text-ink-soft">{{ __('For :count of :total :many it cannot be told, because the daybook did not arrive for every month since the budget year began.', institution_words() + ['count' => count($daybooks->unknown), 'total' => $daybooks->checked]) }}</p>
+                    <p class="mt-2 max-w-4xl text-sm text-ink-soft">{{ __('For :count of :total :many it cannot be told, because the daybook did not arrive for every month since the budget year began.', institution_words_of($daybooks->checked) + ['count' => count($daybooks->unknown), 'total' => $daybooks->checked]) }}</p>
                     <x-names-fold :groups="[__('Daybook not complete') => $daybooks->unknown]" />
                 @endif
             </section>

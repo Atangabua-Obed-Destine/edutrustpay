@@ -105,7 +105,7 @@
                 @if ($totals = $comparison['totals'])
                     <tfoot class="border-t border-rule-strong bg-surface-sunk font-medium">
                         <tr>
-                            <td class="px-4 py-2 text-ink">{{ $totals->complete && $totals->setting_up === 0 ? __('Total, every :one', institution_words()) : __('Total for :covered of :total :many', institution_words() + ['covered' => $totals->covered, 'total' => $totals->of]) }}</td>
+                            <td class="px-4 py-2 text-ink">{{ $totals->complete && $totals->setting_up === 0 ? __('Total, every :one', institution_words()) : __('Total for :covered of :total :many', institution_words_of($totals->of) + ['covered' => $totals->covered, 'total' => $totals->of]) }}</td>
                             <td @if (! $totals->complete) data-label="{{ __('Sent every month') }}" @endif class="{{ $totals->complete ? 'stack-skip' : '' }} px-4 py-2 text-xs font-normal text-amber-700">@unless ($totals->complete){{ __(':n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of]) }}<span class="max-sm:hidden">{{ ' '.__('sent every month') }}</span>@endunless</td>
                             <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_in->value()) }}</td>
                             <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_out->value()) }}</td>
@@ -328,7 +328,7 @@
             </div>
         @endif
         @if ($noSheet->isNotEmpty())
-            <p class="mt-2 text-sm text-ink-muted">{{ __('No budget sheet for this month from :count of :total :many.', institution_words() + ['count' => $noSheet->count(), 'total' => $rows->count() - $settingUp->count()]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
+            <p class="mt-2 text-sm text-ink-muted">{{ __('No budget sheet for this month from :count of :total :many.', institution_words_of($rows->count() - $settingUp->count()) + ['count' => $noSheet->count(), 'total' => $rows->count() - $settingUp->count()]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
             <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all(), __('still being set up') => $settingUp->all()]" />
         @endif
     </section>
@@ -353,7 +353,7 @@
                 @endforeach
             </div>
             @if ($noSpending->isNotEmpty())
-                <p class="mt-2 text-sm text-ink-muted">{{ __('No spending in the daybooks :count of :total :many sent for these months.', institution_words() + ['count' => $noSpending->count(), 'total' => $sent->count()]) }}</p>
+                <p class="mt-2 text-sm text-ink-muted">{{ __('No spending in the daybooks :count of :total :many sent for these months.', institution_words_of($sent->count()) + ['count' => $noSpending->count(), 'total' => $sent->count()]) }}</p>
                 <x-names-fold :groups="[__('No spending in the daybooks sent') => $noSpending->map(fn ($row) => $row->institution->name)->all()]" />
             @endif
             <p class="mt-2 text-xs text-ink-muted">{{ __('Under each :one\'s own headings, so the names can differ between :many.', institution_words()) }}</p>
@@ -395,7 +395,7 @@
             @endforeach
             @php $counted = $rows->filter(fn ($row) => $row->institution->counts($row->has_data))->count(); @endphp
             @if ($sent->count() < $counted)
-                <p class="text-sm text-ink-muted">{{ __('Not listed here, because no daybook came for any of these months: :count of :total :many.', institution_words() + ['count' => $counted - $sent->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
+                <p class="text-sm text-ink-muted">{{ __('Not listed here, because no daybook came for any of these months: :count of :total :many.', institution_words_of($counted) + ['count' => $counted - $sent->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($rows->count() - $counted) }}</p>
             @endif
         </section>
     @endif

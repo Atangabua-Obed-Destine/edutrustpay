@@ -178,6 +178,7 @@ class DaybookController extends Controller
         // Nothing sent and nothing expected yet: not one that failed to send.
         $settingUp = ['v' => __('still being set up'), 'muted' => true];
         $waitedFor = $rows->mapWithKeys(fn ($row) => [$row->institution->id => $row->institution->counts($row->has_data)]);
+        $asked = $waitedFor->filter()->count();
         $currency = __('Amounts in :currency.', ['currency' => config('platform.currency')]);
         $subtitle = $range->span().($filter->isOn() ? ' · '.$filter->label() : '');
 
@@ -185,7 +186,7 @@ class DaybookController extends Controller
         $book->about($title, __('Money in and money out from the daybooks, side by side.'), [
             __('Months') => $range->span(),
             __('Only') => $filter->label(),
-            __('Daybooks') => __(':count of :total :many sent at least one of these months.', $words + ['count' => $sent->count(), 'total' => $rows->filter(fn ($row) => $row->institution->counts($row->has_data))->count()]),
+            __('Daybooks') => __(':count of :total :many sent at least one of these months.', institution_words_of($asked, $words) + ['count' => $sent->count(), 'total' => $asked]),
             __('Only in part') => $data['parts']->text(),
         ], array_values(array_filter([
             __('Look at "Months sent" first: :many that sent fewer months have smaller totals for that reason alone.', $words),
@@ -220,7 +221,7 @@ class DaybookController extends Controller
             ]);
         }
         if ($totals = $comparison['totals']) {
-            $s->row([$totals->complete && $totals->setting_up === 0 ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $totals->knows_fees ? $num($totals->fees) : '', '', '', $num($totals->other_spending)], 'total');
+            $s->row([$totals->complete && $totals->setting_up === 0 ? __('Total, every :one', $words) : __('Total for :covered of :total :many', institution_words_of($totals->of, $words) + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $totals->knows_fees ? $num($totals->fees) : '', '', '', $num($totals->other_spending)], 'total');
             if (! $totals->complete) {
                 $s->row([__('Sent every month: :n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of])], 'note');
             }

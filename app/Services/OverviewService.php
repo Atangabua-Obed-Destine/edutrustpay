@@ -298,7 +298,7 @@ class OverviewService
         };
 
         $tile = $this->tile(__('Outpatient visits, :month', ['month' => period_text($period)]), count_text((int) $sent->sum(fn ($h) => $h->outpatients())), $diseases->isNotEmpty() || $maternal > 0 ? 'bad' : null, $hint, '#health');
-        $tile->caveat = $sent->count() < $health->count() ? __('From :covered of :total facilities only.', ['covered' => $sent->count(), 'total' => $health->count()]) : null;
+        $tile->caveat = $sent->count() < $health->count() ? trans_choice('{1}From :covered of :total facility only.|[2,*]From :covered of :total facilities only.', $health->count(), ['covered' => $sent->count(), 'total' => $health->count()]) : null;
 
         return $tile;
     }
@@ -321,7 +321,7 @@ class OverviewService
 
         $tile = $this->tile(__('Owed by insurers'), money_text($owed->value()), null, $old->isZero() ? null : __(':amount of it for over 90 days.', ['amount' => money_text($old->value())]), '#health');
         $tile->unit = config('platform.currency');
-        $tile->caveat = $totals->count() < $health->count() ? __('From :covered of :total facilities only.', ['covered' => $totals->count(), 'total' => $health->count()]) : null;
+        $tile->caveat = $totals->count() < $health->count() ? trans_choice('{1}From :covered of :total facility only.|[2,*]From :covered of :total facilities only.', $health->count(), ['covered' => $totals->count(), 'total' => $health->count()]) : null;
 
         return $tile;
     }
@@ -338,7 +338,7 @@ class OverviewService
             $hint = $over90->isComplete()
                 ? __(':amount of it owed for over 90 days.', ['amount' => $over90->formatted()])
                 : __(':amount owed for over 90 days, from :covered of :total :many.', [
-                    'amount' => $over90->formatted(), 'covered' => $over90->coveredCount(), 'total' => $over90->total_sources(), 'many' => $many,
+                    'amount' => $over90->formatted(), 'covered' => $over90->coveredCount(), 'total' => $over90->total_sources(), 'many' => $over90->total_sources() === 1 ? $one : $many,
                 ]);
         }
 
@@ -346,7 +346,7 @@ class OverviewService
         $tile->unit = config('platform.currency');
         $tile->caveat = $aggregate->isComplete()
             ? null
-            : __('From :covered of :total :many only.', ['covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources(), 'many' => $many]);
+            : __('From :covered of :total :many only.', ['covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources(), 'many' => $aggregate->total_sources() === 1 ? $one : $many]);
 
         return $tile;
     }

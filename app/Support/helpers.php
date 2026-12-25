@@ -143,6 +143,22 @@ if (! function_exists('institution_words_for')) {
     }
 }
 
+if (! function_exists('institution_words_of')) {
+    /**
+     * The same words beside a number: ":count of :total :many" of a body with
+     * one school reads "0 of 1 school". Give the number the word stands behind.
+     *
+     * @param  array<string, string>|null  $words  those of the panel when left out
+     * @return array<string, string>
+     */
+    function institution_words_of(int $number, ?array $words = null): array
+    {
+        $words ??= institution_words();
+
+        return $number === 1 ? ['many' => $words['one']] + $words : $words;
+    }
+}
+
 if (! function_exists('statistics_words')) {
     /**
      * The words of the statistics pages, which both panels share. Health keeps

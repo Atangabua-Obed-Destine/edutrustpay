@@ -79,7 +79,7 @@ class BusinessService
     /** "from 1 of 2 branches", for a total that some branches are missing from; null when all are in it. */
     public static function covers(int $sent, int $of): ?string
     {
-        return $sent < $of ? __('from :n of :all branches', ['n' => $sent, 'all' => $of]) : null;
+        return $sent < $of ? trans_choice('{1}from :n of :all branch|[2,*]from :n of :all branches', $of, ['n' => $sent, 'all' => $of]) : null;
     }
 
     public function shortName(Institution $shop): string

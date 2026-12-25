@@ -10,9 +10,9 @@
         {{ __('Rules') }}
     </a>
     @can('compliance.manage')
-        <a href="{{ route('body.compliance.regulations.create') }}"
+        <a href="{{ route('body.compliance.regulations.create', $feeSchedules ? [] : ['type' => \App\Models\Regulation::ATTESTATION]) }}"
            class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
-            {{ __('New fee schedule') }}
+            {{ $feeSchedules ? __('New fee schedule') : __('New rule, confirmed by a person') }}
         </a>
     @endcan
 @endsection
@@ -29,10 +29,12 @@
         <div class="mb-6 rounded border border-dashed border-rule-strong bg-surface p-8 text-center">
             <p class="text-sm font-medium text-ink">{{ __('No rules yet') }}</p>
             <p class="mx-auto mt-1 max-w-xl text-sm text-ink-muted">
-                {{ __('Enter a rule, such as a fee schedule, and every :one it applies to is compared with it automatically. Rules the system cannot measure can be confirmed by a person.', institution_words()) }}
+                {{ \App\Support\Sector::isHealth()
+                    ? __('Enter a rule, and a person confirms for each :one it applies to whether it is followed.', institution_words())
+                    : __('Enter a rule, such as a fee schedule, and every :one it applies to is compared with it automatically. Rules the system cannot measure can be confirmed by a person.', institution_words()) }}
             </p>
             @can('compliance.manage')
-                <a href="{{ route('body.compliance.regulations.create') }}"
+                <a href="{{ route('body.compliance.regulations.create', $feeSchedules ? [] : ['type' => \App\Models\Regulation::ATTESTATION]) }}"
                    class="mt-4 inline-block rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
                     {{ __('Create the first rule') }}
                 </a>
@@ -94,9 +96,11 @@
             </table>
         </div>
 
-        <p class="mb-3 text-xs text-ink-muted">
-            {{ __('This compares what is recorded in each :one\'s system. Money collected off the books cannot show here, so a clean board is not proof of a clean :one.', institution_words()) }}
-        </p>
+        @unless (\App\Support\Sector::isHealth())
+            <p class="mb-3 text-xs text-ink-muted">
+                {{ __('This compares what is recorded in each :one\'s system. Money collected off the books cannot show here, so a clean board is not proof of a clean :one.', institution_words()) }}
+            </p>
+        @endunless
     @endif
 
     {{-- Rules that are not on the board today, and why, so nobody takes their absence for a clean result. --}}

@@ -29,6 +29,7 @@
             @endphp
             <p class="mt-4 max-w-xl text-sm text-white/80">{{ match ($pageSector) {
                 'health' => __('Oversight for the organisations that run health facilities: every facility\'s monthly figures, checked against your rules, in one place.'),
+                'business' => __('One console for the owner of several branches: each one\'s sales, stock and accounts, side by side.'),
                 'both' => __('Oversight for the organisations that run schools and health facilities: every one\'s monthly figures, checked against your rules, in one place.'),
                 default => __('Oversight for the organisations that run schools: every school\'s monthly figures, checked against your rules, in one place.'),
             } }}</p>

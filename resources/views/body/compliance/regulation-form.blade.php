@@ -1,6 +1,11 @@
 @extends('layouts.console')
 
-@php $isFees = old('check_type', $regulation->check_type) === \App\Models\Regulation::FEE_SCHEDULE; @endphp
+@php
+    $isFees = old('check_type', $regulation->check_type) === \App\Models\Regulation::FEE_SCHEDULE;
+
+    $panels = \App\Support\Sector::hasPanels();
+    $example = \App\Support\Sector::isHealth() ? __('e.g. A nurse on duty every night') : __('e.g. PTA meeting held each term');
+@endphp
 
 @section('title', $regulation->exists ? __('Edit :title', ['title' => $regulation->title]) : ($isFees ? __('New fee schedule') : __('New rule, confirmed by a person')))
 @section('subtitle', $isFees ? __('Each :one\'s reported fees are compared with this automatically.', institution_words()) : __('For rules the system cannot measure. Someone records whether each :one follows it.', institution_words()))
@@ -17,16 +22,16 @@
         <x-card :title="__('The rule')">
             <div class="grid gap-4 sm:grid-cols-2">
                 <x-field name="title" :label="__('Title')" required class="sm:col-span-2">
-                    <x-input name="title" :value="$regulation->title" required autofocus :placeholder="$isFees ? __('e.g. Secondary school fees 2026/2027') : __('e.g. PTA meeting held each term')" />
+                    <x-input name="title" :value="$regulation->title" required autofocus :placeholder="$isFees ? __('e.g. Secondary school fees 2026/2027') : $example" />
                 </x-field>
                 <x-field name="description" :label="__('Details')" class="sm:col-span-2">
                     <x-input name="description" :value="$regulation->description" />
                 </x-field>
                 <x-field name="area" :label="__('Area')" required>
-                    <x-select name="area" :selected="$regulation->area" :options="collect(\App\Models\Regulation::AREAS)->map(fn ($a) => __($a))->all()" />
+                    <x-select name="area" :selected="$regulation->area" :options="\App\Models\Regulation::areas()" />
                 </x-field>
-                <x-field name="applies_to" :label="__('Applies to')">
-                    <x-select name="applies_to" :selected="$regulation->applies_to" :placeholder="__('All :many', ['many' => institution_words()['many']])" :options="\App\Support\InstitutionType::plurals()" />
+                <x-field name="applies_to" :label="__('Applies to')" :hint="$panels && ! $isFees ? __('“All institutions” includes those of the other panel.') : null">
+                    <x-select name="applies_to" :selected="$regulation->applies_to ?? ($isFees ? \App\Models\Regulation::forHere() : null)" :placeholder="$panels && $isFees ? null : \App\Models\Regulation::forAllText(\App\Models\Regulation::ATTESTATION)" :options="\App\Models\Regulation::typeOptions()" />
                 </x-field>
                 <x-field name="effective_from" :label="__('In force from')" required
                          :hint="$isFees ? __('Months before this are not judged, so :a_one whose latest report is older reads as cannot be checked until its next report.', institution_words()) : null">

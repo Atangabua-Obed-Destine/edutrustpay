@@ -360,6 +360,10 @@ class ShopController extends Controller
 
     private function touch(Institution $shop, array $document): void
     {
+        // It has just been heard from. A shop sends its days and not a monthly
+        // report, so without this "last in touch" waited for the next check-in.
+        Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['last_heartbeat_at' => now()]);
+
         $version = $document['contract_version'] ?? null;
         if (is_string($version) && $version !== $shop->contract_version && ContractVersion::supports($version)) {
             Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['contract_version' => $version]);

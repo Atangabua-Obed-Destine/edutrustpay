@@ -112,10 +112,7 @@
                    :delta="$delta('deaths', 'down')" :series="$health->trends['deaths']" :sub="$from()" />
             <x-kpi :label="__('Maternal deaths')" :value="$health->totals['maternal_deaths'] === null ? null : count_text($health->totals['maternal_deaths'])" icon="heart-broken" :tone="$health->totals['maternal_deaths'] ? 'red' : 'slate'"
                    :delta="$delta('maternal_deaths', 'down')" :series="$health->trends['maternal_deaths']" :sub="$health->totals['maternal_deaths'] ? __('Each one is reviewed.') : $from()" :alert="(bool) $health->totals['maternal_deaths']" />
-            <x-kpi :label="__('Disease alerts')" :value="(string) $health->alerts->count()" icon="bug" :tone="$health->alerts->isNotEmpty() ? 'red' : 'green'" href="#alerts"
-                   :sub="$health->alerts->isEmpty() ? __('No notifiable disease reported.') : $health->alerts->pluck('disease')->unique()->implode(', ')" :alert="$health->alerts->isNotEmpty()" />
-            <x-kpi :label="__('Essential drugs out')" :value="(string) $health->stockouts->count()" icon="pill" :tone="$health->stockouts->isNotEmpty() ? 'red' : 'green'" href="#stock"
-                   :sub="$health->stockouts->isEmpty() ? __('Nothing out of stock.') : trans_choice('{1}At 1 facility|[2,*]At :count facilities', $health->stockouts->pluck('institution.id')->unique()->count(), ['count' => $health->stockouts->pluck('institution.id')->unique()->count()])" :alert="$health->stockouts->isNotEmpty()" />
+            @include('body.partials.health-alert-tiles', ['alertsUrl' => '#alerts', 'stockUrl' => '#stock'])
         </section>
 
         {{-- 3. THE YEAR, to explore; and where reporting stands. --}}
@@ -198,12 +195,14 @@
                         <span class="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-rose-50 text-rose-700">{!! \App\Support\Icon::svg('alert-triangle', 'h-5 w-5') !!}</span>
                         <span class="min-w-0 flex-1">
                             <span class="block font-semibold text-ink">{{ $alert->disease }}</span>
-                            <span class="block truncate text-xs text-ink-muted">{{ $alert->institution->name }} · {{ __(':n the month before', ['n' => $alert->last_month]) }}</span>
+                            <span class="block truncate text-xs text-ink-muted">{{ $alert->institution->name }} · {{ $alert->last_month === null ? __('the month before was not sent') : __(':n the month before', ['n' => $alert->last_month]) }}</span>
                         </span>
                         <span class="flex-none rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-bold text-rose-700">{{ trans_choice('{1}1 case|[2,*]:count cases', $alert->cases, ['count' => $alert->cases]) }}</span>
                     </a>
                 @empty
-                    <p class="flex items-center gap-2 px-5 py-6 text-sm text-ink-muted">{!! \App\Support\Icon::svg('check', 'h-5 w-5 text-emerald-600') !!} {{ __('No notifiable disease reported for :month.', ['month' => period_text($period)]) }}</p>
+                    @include('body.partials.health-nothing', ['sent' => $health->reported, 'expected' => $health->expected,
+                        'clear' => __('No notifiable disease reported for :month.', ['month' => period_text($period)]),
+                        'unknown' => __('No facility has reported :month, so it is not known whether there was a notifiable disease.', ['month' => period_text($period)])])
                 @endforelse
             </div>
 
@@ -222,7 +221,9 @@
                         <span class="flex-none rounded-full px-2.5 py-0.5 text-xs font-bold {{ $out->months > 1 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800' }}">{{ trans_choice('{1}this month|[2,*]:count months running', $out->months, ['count' => $out->months]) }}</span>
                     </div>
                 @empty
-                    <p class="flex items-center gap-2 px-5 py-6 text-sm text-ink-muted">{!! \App\Support\Icon::svg('check', 'h-5 w-5 text-emerald-600') !!} {{ __('No essential drug reported out of stock for :month.', ['month' => period_text($period)]) }}</p>
+                    @include('body.partials.health-nothing', ['sent' => $health->stock_reported, 'expected' => $health->expected,
+                        'clear' => __('No essential drug reported out of stock for :month.', ['month' => period_text($period)]),
+                        'unknown' => __('No facility has sent its pharmacy figures for :month, so it is not known whether a drug ran out.', ['month' => period_text($period)])])
                 @endforelse
             </div>
         </section>

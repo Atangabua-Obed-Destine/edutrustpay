@@ -164,7 +164,8 @@ return [
         'do' => [
             __("Click a cell to see that rule at that facility or school in detail, and to act on it."),
             __("Under “Show”, choose one part or one type to see only those."),
-            __("Click Rules to see every rule, or New fee schedule to write one, if your role may set rules."),
+            __("Click Rules to see every rule, and to write one if your role may set rules."),
+            __("If you may see the money: click New fee schedule to write the fees you allow, if your role may set rules."),
             __("Click a name under Open follow-ups to see the work. You can record how it ended if it was given to you, or if your role may record follow-ups."),
             __("Print the board with the print button."),
         ],
@@ -181,8 +182,9 @@ return [
         'for' => __("One rule at one facility or school: what was found, the detail behind it, and what is being done about it."),
         'read' => [
             __("The box at the top gives the result and a summary. If a waiver is in force, it also says what the result would be without it."),
-            __("For a fee schedule: each class and fee, what is charged, what is allowed and for how many students. Problems come first, shaded red or amber."),
-            __("Result: within schedule, above or below schedule (with the difference), not matched to a line of the rule, or outside this rule."),
+            __("For a fee schedule: each class and fee, for how many students, and the result. Problems come first, shaded red or amber."),
+            __("Result: within schedule, above or below schedule, not matched to a line of the rule, or outside this rule."),
+            __("If you may see the money: what is charged, what is allowed and the difference are shown too."),
             __("For a rule confirmed by a person: who confirmed it, what they found, and until when it holds."),
             __("Follow-up and Waiver show the work opened on this rule here, and any exception allowed."),
         ],
@@ -210,7 +212,8 @@ return [
             __("Retired rules are greyed out. They are kept, because a follow-up or waiver may point at them."),
         ],
         'do' => [
-            __("Click New fee schedule or “New rule, confirmed by a person” to write a rule, if your role may set rules."),
+            __("Click “New rule, confirmed by a person” to write a rule, if your role may set rules."),
+            __("If you may see the money: click New fee schedule to write the fees you allow. Only people who may see the money can write or change a fee schedule."),
             __("Click Edit to change a rule. How it is checked cannot be changed afterwards."),
             __("Click Copy for next year when a new year begins: the rule is copied with its lines and with each facility's or school's matching, and this one ends the day before the new one starts."),
             __("Click Retire to take a rule off the board for every facility or school, or Restore to bring it back."),
@@ -641,7 +644,7 @@ return [
         'do' => [
             __("Change what you need, then click Save changes."),
             __("Untick “Active” only if it is no longer expected to send reports. Nothing it sent is deleted."),
-            __("Moved to another deanery? Change “Part of”: its reports, daybooks, budget sheets, questions and notes go with it."),
+            __("Moved to another part? Change “Part of”: its reports, daybooks, budget sheets, questions and notes go with it."),
         ],
         'words' => $institutionForm['words'],
         'ask' => __("What happens to its reports if I change its type?"),

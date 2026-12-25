@@ -92,7 +92,7 @@ class HealthOverviewService
         foreach ($now as $id => $h) {
             foreach ($h->notifiable() as $disease) {
                 $before = collect(($previous[$id] ?? null)?->notifiable() ?? [])->firstWhere('disease', $disease['disease']);
-                $alerts[] = (object) ['institution' => $facilities->firstWhere('id', $id), 'disease' => $disease['disease'], 'cases' => (int) $disease['cases'], 'last_month' => $before ? (int) $before['cases'] : 0];
+                $alerts[] = (object) ['institution' => $facilities->firstWhere('id', $id), 'disease' => $disease['disease'], 'cases' => (int) $disease['cases'], 'last_month' => $before ? (int) $before['cases'] : (($previous[$id] ?? null)?->activity === null ? null : 0)];
             }
         }
 
@@ -117,6 +117,7 @@ class HealthOverviewService
             'positions' => $positions,
             'rows' => $facilities->map(fn (Institution $i) => (object) ['institution' => $i, 'month' => $now[$i->id] ?? null]),
             'reported' => count($withActivity),
+            'stock_reported' => count(array_filter($now, fn (HealthPosition $h) => $h->pharmacy !== null)), // the pharmacy part is sent on its own
             'expected' => $facilities->count(),
             'missing' => $facilities->reject(fn ($i) => isset($withActivity[$i->id]))->values(),
             'totals' => collect(self::TRENDS)->mapWithKeys(fn ($k) => [$k => $withActivity ? array_sum(array_map(fn ($h) => (int) $figure($h, $k), $withActivity)) : null])->all(),

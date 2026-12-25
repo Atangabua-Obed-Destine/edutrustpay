@@ -60,10 +60,7 @@
                    :delta="$delta('deaths', 'down')" :series="$health->trends['deaths']" :sub="$from" href="#twelve" />
             <x-kpi :label="__('Maternal deaths')" :value="$health->totals['maternal_deaths'] === null ? null : count_text($health->totals['maternal_deaths'])" icon="heart-broken" :tone="$health->totals['maternal_deaths'] ? 'red' : 'slate'"
                    :delta="$delta('maternal_deaths', 'down')" :series="$health->trends['maternal_deaths']" :sub="$health->totals['maternal_deaths'] ? __('Each one is reviewed.') : $from" :alert="(bool) $health->totals['maternal_deaths']" />
-            <x-kpi :label="__('Disease alerts')" :value="(string) $health->alerts->count()" icon="bug" :tone="$health->alerts->isNotEmpty() ? 'red' : 'green'" :href="route('body.health.diseases', ['period' => $period])"
-                   :sub="$health->alerts->isEmpty() ? __('No notifiable disease reported.') : $health->alerts->pluck('disease')->unique()->implode(', ')" :alert="$health->alerts->isNotEmpty()" />
-            <x-kpi :label="__('Essential drugs out')" :value="(string) $health->stockouts->count()" icon="pill" :tone="$health->stockouts->isNotEmpty() ? 'red' : 'green'" :href="route('body.health.pharmacy', ['period' => $period])"
-                   :sub="$health->stockouts->isEmpty() ? __('Nothing out of stock.') : trans_choice('{1}At 1 facility|[2,*]At :count facilities', $health->stockouts->pluck('institution.id')->unique()->count(), ['count' => $health->stockouts->pluck('institution.id')->unique()->count()])" :alert="$health->stockouts->isNotEmpty()" />
+            @include('body.partials.health-alert-tiles', ['alertsUrl' => route('body.health.diseases', ['period' => $period]), 'stockUrl' => route('body.health.pharmacy', ['period' => $period])])
         </div>
     </section>
 
@@ -171,7 +168,14 @@
                 <a href="{{ route('body.health.diseases') }}" class="text-[13px] font-semibold text-accent hover:underline">{{ __('Disease alerts') }} →</a>
             </div>
             @if ($diseases === [])
-                <p class="mt-4 flex items-center gap-2 text-sm text-ink-muted">{!! \App\Support\Icon::svg('check', 'h-5 w-5 text-emerald-600') !!} {{ __('No notifiable disease reported in these twelve months.') }}</p>
+                @php $monthsSent = array_sum($reportedBy); $monthsAll = $health->expected * count($months); @endphp
+                @if ($monthsSent === 0)
+                    <p class="mt-4 text-sm text-ink-muted">{{ __('No facility has reported in these twelve months, so it is not known whether there was a notifiable disease.') }}</p>
+                @elseif ($monthsSent < $monthsAll)
+                    <p class="mt-4 text-sm text-ink-muted">{{ __('No notifiable disease reported in these twelve months, from :n of the :all monthly reports expected.', ['n' => $monthsSent, 'all' => $monthsAll]) }}</p>
+                @else
+                    <p class="mt-4 flex items-center gap-2 text-sm text-ink-muted">{!! \App\Support\Icon::svg('check', 'h-5 w-5 text-emerald-600') !!} {{ __('No notifiable disease reported in these twelve months.') }}</p>
+                @endif
             @else
                 <div class="mt-4 overflow-x-auto">
                     <table class="min-w-full text-xs">

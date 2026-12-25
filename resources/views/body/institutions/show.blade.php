@@ -87,7 +87,7 @@
         <a href="{{ route('body.institutions.annual', $institution) }}?period={{ $period }}"
            class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
             <span class="font-serif text-base text-ink">{{ __('The year so far') }}</span>
-            <span class="mt-0.5 block text-xs text-ink-muted">{{ $isFacility ? __('The months\' money added up, in the shape the accountant reads.') : __('The months added up, in the shape the bursar reads.') }}</span>
+            <span class="mt-0.5 block text-xs text-ink-muted">{{ $isFacility || $institution->type === \App\Support\InstitutionType::BUSINESS ? __('The months\' money added up, in the shape the accountant reads.') : __('The months added up, in the shape the bursar reads.') }}</span>
         </a>
         @endif
         <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}"

@@ -5,8 +5,9 @@
     HealthPosition or null) and $period.
 --}}
 @php
-    $sum = fn (string $key) => $rows->sum(fn ($r) => $r->month?->count($key) ?? 0);
     $sent = $rows->filter(fn ($r) => $r->month?->activity);
+    // A total of nobody is not zero.
+    $sum = fn (string ...$keys) => $sent->isEmpty() ? null : (int) $sent->sum(fn ($r) => array_sum(array_map(fn ($key) => $r->month->count($key) ?? 0, $keys)));
     $dash = '<span class="text-xs italic text-ink-muted">'.e(__('not sent')).'</span>';
     $money = auth()->user()->can('finance.view');
 @endphp
@@ -58,7 +59,10 @@
                                 @endif
                             </td>
                         @else
-                            <td colspan="5" class="px-4 py-2 text-right">{!! $dash !!}</td>
+                            {{-- Under each heading, or the first four look empty. --}}
+                            @for ($n = 0; $n < 5; $n++)
+                                <td class="px-4 py-2 text-right">{!! $dash !!}</td>
+                            @endfor
                         @endif
                         <td class="px-4 py-2 text-right tabular-nums {{ $h?->pharmacy && $h->outOfStock() !== [] ? 'font-medium text-rose-700' : '' }}">{!! $h?->pharmacy ? e(count_text(count($h->outOfStock()))) : $dash !!}</td>
                         @if ($money)
@@ -82,11 +86,11 @@
                                 <span class="block text-xs font-normal text-ink-muted">{{ __('From :sent of :all only', ['sent' => $sent->count(), 'all' => $rows->count()]) }}</span>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('outpatients_new') + $sum('outpatients_returning')) }}</td>
+                        <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('outpatients_new', 'outpatients_returning')) }}</td>
                         <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('admissions')) }}</td>
                         <td></td>
                         <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('deaths')) }}</td>
-                        <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('deliveries_normal') + $sum('deliveries_caesarean')) }}</td>
+                        <td class="px-4 py-2 text-right tabular-nums">{{ count_text($sum('deliveries_normal', 'deliveries_caesarean')) }}</td>
                         <td colspan="{{ $money ? 3 : 1 }}"></td>
                     </tr>
                 </tfoot>

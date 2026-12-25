@@ -119,11 +119,25 @@ class OnboardingChecklistService
             'first_budget_sheet' => BudgetSheet::withoutBodyScope()->where('institution_id', $institution->id)->exists(),
         ];
 
+        // A shop sends its days: its first figures are the first day of sales.
+        if (! $institution->reportsMonthly()) {
+            $observed['first_push'] = $observed['first_push'] || \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $institution->id)->exists();
+        }
+
         $steps = [];
         $complete = 0;
         $blocking = [];
 
         foreach (self::steps() as $key => $meta) {
+            // A hospital and a shop have no bursar.
+            if ($key === 'bursar_trained' && ! \App\Support\InstitutionType::isSchool($institution->type)) {
+                $meta['label'] = __('The person who keeps the books trained');
+            }
+
+            if ($key === 'first_push' && ! $institution->reportsMonthly()) {
+                $meta['label'] = __('First figures received');
+            }
+
             // A shop sends its days, not months: these three never come from it.
             if (! $institution->reportsMonthly() && in_array($key, ['last_month', 'first_daybook', 'first_budget_sheet'], true)) {
                 continue;

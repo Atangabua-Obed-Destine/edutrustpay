@@ -53,7 +53,7 @@
             <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>
                     <th class="px-4 py-2 font-semibold">{{ \Illuminate\Support\Str::ucfirst(institution_words()['one']) }}</th>
-                    <th class="px-4 py-2 font-semibold">{{ __('Its monthly reports') }}</th>
+                    <th class="px-4 py-2 font-semibold">{{ \App\Support\Sector::isBusiness() ? __('Sending') : __('Its monthly reports') }}</th>
                     <th class="px-4 py-2 font-semibold">{{ __('Latest month') }}</th>
                     @if ($showPart)
                         <th class="px-4 py-2 font-semibold">{{ __('Part of') }}</th>

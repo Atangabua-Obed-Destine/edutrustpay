@@ -140,15 +140,80 @@ class BusinessConsoleTest extends TestCase
         $this->fill();
         $this->actingAs($this->boss);
 
-        foreach (['/body', route('body.business.sales'), route('body.business.stock'), route('body.business.moves'), route('body.business.checks')] as $url) {
-            $html = strtolower(strip_tags($this->get($url)->assertOk()->getContent()));
-            foreach (['school', 'pupil', 'student', 'tuition', 'health facilit', 'hospital', 'patient'] as $word) {
-                $this->assertStringNotContainsString($word, $html, "$url says \"$word\"");
-            }
+        // With the help each page carries, which speaks to an owner too.
+        config(['platform.page_help' => true]);
+        $shop = $this->shops['douala']['shop'];
+
+        foreach (['/body', route('body.business.sales'), route('body.business.stock'), route('body.business.moves'), route('body.business.checks'),
+            route('body.guide'), route('body.institutions.index'), route('body.institutions.show', $shop), route('body.manage.users.index'), route('body.activity'),
+            route('body.manage.institutions.create'), route('body.manage.institutions.edit', $shop), route('body.manage.institutions.show', $shop)] as $url) {
+            $this->assertSame([], $this->wordsOfOthers($this->get($url)->assertOk()->getContent()), $url);
         }
 
         // The menu offers the branches' pages, not the school or health ones.
         $this->get('/body')->assertSee('Stock across the branches')->assertDontSee('Compliance')->assertDontSee('Statistics');
+    }
+
+    /** @return list<string>  what a page says that only a school, a church or a hospital would */
+    private function wordsOfOthers(string $html): array
+    {
+        $text = strtolower(strip_tags(preg_replace('~<(script|style)\b.*?</\1>~s', '', $html)));
+
+        return array_values(array_filter(
+            ['school', 'pupil', 'student', 'tuition', 'health facilit', 'hospital', 'patient', 'facility', 'facilities', 'deanery', 'dioces', 'bursar', 'principal', 'dhis2'],
+            fn (string $word) => str_contains($text, $word)
+        ));
+    }
+
+    public function test_the_owners_guide_is_about_his_own_pages_and_every_link_on_it_opens(): void
+    {
+        $this->fill();
+        $this->actingAs($this->boss);
+
+        $guide = $this->get(route('body.guide'))->assertOk()
+            ->assertSee('Each of your 2 branches keeps its sales, its stock and its accounts in its own system.')
+            ->assertSee('Has every branch been heard from?')->assertSee('What should be moved or ordered?')
+            ->assertSee(route('body.business.sales'))->assertSee(route('body.business.stock'))->assertSee(route('body.business.moves'))->assertSee(route('body.business.checks'))
+            ->assertSee(route('body.manage.users.index'))->assertSee(route('body.activity'))
+            ->assertDontSee(route('body.compliance.index'))->assertDontSee(route('body.owed'))->assertDontSee(route('body.consolidation'))->assertDontSee('Students per class');
+
+        preg_match('~<main\b.*?</main>~s', $guide->getContent(), $main);
+        preg_match_all('~<a [^>]*href="([^"#]+)~', $main[0] ?? '', $links);
+        $this->assertGreaterThan(6, count($links[1]));
+        foreach (array_unique($links[1]) as $link) {
+            $this->assertSame(200, $this->get(html_entity_decode($link))->getStatusCode(), $link);
+        }
+
+        // It is in his menu, and a person without the money is not told about it.
+        $this->get('/body')->assertSee(route('body.guide'));
+        $manager = User::create(['name' => 'Manager', 'email' => 'manager@example.test', 'password' => 'password', 'role' => 'institution_liaison', 'body_id' => $this->owner->id, 'institution_id' => $this->shops['douala']['shop']->id]);
+        $manager->roles()->sync([Role::where('name', 'institution_liaison')->value('id')]);
+        $this->actingAs($manager->fresh());
+        BodyContext::flush();
+        $this->get(route('body.guide'))->assertOk()->assertSee('Your branch keeps its sales')
+            ->assertDontSee(route('body.business.sales'))->assertDontSee('How is the day going?')->assertDontSee(route('body.manage.users.index'));
+    }
+
+    public function test_an_address_that_does_not_open_speaks_to_an_owner_of_branches(): void
+    {
+        $missing = $this->actingAs($this->boss)->get(route('body.owed'))->assertNotFound()
+            ->assertSee('One console for the owner of several branches');
+        $this->assertSame([], $this->wordsOfOthers($missing->getContent()));
+    }
+
+    public function test_the_sheet_with_a_shops_key_uses_the_names_its_own_system_shows(): void
+    {
+        $shop = $this->shops['douala']['shop'];
+        $sheet = $this->actingAs($this->boss)->followingRedirects()->post(route('body.manage.credentials.store', $shop))->assertOk()
+            ->assertSee('Shop reference')->assertSee('open “Owner&#039;s console” and enter the four values', false)
+            ->assertSee('Tick “Send this shop&#039;s figures” and save', false)
+            ->assertDontSee('Diocesan console')->assertDontSee('Send monthly reports');
+        preg_match('~<div id="etp-handover".*?What to do, in this order.*?</ol>~s', $sheet->getContent(), $printed);
+        $this->assertSame([], $this->wordsOfOthers($printed[0]));
+
+        $this->get(route('body.institutions.index'))->assertOk()->assertSee('Sending')->assertDontSee('Its monthly reports');
+        config(['platform.page_help' => true]);
+        $this->get(route('body.manage.institutions.edit', $shop))->assertOk()->assertDontSee('deanery');
     }
 
     public function test_the_shops_pages_are_not_offered_to_another_kind_of_body(): void
@@ -182,5 +247,25 @@ class BusinessConsoleTest extends TestCase
     {
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();
         $this->assertFalse($this->owner->fresh()->share_stock);
+    }
+
+    /** A branch whose sales came all day read "Last check-in: never", and its first figures never ticked. */
+    public function test_a_branch_whose_sales_arrive_is_in_touch(): void
+    {
+        $shop = $this->shops['douala']['shop'];
+        $step = fn () => collect(app(\App\Services\OnboardingChecklistService::class)->for($shop->fresh())['steps'])->firstWhere('key', 'first_push');
+        $this->assertFalse($step()->done);
+        $this->assertSame('First figures received', $step()->label);
+
+        // A test of the connection is a check-in, and no figure yet.
+        $this->send('douala', 'heartbeat', ['note' => 'Connection test']);
+        $this->assertFalse($step()->done);
+        $shop->fresh()->forceFill(['last_heartbeat_at' => null])->saveQuietly();
+
+        $this->fill();
+
+        $this->assertNotNull($shop->fresh()->last_heartbeat_at);
+        $this->assertTrue($step()->done);
+        $this->assertSame('up to date', \App\Support\ReportingState::of($shop->fresh())->text);
     }
 }

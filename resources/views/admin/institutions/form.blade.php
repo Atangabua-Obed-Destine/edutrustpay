@@ -1,9 +1,11 @@
 @extends('layouts.console')
 
-@section('title', $institution->exists ? __('Edit :name', ['name' => $institution->name]) : __('Add an institution'))
+@section('title', $institution->exists ? __('Edit :name', ['name' => $institution->name]) : (request()->routeIs('body.*') && \App\Support\Sector::isBusiness() ? __('Add a branch') : __('Add an institution')))
 
 @php
     $forOperator = request()->routeIs('admin.*');
+    // Whose console this is, for its words. The operator's serves every kind.
+    $kind = $forOperator ? null : \App\Support\Sector::panel();
 
     // What a blank setting falls back to, said with the name it falls back to.
     $home = $bodies->firstWhere('id', (int) old('body_id', $institution->body_id)) ?? $bodies->first();
@@ -54,13 +56,13 @@
                 @endif
 
                 <x-field name="type" :label="__('Type')" required
-                         :hint="__('Decides which rules apply and which parts of the report can. A hospital, pharmacy or shop has no pupils, so enrolment and school fees show as “n/a” for it, not as missing.')">
+                         :hint="in_array($kind, [\App\Support\Sector::HEALTH, \App\Support\Sector::BUSINESS], true) ? __('Decides which rules apply to it and which parts of the report it can send.') : __('Decides which rules apply and which parts of the report can. A hospital, pharmacy or shop has no pupils, so enrolment and school fees show as “n/a” for it, not as missing.')">
                     <x-select name="type" :selected="$institution->type" :options="\App\Support\InstitutionType::grouped(request()->routeIs('body.*') ? \App\Support\Sector::types(\App\Support\Sector::ofBody($home)) : null)" />
                 </x-field>
 
                 <x-field name="system" :label="__('Accounting system')" required
                          :hint="__('The software it keeps its books in. That software sends its reports here.')">
-                    <x-select name="system" :selected="$institution->system" :options="[
+                    <x-select name="system" :selected="$institution->system" :options="$kind === \App\Support\Sector::BUSINESS ? ['posinnova' => 'posinnova — ' . __('shops')] : [
                         'edutrustshsm' => 'edutrustshsm — ' . __('nursery to high school'),
                         'paxhitestbed' => 'paxhitestbed — ' . __('higher education'),
                         'posinnova' => 'posinnova — ' . __('hospitals, pharmacies, shops'),
@@ -74,8 +76,8 @@
                 @endif
 
                 <x-field name="city" :label="__('City')"><x-input name="city" :value="$institution->city" /></x-field>
-                {{-- DHIS2 is the health service's: a secretariat of schools is not asked for it. --}}
-                @unless (! request()->routeIs('admin.*') && \App\Support\Sector::isSchools())
+                {{-- DHIS2 is the health service's: a secretariat of schools or a shop's owner is not asked for it. --}}
+                @unless (in_array($kind, [\App\Support\Sector::SCHOOLS, \App\Support\Sector::BUSINESS], true))
                 <x-field name="dhis2_code" :label="__('DHIS2 org unit code')" :hint="__('Optional. As the district or national DHIS2 team gives it; without it, the facility is left out of DHIS2 exports.')"><x-input name="dhis2_code" :value="$institution->dhis2_code" /></x-field>
                 @endunless
             </div>
@@ -141,7 +143,7 @@
                      works from. A school's year follows its terms; the body
                      that owns it may well keep calendar books. --}}
                 <x-field name="fiscal_year_start_month" :label="__('Its year starts in')"
-                         :hint="__('Change it only if its year starts in another month, such as a school year opening in September. It changes no figure, only which twelve months “year so far” adds up.')">
+                         :hint="in_array($kind, [\App\Support\Sector::HEALTH, \App\Support\Sector::BUSINESS], true) ? __('Change it only if its year starts in another month. It changes no figure, only which twelve months “year so far” adds up.') : __('Change it only if its year starts in another month, such as a school year opening in September. It changes no figure, only which twelve months “year so far” adds up.')">
                     <x-select name="fiscal_year_start_month" :selected="$institution->fiscal_year_start_month"
                               :placeholder="__('— same as :name (:month) —', ['name' => $homeName, 'month' => $homeMonth])"
                               :options="collect(range(1, 12))->mapWithKeys(fn ($m) => [$m => \Carbon\Carbon::create(null, $m, 1)->translatedFormat('F')])->all()" />
@@ -164,7 +166,7 @@
         <div class="flex items-center gap-3">
             <button type="submit"
                     class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">
-                {{ $institution->exists ? __('Save changes') : __('Add institution') }}
+                {{ $institution->exists ? __('Save changes') : ($kind === \App\Support\Sector::BUSINESS ? __('Add the branch') : __('Add institution')) }}
             </button>
             <a href="{{ $institution->exists ? manage_route('institutions.show', $institution) : manage_route('institutions.index') }}"
                class="text-sm text-ink-muted hover:underline">{{ __('Cancel') }}</a>

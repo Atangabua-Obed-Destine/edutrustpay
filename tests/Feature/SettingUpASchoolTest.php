@@ -73,7 +73,9 @@ class SettingUpASchoolTest extends TestCase
         $page->assertSeeInOrder([
             'Connecting St Jerome to the console of ', 'Console address', $this->school->uuid, 'Print this sheet',
             'Tick “Send reports for this branch” and save', 'Then click “Test connection”',
-            'Make sure its nightly job runs', 'php artisan schedule:run', 'install-tasks.ps1 -Schools', 'fee reminders to parents',
+            'Make sure its nightly job runs', 'php artisan schedule:run', 'powershell -ExecutionPolicy Bypass -File "C:\path\to\edutrustpay\scripts\windows\install-tasks.ps1" -Schools "C:\path\to\its\system"', 'fee reminders to parents',
+            // Right with a system that says "Running" for the script alone, and with one that does not yet.
+            'an older version of its system goes on saying “Not set up on this computer” although it sends', '“Last check-in” must be less than a day old',
             'Send the past months, once',
             'php artisan edutrustpay:report --months=12 --send', 'php artisan edutrustpay:daybook --months=12 --send', 'php artisan edutrustpay:budget-sheet --months=12 --send',
             'See it arrive',
@@ -95,7 +97,11 @@ class SettingUpASchoolTest extends TestCase
 
         $this->assertCount(3, $commands);
         $commands->each(fn (string $command) => $this->assertStringContainsString($command, $manual));
-        $this->assertStringContainsString('install-tasks.ps1 -Schools', $manual);
+        $script = collect(HandOver::steps($this->school)[1]->commands)->pluck(1)->last();
+        $this->assertStringStartsWith('powershell -ExecutionPolicy Bypass -File "', $script);
+        $this->assertStringContainsString($script, $manual);
+        // The label in both school systems begins with these words, one of them goes on "(scheduler)".
+        $this->assertStringContainsString('beside “Automatic sending”:', HandOver::steps($this->school)[1]->text);
     }
 
     public function test_a_hospital_and_a_shop_get_the_words_and_commands_of_their_own_system(): void

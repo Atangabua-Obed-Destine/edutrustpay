@@ -30,7 +30,7 @@
         $me->can('institution.create') && Route::has('body.manage.institutions.create') ? ['link', 'building-plus', $business ? __('Add a branch') : ($health ? __('Add a health facility') : __('Add a school')), route('body.manage.institutions.create')] : null,
         $me->can('user.invite') && Route::has('body.manage.users.create') ? ['link', 'user-plus', __('Add a person'), route('body.manage.users.create')] : null,
         ['print', 'printer', __('Print this page'), null],
-        $business ? null : ['link', 'help-circle', __('How this console works'), route('body.guide')],
+        ['link', 'help-circle', __('How this console works'), route('body.guide')],
     ]));
 
     // The reports: the console's pages, one tap away, with what is waiting on them.

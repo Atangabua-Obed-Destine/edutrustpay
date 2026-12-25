@@ -30,6 +30,12 @@ class IndicatorDataset extends Model
         return ['is_active' => 'boolean', 'due_day' => 'integer', 'dhis2_coc_map' => 'array'];
     }
 
+    /** A form is of the body and filled by many institutions: its table names none, so it is not narrowed to one. */
+    public function getInstitutionColumn(): ?string
+    {
+        return null;
+    }
+
     public function indicators()
     {
         return $this->hasMany(Indicator::class)->orderBy('sort_order')->orderBy('code');

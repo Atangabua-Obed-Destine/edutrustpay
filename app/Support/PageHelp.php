@@ -46,8 +46,8 @@ final class PageHelp
         $list = fn ($lines) => array_values(array_filter(array_map($fit, (array) $lines)));
         $words = [];
         foreach ((array) ($help['words'] ?? []) as $word => $meaning) {
-            // DHIS2 is the health service's: on a page both panels share, a secretary is spared the word.
-            if ($sector === 'schools' && str_contains($word.$meaning, 'DHIS2')) {
+            // DHIS2 is the health service's: on a page all consoles share, the others are spared the word.
+            if ($sector !== 'health' && str_contains($word.$meaning, 'DHIS2')) {
                 continue;
             }
             if (($word = $fit($word)) && ($meaning = $fit($meaning))) {
@@ -72,15 +72,28 @@ final class PageHelp
      */
     private static function fit(string $text, string $sector, bool $money): ?string
     {
-        $health = $sector === 'health';
+        [$one, $many] = match ($sector) {
+            'health' => ['facility', 'facilities'],
+            'business' => ['branch', 'branches'],
+            default => ['school', 'schools'],
+        };
         $text = strtr($text, [
-            "facilities' or schools'" => $health ? "facilities'" : "schools'",
-            "facility's or school's" => $health ? "facility's" : "school's",
-            'facilities or schools' => $health ? 'facilities' : 'schools',
-            'facility or school' => $health ? 'facility' : 'school',
-            'Facilities or schools' => $health ? 'Facilities' : 'Schools',
-            'Facility or school' => $health ? 'Facility' : 'School',
-        ]);
+            "facilities' or schools'" => $many."'",
+            "facility's or school's" => $one."'s",
+            'facilities or schools' => $many,
+            'facility or school' => $one,
+            'Facilities or schools' => ucfirst($many),
+            'Facility or school' => ucfirst($one),
+        ] + ($sector !== 'business' ? [] : [
+            // What the money is to an owner: he has no fees and no insurers.
+            'cash, ledgers, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
+            'cash, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
+            ', such as Deputy Education Secretary,' => ', such as Shop Manager,',
+            'a deputy education secretary' => 'a shop manager',
+            ', such as deaneries,' => '',
+            ', such as its own bursar' => ', such as its own manager',
+            'new finance officer' => 'new shop manager',
+        ]));
 
         $sentences = preg_split('/(?<=[.!?])\s+(?=\S)/u', trim($text)) ?: [];
         $kept = [];

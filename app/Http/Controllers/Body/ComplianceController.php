@@ -12,7 +12,6 @@ use App\Models\RegulationWaiver;
 use App\Models\User;
 use App\Services\ComplianceService;
 use App\Support\InstitutionFilter;
-use App\Support\InstitutionType;
 use App\Support\Sector;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -49,7 +48,7 @@ class ComplianceController extends Controller
             'regulations' => $shown->values(),
             // Never a rule for schools named to somebody reading about hospitals, nor the other way round.
             'elsewhere' => $user->institution_id !== null ? collect() : $elsewhere
-                ->filter(fn (Regulation $rule) => $rule->applies_to === null || InstitutionType::isSchool($rule->applies_to) !== Sector::isHealth())->values(),
+                ->filter(fn (Regulation $rule) => $rule->applies_to === null || $rule->isForSchools() !== Sector::isHealth())->values(),
             'notChecked' => $board['notChecked'],
             'totals' => $board['totals'],
             // Whoever breaks a rule first, then whoever cannot be checked; by name within each.
@@ -59,6 +58,7 @@ class ComplianceController extends Controller
                 default => 2,
             })->values(),
             'oneSchool' => $user->institution_id !== null,
+            'feeSchedules' => Regulation::feeSchedulesFor($user),
             'onlyHisOwn' => $this->onlyHisOwn($user),
             'cases' => $this->compliance->openCases($institutions)
                 ->when($this->onlyHisOwn($user), fn ($cases) => $cases->where('assigned_to', $user->id)->values()),
@@ -79,6 +79,8 @@ class ComplianceController extends Controller
                 // school's own person reads the ones he was given.
                 ->when($this->onlyHisOwn($user), fn ($q) => $q->where('assigned_to', $user->id))
                 ->with('assignee', 'opener', 'closer')->latest('id')->get(),
+            // Fees are money: without that permission the page says above, within or below, not the amounts.
+            'seesAmounts' => $user->can('finance.view'),
             'onlyHisOwn' => $this->onlyHisOwn($user),
             'people' => $user->can('compliance.follow_up') ? $this->compliance->peopleFor($institution) : collect(),
         ]);

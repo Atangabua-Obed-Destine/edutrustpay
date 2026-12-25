@@ -2,6 +2,7 @@
     $secret = session('secret');
     $for = \App\Models\Institution::query()->where('uuid', $secret['ref'] ?? '')->first();
     // The whole body, not the deanery: that is whose console it reports to.
+    $shop = $for?->type === \App\Support\InstitutionType::BUSINESS;
     $whose = $for ? \App\Models\Body::withoutGlobalScopes()->whereKey($for->body->pathIds()[0] ?? $for->body_id)->value('name') : null;
 @endphp
 
@@ -35,7 +36,7 @@
         </div>
 
         <div>
-            <p class="text-xs uppercase tracking-wide text-amber-800">{{ __('Institution reference') }}</p>
+            <p class="text-xs uppercase tracking-wide text-amber-800">{{ $shop ? __('Shop reference') : __('Institution reference') }}</p>
             <code class="mt-0.5 block break-all rounded bg-surface px-3 py-2 font-mono text-sm">{{ $secret['ref'] ?? '' }}</code>
         </div>
 
@@ -60,7 +61,7 @@
             </button>
         </div>
         <p class="text-xs text-amber-900">
-            {{ __('Give it to the institution over a channel you trust. Whoever has it can send reports in its name. Destroy a printed copy once the values are entered.') }}
+            {{ $shop ? __('Give it to the branch over a channel you trust. Whoever has it can send figures in its name. Destroy a printed copy once the values are entered.') : __('Give it to the institution over a channel you trust. Whoever has it can send reports in its name. Destroy a printed copy once the values are entered.') }}
         </p>
 
         @if ($for)

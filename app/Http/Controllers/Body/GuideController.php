@@ -26,6 +26,14 @@ class GuideController extends Controller
             ]);
         }
 
+        // An owner's guide speaks of his branches and of his own pages only.
+        if (\App\Support\Sector::isBusiness()) {
+            return view('body.guide-business', [
+                'body' => BodyContext::chromeBody(),
+                'branchCount' => Institution::query()->active()->count(),
+            ]);
+        }
+
         return view('body.guide', [
             'body' => BodyContext::chromeBody(),
             'schoolCount' => Institution::query()->active()->count(),

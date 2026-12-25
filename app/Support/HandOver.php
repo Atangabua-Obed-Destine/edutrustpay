@@ -35,14 +35,15 @@ final class HandOver
             self::step(__('Connect it, and switch sending on'),
                 __('In its own system open “EdutrustPay Reporting” and enter the four values. Tick “:tick” and save: without that tick it sends nothing, even when the test succeeds. Then click “Test connection”.', ['tick' => $tick])),
             self::step(__('Make sure its nightly job runs'),
-                __('The system sends by itself every night, but only while its scheduler runs. The same page says so beside “Automatic sending (scheduler)”: it must say “Running”. If it does not, whoever looks after the computer sets it up once, in one of these ways.'),
+                __('The system sends by itself every night, but only while its scheduler runs. The same page says so beside “Automatic sending”: it must say “Running”. If it does not, whoever looks after the computer sets it up once, in one of these ways.'),
                 array_values(array_filter([
                     [__('Online, or on Linux: this line in cron'), '* * * * * cd '.__('/path/to/its/system').' && php artisan schedule:run >> /dev/null 2>&1'],
                     [__('On Windows: Task Scheduler, every minute, in the folder of its system'), 'php artisan schedule:run'],
-                    $isSchool ? [__('On Windows, for the reporting alone: the script in this console\'s own files'), 'scripts\windows\install-tasks.ps1 -Schools '.__('C:\path\to\its\system')] : null,
+                    // Written out whole: Windows runs no script from its name alone, and blocks scripts unless told.
+                    $isSchool ? [__('On Windows, for the reporting alone: the script in this console\'s own files. Put in the two folders as they are on that computer.'), 'powershell -ExecutionPolicy Bypass -File "'.__('C:\path\to\edutrustpay').'\scripts\windows\install-tasks.ps1" -Schools "'.__('C:\path\to\its\system').'"'] : null,
                 ])),
                 $isSchool
-                    ? __('“schedule:run” starts everything the school has scheduled, fee reminders to parents and late-fee fines included. Turn it on only when the school is really live. Until then use the script, which runs the reporting alone.')
+                    ? __('“schedule:run” starts everything the school has scheduled, fee reminders to parents and late-fee fines included. Turn it on only when the school is really live. Until then use the script, which runs the reporting alone. With the script, an older version of its system goes on saying “Not set up on this computer” although it sends. Then look at this console: on the set-up page of :name, “Last check-in” must be less than a day old.', ['name' => $institution->name])
                     : __('“schedule:run” starts everything its system has scheduled, not the reporting alone.')),
             self::step(__('Send the past months, once'),
                 __('The nightly job looks at the last three months only. For the months before, run these once in the folder of its system. 12 is the number of months; a month that is here already and has not changed is not sent again.'),
@@ -55,14 +56,21 @@ final class HandOver
         ];
     }
 
-    /** PosInnova: one page called "Diocesan console", one command for all three. */
+    /**
+     * PosInnova: one page, one command for all three. It names the page and the
+     * box by whom it reports to: "Diocesan console" at a hospital, "Owner's
+     * console" at a shop (edutrustpay.shop_title and shop_enabled there).
+     */
     private static function posinnova(Institution $institution, array $words): array
     {
         $shop = $institution->type === InstitutionType::BUSINESS;
 
         return [
             self::step(__('Connect it, and switch sending on'),
-                __('In its own system open “Diocesan console” and enter the four values. Tick “Send monthly reports” and save: without that tick it sends nothing, even when the test succeeds. Then click “Test the connection”.')),
+                __('In its own system open “:page” and enter the four values. Tick “:tick” and save: without that tick it sends nothing, even when the test succeeds. Then click “Test the connection”.', [
+                    'page' => $shop ? 'Owner\'s console' : 'Diocesan console',
+                    'tick' => $shop ? 'Send this shop\'s figures' : 'Send monthly reports',
+                ])),
             self::step(__('Make sure its nightly job runs'),
                 __('The system sends by itself, but only while its scheduler runs. The same page says so beside “Automatic sending”: it must say “Running”. If it does not, ask whoever looks after the system to start it.')),
             $shop

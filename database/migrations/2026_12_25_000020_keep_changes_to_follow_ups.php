@@ -13,9 +13,12 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('compliance_cases', function (Blueprint $table) {
-            $table->json('history')->nullable()->after('outcome');
-        });
+        // Guarded, so a run stopped half way (MySQL keeps an added column) can simply be run again.
+        if (! Schema::hasColumn('compliance_cases', 'history')) {
+            Schema::table('compliance_cases', function (Blueprint $table) {
+                $table->json('history')->nullable()->after('outcome');
+            });
+        }
     }
 
     public function down(): void

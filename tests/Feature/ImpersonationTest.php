@@ -226,4 +226,37 @@ class ImpersonationTest extends TestCase
             'system' => 'edutrustshsm',
         ]);
     }
+
+    /** The operator falls into the first body; when that one is over both kinds, its Schools panel hid every hospital from him. */
+    public function test_the_operator_opens_any_institution_whatever_the_first_body_holds(): void
+    {
+        $this->bamenda->update(['sector' => 'both']);
+        $hospital = Institution::withoutBodyScope()->create(['body_id' => $this->bamenda->id, 'name' => 'St Blaise Hospital', 'type' => 'health', 'system' => 'posinnova']);
+        $school = Institution::withoutBodyScope()->where('name', 'St Bede College Ashing')->sole();
+
+        $this->actingAsOperator()->get(route('admin.institutions.index'))->assertOk()->assertSee('St Blaise Hospital')->assertSee('St Bede College Ashing');
+
+        foreach ([$hospital, $school] as $institution) {
+            $this->get(route('admin.institutions.show', $institution))->assertOk()->assertSee($institution->name);
+            $this->get(route('admin.institutions.edit', $institution))->assertOk();
+        }
+    }
+
+    public function test_the_operator_changes_panel_while_viewing_and_nothing_else(): void
+    {
+        $this->bamenda->update(['sector' => 'both']);
+        $hospital = Institution::withoutBodyScope()->create(['body_id' => $this->bamenda->id, 'name' => 'St Blaise Hospital', 'type' => 'health', 'system' => 'posinnova']);
+
+        $this->actingAsOperator()->post(route('admin.bodies.impersonate', $this->bamenda));
+        BodyContext::flush();
+
+        // As that body's own people: one panel at a time.
+        $this->get(route('body.institutions.index'))->assertOk()->assertSee('St Bede College Ashing')->assertDontSee('St Blaise Hospital');
+        $this->post(route('body.panel', 'health'))->assertRedirect(route('body.dashboard'));
+        $this->get(route('body.dashboard'))->assertOk()->assertSee('Disease alerts');
+        $this->get(route('body.institutions.index'))->assertOk()->assertSee('St Blaise Hospital')->assertDontSee('St Bede College Ashing');
+        $this->get(route('body.institutions.show', $hospital))->assertOk();
+
+        $this->put(route('body.manage.institutions.update', $hospital), ['name' => 'Changed'])->assertForbidden();
+    }
 }

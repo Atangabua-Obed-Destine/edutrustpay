@@ -5,8 +5,12 @@
 ' With a number of tries, a command that fails is run again after a wait, until it
 ' succeeds or the tries are used up: a machine that has just started may run it
 ' before its database is up. Without one, it runs once.
+'
+' It ends with the command's own code, and with 3 (path not found) when the folder
+' is not there: with no window an error in this file would end as a success.
 Set args = WScript.Arguments
 Set shell = CreateObject("WScript.Shell")
+If Not CreateObject("Scripting.FileSystemObject").FolderExists(args(0)) Then WScript.Quit 3
 shell.CurrentDirectory = args(0)
 line = "cmd /c """"" & args(1) & """ artisan " & args(2) & " >> storage\logs\scheduled-tasks.log 2>&1"""
 tries = 1

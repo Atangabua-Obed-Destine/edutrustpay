@@ -132,11 +132,12 @@ class RolesAndPermissionsSeeder extends Seeder
             /*
              * Scoped to a single institution by users.institution_id. Sees their
              * own institution's reports and findings and nothing else — not the
-             * consolidated position, and not their neighbours.
+             * consolidated position, and not their neighbours. They may read the
+             * rules set for it and how it stands on them, and change neither.
              */
             'display' => 'Institution Liaison',
-            'description' => 'One institution only: its reports, what needs looking into there, and whether it is sending.',
-            'permissions' => ['institution.view', 'capability.view', 'report.view', 'finding.view', 'indicator.view', 'indicator.enter'],
+            'description' => 'One institution only: its reports, what needs looking into there, how it stands on your rules, and whether it is sending.',
+            'permissions' => ['institution.view', 'capability.view', 'report.view', 'finding.view', 'compliance.view', 'indicator.view', 'indicator.enter'],
         ],
     ];
 

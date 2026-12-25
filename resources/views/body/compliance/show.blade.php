@@ -20,13 +20,26 @@
         @if ($regulation->description)
             <p class="mt-2 text-xs text-ink-muted">{{ $regulation->description }}</p>
         @endif
+        <p class="mt-2 text-xs text-ink-muted">{{ __('This rule :standing.', ['standing' => $regulation->standingPhrase()]) }}</p>
+        {{-- The rule itself, for whoever has to follow it or read it without changing it. --}}
+        @if ($regulation->feeItems->isNotEmpty())
+            <details class="mt-2 text-sm">
+                <summary class="cursor-pointer text-ink-soft">{{ trans_choice('{1}What the rule allows: 1 fee|[2,*]What the rule allows: :count fees', $regulation->feeItems->count(), ['count' => $regulation->feeItems->count()]) }}</summary>
+                <ul class="mt-2 grid gap-x-6 gap-y-1 text-ink-soft sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($regulation->feeItems as $item)
+                        <li class="flex items-baseline justify-between gap-3 border-b border-rule/60 py-1"><span>{{ $item->level }}, {{ $item->category }}</span><span class="tabular-nums text-ink">{{ money_text($item->amount) }}</span></li>
+                    @endforeach
+                </ul>
+                <p class="mt-2 text-xs text-ink-muted">{{ $regulation->fee_mode === 'exact' ? __('Charging more or less than this breaks the rule.') : __('Charging more than this breaks the rule. Charging less does not.') }}</p>
+            </details>
+        @endif
     </div>
 
     {{-- Full width: the comparison is the point of this page, and it needs the room. --}}
     @if ($regulation->check_type === \App\Models\Regulation::FEE_SCHEDULE)
         <div class="mb-6">
                 <x-card :title="__('What the :one charges', institution_words())"
-                        :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first. Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words() +  ['period' => period_text($result->report->period)]) : null">
+                        :subtitle="$result->report ? __('From the report for :period. No student is named. Problems are listed first.', ['period' => period_text($result->report->period)]).(auth()->user()->can('compliance.manage') ? ' '.__('Where the :one names a class or fee differently from your rule, choose under “Counts as” which line of the rule it is, then click Save matching; it stays matched.', institution_words()) : '') : null">
                     @if ($result->lines->isEmpty())
                         <p class="text-sm text-ink-muted">{{ __('No fee figures to compare yet. They arrive with the :one\'s monthly report.', institution_words()) }}</p>
                     @else
@@ -41,8 +54,30 @@
                         @endphp
                         <form method="POST" action="{{ route('body.compliance.mappings', [$regulation->id, $institution]) }}">
                             @csrf
+                            @php $unmatched = $result->lines->where('state', 'unmatched')->unique(fn ($l) => $l->level.'|'.$l->category); @endphp
+                            @can('compliance.manage')
+                                {{-- Many at once: a primary section inside a secondary school's list, for one. --}}
+                                @if ($unmatched->count() > 1)
+                                    <div class="mb-4 rounded border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-ink">
+                                        <p>{{ __(':count fees are not matched to a line of the rule. Match the ones it covers first. Then leave the rest outside: they are no longer checked.', ['count' => $unmatched->count()]) }}</p>
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            @if ($unmatched->pluck('level')->unique()->count() > 1)
+                                                <label for="outside_class" class="text-ink-soft">{{ __('Class') }}</label>
+                                                <select id="outside_class" name="outside_class" class="max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                                                    @foreach ($unmatched->countBy('level') as $level => $left)
+                                                        <option value="{{ $level }}">{{ $level }} ({{ $left }})</option>
+                                                    @endforeach
+                                                </select>
+                                                <button type="submit" name="outside" value="class" class="rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('All remaining fees of this class are outside this rule') }}</button>
+                                            @endif
+                                            <button type="submit" name="outside" value="all" class="rounded border border-rule-strong bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('All :count unmatched fees are outside this rule', ['count' => $unmatched->count()]) }}</button>
+                                        </div>
+                                        @error('outside_class')<p class="mt-1 text-xs font-medium text-rose-700">{{ $message }}</p>@enderror
+                                    </div>
+                                @endif
+                            @endcan
                             <div class="-mx-4 overflow-x-auto">
-                                <table class="min-w-full divide-y divide-rule text-sm">
+                                <table class="stack min-w-full divide-y divide-rule text-sm">
                                     <thead class="text-left text-xs uppercase tracking-wide text-ink-muted">
                                         <tr>
                                             <th class="px-4 py-2 font-semibold">{{ __('Class') }}</th>
@@ -62,22 +97,23 @@
                                                 'bg-rose-50' => in_array($line->state, ['over', 'under'], true),
                                                 'bg-amber-50' => $line->state === 'unmatched',
                                             ])>
-                                                <td class="px-4 py-2 text-ink-soft">{{ $line->level }}</td>
-                                                <td class="px-4 py-2 text-ink-soft">{{ $line->category }}</td>
-                                                <td class="px-4 py-2 text-right tabular-nums">{{ money_text($line->amount) }}</td>
-                                                <td class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->allowed !== null ? money_text($line->allowed) : '—' }}</td>
-                                                <td class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->students }}</td>
-                                                <td class="whitespace-nowrap px-4 py-2 text-xs {{ $lineStates[$line->state][0] }}">
-                                                    {{ $lineStates[$line->state][1] }}
-                                                    @if ($line->difference !== null && (float) $line->difference !== 0.0 && $line->state !== 'ok')
-                                                        ({{ (float) $line->difference > 0 ? '+' : '' }}{{ money_text($line->difference) }})
-                                                    @endif
+                                                @php $by = $line->difference !== null && (float) $line->difference !== 0.0 && $line->state !== 'ok' ? '('.((float) $line->difference > 0 ? '+' : '').money_text($line->difference).')' : ''; @endphp
+                                                <td class="px-4 py-2 text-ink-soft">{{ $line->level }}<span class="sm:hidden">, {{ $line->category }}</span>
+                                                    {{-- On a phone the answer comes straight under the name. --}}
+                                                    <span class="block text-xs sm:hidden {{ $lineStates[$line->state][0] }}">{{ $lineStates[$line->state][1] }} {{ $by }}{{ $line->varies ? ', '.__('more than one amount in this class') : '' }}</span>
+                                                </td>
+                                                <td class="stack-skip px-4 py-2 text-ink-soft">{{ $line->category }}</td>
+                                                <td data-label="{{ __('Charged') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line->amount) }}</td>
+                                                <td data-label="{{ __('Allowed') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->allowed !== null ? money_text($line->allowed) : '—' }}</td>
+                                                <td data-label="{{ __('Students') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->students }}</td>
+                                                <td class="stack-skip whitespace-nowrap px-4 py-2 text-xs {{ $lineStates[$line->state][0] }}">
+                                                    {{ $lineStates[$line->state][1] }} {{ $by }}
                                                     @if ($line->varies)
                                                         <span class="block font-normal text-amber-700">{{ __('more than one amount in this class') }}</span>
                                                     @endif
                                                 </td>
                                                 @can('compliance.manage')
-                                                    <td class="px-4 py-2">
+                                                    <td data-label="{{ __('Counts as') }}" class="px-4 py-2">
                                                         <input type="hidden" name="mappings[{{ $i }}][level]" value="{{ $line->level }}">
                                                         <input type="hidden" name="mappings[{{ $i }}][category]" value="{{ $line->category }}">
                                                         <select name="mappings[{{ $i }}][target]" class="w-44 rounded border border-rule-strong bg-surface px-2 py-1 text-xs">
@@ -139,30 +175,69 @@
                 </x-card>
             @endif
 
-            <x-card :title="__('Follow-up')">
+            <x-card :title="__('Follow-up')" id="follow-up" class="scroll-mt-20">
                 @forelse ($cases as $case)
+                    @php
+                        $isOpen = $case->status === \App\Models\ComplianceCase::OPEN;
+                        $isMine = $case->assigned_to === auth()->id();
+                    @endphp
                     <div class="mb-3 rounded border border-rule px-3 py-2 text-sm">
                         <p class="text-ink">{{ $case->note }}</p>
                         <p class="mt-1 text-xs {{ $case->isOverdue() ? 'font-medium text-rose-700' : 'text-ink-muted' }}">
-                            {{ __('With :name', ['name' => $case->assignee?->name ?? __('nobody yet')]) }}
+                            {{ $isOpen && $isMine ? __('Given to you') : __('With :name', ['name' => $case->assignee?->name ?? __('nobody yet')]) }}
                             @if ($case->due_on) · {{ __('due :date', ['date' => $case->due_on->toFormattedDateString()]) }} @endif
                             @if ($case->isOverdue()) · {{ __('overdue') }} @endif
                         </p>
-                        @if ($case->status === \App\Models\ComplianceCase::CLOSED)
-                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => $case->closed_at->toFormattedDateString(), 'outcome' => $case->outcome]) }}</p>
+                        <p class="mt-0.5 text-xs text-ink-muted">{{ __('Opened by :name on :date', ['name' => $case->opener?->name ?? __('someone'), 'date' => local_time($case->created_at, 'j F Y')]) }}</p>
+                        @foreach ($case->historyLines() as $line)
+                            <p class="mt-0.5 text-xs text-ink-muted">{{ $line }}</p>
+                        @endforeach
+                        @if (! $isOpen)
+                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => $case->closed_at->toFormattedDateString(), 'outcome' => $case->outcome]) }}@if ($case->closer) ({{ $case->closer->name }})@endif</p>
                         @else
-                            @can('compliance.follow_up')
+                            {{-- Whoever records follow-ups, or the person it was given to. --}}
+                            @if ($isMine || auth()->user()->can('compliance.follow_up'))
                                 <form method="POST" action="{{ route('body.compliance.cases.close', [$regulation->id, $institution, $case]) }}" class="mt-2 flex flex-wrap gap-2">
                                     @csrf
-                                    <input type="text" name="outcome" required minlength="5" placeholder="{{ __('How did it end?') }}" class="min-w-56 flex-1 rounded border border-rule-strong px-2 py-1 text-xs">
+                                    <input type="text" name="outcome" required minlength="5" maxlength="2000" aria-label="{{ __('How did it end?') }}" placeholder="{{ __('How did it end?') }}" class="min-w-56 flex-1 rounded border border-rule-strong px-2 py-1 text-xs">
                                     <button type="submit" class="rounded border border-rule-strong px-2.5 py-1 text-xs font-medium hover:bg-surface-sunk">{{ __('Close') }}</button>
                                 </form>
+                                @error('outcome')<p class="mt-1 text-xs font-medium text-rose-700">{{ $message }}</p>@enderror
+                            @endif
+                            @can('compliance.follow_up')
+                                <details class="mt-2 text-xs">
+                                    <summary class="cursor-pointer text-ink-soft hover:underline">{{ __('Give it to someone else, or change its date') }}</summary>
+                                    <form method="POST" action="{{ route('body.compliance.cases.change', [$regulation->id, $institution, $case]) }}" class="mt-2 grid gap-2 sm:grid-cols-2">
+                                        @csrf
+                                        <label class="block">{{ __('Give it to') }}
+                                            <select name="assigned_to" class="mt-0.5 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                                                <option value="">{{ __('nobody yet') }}</option>
+                                                @if ($case->assignee && ! $people->contains('id', $case->assigned_to))
+                                                    <option value="{{ $case->assigned_to }}" selected>{{ __(':name (can no longer open this page)', ['name' => $case->assignee->name]) }}</option>
+                                                @endif
+                                                @foreach ($people as $person)
+                                                    <option value="{{ $person->id }}" @selected($person->id === $case->assigned_to)>{{ $person->name }}</option>
+                                                @endforeach
+                                            </select>
+                                        </label>
+                                        <label class="block">{{ __('Due') }}
+                                            <input type="date" name="due_on" value="{{ $case->due_on?->format('Y-m-d') }}" class="mt-0.5 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                                        </label>
+                                        <label class="block sm:col-span-2">{{ __('Why? (kept with the follow-up)') }}
+                                            <input type="text" name="why" maxlength="500" class="mt-0.5 w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                                        </label>
+                                        <div><button type="submit" class="rounded border border-rule-strong px-2.5 py-1 font-medium hover:bg-surface-sunk">{{ __('Save the change') }}</button></div>
+                                    </form>
+                                </details>
                             @endcan
                         @endif
                     </div>
                 @empty
-                    <p class="mb-3 text-sm text-ink-muted">{{ __('No follow-up yet.') }}</p>
+                    <p class="mb-3 text-sm text-ink-muted">{{ $onlyHisOwn ? __('No follow-up has been given to you.') : __('No follow-up yet.') }}</p>
                 @endforelse
+                @if ($errors->change->any())
+                    <p class="mb-3 text-xs font-medium text-rose-700">{{ __('The follow-up was not changed.') }} {{ $errors->change->first() }}</p>
+                @endif
 
                 @can('compliance.follow_up')
                     <form method="POST" action="{{ route('body.compliance.cases.open', [$regulation->id, $institution]) }}" class="grid gap-3 border-t border-rule pt-4 sm:grid-cols-2">
@@ -170,8 +245,8 @@
                         <x-field name="note" :label="__('What needs doing?')" required class="sm:col-span-2">
                             <x-input name="note" required />
                         </x-field>
-                        <x-field name="assigned_to" :label="__('Give it to')">
-                            <x-select name="assigned_to" :placeholder="__('— nobody yet —')" :options="$people->pluck('name', 'id')->all()" />
+                        <x-field name="assigned_to" :label="__('Give it to')" :hint="__('Only people who can open this page are listed. They see it on their Overview.')">
+                            <x-select name="assigned_to" :placeholder="__('nobody yet')" :options="$people->pluck('name', 'id')->all()" />
                         </x-field>
                         <x-field name="due_on" :label="__('Due')">
                             <x-input name="due_on" type="date" />

@@ -20,7 +20,7 @@
 
 @if ($figure->hasValue())
     <span class="{{ $class }} tabular-nums {{ $figure->isStale() ? 'text-amber-700' : '' }}"
-          @if ($figure->asOf()) title="{{ __('As at :time', ['time' => $figure->asOf()->toDayDateTimeString()]) }}" @endif>
+          @if ($figure->asOf()) title="{{ __('As at :time', ['time' => local_time($figure->asOf())]) }}" @endif>
         {{ $figure->formatted() }}@if ($currency)<span class="ml-1 text-xs text-ink-muted">{{ $currency }}</span>@endif
 
         @if ($figure->isStale())

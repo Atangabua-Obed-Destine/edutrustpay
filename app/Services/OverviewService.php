@@ -245,7 +245,7 @@ class OverviewService
 
         if ($report) {
             return $this->state('received', 'good', __('Received :date', [
-                'date' => $report->received_at->toFormattedDateString(),
+                'date' => local_time($report->received_at, 'j F Y'),
             ]));
         }
 

@@ -87,7 +87,7 @@
                                 @endif
                             </td>
                             <td class="px-4 py-2 text-right tabular-nums text-ink-muted" data-label="{{ __('Sent by') }}"><span>
-                                {{ $t ? $t['reported'] : 0 }}
+                                {{ $t ? $t['reported'] : ($schools && ! $ind->isDue($period) ? __('not asked for then') : 0) }}
                                 @if ($t && $t['missing'])
                                     <span class="block text-xs text-amber-800">{{ __(':n not recorded', ['n' => $t['missing']]) }}</span>
                                 @endif

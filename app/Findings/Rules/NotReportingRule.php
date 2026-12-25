@@ -59,7 +59,7 @@ class NotReportingRule implements Rule
                     ['name' => $institution->name, 'enrolled' => $institution->created_at?->diffForHumans()]
                 ),
                 figures: [
-                    'enrolled_at' => $institution->created_at?->toDateString(),
+                    'enrolled_at' => local_time($institution->created_at, 'Y-m-d') ?: null,
                     'threshold_days' => $threshold,
                 ],
             );
@@ -96,8 +96,8 @@ class NotReportingRule implements Rule
                 'days_silent' => $days,
                 'threshold_days' => $threshold,
                 'last_period_received' => $institution->last_period_received,
-                'last_report_at' => $institution->last_report_at?->toDateTimeString(),
-                'last_heartbeat_at' => $institution->last_heartbeat_at?->toDateTimeString(),
+                'last_report_at' => local_time($institution->last_report_at, 'Y-m-d H:i') ?: null,
+                'last_heartbeat_at' => local_time($institution->last_heartbeat_at, 'Y-m-d H:i') ?: null,
             ],
         );
     }

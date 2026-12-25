@@ -14,6 +14,8 @@
         'User' => __('a person'), 'Body' => __('an organisation'), 'Role' => __('a role'), 'Regulation' => __('a rule'),
         'ComplianceCase' => __('a follow-up'), 'RegulationWaiver' => __('a waiver'), 'RegulationAttestation' => __('a rule confirmation'),
         'OnboardingStep' => __('a getting-started step'), 'InstitutionNote' => __('a note on :a_one', institution_words()), 'BudgetSheet' => __('a budget sheet'),
+        'IndicatorDataset' => __('a statistics form'), 'Indicator' => __('a line of a statistics form'), 'IndicatorDatasetAssignment' => __('who fills a statistics form'),
+        'IndicatorValidationRule' => __('a check on a statistics form'), 'ComputedIndicator' => __('a rate worked out from a statistics form'), 'AccountMapping' => __('an account matching'),
     ];
 
     /** The entry as one plain sentence, after the person's name. */
@@ -26,24 +28,38 @@
 
         return match ($entry->action) {
             'auth.login' => __('signed in'),
+            'auth.logout' => __('signed out'),
+            'auth.wrong_address' => __('was turned away at another organisation\'s address'),
             'daybook.viewed' => __('opened the daybook').$of.$for,
             'staff.viewed' => __('opened the staff list').$of.$for,
             'daybook.exported' => __('downloaded the daybook').$of.$for,
             'staff.exported' => __('downloaded the staff list').$of.$for,
             'budget.exported' => __('downloaded the budget sheet').$of.$for,
+            'indicator.entered' => __('typed in statistics').$of.$for,
+            'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported' => __('downloaded statistics').$for,
+            'indicator.assigned' => __('changed who fills a statistics form'),
+            'indicator.starter_loaded' => __('loaded a ready-made statistics form'),
+            'indicator.starter_updated' => __('brought a ready-made statistics form up to date'),
+            'indicator.rule_added' => __('added a check to a statistics form'),
+            'indicator.rule_removed' => __('removed a check from a statistics form'),
             'consolidation.exported' => __('downloaded All :many together', institution_words()).$for,
             'viewed' => $type === 'Institution' ? __('opened the page of :school', institution_words() +  ['school' => $school ?? __(':a_one', institution_words())]) : __('opened :thing', ['thing' => $things[$type] ?? __('a record')]),
             'credential.issued' => __('issued a connection key').$of,
             'credential.rotated' => __('replaced a connection key').$of,
             'credential.revoked' => __('revoked a connection key').$of,
             'user.invited' => __('invited someone'),
+            'user.created' => __('gave someone an account'),
+            'user.password_set' => __('set a password for someone'),
+            'user.password_changed' => __('changed their own password'),
+            'user.roles_changed' => __('changed what someone may do'),
             'user.invite_accepted' => __('accepted their invitation'),
             'role.permissions_changed' => __('changed what a role may do'),
             'platform.installed' => __('installed the console'),
             'created' => __('added :thing', ['thing' => $things[$type] ?? __('a record')]).$of,
             'updated' => ($type === 'Finding' ? __('answered an item to look into') : __('changed :thing', ['thing' => $things[$type] ?? __('a record')])).$of,
             'deleted' => __('removed :thing', ['thing' => $things[$type] ?? __('a record')]).$of,
-            default => str_replace(['.', '_'], ' ', $entry->action).$of,
+            // An answer to a finding is recorded by what was answered: finding.explained, finding.resolved.
+            default => str_starts_with($entry->action, 'finding.') ? __('answered an item to look into').$of : str_replace(['.', '_'], ' ', $entry->action).$of,
         };
     };
 @endphp
@@ -89,7 +105,7 @@
     </form>
 
     <div class="overflow-x-auto rounded border border-rule">
-        <table class="min-w-full divide-y divide-rule text-sm">
+        <table class="stack min-w-full divide-y divide-rule text-sm">
             <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>
                     <th class="px-4 py-2 font-semibold">{{ __('When') }}</th>
@@ -100,12 +116,12 @@
             <tbody class="divide-y divide-rule bg-surface">
                 @forelse ($entries as $entry)
                     <tr>
-                        <td class="whitespace-nowrap px-4 py-2 text-xs text-ink-muted">{{ $entry->created_at?->translatedFormat('j M Y, H:i') }}</td>
+                        <td class="whitespace-nowrap px-4 py-2 text-xs text-ink-muted">{{ local_time($entry->created_at, 'j M Y, H:i') }}</td>
                         <td class="whitespace-nowrap px-4 py-2 font-medium text-ink">{{ $entry->user?->name ?? __('the console') }}</td>
                         <td class="px-4 py-2 text-ink-soft">{{ $describe($entry) }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="3" class="px-4 py-6 text-center text-sm italic text-ink-muted">{{ __('Nothing matches.') }}</td></tr>
+                    <tr><td colspan="3" class="px-4 py-6 text-center text-sm italic text-ink-muted">{{ $filters === ['who' => '', 'kind' => '', 'school' => '', 'system' => false] ? __('Nothing recorded yet.') : __('Nothing matches what you chose above.') }}</td></tr>
                 @endforelse
             </tbody>
         </table>

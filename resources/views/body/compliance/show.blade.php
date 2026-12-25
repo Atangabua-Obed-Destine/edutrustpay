@@ -113,7 +113,7 @@
                         <p class="mt-1 text-xs text-ink-muted">
                             {{ __(':name, :date. Valid until :until.', [
                                 'name' => $result->attestation->attester?->name ?? __('someone'),
-                                'date' => $result->attestation->created_at->toFormattedDateString(),
+                                'date' => local_time($result->attestation->created_at, 'j F Y'),
                                 'until' => $result->attestation->valid_until->toFormattedDateString(),
                             ]) }}
                         </p>
@@ -149,7 +149,7 @@
                             @if ($case->isOverdue()) · {{ __('overdue') }} @endif
                         </p>
                         @if ($case->status === \App\Models\ComplianceCase::CLOSED)
-                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => $case->closed_at->toFormattedDateString(), 'outcome' => $case->outcome]) }}</p>
+                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => local_time($case->closed_at, 'j F Y'), 'outcome' => $case->outcome]) }}</p>
                         @else
                             @can('compliance.follow_up')
                                 <form method="POST" action="{{ route('body.compliance.cases.close', [$regulation->id, $institution, $case]) }}" class="mt-2 flex flex-wrap gap-2">

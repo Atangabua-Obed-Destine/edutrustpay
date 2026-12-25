@@ -89,7 +89,7 @@
                     <h2 class="text-sm font-semibold text-ink">{{ __(ucfirst($finding->status)) }}</h2>
                     <p class="mt-2 text-sm text-ink-soft">{{ $finding->resolution_note }}</p>
                     <p class="mt-2 text-xs text-ink-muted">
-                        {{ $finding->resolver?->name ?? __('the console itself') }} · {{ $finding->resolved_at?->toDayDateTimeString() }}
+                        {{ $finding->resolver?->name ?? __('the console itself') }} · {{ local_time($finding->resolved_at) }}
                     </p>
                 </div>
             @endif

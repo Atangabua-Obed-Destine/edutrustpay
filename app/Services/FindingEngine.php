@@ -254,9 +254,9 @@ class FindingEngine
                 'Reporting resumed automatically on :date. The institution was silent from :from to :to '
                 .'(:days days); the last period received is :period. Closed by the platform, not by a person.',
                 [
-                    'date' => now()->toFormattedDateString(),
-                    'from' => $open->first_detected_at->toFormattedDateString(),
-                    'to' => $open->last_seen_at->toFormattedDateString(),
+                    'date' => local_time(now(), 'j F Y'),
+                    'from' => local_time($open->first_detected_at, 'j F Y'),
+                    'to' => local_time($open->last_seen_at, 'j F Y'),
                     'days' => $silentDays,
                     'period' => $institution->last_period_received ?? __('none'),
                 ]

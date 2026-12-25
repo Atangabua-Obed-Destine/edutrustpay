@@ -143,13 +143,13 @@ class IndicatorDataset extends Model
     /** Whether figures may be typed in for it yet: once its first day has come. */
     public function hasStarted(string $period): bool
     {
-        return FormCalendar::start($this->frequency(), $period) <= now()->format('Y-m');
+        return FormCalendar::start($this->frequency(), $period) <= local_time(now(), 'Y-m');
     }
 
     /** A quarter, term or year not over yet, for which nobody is late. A month is judged as it always was. */
     public function isOpen(string $period): bool
     {
-        return $this->frequency() !== FormCalendar::MONTHLY && $period >= now()->format('Y-m');
+        return $this->frequency() !== FormCalendar::MONTHLY && $period >= local_time(now(), 'Y-m');
     }
 
     /** The name in the reader's language. */

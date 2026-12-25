@@ -561,7 +561,7 @@ class IndicatorController extends Controller
     private function ownStatistics(IndicatorDataset $dataset, $institutions, FormPeriods $range): array
     {
         $from = $range->from.'-01';
-        $to = min(Carbon::createFromFormat('!Y-m', $range->to)->endOfMonth()->format('Y-m-d'), now()->format('Y-m-d'));
+        $to = min(Carbon::createFromFormat('!Y-m', $range->to)->endOfMonth()->format('Y-m-d'), local_time(now(), 'Y-m-d'));
         $drill = app(\App\Services\DrillThroughService::class);
 
         return $institutions->map(function (Institution $institution) use ($drill, $dataset, $from, $to) {
@@ -622,7 +622,7 @@ class IndicatorController extends Controller
             return response()->json(array_filter([
                 'dataSet' => $dataset->dhis2_code,
                 'period' => $range->from === $period ? str_replace('-', '', $period) : null,
-                'completeDate' => now()->toDateString(),
+                'completeDate' => local_time(now(), 'Y-m-d'),
                 'dataValues' => $rows,
             ], fn ($v) => $v !== null) + ['unmapped' => $unmapped], 200, ['Content-Disposition' => 'attachment; filename="'.$name.'.json"'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         }
@@ -631,7 +631,7 @@ class IndicatorController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, ['dataelement', 'period', 'orgunit', 'categoryoptioncombo', 'attributeoptioncombo', 'value', 'storedby', 'lastupdated', 'comment', 'followup']);
             foreach ($rows as $row) {
-                fputcsv($out, [$row['dataElement'], $row['period'], $row['orgUnit'], $row['categoryOptionCombo'], '', $row['value'], 'edutrustpay', now()->toDateString(), '', 'false']);
+                fputcsv($out, [$row['dataElement'], $row['period'], $row['orgUnit'], $row['categoryOptionCombo'], '', $row['value'], 'edutrustpay', local_time(now(), 'Y-m-d'), '', 'false']);
             }
             fclose($out);
         }, $name.'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -1085,7 +1085,7 @@ class IndicatorController extends Controller
         $submission = $this->indicators->record($institution, $dataset, $period, $values, 'console', null, $request->user());
 
         AuditLog::log('indicator.entered', IndicatorSubmission::class, $submission->id, null, [
-            'institution' => $institution->name, 'dataset' => $dataset->code, 'period' => $period, 'status' => $submission->status,
+            'institution_id' => $institution->id, 'institution' => $institution->name, 'dataset' => $dataset->code, 'period' => $period, 'status' => $submission->status,
         ]);
 
         $broken = collect($this->indicators->violations($submission, $dataset))

@@ -103,7 +103,7 @@
                 @endforelse
                 <p class="mt-3 font-semibold text-ink">{{ __('Last errors') }}</p>
                 @forelse ($usage['errors'] as $r)
-                    <p class="text-xs text-ink-muted">{{ $r->created_at }} — {{ $r->error }}</p>
+                    <p class="text-xs text-ink-muted">{{ local_time(\Carbon\Carbon::parse($r->created_at)) }} — {{ $r->error }}</p>
                 @empty
                     <p class="text-ink-muted">{{ __('Nothing yet.') }}</p>
                 @endforelse

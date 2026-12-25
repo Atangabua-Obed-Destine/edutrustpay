@@ -111,8 +111,8 @@ class InstitutionController extends Controller
 
         if ($report) {
             $lines[] = $line('good', $report->status === 'final'
-                ? __('The report for :month arrived on :date. The month is closed.', ['month' => $month, 'date' => $report->received_at->toFormattedDateString()])
-                : __('The report for :month arrived on :date. The month is still open, so its figures may still change.', ['month' => $month, 'date' => $report->received_at->toFormattedDateString()]));
+                ? __('The report for :month arrived on :date. The month is closed.', ['month' => $month, 'date' => local_time($report->received_at, 'j F Y')])
+                : __('The report for :month arrived on :date. The month is still open, so its figures may still change.', ['month' => $month, 'date' => local_time($report->received_at, 'j F Y')]));
         } elseif ($period >= now()->format('Y-m')) {
             $lines[] = $line('muted', __(':month has not finished, so no report is due yet.', ['month' => $month]));
         } else {

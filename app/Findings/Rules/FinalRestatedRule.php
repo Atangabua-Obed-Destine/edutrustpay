@@ -76,8 +76,8 @@ class FinalRestatedRule implements Rule
                 [
                     'name' => $context->institution->name,
                     'period' => period_text($report->period),
-                    'originally' => $previous->generated_at->toFormattedDateString(),
-                    'again' => $report->generated_at->toFormattedDateString(),
+                    'originally' => local_time($previous->generated_at, 'j F Y'),
+                    'again' => local_time($report->generated_at, 'j F Y'),
                     'sequence' => $report->sequence,
                     'movement' => $movement['sentence'],
                 ]

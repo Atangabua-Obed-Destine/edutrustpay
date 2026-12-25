@@ -110,7 +110,7 @@
         @endforeach
 
         <p class="text-xs text-ink-muted">
-            {{ __('Amounts are in :currency. This is :name\'s own budget sheet, sent on :date. A heading\'s figures include the lines under it.', ['currency' => $sheet->currency, 'name' => $institution->name, 'date' => $sheet->received_at->toFormattedDateString()]) }}
+            {{ __('Amounts are in :currency. This is :name\'s own budget sheet, sent on :date. A heading\'s figures include the lines under it.', ['currency' => $sheet->currency, 'name' => $institution->name, 'date' => local_time($sheet->received_at, 'j F Y')]) }}
         </p>
     @endif
 

@@ -248,7 +248,7 @@ class OncePerRequestTest extends TestCase
                 RegulationWaiver::create(['regulation_id' => $this->fees->id, 'institution_id' => $school->id, 'reason' => 'Agreed.', 'expires_on' => '2027-01-31']);
             }
             $this->question($school, 'cash_share_high');
-            $this->question($school, 'final_restated');
+            $this->question($school, 'not_reporting', '2026-11', ['title' => 'Not about money']);
         }
 
         if ($signedIn) {

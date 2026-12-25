@@ -295,8 +295,10 @@ class ComplianceService
 
     /**
      * The follow-ups that concern one person: those he was given, whatever
-     * their date, and those he opened whose date has passed. Only at the
-     * institutions he can see, soonest first.
+     * their date, and of those whose date has passed the ones he opened and,
+     * for whoever may follow up, the ones given to nobody: else a late one
+     * without a name is nobody's. Only at the institutions he can see, soonest
+     * first.
      *
      * @return Collection<int, ComplianceCase>
      */
@@ -308,7 +310,9 @@ class ComplianceService
 
         return ComplianceCase::query()->open()
             ->where(fn ($q) => $q->where('assigned_to', $user->id)
-                ->orWhere(fn ($w) => $w->where('opened_by', $user->id)->whereDate('due_on', '<', today())))
+                ->orWhere(fn ($w) => $w->whereDate('due_on', '<', today())
+                    ->where(fn ($late) => $late->where('opened_by', $user->id)
+                        ->when($user->can('compliance.follow_up'), fn ($any) => $any->orWhereNull('assigned_to')))))
             ->whereIn('institution_id', Institution::query()->pluck('id'))
             ->with('regulation', 'institution', 'assignee', 'opener')
             ->orderByRaw('due_on IS NULL')->orderBy('due_on')

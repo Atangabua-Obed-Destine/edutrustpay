@@ -11,7 +11,8 @@ use Illuminate\Support\Str;
 /**
  * What waits for one person by name, for the Overview and the activity bubble:
  *
- *   follow-ups given to him, and those he opened whose date has passed;
+ *   follow-ups given to him, and those whose date has passed that he opened
+ *   or, when he may follow up, that were given to nobody;
  *   questions somebody at a school was asked about, with no reply by the day
  *   it was expected, for those who may answer them.
  *
@@ -51,12 +52,13 @@ class WaitingService
             'title' => match (true) {
                 $mine && $overdue => __('Overdue follow-up, given to you: :name', $school),
                 $mine => __('Follow-up given to you: :name', $school),
+                $case->assigned_to === null => __('Overdue follow-up, given to nobody: :name', $school),
                 default => __('Overdue follow-up you opened: :name', $school),
             },
             'text' => implode(' · ', array_filter([
                 Str::limit($case->note, 160),
                 $due ? ($overdue ? __('was due :date', ['date' => $due]) : __('due :date', ['date' => $due])) : null,
-                $mine ? null : __('with :name', ['name' => $case->assignee?->name ?? __('nobody yet')]),
+                $mine || $case->assigned_to === null ? null : __('with :name', ['name' => $case->assignee?->name ?? __('nobody yet')]),
             ])),
             'url' => route('body.compliance.show', [$case->regulation_id, $case->institution]).'#follow-up',
         ];

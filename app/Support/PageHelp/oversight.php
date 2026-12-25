@@ -79,7 +79,7 @@ return [
         'read' => [
             __("The month is shown at the top right. The page opens on last month, because the current month has not finished and no report is due yet."),
             __("The key figures come first: reports received, schools following your rules, and things to look into. A ✓, ! or ✕ beside each says whether all is well."),
-            __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, or a school whose reply is overdue. Red is past its date."),
+            __("“Waiting for you” comes first when something is: a follow-up given to you or opened by you, a late one given to nobody, or a school whose reply is overdue. Red is past its date."),
             __("Your schools: those that need attention come first, because a report is late, a rule is broken or a question needs action. The others are folded in one line under them. Beside a school that has not sent is the person to call."),
             __("To look into gives one line for each kind of question, with how many schools it is open at. Each is a question to ask, not proof of anything."),
             __("If you may see the money: the totals of income, spending, cash and fees, then each school. A total that is short of a school says so under it, such as “for 33 of 40 schools”."),

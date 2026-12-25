@@ -36,6 +36,15 @@ class HealthController extends Controller
         return Institution::query()->active()->where('type', Capability::HEALTH_TYPE)->orderBy('name')->get();
     }
 
+    /**
+     * How many facilities the disease tables are out of: one still being set up
+     * is waited for by nobody, until it has sent one of the months shown.
+     */
+    private function waitedFor($facilities, array $positions): int
+    {
+        return $facilities->filter(fn (Institution $f) => $f->counts(array_filter($positions, fn ($byFacility) => isset($byFacility[$f->id])) !== []))->count();
+    }
+
     public function diseases(Request $request)
     {
         $facilities = $this->facilities();
@@ -64,7 +73,7 @@ class HealthController extends Controller
             'months' => $months,
             'grid' => $grid,
             'reportedBy' => array_map(fn ($byFacility) => count(array_filter($byFacility, fn ($h) => $h->activity !== null)), $positions),
-            'facilityCount' => $facilities->count(),
+            'facilityCount' => $this->waitedFor($facilities, $positions),
         ]);
     }
 
@@ -184,6 +193,7 @@ class HealthController extends Controller
             'diagnoses' => $diagnoses,
             'diseases' => $diseases,
             'diseasesFrom' => $diseasesFrom,
+            'diseasesOf' => $this->waitedFor($facilities, $positions),
             'stockGrid' => $stockGrid,
         ]);
     }

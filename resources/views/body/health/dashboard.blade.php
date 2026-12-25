@@ -164,7 +164,7 @@
                 <a href="{{ route('body.health.diseases') }}" class="text-[13px] font-semibold text-accent hover:underline">{{ __('Disease alerts') }} →</a>
             </div>
             @if ($diseases === [])
-                @php $monthsSent = array_sum($diseasesFrom); $monthsAll = $health->expected * count($months); @endphp
+                @php $monthsSent = array_sum($diseasesFrom); $monthsAll = $diseasesOf * count($months); @endphp
                 @if ($monthsSent === 0)
                     <p class="mt-4 text-sm text-ink-muted">{{ __('No facility has reported in these twelve months, so it is not known whether there was a notifiable disease.') }}</p>
                 @elseif ($monthsSent < $monthsAll)
@@ -193,7 +193,7 @@
                                     @endforeach
                                 </tr>
                             @endforeach
-                            <tr class="text-ink-muted"><th class="pt-2 pr-3 text-left font-normal">{{ __('Facilities counted') }}</th>@foreach ($diseasesFrom as $n)<td class="pt-2 text-center tabular-nums">{{ $n }}/{{ $health->expected }}</td>@endforeach</tr>
+                            <tr class="text-ink-muted"><th class="pt-2 pr-3 text-left font-normal">{{ __('Facilities counted') }}</th>@foreach ($diseasesFrom as $n)<td class="pt-2 text-center tabular-nums">{{ $n }}/{{ $diseasesOf }}</td>@endforeach</tr>
                         </tbody>
                     </table>
                 </div>

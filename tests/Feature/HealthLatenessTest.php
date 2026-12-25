@@ -230,6 +230,8 @@ class HealthLatenessTest extends TestCase
         $this->travelTo('2026-12-25 10:00:00');
         $hospital = $this->sends('St Blaise', ['2026-11' => '2026-12-01 03:00:00', '2026-12' => '2026-12-02 03:00:00']);
         $this->sends('St Camillus', ['2026-11' => '2026-12-01 03:00:00']);
+        // One still being set up is out of neither.
+        $this->sends('St Luke', [], ['live_from' => '2027-06-01']);
         $payload = Canonical::encode(['period' => '2026-12', 'operational' => ['health_activity' => ['outpatients_new' => 4, 'outpatients_returning' => 0, 'notifiable' => [['disease' => 'Cholera', 'cases' => 1]]]]]);
         $hospital->reportFor('2026-12')->forceFill(['payload' => $payload, 'payload_hash' => hash('sha256', $payload)])->saveQuietly();
 

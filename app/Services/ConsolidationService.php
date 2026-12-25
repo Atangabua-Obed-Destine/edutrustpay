@@ -194,6 +194,7 @@ class ConsolidationService
             ->whereIn('period', $months)
             ->where('is_current', true)
             ->get()
+            ->each($this->knowingItsInstitution($institutions))
             ->groupBy('institution_id');
 
         $figures = ['income' => [], 'expenditure' => [], 'surplus' => [], 'cash_closing' => []];

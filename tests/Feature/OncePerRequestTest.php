@@ -27,7 +27,7 @@ class OncePerRequestTest extends TestCase
 
     private const PAGES = [
         '/body', '/body/institutions', '/body/findings', '/body/compliance', '/body/live', '/body/pupils-and-staff', '/body/all-staff',
-        '/body/consolidation', '/body/consolidation?view=year', '/body/owed', '/body/budgets', '/body/daybook/compare', '/body/activity',
+        '/body/consolidation', '/body/consolidation?view=year', '/body/consolidation?period=2026-11&from=2026-09', '/body/owed', '/body/budgets', '/body/daybook/compare', '/body/activity',
     ];
 
     private Body $body;

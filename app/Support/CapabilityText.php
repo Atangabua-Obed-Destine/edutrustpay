@@ -54,29 +54,27 @@ final class CapabilityText
      */
     public static function without(): array
     {
-        $w = institution_words();
-
         return [
-            Capability::LEDGER => __('Its income, spending, result and cash cannot be shown, and it is left out of every total of money.'),
-            Capability::RECEIVABLES => __('What it is owed, and for how long, cannot be shown.'),
-            Capability::PAYABLES => __('What it owes to suppliers and staff cannot be shown.'),
-            Capability::ENROLMENT => __('The number of its students, the fees billed and collected, and how much came in as cash cannot be shown.'),
-            Capability::FEES_CHARGED => __('Your fee rules cannot be checked at that :one.', $w),
-            Capability::PAYROLL => __('Its staff pay, and the tax and social insurance owed on it, cannot be shown.'),
+            Capability::LEDGER => __('Income, spending, result and cash cannot be shown there, and no total of money includes them.'),
+            Capability::RECEIVABLES => __('What others still owe, and for how long, cannot be shown.'),
+            Capability::PAYABLES => __('What is owed to suppliers and staff cannot be shown.'),
+            Capability::ENROLMENT => __('The number of students, the fees billed and collected, and how much came in as cash cannot be shown.'),
+            Capability::FEES_CHARGED => __('Your fee rules cannot be checked there.'),
+            Capability::PAYROLL => __('Staff pay, and the tax and social insurance owed on it, cannot be shown.'),
             Capability::BUDGET => __('Nothing is lost where the budget sheet arrives: that says more than this single figure.'),
-            Capability::BANK_RECON => __('Whether its books agree with the bank cannot be shown.'),
-            Capability::INTEGRITY => __('Late, reversed and unfinished entries in its books cannot be shown.'),
-            Capability::STUDENTS => __('How many students each of its classes has cannot be shown.'),
-            Capability::STAFF => __('How many staff it has, and who they are, cannot be shown.'),
+            Capability::BANK_RECON => __('Whether the books agree with the bank cannot be shown.'),
+            Capability::INTEGRITY => __('Late, reversed and unfinished entries in the books cannot be shown.'),
+            Capability::STUDENTS => __('How many students each class has cannot be shown.'),
+            Capability::STAFF => __('How many staff there are, and who they are, cannot be shown.'),
             Capability::FEES => __('What is still owed in fees for the year, class by class, and how many students have paid cannot be shown.'),
-            Capability::HEALTH_ACTIVITY => __('Its visits, admissions, births, deaths and diagnoses cannot be shown, and a disease to report there raises no alert.'),
-            Capability::PHARMACY => __('Its stock, what expired and which essential drugs ran out cannot be shown.'),
-            Capability::INSURANCE => __('What insurers owe it, and what they refused, cannot be shown.'),
+            Capability::HEALTH_ACTIVITY => __('Visits, admissions, births, deaths and diagnoses cannot be shown, and a disease to report there raises no alert.'),
+            Capability::PHARMACY => __('Drug stock, what expired and which essential drugs ran out cannot be shown.'),
+            Capability::INSURANCE => __('What insurers owe, and what they refused, cannot be shown.'),
             Capability::HEALTH_CONTROLS => __('Cash shortfalls, voided receipts and discounts there cannot be shown.'),
-            Capability::INDICATORS => __('Its statistics do not arrive by themselves. They stay empty until somebody types them in here.'),
+            Capability::INDICATORS => __('Statistics do not arrive by themselves from there. They stay empty until somebody types them in here.'),
             Capability::DAILY => __('What happened there on a single day cannot be shown, only the whole month.'),
-            'daybook' => __('Its single payments and receipts cannot be read, and how it spends cannot be compared with the others.'),
-            'budget_sheet' => __('Its budget for the year cannot be set against what it has spent.'),
+            'daybook' => __('Single payments and receipts cannot be read, and the spending cannot be compared with that of others.'),
+            'budget_sheet' => __('The budget for the year cannot be set against what was spent.'),
         ];
     }
 

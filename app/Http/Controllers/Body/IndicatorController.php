@@ -494,6 +494,10 @@ class IndicatorController extends Controller
     private function orgUnit(Request $request, IndicatorDataset $dataset): array
     {
         $all = $this->indicators->institutionsSeen($dataset);
+        // A person held to one school reads its report, under its own name and not the body's.
+        if (auth()->user()?->institution_id !== null && $all->count() === 1) {
+            return [$all->first()->name, $all];
+        }
         $choice = (string) $request->query('unit', '');
 
         if (str_starts_with($choice, 'i') && ($one = $all->firstWhere('id', (int) substr($choice, 1)))) {
@@ -575,13 +579,17 @@ class IndicatorController extends Controller
     /** Bodies and facilities a report can be run for. */
     private function unitChoices(IndicatorDataset $dataset): array
     {
+        $seen = $this->indicators->institutionsSeen($dataset);
+        if (auth()->user()?->institution_id !== null && $seen->count() === 1) {
+            return ['' => $seen->first()->name];
+        }
         $choices = ['' => __('Everything I oversee')];
 
         foreach (Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get() as $body) {
             $choices['b'.$body->id] = str_repeat('· ', (int) $body->depth).$body->name;
         }
 
-        foreach ($this->indicators->institutionsSeen($dataset) as $institution) {
+        foreach ($seen as $institution) {
             $choices['i'.$institution->id] = '— '.$institution->name;
         }
 

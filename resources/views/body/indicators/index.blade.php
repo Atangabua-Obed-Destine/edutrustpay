@@ -87,10 +87,13 @@
                             <h2 class="font-serif text-lg leading-tight text-ink">{{ $d->name() }}</h2>
                             <p class="mt-1 text-xs text-ink-muted">{{ $d->indicators_count }} {{ $d->indicators_count === 1 ? statistics_words()['line'] : statistics_words()['lines'] }}@if ($d->frequency() !== 'monthly') · {{ \App\Support\FormCalendar::options()[$d->frequency()] }}@endif @unless ($d->is_active) · {{ __('switched off') }}@endunless</p>
                         </div>
-                        <div class="text-right">
+                        {{-- "0 of 0" on a school's form given to nobody says less than the line below it. --}}
+                        @if ($expected || ! \App\Support\Sector::isSchools())
+                        <div class="shrink-0 whitespace-nowrap text-right">
                             <p class="text-2xl font-semibold tabular-nums {{ $expected && $reported < $expected && ! $open ? 'text-amber-800' : 'text-ink' }}">{{ $reported }} <span class="text-base font-normal text-ink-muted">{{ __('of :n', ['n' => $expected]) }}</span></p>
                             <p class="text-xs text-ink-muted">{{ __('reported') }}</p>
                         </div>
+                        @endif
                     </div>
                     @if ($d->frequency() !== 'monthly')
                         <p class="mt-2 text-sm text-ink-soft">{{ __('For :period.', ['period' => $d->periodName($row->period)]) }}@if ($open) {{ __('Still open: figures can be typed in now.') }}@endif</p>

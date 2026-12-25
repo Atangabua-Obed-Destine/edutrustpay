@@ -160,7 +160,7 @@ class PanelWordsTest extends TestCase
 
         $this->get(route('body.capabilities'))->assertOk()
             ->assertSee('Statistics forms')->assertDontSee('indicators')
-            ->assertSee('Not sent by 1 of the 2 schools.')->assertSee('Its income, spending, result and cash cannot be shown, and it is left out of every total of money.')
+            ->assertSee('Not sent by 1 of the 2 schools.')->assertSee('Income, spending, result and cash cannot be shown there, and no total of money includes them.')
             ->assertSee('Not sent by any of the 2 schools.')
             ->assertSee('print-wide', false)->assertSee('class="stack', false);
 

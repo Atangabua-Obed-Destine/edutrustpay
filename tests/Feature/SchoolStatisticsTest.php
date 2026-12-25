@@ -240,6 +240,8 @@ class SchoolStatisticsTest extends TestCase
 
         $this->as('institution_liaison', $this->west, $this->agnes);
         $this->get(route('body.indicators.show', ['dataset' => $form, 'period' => '2026-11']))->assertOk()->assertSee('St Agnes')->assertDontSee('St Jerome');
+        $this->get(route('body.indicators.report', ['dataset' => $form, 'period' => '2026-11']))->assertOk()->assertSee('· St Agnes ·', false)->assertDontSee('Everything I oversee');
+        $this->get(route('body.indicators.analyse', $form))->assertOk()->assertSee('St Agnes')->assertDontSee('Everything I oversee');
     }
 
     public function test_saving_who_fills_a_form_leaves_what_the_page_does_not_show(): void

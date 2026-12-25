@@ -87,9 +87,9 @@
             </select>
         </div>
         @if ($institutions->count() > 1)
-            <div>
+            <div class="max-w-full">
                 <label for="school" class="block text-xs font-medium text-ink-muted">{{ __(':One', institution_words()) }}</label>
-                <select id="school" name="school" class="mt-1 rounded border border-rule-strong bg-surface py-1.5 text-sm">
+                <select id="school" name="school" class="mt-1 max-w-full rounded border border-rule-strong bg-surface py-1.5 text-sm">
                     <option value="">{{ __('All :many', institution_words()) }}</option>
                     @foreach ($institutions as $option)
                         <option value="{{ $option->uuid }}" @selected($filters['school'] === $option->uuid)>{{ $option->name }}</option>

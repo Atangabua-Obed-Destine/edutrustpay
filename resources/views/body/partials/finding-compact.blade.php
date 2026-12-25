@@ -3,6 +3,8 @@
     $count = $group->findings->count();
     $open = $latest->status === \App\Models\Finding::OPEN;
     $waiting = $group->waiting ?? false;
+    // Asked once for the whole line: it can cover three years of months.
+    $mayAnswer = auth()->user()?->can('finding.resolve') ?? false;
     $chip = $open ? ([
         'critical' => 'bg-rose-100 text-rose-800',
         'high' => 'bg-amber-100 text-amber-800',
@@ -21,7 +23,7 @@
         <span class="font-medium text-ink">{{ $latest->institution->name }}:</span>
         <span class="text-ink-soft">{{ $latest->title }}</span>
         @if ($count > 1)
-            <span class="text-xs text-ink-muted">· {{ __(':count months', ['count' => $count]) }}</span>
+            <span class="text-xs text-ink-muted">· {{ $latest->period ? __(':count months', ['count' => $count]) : __(':count times', ['count' => $count]) }}</span>
         @endif
     </summary>
 
@@ -37,6 +39,8 @@
                     <span class="min-w-0">
                         @if ($finding->period)
                             <span class="font-medium text-ink">{{ period_text($finding->period) }}</span>
+                        @elseif ($finding->resolved_at)
+                            <span class="font-medium text-ink">{{ __('Closed on :date', ['date' => local_time($finding->resolved_at, 'j F Y')]) }}</span>
                         @endif
                         @if ($count > 1)
                             <span class="ml-2 text-ink-muted">{{ $finding->title }}</span>
@@ -49,10 +53,10 @@
                         <a href="{{ route('body.findings.show', $finding) }}"
                            class="shrink-0 rounded border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-sunk">{{ __('Read the answer') }}</a>
                     @else
-                        @can('finding.resolve')
+                        @if ($mayAnswer)
                             <a href="{{ route('body.findings.show', $finding) }}"
                                class="shrink-0 rounded border border-rule-strong px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-sunk">{{ $finding->isWaiting() ? __('Record the reply') : __('Answer') }}</a>
-                        @endcan
+                        @endif
                     @endif
                 </li>
             @endforeach

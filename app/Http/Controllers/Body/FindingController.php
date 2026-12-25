@@ -9,6 +9,7 @@ use App\Models\Institution;
 use App\Support\InstitutionFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -17,6 +18,8 @@ use Illuminate\Support\Collection;
  */
 class FindingController extends Controller
 {
+    private const PER_PAGE = 50;
+
     /** The tab for questions already put to somebody. Not a status: they are still open. */
     public const WAITING = 'waiting';
 
@@ -32,44 +35,129 @@ class FindingController extends Controller
         $school = $institutions->firstWhere('uuid', (string) $request->query('institution'));
         $kind = is_string($request->query('rule')) ? $request->query('rule') : null;
 
-        $here = fn (Builder $q) => $q
-            ->when($filter->isOn(), fn ($w) => $w->whereIn('institution_id', $institutions->pluck('id')))
-            ->when($school, fn ($w) => $w->where('institution_id', $school->id));
-        $tab = fn (Builder $q, string $s) => match ($s) {
-            'all' => $q,
-            self::WAITING => $q->waiting(),
-            default => $q->where('status', $s),
-        };
-        // Issues, not months: one question seen in twelve months counts once.
-        $count = fn (Builder $q) => $q->toBase()->distinct()->get(['institution_id', 'rule'])->count();
+        // One row for each question in each state it is in, for everything this
+        // person may see. The tabs, the pages and the foot are all counted from
+        // these, so they cannot say different numbers.
+        $all = $this->questions();
+        $ids = $institutions->pluck('id')->flip();
+        $here = $all->filter(fn ($row) => (! $filter->isOn() || $ids->has($row->institution_id)) && (! $school || (int) $row->institution_id === $school->id));
+        $chosen = $here->when($kind, fn ($rows) => $rows->where('rule', $kind));
+        $count = fn (Collection $rows) => $rows->unique(fn ($row) => $this->key($row))->count();
 
-        $findings = $tab($here(Finding::query()), $status)
-            ->with('institution', 'resolver')
-            ->when($kind, fn ($q) => $q->where('rule', $kind))
-            ->bySeverity()
-            ->paginate(200)
-            ->withQueryString();
+        $order = $this->inOrder($this->inTab($chosen, $status), $status, $institutions->pluck('name', 'id'));
+        $page = $this->page($order, $status, $request);
 
         return view('body.findings.index', [
-            'findings' => $findings,
-            'groups' => Finding::grouped($findings->getCollection()),
+            'findings' => $page,
+            'groups' => collect($page->items()),
+            // On every page of the list, not only on this one.
+            'askedCount' => $order->where('waiting', true)->count(),
             'status' => $status,
             'filter' => $filter,
             'institutions' => $institutions,
             'school' => $school,
             'kind' => $kind,
-            'kinds' => $this->kinds($tab($here(Finding::query()), $status), $kind),
+            'kinds' => $this->kinds($this->inTab($here, $status), $kind),
             // Hidden from this person, and said so: an empty list must not read as "all is well".
             'hidden' => match (true) {
                 ! in_array($status, [Finding::OPEN, 'all'], true) || $request->user()->can('finance.view') => 0,
                 $filter->isOn() && ! $school => $institutions->sum(fn (Institution $i) => Finding::hiddenOpenCount($i->id)),
                 default => Finding::hiddenOpenCount($school?->id),
             },
-            'openFindingCount' => $count(Finding::query()->open()),
-            'counts' => collect([Finding::OPEN, self::WAITING, Finding::EXPLAINED, Finding::ACCEPTED])->mapWithKeys(fn (string $s) => [
-                $s => $count($tab($here(Finding::query()), $s)->when($kind, fn ($q) => $q->where('rule', $kind))),
-            ])->all(),
+            'openFindingCount' => $count($this->inTab($all, Finding::OPEN)),
+            'counts' => collect([Finding::OPEN, self::WAITING, Finding::EXPLAINED, Finding::ACCEPTED])
+                ->mapWithKeys(fn (string $s) => [$s => $count($this->inTab($chosen, $s))])->all(),
         ]);
+    }
+
+    /**
+     * A question is one kind of question at one institution, however many
+     * months it covers. The months are grouped by the database: with a hundred
+     * schools and three years there are fifteen thousand of them, and a page
+     * shows fifty questions.
+     *
+     * @return Collection<int, object{institution_id: int, rule: string, status: string, awaiting_reply: int, worst: int, reply_by: ?string}>
+     */
+    private function questions(): Collection
+    {
+        $worst = collect(Finding::SEVERITIES)->map(fn (string $severity, int $rank) => "WHEN '$severity' THEN $rank")->implode(' ');
+
+        return Finding::query()->toBase()
+            ->selectRaw("institution_id, rule, status, awaiting_reply, MIN(CASE severity $worst ELSE 9 END) AS worst, MIN(reply_by) AS reply_by")
+            ->groupBy('institution_id', 'rule', 'status', 'awaiting_reply')
+            ->get();
+    }
+
+    private function key(object $row): string
+    {
+        return $row->institution_id.'|'.$row->rule;
+    }
+
+    private function inTab(Collection $rows, string $tab): Collection
+    {
+        return match ($tab) {
+            'all' => $rows,
+            self::WAITING => $rows->filter(fn ($row) => $row->status === Finding::OPEN && $row->awaiting_reply),
+            default => $rows->where('status', $tab),
+        };
+    }
+
+    /**
+     * The questions of a tab, in the order they are read: the most serious
+     * first, and those already put to somebody after all the others, the reply
+     * expected soonest first.
+     *
+     * @param  Collection<int, string>  $names  institution id => name
+     * @return Collection<int, object{institution_id: int, rule: string, worst: int, waiting: bool, reply_by: ?string}>
+     */
+    private function inOrder(Collection $rows, string $status, Collection $names): Collection
+    {
+        $apart = in_array($status, [Finding::OPEN, self::WAITING], true);
+
+        return $rows->groupBy(fn ($row) => $this->key($row))
+            ->map(function (Collection $states) {
+                $open = $states->where('status', Finding::OPEN);
+
+                return (object) [
+                    'institution_id' => (int) $states->first()->institution_id,
+                    'rule' => $states->first()->rule,
+                    'worst' => (int) $states->min('worst'),
+                    // One month nobody has raised yet keeps the question new.
+                    'waiting' => $open->isNotEmpty() && $open->every(fn ($row) => (bool) $row->awaiting_reply),
+                    'reply_by' => $open->filter(fn ($row) => $row->awaiting_reply)->min('reply_by'),
+                ];
+            })
+            ->sortBy(fn ($q) => $apart && $q->waiting
+                ? '1|'.($q->reply_by ?? '9').'|'.$names->get($q->institution_id).'|'.$q->rule
+                : '0|'.$q->worst.'|'.$names->get($q->institution_id).'|'.$q->rule)
+            ->values();
+    }
+
+    /** One page of questions, each with all its months of this tab. */
+    private function page(Collection $order, string $status, Request $request): LengthAwarePaginator
+    {
+        $last = max(1, (int) ceil($order->count() / self::PER_PAGE));
+        $number = min($last, max(1, (int) $request->query('page', 1)));
+        $shown = $order->forPage($number, self::PER_PAGE);
+
+        $months = $shown->isEmpty() ? collect() : Finding::query()
+            // Not the figures and the texts of every month: the question's own page shows them.
+            ->select(['id', 'body_id', 'institution_id', 'period', 'rule', 'severity', 'title', 'status', 'resolved_by', 'resolved_at', 'awaiting_reply', 'asked_who', 'asked_at', 'reply_by', 'last_seen_at'])
+            ->with('institution')
+            ->where(fn (Builder $q) => $shown->groupBy('institution_id')->each(fn ($kinds, $id) => $q->orWhere(fn (Builder $w) => $w->where('institution_id', $id)->whereIn('rule', $kinds->pluck('rule')))))
+            ->when($status === self::WAITING, fn (Builder $q) => $q->waiting(), fn (Builder $q) => $q->when($status !== 'all', fn ($w) => $w->where('status', $status)))
+            ->get();
+        $groups = Finding::grouped($months)->keyBy(fn ($group) => $this->key($group->latest));
+
+        // The line opens on the text of its latest month.
+        $texts = Finding::query()->whereKey($groups->pluck('latest.id'))->pluck('explanation', 'id');
+        $groups->each(fn ($group) => $group->latest->setAttribute('explanation', $texts->get($group->latest->id)));
+
+        return new LengthAwarePaginator(
+            $shown->map(fn ($q) => $groups->get($this->key($q)))->filter()->values(),
+            $order->count(), self::PER_PAGE, $number,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
     }
 
     /**
@@ -77,12 +165,14 @@ class FindingController extends Controller
      *
      * @return Collection<string, string> rule => label
      */
-    private function kinds(Builder $query, ?string $chosen): Collection
+    private function kinds(Collection $rows, ?string $chosen): Collection
     {
-        return $query->orderByDesc('id')->get(['id', 'rule', 'title'])->unique('rule')
-            ->mapWithKeys(fn (Finding $f) => [$f->rule => $f->kindLabel()])
-            // Chosen, but none left in this tab: it stays in the list, so the page says what it is showing.
-            ->when($chosen, fn ($all) => $all->has($chosen) ? $all : $all->put($chosen, (new Finding(['rule' => $chosen, 'title' => __('This kind of question')]))->kindLabel()))
+        return $rows->pluck('rule')->unique()
+            // One chosen, but none left in this tab: it stays in the list, so the page says what it is showing.
+            ->when($chosen, fn ($rules) => $rules->push($chosen)->unique())
+            ->mapWithKeys(fn (string $rule) => [$rule => (new Finding(['rule' => $rule]))->kindLabel()
+                // A kind with no words here yet is called by the title of its latest question.
+                ?: (Finding::query()->where('rule', $rule)->orderByDesc('id')->value('title') ?? __('This kind of question'))])
             ->sort();
     }
 

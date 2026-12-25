@@ -39,7 +39,8 @@ class Finding extends Model
         return collect($findings)
             ->groupBy(fn (self $f) => $f->institution_id.'|'.$f->rule)
             ->map(function ($group) use ($rank) {
-                $ordered = $group->sortByDesc('period')->values();
+                // Silences have no month and there can be several: the latest first.
+                $ordered = $group->sortByDesc(fn (self $f) => $f->period.'|'.str_pad((string) $f->id, 12, '0', STR_PAD_LEFT))->values();
                 $open = $ordered->filter(fn (self $f) => $f->isOpen());
 
                 return (object) [

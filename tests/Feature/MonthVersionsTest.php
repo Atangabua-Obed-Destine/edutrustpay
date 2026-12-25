@@ -78,6 +78,19 @@ class MonthVersionsTest extends TestCase
             ->assertSee('No figure differs between version 2 and version 3.');
     }
 
+    public function test_the_question_about_a_changed_month_leads_to_what_changed(): void
+    {
+        $this->version(1, ['70' => '400000.00'], []);
+        $report = $this->version(2, ['70' => '450000.00'], [], current: true);
+        $finding = \App\Models\Finding::withoutBodyScope()->create([
+            'body_id' => $this->body->id, 'institution_id' => $this->school->id, 'period_report_id' => $report->id, 'period' => '2026-11', 'rule' => 'final_restated', 'severity' => 'critical',
+            'title' => 'A closed month was refiled', 'explanation' => 'x', 'figures' => ['previous_sequence' => 1, 'new_sequence' => 2], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now(),
+        ]);
+
+        $this->as('bursary_head')->get(route('body.findings.show', $finding))->assertOk()
+            ->assertSee(e($this->compare(['from' => 1, 'to' => 2])), false);
+    }
+
     public function test_a_month_sent_once_has_nothing_to_compare(): void
     {
         $this->version(1, ['70' => '400000.00'], [], current: true);

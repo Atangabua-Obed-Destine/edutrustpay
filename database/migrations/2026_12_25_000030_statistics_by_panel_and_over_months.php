@@ -29,15 +29,21 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::table('indicator_datasets', function (Blueprint $table) {
-            $table->string('sector', 16)->nullable()->after('starter');
-        });
+        // Guarded, so a run stopped half way (MySQL keeps an added column) can
+        // simply be run again: the forms already marked are passed over.
+        if (! Schema::hasColumn('indicator_datasets', 'sector')) {
+            Schema::table('indicator_datasets', function (Blueprint $table) {
+                $table->string('sector', 16)->nullable()->after('starter');
+            });
+        }
 
-        Schema::table('indicators', function (Blueprint $table) {
-            $table->string('over_months', 8)->nullable()->after('frequency');
-        });
+        if (! Schema::hasColumn('indicators', 'over_months')) {
+            Schema::table('indicators', function (Blueprint $table) {
+                $table->string('over_months', 8)->nullable()->after('frequency');
+            });
+        }
 
-        foreach (DB::table('indicator_datasets')->get(['id', 'body_id', 'starter', 'dhis2_code']) as $dataset) {
+        foreach (DB::table('indicator_datasets')->whereNull('sector')->get(['id', 'body_id', 'starter', 'dhis2_code']) as $dataset) {
             $lines = DB::table('indicators')->where('indicator_dataset_id', $dataset->id)->get(['rule', 'dhis2_code']);
             $body = Sector::ofBody(Body::withoutGlobalScopes()->find($dataset->body_id));
 

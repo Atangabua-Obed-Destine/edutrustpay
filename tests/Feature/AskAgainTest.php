@@ -133,7 +133,7 @@ class AskAgainTest extends TestCase
         $this->version(3, '2092978.00', 'c');
         $this->version(4, '2092978.00', 'c');
 
-        $migration = require database_path('migrations/2026_12_25_000012_ask_again_about_months_changed_since_the_answer.php');
+        $migration = require database_path('migrations/2026_12_25_000023_ask_again_about_months_changed_since_the_answer.php');
         $migration->up();
         $migration->up();
 

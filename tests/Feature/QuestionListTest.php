@@ -124,6 +124,8 @@ class QuestionListTest extends TestCase
         };
 
         $this->fill(5, 2);
+        // With one that needs action from the start: the bubble in the frame reads the months of the few it lists, in one query however many there are.
+        $this->fill(1, 1, more: ['severity' => 'critical']);
         $few = $count();
         $this->fill(35, 6, more: ['severity' => 'high']);
         $this->assertSame($few, $count());

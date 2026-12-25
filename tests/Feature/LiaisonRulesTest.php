@@ -145,7 +145,7 @@ class LiaisonRulesTest extends TestCase
 
         // Whoever may see the money sees the questions themselves instead.
         $this->as($this->person('Mr Tabi', 'bursary_head', $this->body))->get(route('body.dashboard'))->assertOk()
-            ->assertSee('Fewer fees collected than expected')->assertDontSee('Your role does not show');
+            ->assertSee('Fewer fees paid than expected')->assertDontSee('Your role does not show');
     }
 
     public function test_a_hospitals_liaison_reads_the_same_pages_in_the_words_of_health(): void

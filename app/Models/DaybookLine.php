@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToBody;
+use App\Support\Sector;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -23,6 +24,12 @@ class DaybookLine extends Model
         'remittance' => 'Taxes paid over',
         'other' => 'Other',
     ];
+
+    /** The kinds in the words of the panel: what a hospital's patients pay is not a fee. */
+    public static function kinds(): array
+    {
+        return array_map('__', Sector::isHealth() ? ['fee' => 'Paid by patients'] + self::KINDS : self::KINDS);
+    }
 
     public const METHODS = [
         'cash' => 'Cash',

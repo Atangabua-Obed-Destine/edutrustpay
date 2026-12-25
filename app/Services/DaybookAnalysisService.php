@@ -7,6 +7,7 @@ use App\Models\DaybookLine;
 use App\Models\Institution;
 use App\Support\DaybookReading;
 use App\Support\InstitutionType;
+use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -291,6 +292,8 @@ class DaybookAnalysisService
         $hasPayroll = $lines->contains(fn ($l) => $l->kind === 'payroll');
         $staffPay = $payroll->add($outside);
         $knowsStaffPay = $hasPayroll || ! $outside->isZero();
+        // A hospital's system may send what patients paid among its other income: unknown, not zero.
+        $knowsFees = $institution->type !== Capability::HEALTH_TYPE || $lines->contains(fn ($l) => $l->kind === 'fee');
 
         return (object) [
             'institution' => $institution,
@@ -301,6 +304,7 @@ class DaybookAnalysisService
             'money_out' => $moneyOut,
             'difference' => $moneyIn->subtract($moneyOut),
             'fees' => $this->sum($in->where('kind', 'fee')),
+            'knows_fees' => $knowsFees,
             'payroll' => $payroll,
             'outside_payroll' => $outside,
             'staff_pay' => $staffPay,
@@ -308,7 +312,7 @@ class DaybookAnalysisService
             // Neither payroll nor a heading that names salaries: unknown, not zero.
             'knows_staff_pay' => $knowsStaffPay,
             'taken_off' => Money::of(number_format($lines->sum('taken_off'), 2, '.', '')),
-            'fee_share' => $this->share($this->sum($in->where('kind', 'fee')), $moneyIn),
+            'fee_share' => $knowsFees ? $this->share($this->sum($in->where('kind', 'fee')), $moneyIn) : null,
             'staff_share' => $knowsStaffPay ? $this->share($staffPay, $moneyOut) : null,
             // Only of what has a recorded method, or unrecorded money would read as not cash.
             'cash_share' => $this->share($this->sum($in->where('method', 'cash')), $this->sum($in->whereNotNull('method'))),
@@ -370,6 +374,7 @@ class DaybookAnalysisService
             'complete' => $every === $of,
             // Listed, with nothing sent and nothing expected yet.
             'setting_up' => $listed - $of,
+            'knows_fees' => collect($rows)->every(fn ($row) => $row->knows_fees),
             'knows_staff_pay' => collect($rows)->every(fn ($row) => $row->knows_staff_pay || $row->money_out->isZero()),
             'money_in' => $total('money_in'),
             'money_out' => $total('money_out'),

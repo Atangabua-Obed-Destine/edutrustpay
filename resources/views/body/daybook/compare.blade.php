@@ -18,6 +18,10 @@
     $schools = $rows->contains(fn ($row) => \App\Support\InstitutionType::isSchool($row->institution->type));
     $apart = $sent->filter(fn ($row) => $row->apart !== []);
     $partOutside = fn ($row) => ! $row->payroll->isZero() && ! $row->outside_payroll->isZero();
+    // A hospital has no fees: its patients pay.
+    $isHealth = \App\Support\Sector::isHealth();
+    $feesName = $isHealth ? __('Paid by patients') : __('Fees');
+    $shareName = $isHealth ? __('Income from patients') : __('Income from fees');
     $short = fn (string $month) => \Illuminate\Support\Carbon::createFromFormat('!Y-m', $month)->translatedFormat('M Y');
 @endphp
 
@@ -48,7 +52,7 @@
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Money in') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Money out') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('In less out') }}</th>
-                        <th class="px-4 py-2 text-right font-semibold">{{ __('Fees') }}</th>
+                        <th class="px-4 py-2 text-right font-semibold">{{ $feesName }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Staff pay') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Other spending') }}</th>
                     </tr>
@@ -69,7 +73,11 @@
                                 <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->money_in->value()) }}</td>
                                 <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->money_out->value()) }}</td>
                                 <td data-label="{{ __('In less out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums {{ $row->difference->isNegative() ? 'text-rose-700' : '' }}">{{ money_text($row->difference->value()) }}</td>
-                                <td data-label="{{ __('Fees') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->fees->value()) }}</td>
+                                @if ($row->knows_fees)
+                                    <td data-label="{{ $feesName }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->fees->value()) }}</td>
+                                @else
+                                    <td data-label="{{ $feesName }}" class="px-4 py-2 text-right text-xs italic text-ink-muted">{{ __('not shown apart') }}</td>
+                                @endif
                                 @if (! $row->knows_staff_pay && $row->money_out->isZero())
                                     <td data-label="{{ __('Staff pay') }}" class="px-4 py-2 text-right text-xs italic text-ink-muted">{{ __('none shown') }}</td>
                                     <td data-label="{{ __('Other spending') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->other_spending->value()) }}</td>
@@ -102,7 +110,11 @@
                             <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_in->value()) }}</td>
                             <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_out->value()) }}</td>
                             <td data-label="{{ __('In less out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums {{ $totals->difference->isNegative() ? 'text-rose-700' : '' }}">{{ money_text($totals->difference->value()) }}</td>
-                            <td data-label="{{ __('Fees') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->fees->value()) }}</td>
+                            @if ($totals->knows_fees)
+                                <td data-label="{{ $feesName }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->fees->value()) }}</td>
+                            @else
+                                <td data-label="{{ $feesName }}" class="px-4 py-2 text-right text-xs font-normal text-ink-muted">{{ __('not every :one shows it', institution_words()) }}</td>
+                            @endif
                             @if ($totals->knows_staff_pay)
                                 <td data-label="{{ __('Staff pay') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->staff_pay->value()) }}</td>
                                 <td data-label="{{ __('Other spending') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->other_spending->value()) }}</td>
@@ -168,7 +180,7 @@
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
                             <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
-                            <th class="px-4 py-2 text-right font-semibold">{{ __('Income from fees') }}</th>
+                            <th class="px-4 py-2 text-right font-semibold">{{ $shareName }}</th>
                             <th class="px-4 py-2 text-right font-semibold">{{ __('Spending on staff pay') }}</th>
                             <th class="px-4 py-2 text-right font-semibold">{{ __('Money in taken as cash') }}</th>
                         </tr>
@@ -177,7 +189,7 @@
                         @foreach ($sent as $row)
                             <tr>
                                 <td class="px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
-                                <td data-label="{{ __('Income from fees') }}" class="px-4 py-2 text-right tabular-nums">{{ $percent($row->fee_share) }}</td>
+                                <td data-label="{{ $shareName }}" class="px-4 py-2 text-right tabular-nums">{{ $percent($row->fee_share) }}</td>
                                 <td data-label="{{ __('Spending on staff pay') }}" class="px-4 py-2 text-right tabular-nums"><div>
                                     {{ $percent($row->staff_share) }}
                                     @if ($partOutside($row))

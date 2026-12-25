@@ -104,8 +104,8 @@
                 <label for="kind" class="block text-xs font-medium text-ink-muted">{{ __('Type') }}</label>
                 <select id="kind" name="kind" class="mt-1 rounded border border-rule-strong bg-surface py-1.5 text-sm">
                     <option value="">{{ __('All') }}</option>
-                    @foreach (\App\Models\DaybookLine::KINDS as $key => $label)
-                        <option value="{{ $key }}" @selected($filters['kind'] === $key)>{{ __($label) }}</option>
+                    @foreach (\App\Models\DaybookLine::kinds() as $key => $label)
+                        <option value="{{ $key }}" @selected($filters['kind'] === $key)>{{ $label }}</option>
                     @endforeach
                 </select>
             </div>

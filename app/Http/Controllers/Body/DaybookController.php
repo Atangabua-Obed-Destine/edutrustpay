@@ -202,7 +202,8 @@ class DaybookController extends Controller
 
         $s = $book->sheet(__('Side by side'));
         $s->heading($title, $subtitle.' · '.$currency, 13);
-        $s->header([__(':One', $words), __('Months sent'), __('Of'), __('Money in'), __('Money out'), __('In less out'), __('Fees'), __('Staff pay through payroll'), __('Staff pay outside payroll'), __('Other spending'), __('Income from fees'), __('Spending on staff pay'), __('Money in taken as cash')], 45);
+        $isHealth = \App\Support\Sector::isHealth(); // A hospital has no fees: its patients pay.
+        $s->header([__(':One', $words), __('Months sent'), __('Of'), __('Money in'), __('Money out'), __('In less out'), $isHealth ? __('Paid by patients') : __('Fees'), __('Staff pay through payroll'), __('Staff pay outside payroll'), __('Other spending'), $isHealth ? __('Income from patients') : __('Income from fees'), __('Spending on staff pay'), __('Money in taken as cash')], 45);
         foreach ($rows as $row) {
             if (! $row->has_data) {
                 $s->row($waitedFor[$row->institution->id] ? [$row->institution->name, 0, $row->months_total, $notSent] : [$row->institution->name, null, null, $settingUp]);
@@ -211,7 +212,7 @@ class DaybookController extends Controller
             }
             $s->row([
                 $row->institution->name, $row->months_sent, $row->months_total,
-                $num($row->money_in), $num($row->money_out), $num($row->difference), $num($row->fees),
+                $num($row->money_in), $num($row->money_out), $num($row->difference), $row->knows_fees ? $num($row->fees) : ['v' => __('not shown apart'), 'muted' => true],
                 $row->knows_staff_pay ? $num($row->payroll) : ['v' => __('not shown in the daybook'), 'muted' => true],
                 $row->knows_staff_pay ? $num($row->outside_payroll) : null,
                 $num($row->other_spending),
@@ -219,7 +220,7 @@ class DaybookController extends Controller
             ]);
         }
         if ($totals = $comparison['totals']) {
-            $s->row([$totals->complete && $totals->setting_up === 0 ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            $s->row([$totals->complete && $totals->setting_up === 0 ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $totals->knows_fees ? $num($totals->fees) : '', '', '', $num($totals->other_spending)], 'total');
             if (! $totals->complete) {
                 $s->row([__('Sent every month: :n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of])], 'note');
             }

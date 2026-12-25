@@ -60,12 +60,13 @@ class ExportController extends Controller
         $s = $book->sheet(__('Daybook'));
         $s->heading(__(':name daybook', ['name' => $institution->name]).' — '.period_text($period), $currency ? __('Amounts in :currency.', ['currency' => $currency]) : null, 10);
         $s->header([__('Date'), __('Reference'), __('Description'), __('Party'), __('Budget line'), __('Type'), __('Money in'), __('Money out'), __('Paid by')]);
+        $kinds = DaybookLine::kinds();
         foreach ($lines as $line) {
             $amount = Workbook::num($line->amount);
             $s->row([
                 $line->line_date,
                 $line->ref, $line->description, $line->party, $line->heading,
-                __(DaybookLine::KINDS[$line->kind] ?? (string) $line->kind),
+                $kinds[$line->kind] ?? (string) $line->kind,
                 $line->direction === 'in' ? $amount : null,
                 $line->direction === 'in' ? null : $amount,
                 $line->method ? __(DaybookLine::METHODS[$line->method] ?? $line->method) : '',

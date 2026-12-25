@@ -170,6 +170,57 @@ class DaybookComparisonTest extends TestCase
         $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => 'Made up'])->assertDontSee('Each school names its own headings');
     }
 
+    /** Two spellings of one heading were offered as two, each with the total of both. */
+    public function test_a_heading_in_capitals_is_the_same_heading(): void
+    {
+        $paul = $this->school('St Paul');
+        $jude = $this->school('St Jude');
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 100000, 'Registration Fees', 'fee:1'], ['fee', 'in', 1000, 'Registration Fees', 'fee:2'], ['fee', 'in', 500, 'Scolarité', 'fee:3']]);
+        $this->daybook($paul, '2026-11', [['fee', 'in', 20000, 'REGISTRATION FEES', 'fee:1'], ['fee', 'in', 700, 'Scolarite', 'fee:2']]);
+        $this->daybook($jude, '2026-11', [['fee', 'in', 3000, ' Registration  fees ', 'fee:1'], ['expense', 'out', 40, 'REGISTRATION FEES', 'expense:1'], ['expense', 'out', 60, 'Registration Fees', 'expense:2']]);
+        $schools = Institution::withoutBodyScope()->orderBy('name')->get();
+        $service = app(DaybookAnalysisService::class);
+
+        $comparison = $service->compare($schools, '2026-11', '2026-11');
+        $this->assertSame(['Registration Fees' => 3, 'Scolarité' => 2], $comparison['headings']->all());
+        $this->assertSame(['Registration Fees'], array_column(collect($comparison['rows'])->firstWhere('institution.name', 'St Jude')->top_spending, 'heading'), 'One line for both spellings.');
+
+        // However it is asked for, an old link included, it is one table with one total.
+        foreach (['Registration Fees', 'REGISTRATION FEES', 'registration fees'] as $asked) {
+            $this->assertSame('124000.00', $service->heading($schools, '2026-11', '2026-11', $asked)->totals->in->value());
+            $html = $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => $asked])->assertSee('124 000')->getContent();
+            $this->assertSame(1, preg_match_all('~<option[^>]*>registration\s+fees~i', $html));
+            $this->assertMatchesRegularExpression('~<option value="Registration Fees" selected~', preg_replace('/\s+/', ' ', $html));
+        }
+        $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => ' '])->assertDontSee('Each school names its own headings');
+    }
+
+    /** With forty schools one month is nearly always missing: the total is given, and says whose it is. */
+    public function test_the_total_is_given_with_what_it_covers(): void
+    {
+        $paul = $this->school('St Paul');
+        $this->school('St Quiet');
+        $this->daybook($this->school, '2026-10', [['fee', 'in', 100000, 'Tuition', 'fee:1']]);
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 200000, 'Tuition', 'fee:1'], ['payroll', 'out', 50000, 'Salaries', 'payroll:1']]);
+        $this->daybook($paul, '2026-11', [['fee', 'in', 7000, 'Tuition', 'fee:1']]);
+        $both = ['from' => '2026-10', 'to' => '2026-11'];
+
+        $this->page($both)
+            ->assertSeeInOrder(['Total for 2 of 3 schools', '1 of 3', 'sent every month', '307 000', '50 000', '257 000'])
+            ->assertSee('The total adds up what was sent.')
+            ->assertDontSee('No total is given');
+        $sheet = $this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->assertOk()->streamedContent())['Side by side'];
+        $this->assertWorkbookRow($sheet, ['Total for 2 of 3 schools', 307000, 50000, 257000, 307000]);
+        $this->assertWorkbookRow($sheet, ['Sent every month: 1 of 3']);
+
+        // Everyone sent everything: a plain total.
+        Institution::withoutBodyScope()->where('name', 'St Quiet')->delete();
+        $this->page(['from' => '2026-11', 'to' => '2026-11'])->assertSeeInOrder(['Total, every school', '207 000'])->assertDontSee('The total adds up what was sent.');
+
+        // Nobody sent anything: no total, never a nought.
+        $this->page(['from' => '2026-05', 'to' => '2026-05'])->assertDontSee('Total for')->assertDontSee('Total, every');
+    }
+
     // ---------------------------------------------------- filter and download
 
     public function test_one_deanery_and_the_download_say_the_same(): void

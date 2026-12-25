@@ -215,7 +215,10 @@ class DaybookController extends Controller
             ]);
         }
         if ($totals = $comparison['totals']) {
-            $s->row([__('Total'), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            $s->row([$totals->complete ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            if (! $totals->complete) {
+                $s->row([__('Sent every month: :n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of])], 'note');
+            }
         }
         $s->widths([36, 9, 6, 16, 16, 16, 16, 16, 16, 16, 12, 12, 12]);
         $s->finish(1);
@@ -280,7 +283,8 @@ class DaybookController extends Controller
 
         // Only a heading that is in these daybooks, never one typed into the address.
         $heading = $request->query('heading');
-        $heading = is_string($heading) && $comparison['headings']->has($heading) ? $analysis->heading($institutions, $from, $to, $heading) : null;
+        $heading = is_string($heading) ? $analysis::named($comparison['headings'], $heading) : null;
+        $heading = $heading !== null ? $analysis->heading($institutions, $from, $to, $heading) : null;
 
         return [
             'from' => $from,

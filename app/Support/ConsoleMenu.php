@@ -164,6 +164,10 @@ final class ConsoleMenu
             $groups[] = ['label' => __('Manage'), 'icon' => 'users', 'items' => $manage];
         }
 
+        $groups[] = ['label' => __('Help'), 'icon' => 'help-circle', 'items' => [
+            $item(__('How this console works'), 'body.guide', 'body.guide', 'help-circle'),
+        ]];
+
         return $groups;
     }
 

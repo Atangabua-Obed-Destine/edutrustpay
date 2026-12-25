@@ -93,4 +93,86 @@ return [
         ],
         'ask' => __('What should I ask each branch manager about this week?'),
     ],
+
+    'body.guide|business' => [
+        'for' => __('How this console works: what it is, your daily round, what each page is for, and the words it uses. Come back when a word elsewhere is unclear.'),
+        'read' => [
+            __('What this console is: each branch\'s system tells it how the branch is doing, by itself. The console never changes anything in a branch\'s own system.'),
+            __('What each page is for lists only the pages you may open. Click a name to go there.'),
+        ],
+        'do' => [
+            __('Follow the round once a day: is every branch heard from, how is the day going, what to move or order, what to ask.'),
+            __('When something looks wrong, ask the branch manager. If a branch has stopped sending, tell the people who run this console.'),
+        ],
+        'words' => [],
+        'ask' => __('What should I look at first today?'),
+    ],
+
+    'body.institutions.index|business' => [
+        'for' => __('The list of your branches, and whether each one is still sending. Open one for its own page.'),
+        'read' => [
+            __('Sending: whether the branch has been in touch lately. A branch that is silent tells you nothing, so call it.'),
+            __('Latest month: the last month of accounts it has sent. A branch that keeps no accounts sends none, and its sales and stock arrive all the same.'),
+        ],
+        'do' => [
+            __('Click a name to open the branch\'s page.'),
+            __('Click “Set up” for its connection, its keys and what remains to be done, if your role may.'),
+        ],
+        'words' => [
+            __('Switched off') => __('A branch that is no longer expected to send. It stays in the list with its history.'),
+        ],
+        'ask' => __('Which branch has not been in touch, and since when?'),
+    ],
+
+    'body.manage.institutions.create|business' => [
+        'for' => __('Add a branch to this console. Its system will then send its figures here by itself.'),
+        'read' => [
+            __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
+            __('Contact: whom to ring when the branch goes silent.'),
+            __('“Warn after how many days without a report”: leave it blank to use your own setting.'),
+        ],
+        'do' => [
+            __('Fill in at least its name, its type and its system, then click “Add the branch”.'),
+            __('Next, on its set-up page, issue a connection key and give it, with its reference, to whoever sets up its system.'),
+        ],
+        'words' => [],
+        'ask' => __('What do I need before I add a branch?'),
+    ],
+
+    'body.manage.institutions.edit|business' => [
+        'for' => __('Change a branch\'s details: its name, contact, year, warning days or whether it is active.'),
+        'read' => [
+            __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
+            __('Contact: whom to ring when the branch goes silent.'),
+            __('“Its year starts in” changes no figure, only which twelve months “The year so far” adds up.'),
+        ],
+        'do' => [
+            __('Change what you need, then click Save changes.'),
+            __('Untick “Active” only if it is no longer expected to send. Nothing it sent is deleted.'),
+        ],
+        'words' => [
+            __('Active') => __('It is expected to send its figures, and you are warned when it goes silent.'),
+        ],
+        'ask' => __('What happens to a branch\'s figures if I switch it off?'),
+    ],
+
+    'body.manage.institutions.show|business' => [
+        'for' => __('One branch\'s set-up: what its system sends, its connection keys, what remains to be done, and whether it is sending.'),
+        'read' => [
+            __('“What its system sends” ticks itself as the parts of its accounts arrive. A part not sent shows as “doesn\'t send this” on every page, never as zero.'),
+            __('Connection keys: the key its system uses to send here. Without one it cannot send anything, which looks the same as a branch that has gone silent.'),
+            __('“Getting started” is the list of what remains to be done. Some steps tick themselves; the others are ticked by hand.'),
+            __('“Is it sending?” says when it last sent and when it was last in touch.'),
+        ],
+        'do' => [
+            __('Click Edit to change its name, contact, year or warning days.'),
+            __('Issue a key, then give the sheet shown to whoever sets up its system: the four values, and what to do after them. “Print this sheet” prints it alone. The secret is shown once only; copy it at once.'),
+            __('When someone who held the key leaves: Replace it (the old key keeps working for 48 hours), or Revoke it now, giving a reason.'),
+        ],
+        'words' => [
+            __('Connection key') => __('The key and secret its system signs its figures with, so the console knows they are genuine and whose they are.'),
+            __('Check-in') => __('A short signal its system sends once a day to say it is still connected.'),
+        ],
+        'ask' => __('Why has this branch stopped sending, and what should I check?'),
+    ],
 ];

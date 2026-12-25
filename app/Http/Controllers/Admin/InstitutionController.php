@@ -11,6 +11,7 @@ use App\Models\InstitutionCapability;
 use App\Services\OnboardingChecklistService;
 use App\Support\BodyContext;
 use App\Support\ReportingState;
+use App\Support\Sector;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\ContractVersion;
 use Illuminate\Http\Request;
@@ -82,7 +83,7 @@ class InstitutionController extends Controller
             ->with('success', __(':name has been added. Next, issue a connection key below and give it, with the reference on the right, to whoever sets up its system, so it can start sending reports.', ['name' => $institution->name]));
     }
 
-    public function show(Institution $institution)
+    public function show(Request $request, Institution $institution)
     {
         $institution->loadMissing('body', 'capabilities', 'credentials.creator');
 
@@ -90,7 +91,9 @@ class InstitutionController extends Controller
             'institution' => $institution,
             'checklist' => $this->checklist->for($institution),
             'state' => ReportingState::of($institution),
-            'capabilities' => Capability::all(),
+            // A health or shops console lists only the parts its own kind can
+            // send: "Students per class, not applicable" is no help at a hospital.
+            'capabilities' => $request->routeIs('admin.*') || Sector::isSchools() ? Capability::all() : $institution->applicableCapabilities(),
             'applicable' => $institution->applicableCapabilities(),
             'declared' => $institution->capabilities->keyBy('capability'),
             'credentials' => $institution->credentials()->orderByDesc('id')->get(),

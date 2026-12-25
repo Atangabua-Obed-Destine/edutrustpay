@@ -337,6 +337,83 @@ class BusinessConsoleTest extends TestCase
         $this->assertArrayNotHasKey('institutions', $brief);
     }
 
+    /** A person of the owner's console without "See the money": held to one branch, or seeing them all. */
+    private function withoutTheMoney(?string $branch = null): User
+    {
+        $person = User::create(['name' => 'Manager', 'email' => ($branch ?? 'every').'.manager@example.test', 'password' => 'password', 'role' => 'institution_liaison', 'body_id' => $this->owner->id, 'institution_id' => $branch ? $this->shops[$branch]['shop']->id : null]);
+        $person->roles()->sync([Role::where('name', 'institution_liaison')->value('id')]);
+        BodyContext::flush();
+        \Illuminate\Support\Facades\Cache::flush();
+
+        return $person->fresh();
+    }
+
+    /** Amounts of the shops were read by people who may not see the money: in the lists, the bubble and the assistant. */
+    public function test_nobody_without_the_money_reads_an_amount_of_the_shops_anywhere(): void
+    {
+        $this->fill();
+        // A day with something of every kind, and a sofa nobody buys.
+        $yaounde = $this->shops['yaounde']['shop']->id;
+        $day = \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $yaounde)->where('date', '<', now()->subDays(4)->toDateString())->orderByDesc('date')->first();
+        $day->update(['checks' => ['voided' => ['count' => 4, 'amount' => '33000.00'], 'below_cost' => ['count' => 2, 'amount' => '21000.00'], 'big_discounts' => ['count' => 1, 'amount' => '55000.00'],
+            'till_short' => ['count' => 2, 'amount' => '17000.00'], 'stock_losses' => ['count' => 1, 'amount' => '44000.00']]]);
+        \App\Models\ShopStockItem::withoutGlobalScopes()->where('institution_id', $yaounde)->where('qty', '>', 0)->update(['sold_30' => 0, 'sold_90' => 0]);
+        \App\Models\ShopStockItem::withoutGlobalScopes()->where('institution_id', '!=', $yaounde)->where('qty', '>', 0)->where('sold_90', '>', 0)->update(['qty' => 900]);
+
+        $pages = ['/body', route('body.business.stock'), route('body.business.moves'), route('body.business.checks'), route('body.live')];
+        $amount = '~(?<![\d ])\d{1,3}(?: \d{3})+(?!\d)~u';
+        $read = fn (string $url) => $url === route('body.live') ? implode(' ', array_map(fn ($i) => $i['title'].' '.$i['text'], $this->getJson($url)->assertOk()->json('items'))) : $this->readable($url);
+        $brief = function (User $user) {
+            \Illuminate\Support\Facades\Cache::flush();
+
+            return app(\App\Support\Ai\BodyAssistant::class)->brief($user);
+        };
+
+        // The owner reads them, to the letter as before.
+        $this->actingAs($this->boss);
+        $checks = $this->readable(route('body.business.checks'));
+        foreach (['2 tills closed short, 17 000 in all.', '2 sales below what the goods cost (21 000).', '4 sales cancelled, 33 000.', '1 big discount, 55 000.', '1 loss written off, 44 000.',
+            '1 530 000 owed for more than 60 days, of 2 950 000 customers owe.', '492 000 against a usual 1 640 000 for that weekday (70% less).'] as $line) {
+            $this->assertStringContainsString($line, $checks);
+        }
+        $this->assertMatchesRegularExpression('~asleep at Yaoundé: nothing sold in 90 days \(\d[\d ]* tied up\)~', $this->readable(route('body.business.stock')));
+        $this->assertStringContainsString('Douala 350 000, Yaoundé 360 000', $this->readable(route('body.business.stock')));
+        $this->assertStringContainsString('17 000', $read(route('body.live')));
+        $owners = $brief($this->boss->fresh());
+        $this->assertEquals(['count' => 2, 'amount' => '894000.00'], $owners['today_by_branch'][0]['orders_open']);
+        $lines = fn (string $html) => substr_count($html, 'ring-1');
+        $count = [$lines($this->get(route('body.business.checks'))->getContent()), substr_count($this->get(route('body.business.stock'))->getContent(), 'min-w-0 text-sm text-ink')];
+
+        // Somebody who sees every branch, and not the money: the same lines, without one amount.
+        $all = $this->withoutTheMoney();
+        $this->actingAs($all);
+        foreach ($pages as $page) {
+            $this->assertDoesNotMatchRegularExpression($amount, $read($page), $page);
+        }
+        $this->assertSame($count, [$lines($this->get(route('body.business.checks'))->getContent()), substr_count($this->get(route('body.business.stock'))->getContent(), 'min-w-0 text-sm text-ink')]);
+        $checks = $this->readable(route('body.business.checks'));
+        foreach (['Till short', '2 tills closed short.', '2 sales below what the goods cost.', '4 sales cancelled.', '1 big discount.', '1 loss written off.', 'Some customers have owed for more than 60 days.', 'A quarter or more below the usual for that weekday.'] as $line) {
+            $this->assertStringContainsString($line, $checks);
+        }
+        $stock = $this->readable(route('body.business.stock'));
+        $this->assertStringContainsString('asleep at Yaoundé: nothing sold in 90 days. A lower price, or another branch?', $stock);
+        $this->assertStringContainsString('is not sold at the same price in every branch.', $stock);
+
+        $theirs = $brief($all);
+        $this->assertDoesNotMatchRegularExpression($amount, json_encode($theirs, JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('894000', json_encode($theirs));
+        $this->assertStringNotContainsString('_pct"', json_encode($theirs));
+        $this->assertSame(['count' => 2], $theirs['today_by_branch'][0]['orders_open']);
+        $this->assertNotEmpty($theirs['to_look_into']);
+
+        // Held to one branch: the same.
+        $this->actingAs($this->withoutTheMoney('yaounde'));
+        foreach ($pages as $page) {
+            $this->assertDoesNotMatchRegularExpression($amount, $read($page), $page);
+        }
+        $this->assertStringContainsString('2 tills closed short.', $read(route('body.live')));
+    }
+
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void
     {
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();

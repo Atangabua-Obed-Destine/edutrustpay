@@ -23,11 +23,12 @@ class BusinessController extends Controller
     {
     }
 
-    public function home()
+    public function home(Request $request)
     {
+        $money = $request->user()->can('finance.view');
         $today = $this->shops->today();
-        $stock = $this->shops->stock();
-        $checks = $this->shops->checks(7);
+        $stock = $this->shops->stock($money);
+        $checks = $this->shops->checks(7, $money);
 
         return view('body.business.home', [
             'today' => $today,
@@ -51,7 +52,7 @@ class BusinessController extends Controller
     public function stock(Request $request)
     {
         $this->business();
-        $stock = $this->shops->stock();
+        $stock = $this->shops->stock($request->user()->can('finance.view'));
         $q = trim((string) $request->query('q'));
         $rows = $stock['rows'];
         if ($q !== '') {
@@ -74,11 +75,11 @@ class BusinessController extends Controller
         return view('body.business.moves', ['moves' => $this->shops->moves(30), 'service' => $this->shops, 'heard' => $this->shops->heardShops()->count(), 'branches' => $this->shops->shops()->count()]);
     }
 
-    public function checks()
+    public function checks(Request $request)
     {
         $this->business();
 
-        return view('body.business.checks', ['checks' => $this->shops->checks(30), 'shops' => $this->shops->shops()]);
+        return view('body.business.checks', ['checks' => $this->shops->checks(30, $request->user()->can('finance.view')), 'shops' => $this->shops->shops()]);
     }
 
     public function shareStock(Request $request)

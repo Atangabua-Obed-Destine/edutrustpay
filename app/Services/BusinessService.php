@@ -279,11 +279,13 @@ class BusinessService
     }
 
     /**
-     * The stock of every branch, one line per product, with the advice.
+     * The stock of every branch, one line per product, with the advice. The
+     * advice names no amount unless it is asked for with $money, which is for
+     * somebody with finance.view only.
      *
      * @return array{rows: list<array<string, mixed>>, lists: array<int, ShopStock>, advice: list<array<string, mixed>>, value: array<int, float>}
      */
-    public function stock(): array
+    public function stock(bool $money = false): array
     {
         $shops = $this->shops();
         $lists = ShopStock::query()->whereIn('institution_id', $shops->pluck('id'))->get()->keyBy('institution_id')->all();
@@ -325,7 +327,7 @@ class BusinessService
                 $at['promised'] = $promised[$id][$k] ?? 0.0;
             }
             unset($at);
-            $row['advice'] = $this->adviceFor($row, $names);
+            $row['advice'] = $this->adviceFor($row, $names, $money);
             foreach ($row['advice'] as $a) {
                 $advice[] = $a + ['sku' => $row['sku'], 'name' => $row['name']];
             }
@@ -345,7 +347,7 @@ class BusinessService
      * @param  array<int, string>  $names
      * @return list<array<string, mixed>>
      */
-    private function adviceFor(array $row, array $names): array
+    private function adviceFor(array $row, array $names, bool $money): array
     {
         $out = [];
         $at = $row['at'];
@@ -410,9 +412,11 @@ class BusinessService
             if ($s['qty'] >= 1 && $s['sold_90'] <= 0 && ! array_filter($out, fn ($a) => $a['kind'] === 'move' && $a['from'] === $id)) {
                 $out[] = [
                     'kind' => 'asleep', 'qty' => $s['qty'], 'from' => $id, 'weight' => $s['qty'] * $s['cost'],
-                    'text' => __(':q :name asleep at :at: nothing sold in 90 days (:value tied up). A lower price, or another branch?', [
-                        'q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?', 'value' => money_text($s['qty'] * $s['cost']),
-                    ]),
+                    'text' => $money
+                        ? __(':q :name asleep at :at: nothing sold in 90 days (:value tied up). A lower price, or another branch?', [
+                            'q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?', 'value' => money_text($s['qty'] * $s['cost']),
+                        ])
+                        : __(':q :name asleep at :at: nothing sold in 90 days. A lower price, or another branch?', ['q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?']),
                 ];
             }
         }
@@ -421,7 +425,9 @@ class BusinessService
         $prices = array_unique(array_map(fn ($s) => round($s['price'], 2), array_filter($at, fn ($s) => $s['price'] > 0)));
         if (count($prices) > 1) {
             $list = implode(', ', array_map(fn ($id, $s) => ($names[$id] ?? '?').' '.money_text($s['price']), array_keys($at), $at));
-            $out[] = ['kind' => 'price', 'weight' => max($prices) - min($prices), 'text' => __(':name is not sold at the same price: :list.', ['name' => $row['name'], 'list' => $list])];
+            $out[] = ['kind' => 'price', 'weight' => max($prices) - min($prices), 'text' => $money
+                ? __(':name is not sold at the same price: :list.', ['name' => $row['name'], 'list' => $list])
+                : __(':name is not sold at the same price in every branch.', ['name' => $row['name']])];
         }
 
         return $out;
@@ -444,10 +450,12 @@ class BusinessService
 
     /**
      * What to look into, newest first: each a branch, a day, what, how much, how serious.
+     * How much is money: only with $money, for somebody with finance.view. The others
+     * read what it is and how many times.
      *
      * @return list<array{shop: string, date: ?string, what: string, detail: string, level: string, amount: ?float}>
      */
-    public function checks(int $span = 30): array
+    public function checks(int $span = 30, bool $money = false): array
     {
         $out = [];
         $today = $this->today();
@@ -465,24 +473,34 @@ class BusinessService
                 $c = (array) $d->checks;
                 $sales = (float) $d->sales_amount;
                 if (($c['till_short']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Till short'), 'level' => 'high', 'amount' => (float) $c['till_short']['amount'],
-                        'detail' => trans_choice('{1}1 till closed short by :amount.|[2,*]:count tills closed short, :amount in all.', $c['till_short']['count'], ['amount' => money_text($c['till_short']['amount'])])];
+                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Till short'), 'level' => 'high', 'amount' => $money ? (float) $c['till_short']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 till closed short by :amount.|[2,*]:count tills closed short, :amount in all.', $c['till_short']['count'], ['amount' => money_text($c['till_short']['amount'])])
+                            : trans_choice('{1}1 till closed short.|[2,*]:count tills closed short.', $c['till_short']['count'])];
                 }
                 if (($c['below_cost']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sold below cost'), 'level' => 'high', 'amount' => (float) $c['below_cost']['amount'],
-                        'detail' => trans_choice('{1}1 sale below what the goods cost (:amount).|[2,*]:count sales below what the goods cost (:amount).', $c['below_cost']['count'], ['amount' => money_text($c['below_cost']['amount'])])];
+                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sold below cost'), 'level' => 'high', 'amount' => $money ? (float) $c['below_cost']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 sale below what the goods cost (:amount).|[2,*]:count sales below what the goods cost (:amount).', $c['below_cost']['count'], ['amount' => money_text($c['below_cost']['amount'])])
+                            : trans_choice('{1}1 sale below what the goods cost.|[2,*]:count sales below what the goods cost.', $c['below_cost']['count'])];
                 }
                 if (($c['voided']['count'] ?? 0) >= 3 || (($c['voided']['count'] ?? 0) > 0 && $sales > 0 && (float) $c['voided']['amount'] > 0.1 * $sales)) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Many sales cancelled'), 'level' => 'medium', 'amount' => (float) $c['voided']['amount'],
-                        'detail' => trans_choice('{1}1 sale cancelled, :amount.|[2,*]:count sales cancelled, :amount.', $c['voided']['count'], ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])];
+                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Many sales cancelled'), 'level' => 'medium', 'amount' => $money ? (float) $c['voided']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 sale cancelled, :amount.|[2,*]:count sales cancelled, :amount.', $c['voided']['count'], ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])
+                            : trans_choice('{1}1 sale cancelled.|[2,*]:count sales cancelled.', $c['voided']['count'])];
                 }
                 if (($c['big_discounts']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Big discounts'), 'level' => 'medium', 'amount' => (float) $c['big_discounts']['amount'],
-                        'detail' => trans_choice('{1}1 big discount, :amount.|[2,*]:count big discounts, :amount in all.', $c['big_discounts']['count'], ['amount' => money_text($c['big_discounts']['amount'])])];
+                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Big discounts'), 'level' => 'medium', 'amount' => $money ? (float) $c['big_discounts']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 big discount, :amount.|[2,*]:count big discounts, :amount in all.', $c['big_discounts']['count'], ['amount' => money_text($c['big_discounts']['amount'])])
+                            : trans_choice('{1}1 big discount.|[2,*]:count big discounts.', $c['big_discounts']['count'])];
                 }
                 if (($c['stock_losses']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Stock lost or damaged'), 'level' => 'medium', 'amount' => (float) $c['stock_losses']['amount'],
-                        'detail' => trans_choice('{1}1 loss written off, :amount.|[2,*]:count losses written off, :amount.', $c['stock_losses']['count'], ['amount' => money_text($c['stock_losses']['amount'])])];
+                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Stock lost or damaged'), 'level' => 'medium', 'amount' => $money ? (float) $c['stock_losses']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 loss written off, :amount.|[2,*]:count losses written off, :amount.', $c['stock_losses']['count'], ['amount' => money_text($c['stock_losses']['amount'])])
+                            : trans_choice('{1}1 loss written off.|[2,*]:count losses written off.', $c['stock_losses']['count'])];
                 }
 
                 // Sales a quarter below the usual for that weekday (four weeks before), on a day that has ended.
@@ -491,8 +509,10 @@ class BusinessService
                     if (count($usual) >= 2) {
                         $avg = array_sum($usual) / count($usual);
                         if ($avg > 0 && $sales < 0.75 * $avg) {
-                            $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sales well below the usual'), 'level' => 'low', 'amount' => $sales,
-                                'detail' => __(':sales against a usual :usual for that weekday (:pct% less).', ['sales' => money_text($sales), 'usual' => money_text($avg), 'pct' => (int) round(100 - 100 * $sales / $avg)])];
+                            $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sales well below the usual'), 'level' => 'low', 'amount' => $money ? $sales : null,
+                                'detail' => $money
+                                    ? __(':sales against a usual :usual for that weekday (:pct% less).', ['sales' => money_text($sales), 'usual' => money_text($avg), 'pct' => (int) round(100 - 100 * $sales / $avg)])
+                                    : __('A quarter or more below the usual for that weekday.')];
                         }
                     }
                 }
@@ -505,8 +525,10 @@ class BusinessService
                     'detail' => trans_choice('{1}1 delivery is late.|[2,*]:count deliveries are late.', $now['deliveries']['late'])];
             }
             if ((float) ($now['customers_owe_over_60'] ?? 0) > 0) {
-                $out[] = ['shop' => $name, 'date' => null, 'what' => __('Old debts'), 'level' => 'medium', 'amount' => (float) $now['customers_owe_over_60'],
-                    'detail' => __(':old owed for more than 60 days, of :all customers owe.', ['old' => money_text($now['customers_owe_over_60']), 'all' => money_text($now['customers_owe'] ?? 0)])];
+                $out[] = ['shop' => $name, 'date' => null, 'what' => __('Old debts'), 'level' => 'medium', 'amount' => $money ? (float) $now['customers_owe_over_60'] : null,
+                    'detail' => $money
+                        ? __(':old owed for more than 60 days, of :all customers owe.', ['old' => money_text($now['customers_owe_over_60']), 'all' => money_text($now['customers_owe'] ?? 0)])
+                        : __('Some customers have owed for more than 60 days.')];
             }
 
             // Silent in opening hours: nothing heard for two hours while the shop should be open.

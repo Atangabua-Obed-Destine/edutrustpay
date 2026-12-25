@@ -39,7 +39,7 @@
         $badges[route('body.findings.index')] = \App\Models\Finding::query()->open()->get(['institution_id', 'rule'])
             ->unique(fn ($f) => $f->institution_id.'|'.$f->rule)->count();
     }
-    $badges[route('body.institutions.index')] = collect($activityFirst['items'])->filter(fn ($i) => str_starts_with($i['id'], 'silent:'))->count();
+    $badges[route('body.institutions.index')] = $activityFirst['silent'];
     $actReports = [];
     foreach ($menu ?? \App\Support\ConsoleMenu::groups() as $group) {
         if (in_array($group['label'], [__('Help'), __('Manage')], true)) {

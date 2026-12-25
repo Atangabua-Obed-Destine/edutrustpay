@@ -26,6 +26,10 @@ use Illuminate\Support\Str;
  * institutions only, in the panel they are in, and money alerts only with
  * "See the money". Each line has a stable id, so the page can tell a new
  * alert from one it has already shown.
+ *
+ * A list longer than MAX_PER_GROUP is cut, and its last line then says how
+ * many more there are and leads to them. The counts are of all of them, so
+ * the number on the bubble is the true one.
  */
 class ActivityService
 {
@@ -34,12 +38,13 @@ class ActivityService
     public function __construct(private ConsolidationService $consolidation, private WaitingService $waiting) {}
 
     /**
-     * @return array{items: list<array<string, mixed>>, needs: int, total: int, poll: int, at: string}
+     * @return array{items: list<array<string, mixed>>, needs: int, total: int, silent: int, poll: int, at: string}
      */
     public function for(User $user): array
     {
         $items = [];
         $needs = 0;
+        $quiet = 0;
 
         if ($user->can('finding.view')) {
             $serious = Finding::query()->open()->where('awaiting_reply', false)
@@ -67,11 +72,14 @@ class ActivityService
                     'peek' => __('Needs you now'),
                 ];
             }
+
+            $items[] = $this->more('now', 'findings', $needs - self::MAX_PER_GROUP, __(':n more under To look into'), route('body.findings.index'));
         }
 
         // A business body: what to look into in its branches, from what they send each day.
         if ($user->can('institution.view') && Sector::isBusiness()) {
             $urgent = array_values(array_filter(app(BusinessService::class)->checks(7), fn ($c) => $c['level'] === 'high'));
+            $needs += count($urgent);
             foreach (array_slice($urgent, 0, self::MAX_PER_GROUP) as $i => $c) {
                 $items[] = [
                     'id' => 'shop:'.md5($c['shop'].$c['what'].$c['date']),
@@ -87,12 +95,14 @@ class ActivityService
                     'snooze' => true,
                 ];
             }
+            $items[] = $this->more('now', 'shops', count($urgent) - self::MAX_PER_GROUP, __(':n more to look into'), route('body.business.checks'));
         } elseif ($user->can('institution.view')) {
             $institutions = Institution::query()->active()->orderBy('name')->get();
             $isHealth = Sector::isHealth();
 
             // Work given to this person by name, before what concerns everybody.
-            foreach ($this->waiting->for($user)->take(self::MAX_PER_GROUP) as $line) {
+            $waiting = $this->waiting->for($user);
+            foreach ($waiting->take(self::MAX_PER_GROUP) as $line) {
                 $items[] = [
                     'id' => $line->id,
                     'group' => 'unfinished',
@@ -108,11 +118,17 @@ class ActivityService
                 ];
             }
 
+            // Those cut off, by the page that has them.
+            [$cases, $replies] = $waiting->skip(self::MAX_PER_GROUP)->partition(fn ($line) => str_starts_with($line->id, 'case:'));
+            $items[] = $this->more('unfinished', 'cases', $cases->count(), __(':n more follow-ups, at the foot of Compliance'), route('body.compliance.index'));
+            $items[] = $this->more('unfinished', 'replies', $replies->count(), __(':n more with no reply yet, under To look into'), route('body.findings.index', ['status' => 'waiting']));
+
             // Judged as on the list of institutions and the Overview: the same months, the same words.
             $states = ReportingState::forMany($institutions);
 
             // Gone quiet: a month missing and past the body's silence threshold, or never reported.
             $silent = $this->consolidation->notReporting($institutions, $states);
+            $quiet = count($silent);
             foreach (array_slice($silent, 0, self::MAX_PER_GROUP) as $row) {
                 $items[] = [
                     'id' => 'silent:'.$row->institution->id,
@@ -131,6 +147,7 @@ class ActivityService
                     'snooze' => true,
                 ];
             }
+            $items[] = $this->more('unfinished', 'silent', $quiet - self::MAX_PER_GROUP, __(':n more without a report for a long time'), route('body.institutions.index'));
 
             // Whoever has a month missing, or sent one only in part. In the first
             // days of a month the one just finished is not asked for yet.
@@ -160,8 +177,9 @@ class ActivityService
 
             // Today: the reports that came in.
             $today = PeriodReport::query()->where('is_current', true)
-                ->where('received_at', '>=', now(config('platform.timezone'))->startOfDay()->utc())
-                ->with('institution')
+                ->where('received_at', '>=', now(config('platform.timezone'))->startOfDay()->utc());
+            $came = (clone $today)->count();
+            $today = $today->with('institution')
                 ->orderByDesc('received_at')
                 ->limit(self::MAX_PER_GROUP)
                 ->get();
@@ -181,15 +199,38 @@ class ActivityService
                     'color' => '#039855',
                 ];
             }
+            $items[] = $this->more('progress', 'reports', $came - self::MAX_PER_GROUP, __(':n more reports came in today'), route('body.institutions.index'));
         }
+
+        $items = array_values(array_filter($items));
 
         return [
             'items' => $items,
             'needs' => $needs,
-            'total' => count($items),
+            // Every line, those cut off included: a line saying "8 more" stands for eight.
+            'total' => array_sum(array_map(fn ($item) => $item['more'] ?? 1, $items)),
+            'silent' => $quiet,
             // Health alerts are worth seeing within the half-minute; the rest can wait a minute.
-            'poll' => $needs > 0 ? 30 : 60,
+            'poll' => $needs > 0 && ! Sector::isBusiness() ? 30 : 60,
             'at' => now()->toIso8601String(),
+        ];
+    }
+
+    /** The last line of a list that was cut, or null when all of it is shown. */
+    private function more(string $group, string $list, int $more, string $title, string $url): ?array
+    {
+        return $more <= 0 ? null : [
+            'id' => 'more:'.$list,
+            'group' => $group,
+            'more' => $more,
+            'tone' => 'muted',
+            'title' => str_replace(':n', (string) $more, $title),
+            'text' => '',
+            'at' => null,
+            'url' => $url,
+            'action' => __('See'),
+            'icon' => 'list-check',
+            'color' => '#64748b',
         ];
     }
 

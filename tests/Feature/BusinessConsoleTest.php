@@ -146,7 +146,7 @@ class BusinessConsoleTest extends TestCase
 
         foreach (['/body', route('body.business.sales'), route('body.business.stock'), route('body.business.moves'), route('body.business.checks'),
             route('body.guide'), route('body.institutions.index'), route('body.institutions.show', $shop), route('body.manage.users.index'), route('body.activity'),
-            route('body.manage.institutions.create'), route('body.manage.institutions.edit', $shop)] as $url) {
+            route('body.manage.institutions.create'), route('body.manage.institutions.edit', $shop), route('body.manage.institutions.show', $shop)] as $url) {
             $this->assertSame([], $this->wordsOfOthers($this->get($url)->assertOk()->getContent()), $url);
         }
 

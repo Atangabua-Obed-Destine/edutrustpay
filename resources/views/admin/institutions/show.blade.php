@@ -221,7 +221,7 @@
                     @csrf
                     <div class="min-w-56 flex-1">
                         <label for="label" class="block text-xs text-ink-muted">{{ __('Label (optional)') }}</label>
-                        <input type="text" name="label" id="label" placeholder="{{ __('e.g. bursary computer') }}"
+                        <input type="text" name="label" id="label" placeholder="{{ \App\Support\InstitutionType::isSchool($institution->type) ? __('e.g. bursary computer') : __('e.g. office computer') }}"
                                class="mt-1 w-full rounded border border-rule-strong px-3 py-1.5 text-sm">
                     </div>
                     <button type="submit" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">

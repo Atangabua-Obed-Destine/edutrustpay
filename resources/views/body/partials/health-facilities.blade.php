@@ -59,7 +59,10 @@
                                 @endif
                             </td>
                         @else
-                            <td colspan="5" class="px-4 py-2 text-right">{!! $dash !!}</td>
+                            {{-- Under each heading, or the first four look empty. --}}
+                            @for ($n = 0; $n < 5; $n++)
+                                <td class="px-4 py-2 text-right">{!! $dash !!}</td>
+                            @endfor
                         @endif
                         <td class="px-4 py-2 text-right tabular-nums {{ $h?->pharmacy && $h->outOfStock() !== [] ? 'font-medium text-rose-700' : '' }}">{!! $h?->pharmacy ? e(count_text(count($h->outOfStock()))) : $dash !!}</td>
                         @if ($money)

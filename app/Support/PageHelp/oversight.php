@@ -641,7 +641,7 @@ return [
         'do' => [
             __("Change what you need, then click Save changes."),
             __("Untick “Active” only if it is no longer expected to send reports. Nothing it sent is deleted."),
-            __("Moved to another deanery? Change “Part of”: its reports, daybooks, budget sheets, questions and notes go with it."),
+            __("Moved to another part? Change “Part of”: its reports, daybooks, budget sheets, questions and notes go with it."),
         ],
         'words' => $institutionForm['words'],
         'ask' => __("What happens to its reports if I change its type?"),

@@ -7,6 +7,7 @@ use App\Models\DaybookFiling;
 use App\Models\Institution;
 use App\Models\OnboardingStep;
 use App\Models\PeriodReport;
+use App\Support\InstitutionType;
 use App\Support\ReportingState;
 
 /**
@@ -123,6 +124,11 @@ class OnboardingChecklistService
         $blocking = [];
 
         foreach (self::steps() as $key => $meta) {
+            // A hospital and a shop have no bursar.
+            if ($key === 'bursar_trained' && ! InstitutionType::isSchool($institution->type)) {
+                $meta['label'] = __('The person who keeps the books trained');
+            }
+
             // A shop sends its days, not months: these three never come from it.
             if (! $institution->reportsMonthly() && in_array($key, ['last_month', 'first_daybook', 'first_budget_sheet'], true)) {
                 continue;

@@ -279,4 +279,17 @@ class PanelWordsTest extends TestCase
         $this->assertSame(['A nurse on duty at night'], $here());
         $this->get(route('body.compliance.index'))->assertDontSee('Fire drill');
     }
+
+    public function test_setting_up_a_hospital_speaks_of_no_bursar_and_no_class(): void
+    {
+        $this->in('health', 'body_admin');
+
+        foreach ([route('body.manage.institutions.show', $this->hospital), route('body.manage.institutions.edit', $this->hospital)] as $url) {
+            $this->assertDoesNotMatchRegularExpression('/\b(bursars?|bursary|pupils?|principals?|deaner(y|ies)|students per class)\b/i', $this->read($url), $url);
+        }
+
+        // At a school they are his words.
+        $this->in('schools', 'body_admin');
+        $this->get(route('body.manage.institutions.show', $this->school))->assertOk()->assertSee('Bursar trained')->assertSee('e.g. bursary computer');
+    }
 }

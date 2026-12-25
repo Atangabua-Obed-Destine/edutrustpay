@@ -52,7 +52,7 @@ return [
         'for' => __('The totals of one form for one month, term or school year, added up over the schools that answered.'),
         'read' => [
             __('An amber note at the top says which schools are left out of the totals because they have not answered. They are never counted as zero.'),
-            __('Each line shows its total, how many schools gave it, and in amber how many marked it "not recorded". Open "by sex" for boys and girls.'),
+            __('Each line shows its total, how many schools gave it, and in amber how many marked it "not recorded". A school that said the line does not apply to it is counted apart: it has answered. Open "by sex" for boys and girls.'),
             __('A number with decimals, such as an average, shows "per school" instead of a total, because averages cannot be added. Open By school to see each one.'),
             __('The small curve shows that line over the past months, terms or years. Where nothing was sent it leaves a gap.'),
             __('"By level", when shown, gives the totals of each deanery.'),

@@ -302,6 +302,69 @@ class SchoolStatisticsTest extends TestCase
         $this->assertSame([null, 'sum'], [$old->fresh()->over_months, $old->fresh()->overTime()]);
     }
 
+    // ── How many schools a figure comes from ────────────────────────────
+
+    public function test_the_report_over_several_months_says_from_how_many_schools_it_comes(): void
+    {
+        $monica = Institution::withoutBodyScope()->create(['body_id' => $this->east->id, 'name' => 'St Monica', 'type' => 'school_primary', 'system' => 'none']);
+        $form = $this->form(lines: [['code' => 'ROLL', 'name_en' => 'Pupils on roll', 'over_months' => 'last'], ['code' => 'DESKS', 'name_en' => 'Desks', 'over_months' => 'last']], givenTo: $this->body);
+        foreach (['2026-09', '2026-10', '2026-11'] as $month) {
+            $this->sent($form, $this->jerome, $month, ['ROLL' => 300, 'DESKS' => 100]);
+        }
+        $this->sent($form, $monica, '2026-11', ['ROLL' => 50]);
+        $this->as('education_secretary');
+
+        // St Agnes gave nothing at all: four reports of nine do not say that.
+        $page = $this->get(route('body.indicators.report', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']))->assertOk()
+            ->assertSee('4 of the 9 monthly reports expected (44%).')->assertSee('They come from 2 of 3 schools.')->assertSee('350');
+        // A line fewer schools gave says so itself; one they all gave does not say it again.
+        $this->assertSame(1, substr_count($page->getContent(), 'from 1 of 3 schools'));
+        $this->assertSame(1, substr_count($page->getContent(), 'from 2 of 3 schools'), 'Said once, in the heading.');
+
+        // One month: the rate is of schools already, and the line still says when it is fewer.
+        $this->get(route('body.indicators.report', ['dataset' => $form, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Reporting rate 2 of 3 (67%).')->assertSee('from 1 of 3 schools')->assertDontSee('from 2 of 3 schools');
+
+        // A form filled once a term says it too.
+        $term = $this->form(['code' => 'TERM', 'period_type' => 'termly'], givenTo: $this->body);
+        $this->travelTo('2027-09-10 10:00:00');
+        $this->sent($term, $this->jerome, '2026-12', ['ROLL' => 300]);
+        $this->sent($term, $this->jerome, '2027-03', ['ROLL' => 310]);
+        $this->get(route('body.indicators.report', ['dataset' => $term, 'period' => 'last3']))->assertOk()
+            ->assertSee('2 of the 9 expected (22%).')->assertSee('They come from 1 of 3 schools.');
+    }
+
+    public function test_a_line_that_does_not_apply_to_a_school_is_not_one_it_left_empty(): void
+    {
+        $form = $this->form(lines: [['code' => 'BOARD', 'name_en' => 'Boarders', 'over_months' => 'last'], ['code' => 'ROLL', 'name_en' => 'Pupils on roll', 'over_months' => 'last'], ['code' => 'WATER', 'name_en' => 'Water', 'value_type' => 'option', 'options' => [['code' => 'YES', 'en' => 'Yes', 'fr' => 'Oui']]]], givenTo: $this->body);
+        $none = fn (string $reason) => ['value' => null, 'by' => null, 'reason' => $reason, 'source' => 'manual'];
+        $service = app(IndicatorService::class);
+        foreach (['2026-10', '2026-11'] as $month) {
+            $service->record($this->jerome, $form->fresh(), $month, ['BOARD' => $none('not_applicable'), 'ROLL' => $none('not_recorded'), 'WATER' => $none('not_applicable')], 'console');
+            $service->record($this->agnes, $form->fresh(), $month, ['BOARD' => $none('not_applicable'), 'ROLL' => $none('not_applicable'), 'WATER' => $none('not_applicable')], 'console');
+        }
+        $ids = collect([$this->jerome->id, $this->agnes->id]);
+        foreach ([$service->totals($form, '2026-11', $ids), $service->totalsOver($form, ['2026-10', '2026-11'], $ids)] as $totals) {
+            $this->assertSame([[0, 2], [1, 1], [0, 2]], array_map(fn ($code) => [$totals[$this->lineOf($form, $code)->id]['missing'], $totals[$this->lineOf($form, $code)->id]['not_applicable']], ['BOARD', 'ROLL', 'WATER']));
+        }
+
+        $this->as('education_secretary');
+        $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2026-11']))->assertOk()
+            ->assertSee('1 not recorded')->assertDontSee('2 not recorded')->assertSee('does not apply to 2')->assertSee('does not apply to 1');
+        $rows = collect($this->workbook($this->get(route('body.indicators.export', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-10', 'to' => '2026-11']))->assertOk()->streamedContent())['Report']);
+        $line = fn (string $name) => array_values(array_filter($rows->first(fn ($row) => ($row[0] ?? null) === $name || trim((string) ($row[0] ?? '')) === $name), fn ($cell) => $cell !== null));
+        $this->assertSame('does not apply', $line('Boarders')[1]);
+        $this->assertSame('does not apply', $line('Water')[1]);
+        $this->assertSame('not recorded', $line('Pupils on roll')[1]);
+        $this->assertNotContains(2, $line('Boarders'));
+        $this->assertContains(1, $line('Pupils on roll'));
+
+        // A school that recorded it in one month and said "does not apply" in the other is counted once, by its figure.
+        $service->record($this->jerome, $form->fresh(), '2026-11', ['BOARD' => ['value' => 12, 'by' => null, 'reason' => null, 'source' => 'manual']], 'console');
+        $over = $service->totalsOver($form, ['2026-10', '2026-11'], $ids)[$this->lineOf($form, 'BOARD')->id];
+        $this->assertSame([1, 0, 1], [$over['reported'], $over['missing'], $over['not_applicable']]);
+    }
+
     // ── Once a term, once a year ────────────────────────────────────────
 
     public function test_the_calendar_of_terms_and_years_can_be_stated(): void

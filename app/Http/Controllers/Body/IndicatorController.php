@@ -532,7 +532,7 @@ class IndicatorController extends Controller
         $completeness = $this->indicators->completeness($dataset, $period, $institutions);
         $sent = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->whereIn('period', $months)
             ->where('is_current', true)->whereIn('institution_id', $ids->all() ?: [0])->get(['institution_id', 'period'])
-            ->unique(fn ($s) => $s->institution_id.'|'.$s->period)->count();
+            ->unique(fn ($s) => $s->institution_id.'|'.$s->period);
 
         return view('body.indicators.report', [
             'dataset' => $dataset,
@@ -545,7 +545,10 @@ class IndicatorController extends Controller
             'indicators' => $dataset->indicators()->where('is_active', true)->get(),
             'totals' => $this->indicators->totalsOver($dataset, $months, $ids),
             'expected' => $ids->count() * count($months),
-            'reported' => $sent,
+            'reported' => $sent->count(),
+            // How many different ones that is: 5 reports of 27 can come from two of nine.
+            'gave' => $sent->unique('institution_id')->count(),
+            'asked' => $ids->count(),
             'onTime' => count($months) === 1 && $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
             // DHIS2 is the health service's: the schools panel says nothing about it.
             'unmapped' => Sector::isSchools() ? [] : $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],

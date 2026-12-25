@@ -93,6 +93,9 @@
                                 @if ($t && $t['missing'])
                                     <span class="block text-xs text-amber-800">{{ __(':n not recorded', ['n' => $t['missing']]) }}</span>
                                 @endif
+                                @if ($t && $t['not_applicable'])
+                                    <span class="block text-xs">{{ __('does not apply to :n', ['n' => $t['not_applicable']]) }}</span>
+                                @endif
                             </span></td>
                             <td class="px-4 py-2" data-label="{{ $trendOver }}"><x-sparkline :series="$trends[$ind->id]" :label="$ind->name()" /></td>
                             <td class="px-4 py-2 text-right"><a href="{{ route('body.indicators.results', ['dataset' => $dataset, 'period' => $period, 'indicator' => $ind->id]) }}#one-by-one" class="text-xs text-accent hover:underline">{{ __('By :one', $w) }}</a></td>

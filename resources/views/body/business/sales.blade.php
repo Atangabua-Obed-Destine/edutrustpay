@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', __('Sales and profit'))
-@section('subtitle', __(':from to :to', ['from' => $data['start']->translatedFormat('j M Y'), 'to' => $data['end']->translatedFormat('j M Y')]))
+@section('subtitle', __(':from to :to', ['from' => $data['start']->translatedFormat('j M Y'), 'to' => $data['end']->translatedFormat('j M Y')]).' · '.__('Amounts in FCFA'))
 
 {{--
     The owner's dashboard: the branches' sales and profit in a few large

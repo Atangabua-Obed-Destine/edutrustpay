@@ -121,7 +121,10 @@ class BusinessConsoleTest extends TestCase
 
         // The console's own advice: the sofas Douala does not sell, to Yaoundé that does.
         $this->get(route('body.business.stock'))->assertOk()
-            ->assertSee('Move 4 3-seater sofa, beige fabric from Douala to Yaoundé', false)
+            // Yaoundé already asked Douala for 2: those count as coming, and as promised by Douala.
+            ->assertSee('Move 2 3-seater sofa, beige fabric from Douala to Yaoundé', false)
+            ->assertSee('After that move, order 1 more 3-seater sofa, beige fabric for Yaoundé', false)
+            ->assertDontSee('no branch can spare any')
             ->assertSee('is not sold at the same price');
 
         $this->get(route('body.business.sales', ['days' => 30]))->assertOk()
@@ -155,6 +158,24 @@ class BusinessConsoleTest extends TestCase
         $sec->roles()->sync([Role::where('name', 'body_admin')->value('id')]);
 
         $this->actingAs($sec)->get(route('body.business.stock'))->assertNotFound();
+    }
+
+    public function test_the_assistant_is_briefed_on_the_branches_not_on_schools(): void
+    {
+        $this->fill();
+        $this->actingAs($this->boss->fresh());
+        BodyContext::flush();
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $brief = app(\App\Support\Ai\BodyAssistant::class)->brief($this->boss);
+
+        $this->assertStringContainsString('shops', $brief['body']['kind']);
+        $this->assertSame(['Douala', 'Yaoundé'], $brief['body']['branches']);
+        $this->assertCount(2, $brief['today_by_branch']);
+        $this->assertSame('Paul N.', $brief['last_30_days_sellers'][0]['seller']);
+        $this->assertNotEmpty($brief['stock_advice']);
+        $this->assertNotEmpty($brief['to_look_into']);
+        $this->assertArrayNotHasKey('institutions', $brief);
     }
 
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void

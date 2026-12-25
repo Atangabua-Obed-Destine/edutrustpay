@@ -221,7 +221,9 @@
 
         <footer class="border-t border-rule px-6 py-4 text-xs text-ink-muted lg:px-8">
             <p class="hidden print:block">{{ __('Printed from :platform by :name on :date.', ['platform' => platform_name(), 'name' => auth()->user()?->name, 'date' => now()->translatedFormat('j F Y, H:i')]) }}</p>
-            {{ __(':platform receives figures; it never holds funds and is never the authority on an institution\'s books.', ['platform' => platform_name()]) }}
+            {{ \App\Support\Sector::isBusiness() && ! \App\Support\BodyContext::isSuperAdmin()
+                ? __(':platform receives the branches\' figures; it never holds money and never changes a branch\'s stock or books.', ['platform' => platform_name()])
+                : __(':platform receives figures; it never holds funds and is never the authority on an institution\'s books.', ['platform' => platform_name()]) }}
         </footer>
     </div>
 </div>

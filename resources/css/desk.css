@@ -195,7 +195,8 @@
 @media (prefers-reduced-motion: no-preference) {
     .etp-chart .etp-grow { transform-box: fill-box; transform-origin: bottom; animation: etp-grow .55s cubic-bezier(.2, .7, .2, 1) both; }
     .etp-chart .etp-grow-x { transform-box: fill-box; transform-origin: left; animation: etp-grow-x .55s cubic-bezier(.2, .7, .2, 1) both; }
-    .etp-chart .etp-draw { stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: etp-draw 1.1s ease-out forwards; }
+    /* pathLength="1" on the line: a whole line is drawn, however long. */
+    .etp-chart .etp-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: etp-draw 1.1s ease-out forwards; }
 }
 @keyframes etp-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 @keyframes etp-grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }

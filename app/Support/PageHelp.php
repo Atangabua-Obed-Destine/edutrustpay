@@ -27,7 +27,7 @@ final class PageHelp
         }
         $name = Route::currentRouteName();
 
-        return $name ? self::for($name, Sector::isHealth() ? 'health' : 'schools') : null;
+        return $name ? self::for($name, Sector::isBusiness() ? 'business' : (Sector::isHealth() ? 'health' : 'schools')) : null;
     }
 
     /** @return array{for: string, read: list<string>, do: list<string>, words: array<string, string>, ask: ?string}|null */

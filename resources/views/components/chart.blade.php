@@ -43,7 +43,10 @@
     $fmt = fn ($v) => $v === null ? __('not reported') : number_format((float) $v, $decimals, '.', ' ').($unit && str_starts_with($unit, '%') ? '%' : '');
 
     // A scale from zero to a round number above the largest value.
-    $max = max((float) ($all->max() ?? 0), (float) ($scaleTo ?? 0), 0.0);
+    // Several series in a horizontal bar chart are stacked: the scale reaches the largest row total.
+    $stacked = $type === 'bar' && count($series) > 1;
+    $rowTotal = fn (int $i) => array_sum(array_map(fn ($s) => (float) ($s['values'][$i] ?? 0), $series));
+    $max = max($stacked ? max(array_map($rowTotal, array_keys($categories)) ?: [0]) : (float) ($all->max() ?? 0), (float) ($scaleTo ?? 0), 0.0);
     $raw = $max > 0 ? $max / 4 : 1;
     $mag = 10 ** floor(log10($raw));
     $step = collect([1, 2, 2.5, 5, 10])->map(fn ($m) => $m * $mag)->first(fn ($s) => $s >= $raw) ?? 10 * $mag;
@@ -52,8 +55,9 @@
 
     $horizontal = $type === 'bar';
     $W = (int) $width;
-    $padL = $horizontal ? 260 : 56;
-    $padR = $horizontal ? 70 : 16;
+    $tickText = fn ($v) => number_format($v, $step < 1 ? 1 : 0, '.', ' ');
+    $padL = $horizontal ? 260 : (int) max(40, 14 + 6.8 * mb_strlen($tickText($top)));
+    $padR = $horizontal ? 96 : 16;
     $padT = 12;
     $rowH = 26;
     $H = $horizontal ? $padT + max(1, $n) * $rowH + 28 : (int) $height;
@@ -100,23 +104,36 @@
             @if ($horizontal)
                 @php $x = $padL + $scale($v) * $plotW; @endphp
                 <line x1="{{ $x }}" y1="{{ $padT }}" x2="{{ $x }}" y2="{{ $H - $padB }}" stroke="#eaecf0" stroke-width="1" />
-                <text x="{{ $x }}" y="{{ $H - $padB + 16 }}" text-anchor="middle" font-size="11" fill="#667085">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+                <text x="{{ $x }}" y="{{ $H - $padB + 16 }}" text-anchor="middle" font-size="11" fill="#667085">{{ $tickText($v) }}</text>
             @else
                 @php $y = $padT + $plotH - $scale($v) * $plotH; @endphp
                 <line x1="{{ $padL }}" y1="{{ $y }}" x2="{{ $W - $padR }}" y2="{{ $y }}" stroke="#eaecf0" stroke-width="1" />
-                <text x="{{ $padL - 8 }}" y="{{ $y + 4 }}" text-anchor="end" font-size="11" fill="#667085">{{ number_format($v, $step < 1 ? 1 : 0, '.', ' ') }}</text>
+                <text x="{{ $padL - 8 }}" y="{{ $y + 4 }}" text-anchor="end" font-size="11" fill="#667085">{{ $tickText($v) }}</text>
             @endif
         @endforeach
 
         @if ($horizontal)
             {{-- One row per facility, largest first; the value at the end of the bar. --}}
             @foreach ($categories as $i => $cat)
-                @php $v = $series[0]['values'][$i] ?? null; $y = $padT + $i * $rowH + 5; $h = $rowH - 10; $w = $v === null ? 0 : $scale($v) * $plotW; @endphp
-                {!! $zoneOpen($i, e($cat).'&#10;'.e($fmt($v))) !!}
+                @php
+                    $v = $stacked ? $rowTotal($i) : ($series[0]['values'][$i] ?? null);
+                    $y = $padT + $i * $rowH + 5; $h = $rowH - 10; $w = $v === null ? 0 : $scale($v) * $plotW;
+                    $tip = e($cat).($stacked ? collect($series)->map(fn ($s) => '&#10;'.e($s['name'].': '.$fmt($s['values'][$i] ?? null)))->implode('').'&#10;'.e(__('Together').': '.$fmt($v)) : '&#10;'.e($fmt($v)));
+                @endphp
+                {!! $zoneOpen($i, $tip) !!}
                     <title>{{ $cat }}: {{ $fmt($v) }}</title>
                     <rect class="etp-band" x="0" y="{{ $padT + $i * $rowH }}" width="{{ $W }}" height="{{ $rowH }}" fill="transparent" />
                     <text x="{{ $padL - 8 }}" y="{{ $y + $h / 2 + 4 }}" text-anchor="end" font-size="12" fill="#475467">{{ \Illuminate\Support\Str::limit($cat, 40) }}</text>
-                    @if ($v !== null && $w > 0)
+                    @if ($stacked)
+                        @php $x0 = $padL; @endphp
+                        @foreach ($series as $k => $s)
+                            @php $sv = (float) ($s['values'][$i] ?? 0); $sw = $scale($sv) * $plotW; @endphp
+                            @if ($sw > 0)
+                                <rect class="etp-grow-x" data-s="{{ $k }}" style="animation-delay: {{ $i * 35 }}ms" x="{{ $x0 }}" y="{{ $y }}" width="{{ max(0, $sw - 1) }}" height="{{ $h }}" rx="{{ $k === count($series) - 1 ? 3 : 0 }}" fill="{{ $palette[$k] }}" />
+                                @php $x0 += $sw; @endphp
+                            @endif
+                        @endforeach
+                    @elseif ($v !== null && $w > 0)
                         <path class="etp-grow-x" style="animation-delay: {{ $i * 35 }}ms" d="{{ $barPath($y, $h, $w, $padL) }}" fill="{{ $palette[0] }}" />
                     @endif
                     <text x="{{ $padL + $w + 6 }}" y="{{ $y + $h / 2 + 4 }}" font-size="11" fill="{{ $v === null ? '#667085' : '#101828' }}">{{ $v === null ? '—' : $fmt($v) }}</text>
@@ -162,7 +179,7 @@
                     <g data-s="{{ $k }}">
                         @foreach ($runs as $run)
                             @if (count($run) > 1)
-                                <polyline class="etp-draw" points="{{ implode(' ', $run) }}" fill="none" stroke="{{ $palette[$k] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+                                <polyline class="etp-draw" pathLength="1" points="{{ implode(' ', $run) }}" fill="none" stroke="{{ $palette[$k] }}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
                             @endif
                         @endforeach
                         @foreach ($s['values'] as $i => $v)

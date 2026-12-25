@@ -74,7 +74,7 @@ class PageHelpTest extends TestCase
         foreach ($all as $key => $help) {
             [$route, $sector] = array_pad(explode('|', $key, 2), 2, null);
             $this->assertTrue(Route::has($route), "Help for a page that does not exist: $key");
-            $this->assertContains($sector, [null, 'health', 'schools'], "Unknown panel in $key");
+            $this->assertContains($sector, [null, 'health', 'schools', 'business'], "Unknown panel in $key");
             $this->assertNotEmpty($help['for'] ?? null, "$key says what the page is for");
             $this->assertNotEmpty($help['read'] ?? null, "$key says how to read the page");
             $this->assertContains('GET', Route::getRoutes()->getByName($route)->methods(), "$key is a page, not an action");

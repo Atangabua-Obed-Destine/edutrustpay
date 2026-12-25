@@ -46,7 +46,7 @@
                             @if ($late)<span class="ml-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800 ring-1 ring-rose-200">{{ __('Waiting too long') }}</span>@endif
                             @if ($short)<span class="ml-1 rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-800 ring-1 ring-rose-200">{{ __('Arrived short') }}</span>@endif
                         </td>
-                        <td class="whitespace-nowrap py-2 pr-4 text-ink-soft">{{ $m->updated_at?->setTimezone('Africa/Douala')->translatedFormat('D j M, H:i') }}</td>
+                        <td class="min-w-[7rem] py-2 pr-4 text-ink-soft">{{ $m->updated_at?->setTimezone('Africa/Douala')->translatedFormat('D j M, H:i') }}</td>
                     </tr>
                 @endforeach
             </tbody>

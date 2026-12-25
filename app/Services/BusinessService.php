@@ -263,9 +263,27 @@ class BusinessService
             $value[$i->institution_id] = ($value[$i->institution_id] ?? 0) + max(0, (float) $i->qty) * (float) $i->cost;
         }
 
+        // Goods already asked for or on their way count as coming to the branch, and as promised by the other.
+        $coming = [];
+        $promised = [];
+        foreach (BranchMove::query()->whereIn('state', Move::OPEN)->get() as $m) {
+            foreach ((array) $m->lines as $l) {
+                $key = strtolower((string) ($l['sku'] ?? ''));
+                $coming[$m->to_institution_id][$key] = ($coming[$m->to_institution_id][$key] ?? 0) + (float) $l['qty'];
+                if ($m->state === Move::ASKED) {
+                    $promised[$m->from_institution_id][$key] = ($promised[$m->from_institution_id][$key] ?? 0) + (float) $l['qty'];
+                }
+            }
+        }
+
         $advice = [];
         $names = $shops->mapWithKeys(fn ($s) => [$s->id => $this->shortName($s)])->all();
         foreach ($rows as $k => &$row) {
+            foreach ($row['at'] as $id => &$at) {
+                $at['coming'] = $coming[$id][$k] ?? 0.0;
+                $at['promised'] = $promised[$id][$k] ?? 0.0;
+            }
+            unset($at);
             $row['advice'] = $this->adviceFor($row, $names);
             foreach ($row['advice'] as $a) {
                 $advice[] = $a + ['sku' => $row['sku'], 'name' => $row['name']];
@@ -297,10 +315,12 @@ class BusinessService
         foreach ($at as $id => $s) {
             $floor = max($s['alert'] ?? 0, 1);
             $monthly = ceil($s['sold_30']);
-            if ($s['sold_30'] > 0 && $s['qty'] < max($floor, $monthly)) {
-                $need[$id] = (int) max(1, max($floor, $monthly) - max(0, $s['qty']));
+            // What is held and on its way, less what this branch has been asked to send.
+            $have = max(0, $s['qty']) + ($s['coming'] ?? 0) - ($s['promised'] ?? 0);
+            if ($s['sold_30'] > 0 && $have < max($floor, $monthly)) {
+                $need[$id] = (int) max(1, ceil(max($floor, $monthly) - $have));
             }
-            $canGive = $s['sold_30'] <= 0 ? floor($s['qty']) : floor($s['qty'] - max($monthly, $floor));
+            $canGive = $s['sold_30'] <= 0 ? floor($s['qty'] - ($s['promised'] ?? 0)) : floor($s['qty'] - ($s['promised'] ?? 0) - max($monthly, $floor));
             if ($canGive >= 1) {
                 $spare[$id] = (int) $canGive;
             }
@@ -309,6 +329,8 @@ class BusinessService
         arsort($spare);
 
         foreach ($need as $to => $n) {
+            $moved = 0;
+            $onWay = (float) ($at[$to]['coming'] ?? 0);
             foreach ($spare as $from => $m) {
                 if ($from === $to || $m < 1) {
                     continue;
@@ -323,6 +345,7 @@ class BusinessService
                 ];
                 $spare[$from] -= $q;
                 $n -= $q;
+                $moved += $q;
                 if ($n <= 0) {
                     break;
                 }
@@ -330,12 +353,13 @@ class BusinessService
             if ($n > 0) {
                 $onOrder = array_sum(array_column($at, 'on_order'));
                 if ($onOrder < $n) {
-                    $out[] = [
-                        'kind' => 'order', 'qty' => $n, 'to' => $to, 'weight' => $n * $at[$to]['price'],
-                        'text' => __('Order :q :name for :to: it sold :sold in 30 days, has :left left, and no branch can spare any.', [
-                            'q' => $n, 'name' => $row['name'], 'to' => $names[$to] ?? '?', 'sold' => self::q($at[$to]['sold_30']), 'left' => self::q(max(0, $at[$to]['qty'])),
-                        ]),
-                    ];
+                    $words = ['q' => $n, 'name' => $row['name'], 'to' => $names[$to] ?? '?', 'sold' => self::q($at[$to]['sold_30']), 'left' => self::q(max(0, $at[$to]['qty'])), 'way' => self::q($onWay)];
+                    $text = $moved > 0
+                        ? __('After that move, order :q more :name for :to: it sold :sold in 30 days.', $words)
+                        : ($onWay > 0
+                            ? __('Order :q more :name for :to: it sold :sold in 30 days, has :left left and :way on the way, and no branch can spare more.', $words)
+                            : __('Order :q :name for :to: it sold :sold in 30 days, has :left left, and no branch can spare any.', $words));
+                    $out[] = ['kind' => 'order', 'qty' => $n, 'to' => $to, 'weight' => $n * $at[$to]['price'], 'text' => $text];
                 }
             }
         }
@@ -409,7 +433,7 @@ class BusinessService
                 }
                 if (($c['voided']['count'] ?? 0) >= 3 || (($c['voided']['count'] ?? 0) > 0 && $sales > 0 && (float) $c['voided']['amount'] > 0.1 * $sales)) {
                     $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Many sales cancelled'), 'level' => 'medium', 'amount' => (float) $c['voided']['amount'],
-                        'detail' => __(':count sales cancelled, :amount.', ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])];
+                        'detail' => trans_choice('{1}1 sale cancelled, :amount.|[2,*]:count sales cancelled, :amount.', $c['voided']['count'], ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])];
                 }
                 if (($c['big_discounts']['count'] ?? 0) > 0) {
                     $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Big discounts'), 'level' => 'medium', 'amount' => (float) $c['big_discounts']['amount'],

@@ -18,9 +18,10 @@
     $card = 'rounded-2xl border border-rule bg-surface p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]';
     $h2 = 'flex items-center gap-2 text-[17px] font-bold text-ink';
     $pct = fn ($now, $before) => \App\Services\BusinessService::pct($now, $before);
-    $arrow = function (?int $p) {
+    // Until the day is over, a few hours are compared with a whole day: the change is shown in grey.
+    $arrow = function (?int $p, bool $neutral = false) {
         if ($p === null) return '<span class="text-ink-muted">—</span>';
-        $cls = $p >= 0 ? 'text-emerald-700' : 'text-rose-700';
+        $cls = $neutral ? 'text-ink-soft' : ($p >= 0 ? 'text-emerald-700' : 'text-rose-700');
         return '<span class="font-semibold '.$cls.'">'.($p >= 0 ? '▲ ' : '▼ ').abs($p).'%</span>';
     };
     $open = $moves->filter->isOpen();
@@ -58,7 +59,7 @@
     <section aria-label="{{ __('Today, branch by branch') }}">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('building-store', 'h-5 w-5 text-ink-soft') !!} {{ __('Today, branch by branch') }}</h2>
-            <p class="no-print text-xs text-ink-muted" data-etp-fresh>{{ __('Page updated at :time · it refreshes itself every minute', ['time' => now('Africa/Douala')->format('H:i')]) }}</p>
+            <p class="no-print text-xs text-ink-muted" data-etp-fresh>{{ __('Amounts in FCFA') }} · {{ __('Page updated at :time · it refreshes itself every minute', ['time' => now('Africa/Douala')->format('H:i')]) }}</p>
         </div>
         <div class="grid gap-4 {{ count($today) > 1 ? 'xl:grid-cols-2' : '' }}">
             @foreach ($today as $t)
@@ -102,13 +103,14 @@
                             </div>
                             <div class="col-span-2 sm:col-span-1">
                                 <p class="text-[13px] font-medium text-ink-soft">{{ __('Against') }}</p>
-                                <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['last_week'])) !!} <span class="text-ink-muted">{{ __('same day last week') }}</span></p>
-                                <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['usual'])) !!} <span class="text-ink-muted">{{ __('the usual :day', ['day' => $t['date']->translatedFormat('l')]) }}</span></p>
-                                @if (! ($t['day']?->ended ?? true))<p class="text-[11px] text-ink-muted">{{ __('The day is not over yet.') }}</p>@endif
+                                @php $dayOpen = ! ($t['day']?->ended ?? false); @endphp
+                                <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['last_week']), $dayOpen) !!} <span class="text-ink-muted">{{ __('same day last week') }}</span></p>
+                                <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['usual']), $dayOpen) !!} <span class="text-ink-muted">{{ __('the usual :day', ['day' => $t['date']->translatedFormat('l')]) }}</span></p>
+                                @if ($dayOpen)<p class="text-[11px] text-ink-muted">{{ __('The day is not over yet: a whole day is compared with the hours so far.') }}</p>@endif
                             </div>
                         </div>
 
-                        <div class="mt-3"><x-sparkline :series="array_map(fn ($v) => ['period' => '', 'value' => $v], $t['series'])" :width="560" :height="36" :label="__('Sales, the last 30 days')" /></div>
+                        <div class="mt-3 overflow-hidden [&_svg]:h-9 [&_svg]:w-full"><x-sparkline :series="array_map(fn ($v) => ['period' => '', 'value' => $v], $t['series'])" :width="560" :height="36" :label="__('Sales, the last 30 days')" /></div>
 
                         <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-rule pt-4 text-sm sm:grid-cols-3">
                             <div><dt class="text-xs text-ink-muted">{{ __('Received today') }}</dt><dd class="font-semibold tabular-nums">{{ money_text($t['received']) }}</dd></div>

@@ -73,6 +73,12 @@ final class BodyAssistant
     private function buildBrief(User $user): array
     {
         $body = BodyContext::currentBody();
+
+        // A business body: an owner's branches, from what their tills send each day.
+        if (Sector::isBusiness()) {
+            return $this->businessBrief($user, $body);
+        }
+
         $period = now()->subMonthNoOverflow()->format('Y-m');
         $health = Sector::isHealth();
         $money = $user->can('finance.view');
@@ -174,6 +180,74 @@ final class BodyAssistant
         return $b;
     }
 
+    /** The brief of a business body: today, the last 30 days, stock advice, goods between branches, what to look into. */
+    private function businessBrief(User $user, ?\App\Models\Body $body): array
+    {
+        $svc = app(\App\Services\BusinessService::class);
+        $money = $user->can('finance.view');
+        $m = fn ($v) => $money ? money_text($v) : null;
+        $b = ['body' => [
+            'name' => $body?->name,
+            'kind' => 'shops: one owner\'s branches, each on its own till system that reports within minutes',
+            'branches' => $svc->shops()->map(fn ($s) => $svc->shortName($s))->values()->all(),
+            'currency' => 'XAF',
+            'now' => now('Africa/Douala')->format('Y-m-d H:i').' (Douala time)',
+            'person_may_see_money' => $money,
+        ]];
+
+        try {
+            $b['today_by_branch'] = array_values(array_map(fn ($t) => array_filter([
+                'branch' => $t['name'],
+                'figures_as_of' => $t['position']?->as_of?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
+                'last_heard' => $t['heard']?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
+                'day_over' => (bool) ($t['day']?->ended ?? false),
+                'sales_today' => $m($t['sales']),
+                'number_of_sales_today' => $t['count'],
+                'profit_today' => $m($t['profit']),
+                'received_today' => $m($t['received']),
+                'sold_on_credit_today' => $m($t['on_credit']),
+                'change_vs_same_day_last_week_pct' => \App\Services\BusinessService::pct($t['sales'], $t['last_week']),
+                'change_vs_usual_for_this_weekday_pct' => \App\Services\BusinessService::pct($t['sales'], $t['usual']),
+                'month_so_far' => $m($t['month']),
+                'month_so_far_profit' => $m($t['month_profit']),
+                'change_vs_same_days_last_month_pct' => \App\Services\BusinessService::pct($t['month'], $t['last_month']),
+                'cash_in_tills' => isset($t['now']['cash_in_tills']) ? $m($t['now']['cash_in_tills']) : null,
+                'tills_open' => $t['now']['tills_open'] ?? null,
+                'customers_owe' => isset($t['now']['customers_owe']) ? $m($t['now']['customers_owe']) : null,
+                'customers_owe_over_60_days' => isset($t['now']['customers_owe_over_60']) ? $m($t['now']['customers_owe_over_60']) : null,
+                'owed_to_suppliers' => isset($t['now']['suppliers_owed']) ? $m($t['now']['suppliers_owed']) : null,
+                'deposits_held' => isset($t['now']['deposits_held']) ? $m($t['now']['deposits_held']) : null,
+                'orders_open' => $t['now']['orders_open'] ?? null,
+                'deliveries' => $t['now']['deliveries'] ?? null,
+            ], fn ($v) => $v !== null && $v !== []), $svc->today()));
+
+            if ($money) {
+                $sales = $svc->sales(30);
+                $b['last_30_days_by_branch'] = array_values(array_map(fn ($x) => ['branch' => $x['name']] + array_map(fn ($v) => is_float($v) ? money_text($v) : $v, $x['totals']), $sales['byShop']));
+                $b['last_30_days_categories'] = array_map(fn ($c) => ['category' => $c['name'], 'sales' => money_text($c['amount']), 'profit' => money_text($c['amount'] - $c['cost']), 'units' => \App\Services\BusinessService::q($c['units'])], array_slice($sales['categories'], 0, 12));
+                $b['last_30_days_sellers'] = array_map(fn ($x) => ['seller' => $x['name'] ?: $x['staff_number'], 'branch' => $x['shop'], 'sales' => money_text($x['amount']), 'number' => $x['count']], array_slice($sales['sellers'], 0, 15));
+                $b['last_30_days_paid_by'] = array_map(fn ($byShop) => array_map(fn ($v) => money_text($v), $byShop), $sales['methods']);
+                $b['six_months_sales_by_branch'] = array_map(fn ($x) => array_map(fn ($v) => money_text($v), $x['sales']), $sales['monthly']);
+            }
+
+            $stock = $svc->stock();
+            $b['stock_advice'] = array_map(fn ($a) => $a['kind'].': '.$a['text'], array_slice($stock['advice'], 0, 20));
+            if ($money) {
+                $b['stock_value_at_cost_by_branch'] = array_map(fn ($v) => money_text($v), $stock['value']);
+            }
+            $b['goods_between_branches'] = $svc->moves(30)->take(20)->map(fn ($mv) => array_filter([
+                'from' => $svc->shortName($mv->from), 'to' => $svc->shortName($mv->to), 'kind' => $mv->kind, 'state' => $mv->state,
+                'goods' => collect($mv->lines)->map(fn ($l) => $l['qty'].' x '.$l['name'].(isset($l['received_qty']) ? ' ('.$l['received_qty'].' arrived)' : ''))->implode('; '),
+                'waiting_too_long' => $svc->isLate($mv) ?: null, 'note' => $mv->note, 'updated' => $mv->updated_at?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
+            ]))->values()->all();
+            $b['to_look_into'] = array_map(fn ($c) => array_filter(['what' => $c['what'], 'where' => $c['shop'], 'day' => $c['date'], 'level' => $c['level'], 'detail' => $c['detail']]), array_slice($svc->checks(30), 0, 25));
+        } catch (\Throwable $e) {
+            Log::warning('AI brief: business failed', ['error' => $e->getMessage()]);
+        }
+
+        return $b;
+    }
+
     // ------------------------------------------------------------------ asking
 
     /** @return array<string, array{0: string, 1: string}> key => [name, url], the pages this person may open */
@@ -194,8 +268,11 @@ final class BodyAssistant
         $catalog = implode("\n", array_map(fn ($k, $p) => $k.': '.$p[0], array_keys($pages), $pages));
 
         return 'You are the adviser built into '.platform_name().', the oversight console of "'.$bodyName.'". '
-            .'Each of its institutions (schools or health facilities) has its own management system, which sends the console a report every month (some every day). '
-            .'The console compares those reports with the body\'s own rules and raises findings to look into. It never holds money and never writes into an institution\'s system. '
+            .(Sector::isBusiness()
+                ? 'It is a business: one owner\'s shops (branches), each on its own till system, which sends the console its sales, money and stock within minutes. '
+                    .'The console puts the branches side by side, advises on the stock (move, order, asleep, price), passes on goods asked for or sent between branches, and raises things to look into. It never changes a branch\'s stock. '
+                : 'Each of its institutions (schools or health facilities) has its own management system, which sends the console a report every month (some every day). '
+                    .'The console compares those reports with the body\'s own rules and raises findings to look into. It never holds money and never writes into an institution\'s system. ')
             .'You help the body\'s people understand how their institutions are doing and what to do next.'."\n\n"
             ."PAGES (key: name) this person may open:\n".$catalog."\n\n"
             ."Rules:\n"

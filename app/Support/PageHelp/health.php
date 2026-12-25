@@ -216,14 +216,14 @@ return [
         'ask' => __('Is this facility spending more than it earns this year, and which months are missing?'),
     ],
 
-    'body.capabilities' => [
+    'body.capabilities|health' => [
         'for' => __('Which parts of the monthly report each facility\'s system sends. Wherever another page says "doesn\'t send this", this page is the reason.'),
         'read' => [
             __('One row per facility, with how many parts of the report it sends; one column per part. Parts that apply to none of your facilities are left off.'),
             __('Green "sends": it arrives with the monthly report. Grey "not yet": its system cannot produce it yet. Faded "does not apply": it never will for this kind of facility.'),
             __('Amber "expected, never sent": it was set up to arrive and nothing has. Either its system cannot produce it yet or a setting is wrong.'),
             __('Sent separately: the daybook and budget sheet. Amber "stopped" means nothing recent has arrived; the latest month held is shown.'),
-            __('At the foot, What each part is explains every column, such as Patients, Pharmacy, Insurance claims, and Cash and billing controls.'),
+            __('At the foot, What each part is explains every column, such as Patients, Pharmacy, Insurance claims, and Cash and billing controls, and says what cannot be shown for a facility that does not send it.'),
         ],
         'do' => [
             __('Click a facility\'s name for its own page.'),
@@ -238,7 +238,7 @@ return [
         'ask' => __('Which facilities do not send their patient or pharmacy figures yet, and why?'),
     ],
 
-    'body.guide' => [
+    'body.guide|health' => [
         'for' => __('How this console works: what it is, your monthly round, what each page is for, and the words it uses. Come back when a word elsewhere is unclear.'),
         'read' => [
             __('What this console is: each facility\'s system sends its month here by itself, signed. The console never changes a facility\'s records and never names a patient.'),

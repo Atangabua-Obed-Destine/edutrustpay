@@ -89,7 +89,8 @@ class IndicatorService
 
         $given = $dataset->assignedInstitutions();
 
-        return $given->isEmpty() || Institution::query()->whereIn('id', $given->pluck('id'))->exists();
+        // A form waiting to be given is the business of whoever gives it, not of one school's own person.
+        return $given->isEmpty() ? ! auth()->user()?->institution_id : Institution::query()->whereIn('id', $given->pluck('id'))->exists();
     }
 
     /**

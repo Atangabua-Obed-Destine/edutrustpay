@@ -1,8 +1,9 @@
 <?php
 
-// Help for the statistics pages (App\Support\PageHelp). Plain words for a health service director.
+// Help for the statistics pages (App\Support\PageHelp). Plain words for a health service director;
+// a secretariat of schools reads schools.php.
 return [
-    'body.indicators.index' => [
+    'body.indicators.index|health' => [
         'for' => __('Every statistics form your facilities fill each month (the Ministry\'s RMA, the service\'s own CHS form, any project\'s), and how many have sent it for the month shown. Start your monthly round here.'),
         'read' => [
             __('Each card is one data set: its code, its name and how many lines it has. "Switched off" means facilities no longer report it.'),
@@ -24,7 +25,7 @@ return [
         'ask' => __('Which facilities have not sent their statistics for last month?'),
     ],
 
-    'body.indicators.show' => [
+    'body.indicators.show|health' => [
         'for' => __('One data set for one month: who has sent it, who is late and who to call, which checks are broken, and the lines it asks for.'),
         'read' => [
             __('The heading says how many facilities have sent. Below it, the reporting rate and, if a due day is set, the share that came on time.'),
@@ -49,7 +50,7 @@ return [
         'ask' => __('Why does this facility show a broken check this month, and what should I ask them?'),
     ],
 
-    'body.indicators.results' => [
+    'body.indicators.results|health' => [
         'for' => __('The month\'s figures for one data set, added up across the facilities that sent it, with a year\'s trend for each line. Use it to read the service\'s month.'),
         'read' => [
             __('An amber note at the top names the facilities left out of the totals because they have not sent. They are never counted as zero.'),
@@ -73,7 +74,7 @@ return [
         'ask' => __('Which facility accounts for most of this month\'s malaria cases?'),
     ],
 
-    'body.indicators.report' => [
+    'body.indicators.report|health' => [
         'for' => __('The data set report: every line of the form, section by section with its sex and age columns, added up for the part of the service and the months you choose. Print it or export it to DHIS2.'),
         'read' => [
             __('The box at the top says how many monthly reports were expected and how many came. "On time" appears only when one month is shown.'),
@@ -97,7 +98,7 @@ return [
         'ask' => __('Why are some lines missing from the DHIS2 export, and who gives us their codes?'),
     ],
 
-    'body.indicators.analyse' => [
+    'body.indicators.analyse|health' => [
         'for' => __('Charts of any line or computed rate of this data set, over the months you choose, for the whole service, one body or one facility, with the table behind each chart.'),
         'read' => [
             __('Above the chart: the line or rate, the months, and the total for those months with how many facilities it comes from.'),
@@ -122,7 +123,7 @@ return [
         'ask' => __('How has the caesarean rate changed over the last 12 months, facility by facility?'),
     ],
 
-    'body.indicators.entry' => [
+    'body.indicators.entry|health' => [
         'for' => __('The monthly form for one facility, to type in its figures when it has no computer, or to correct what it sent.'),
         'read' => [
             __('A note at the top says who last sent or typed these figures, and when. Saving here replaces them, and the change is recorded.'),
@@ -143,7 +144,7 @@ return [
         'ask' => __('What should I put when the facility kept no register for a line this month?'),
     ],
 
-    'body.indicators.create' => [
+    'body.indicators.create|health' => [
         'for' => __('Start a new data set: a set of figures facilities report together each month, such as a project\'s. You then add its lines and choose who reports it.'),
         'read' => [
             __('Code is a short name such as GF-MALARIA. Facilities\' systems use it, so it cannot change once figures have been sent.'),
@@ -162,7 +163,7 @@ return [
         'ask' => __('How do I set up a data set for a new donor project in three facilities?'),
     ],
 
-    'body.indicators.edit' => [
+    'body.indicators.edit|health' => [
         'for' => __('Change a data set\'s names, due day, DHIS2 codes, or switch it off.'),
         'read' => [
             __('The code is greyed out once facilities have sent figures against it, so their reports still match.'),
@@ -180,12 +181,13 @@ return [
         'ask' => __('What due day should the RMA have, and what does changing it do to past months?'),
     ],
 
-    'body.indicators.indicators.create' => [
+    'body.indicators.indicators.create|health' => [
         'for' => __('Add a line to a data set: what is counted, how it is broken down, and how often it is filled.'),
         'read' => [
             __('Kind of figure: a count, a number with decimals such as a rate, or a choice such as functional or not.'),
             __('Broken down by: not at all, by sex, by age band, both, or the form\'s own age groups written as printed.'),
             __('How often: every month, or every quarter, filled only in March, June, September and December.'),
+            __('Over several months: "Take the last month" for what is still there next month, such as beds or staff in post; "Add them up" for what happens, such as cases and visits.'),
             __('"How a facility\'s system counts it" is technical. Left empty, the line is typed in each month. Ask whoever set up the statistics before filling it.'),
         ],
         'do' => [
@@ -199,7 +201,7 @@ return [
         'ask' => __('How should I set up a line for malaria cases in pregnant women?'),
     ],
 
-    'body.indicators.indicators.edit' => [
+    'body.indicators.indicators.edit|health' => [
         'for' => __('Change a line of a data set: its names, section, order, DHIS2 code, or whether it is still in use.'),
         'read' => [
             __('An amber note means figures have been sent for this line: its code, kind and breakdown stay as they are. Names, section and counting can still change.'),
@@ -217,7 +219,7 @@ return [
         'ask' => __('Can I change how this line is broken down now that facilities have reported it?'),
     ],
 
-    'body.indicators.starter.update' => [
+    'body.indicators.starter.update|health' => [
         'for' => __('Before anything changes, see what the current version of the Ministry\'s set would change in your copy, then decide whether to apply it.'),
         'read' => [
             __('"Nothing to change" means your copy already matches the Ministry\'s set.'),

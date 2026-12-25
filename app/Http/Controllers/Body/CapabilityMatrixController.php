@@ -7,6 +7,8 @@ use App\Models\BudgetSheet;
 use App\Models\DaybookFiling;
 use App\Models\Institution;
 use App\Services\ConsolidationService;
+use App\Support\InstitutionFilter;
+use Illuminate\Http\Request;
 
 /**
  * What each school sends (brief §7.4): schools down, the parts of the monthly
@@ -18,9 +20,11 @@ use App\Services\ConsolidationService;
  */
 class CapabilityMatrixController extends Controller
 {
-    public function __invoke(ConsolidationService $consolidation)
+    public function __invoke(Request $request, ConsolidationService $consolidation)
     {
-        $institutions = Institution::query()->with('capabilities')->orderBy('name')->get();
+        $all = Institution::query()->with('capabilities')->orderBy('name')->get();
+        $filter = InstitutionFilter::from($request, $all);
+        $institutions = $filter->apply($all);
         $ids = $institutions->pluck('id');
 
         // The daybook and budget sheet are separate signed documents, not parts
@@ -33,6 +37,7 @@ class CapabilityMatrixController extends Controller
             ->pluck('period', 'institution_id');
 
         return view('body.capabilities', $consolidation->capabilityMatrix($institutions) + [
+            'filter' => $filter,
             'daybooks' => $latest(DaybookFiling::class),
             'budgetSheets' => $latest(BudgetSheet::class),
         ]);

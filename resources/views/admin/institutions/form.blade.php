@@ -74,7 +74,10 @@
                 @endif
 
                 <x-field name="city" :label="__('City')"><x-input name="city" :value="$institution->city" /></x-field>
+                {{-- DHIS2 is the health service's: a secretariat of schools is not asked for it. --}}
+                @unless (! request()->routeIs('admin.*') && \App\Support\Sector::isSchools())
                 <x-field name="dhis2_code" :label="__('DHIS2 org unit code')" :hint="__('Optional. As the district or national DHIS2 team gives it; without it, the facility is left out of DHIS2 exports.')"><x-input name="dhis2_code" :value="$institution->dhis2_code" /></x-field>
+                @endunless
             </div>
         </x-card>
 

@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Route;
  * how to read it, what can be done there, the words it uses, and a question
  * to put to the assistant. Written in app/Support/PageHelp/*.php, keyed by
  * route name; "route|health" or "route|schools" where the two panels of a
- * page differ, the plain route name where one text suits both.
+ * page differ, the plain route name where one text suits both. Neither panel
+ * reads the other's words (tests/Feature/PanelWordsTest).
  *
  * The files call __() as they load, so they are read once per request, in
  * the reader's language.
@@ -45,6 +46,10 @@ final class PageHelp
         $list = fn ($lines) => array_values(array_filter(array_map($fit, (array) $lines)));
         $words = [];
         foreach ((array) ($help['words'] ?? []) as $word => $meaning) {
+            // DHIS2 is the health service's: on a page both panels share, a secretary is spared the word.
+            if ($sector === 'schools' && str_contains($word.$meaning, 'DHIS2')) {
+                continue;
+            }
             if (($word = $fit($word)) && ($meaning = $fit($meaning))) {
                 $words[$word] = $meaning;
             }

@@ -74,6 +74,15 @@ final class Fingerprint
             $payload['integrity']['audit_events']
         );
 
+        // A part that held nothing but what was left out above is the same as a
+        // part that was never sent: a school that stops sending what it is owed,
+        // and sends nothing else about money, has not changed its month.
+        foreach (['operational', 'financial', 'integrity'] as $block) {
+            if (($payload[$block] ?? null) === []) {
+                unset($payload[$block]);
+            }
+        }
+
         return hash('sha256', Canonical::encode($payload));
     }
 

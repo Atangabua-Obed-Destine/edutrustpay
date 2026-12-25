@@ -531,6 +531,22 @@ final class ContractTest extends TestCase
         $this->assertStringContainsString('operational.fees arrived in contract 1.4', implode(' ', (new Validator())->validate($payload)['errors']));
     }
 
+    public function test_a_part_that_held_only_a_snapshot_and_is_no_longer_sent_is_no_change(): void
+    {
+        // March went with what the school was owed and nothing else about money.
+        // Sent again without that figure, its books have not changed.
+        $books = fn (bool $owed) => ['status' => 'final', 'period' => '2026-03', 'operational' => ['collected' => '1000.00']]
+            + ($owed ? ['financial' => ['receivables' => ['total' => '284000.00']]] : []);
+
+        $this->assertSame(Fingerprint::of($books(true)), Fingerprint::of($books(false)));
+        $this->assertFalse(Fingerprint::needsRefiling(Canonical::encode($books(true)), $books(false)));
+
+        // A figure of the month itself that goes away is still a change.
+        $withIncome = $books(true);
+        $withIncome['financial']['income'] = '5000.00';
+        $this->assertNotSame(Fingerprint::of($withIncome), Fingerprint::of($books(false)));
+    }
+
     public function test_a_fee_change_refiles_an_open_month_but_never_a_closed_one(): void
     {
         // A discount granted today changes last month's figures with no new

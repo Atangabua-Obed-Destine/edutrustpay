@@ -122,6 +122,15 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('days', [\App\Http\Controllers\Body\HealthController::class, 'days'])->name('days');
     });
 
+    // A business body's pages: one owner's branches (contract 1.11).
+    Route::middleware('permission:institution.view')->prefix('shops')->name('business.')->group(function () {
+        Route::get('sales', [\App\Http\Controllers\Body\BusinessController::class, 'sales'])->middleware('permission:finance.view')->name('sales');
+        Route::get('stock', [\App\Http\Controllers\Body\BusinessController::class, 'stock'])->name('stock');
+        Route::get('moves', [\App\Http\Controllers\Body\BusinessController::class, 'moves'])->name('moves');
+        Route::get('checks', [\App\Http\Controllers\Body\BusinessController::class, 'checks'])->name('checks');
+        Route::post('share-stock', [\App\Http\Controllers\Body\BusinessController::class, 'shareStock'])->middleware('permission:body.update')->name('share-stock');
+    });
+
     // Open to everyone in the body: it explains the console, and shows each
     // person only the pages they can open.
     Route::get('guide', [GuideController::class, 'show'])->name('guide');

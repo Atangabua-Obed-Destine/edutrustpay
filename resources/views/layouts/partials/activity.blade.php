@@ -19,17 +19,18 @@
     $me = auth()->user();
     $activityFirst = app(\App\Services\ActivityService::class)->for($me);
     $health = \App\Support\Sector::isHealth();
+    $business = \App\Support\Sector::isBusiness();
     $actAi = \App\Support\Ai\BodyAssistant::available($me);
     $svg = fn (string $name, string $class = '') => \App\Support\Icon::svg($name, $class);
 
     // The quick actions: what this person can start from anywhere.
     $actQuick = array_values(array_filter([
         ['goto', 'search', __('Go to a page or a name'), null],
-        $me->can('indicator.view') ? ['link', 'chart-bar', $health ? __('Enter or see statistics') : __('Statistics'), route('body.indicators.index')] : null,
-        $me->can('institution.create') && Route::has('body.manage.institutions.create') ? ['link', 'building-plus', $health ? __('Add a health facility') : __('Add a school'), route('body.manage.institutions.create')] : null,
+        $me->can('indicator.view') && ! $business ? ['link', 'chart-bar', $health ? __('Enter or see statistics') : __('Statistics'), route('body.indicators.index')] : null,
+        $me->can('institution.create') && Route::has('body.manage.institutions.create') ? ['link', 'building-plus', $business ? __('Add a branch') : ($health ? __('Add a health facility') : __('Add a school')), route('body.manage.institutions.create')] : null,
         $me->can('user.invite') && Route::has('body.manage.users.create') ? ['link', 'user-plus', __('Add a person'), route('body.manage.users.create')] : null,
         ['print', 'printer', __('Print this page'), null],
-        ['link', 'help-circle', __('How this console works'), route('body.guide')],
+        $business ? null : ['link', 'help-circle', __('How this console works'), route('body.guide')],
     ]));
 
     // The reports: the console's pages, one tap away, with what is waiting on them.
@@ -49,7 +50,7 @@
         }
     }
 
-    $askAbout = $health ? __('Ask about your health facilities') : __('Ask about your schools');
+    $askAbout = $business ? __('Ask about your branches') : ($health ? __('Ask about your health facilities') : __('Ask about your schools'));
     $activityWords = [
         'title' => __('Needs your attention'),
         'btn' => __('Your activity'),

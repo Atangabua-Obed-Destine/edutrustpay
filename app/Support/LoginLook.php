@@ -38,6 +38,18 @@ final class LoginLook
                     [$gap, __('Missing is never zero'), __('A figure a facility did not send says so, and every total says whose figures it holds.')],
                 ],
             ],
+            Sector::BUSINESS => [
+                'headline' => __('Every branch, today.'),
+                'highlight' => __('One honest picture.'),
+                'intro' => __('The owner\'s console. Each branch\'s till reports here within minutes, and you see your shops side by side: sales, profit, money, stock and goods on the way.'),
+                'subtitle' => __('For the owner and the people who run the branches.'),
+                'glyph' => 'shop',
+                'points' => [
+                    [$shield, __('Straight from the tills'), __('Sales, money and stock come signed from each branch\'s own system. Nobody types them in again.')],
+                    [$list, __('Advice on the stock'), __('What to move from one branch to another, what to order, what is asleep on the shelves.')],
+                    [$bell, __('What needs a look'), __('Tills short, sales below cost, big discounts, goods that never arrived: set out plainly.')],
+                ],
+            ],
             Sector::BOTH => [
                 'headline' => __('Every school and facility.'),
                 'highlight' => __('One honest picture.'),

@@ -94,6 +94,10 @@
                             @if ($look['glyph'] === 'health' || ($look['glyph'] === 'both' && $i % 2 === 1))
                                 {{-- A health facility: a cross. --}}
                                 <path d="M-3 -9 H3 V-3 H9 V3 H3 V9 H-3 V3 H-9 V-3 H-3 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                            @elseif ($look['glyph'] === 'shop')
+                                {{-- A shop: an awning over a door. --}}
+                                <path d="M-9 -3 L-7 -9 H7 L9 -3 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
+                                <path d="M-7 -3 V8 H7 V-3 M-2 8 V2 H2 V8" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>
                             @else
                                 {{-- A school: a house with a door. --}}
                                 <path d="M-9 -2 L0 -9 L9 -2 Z" fill="none" stroke="#ffffff" stroke-opacity="0.85" stroke-width="1.4" stroke-linejoin="round"/>

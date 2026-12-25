@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Http\Controllers\Body;
+
+use App\Http\Controllers\Controller;
+use App\Services\BusinessService;
+use App\Support\BodyContext;
+use App\Support\Sector;
+use Illuminate\Http\Request;
+
+/**
+ * A business body's console: one owner following his branches (contract 1.11).
+ *
+ *   home    (the Overview) today, branch by branch, side by side
+ *   sales   the days and months in charts, ready to present
+ *   stock   every product across the branches, with what to do
+ *   moves   goods asked for and sent between branches
+ *   checks  what to look into
+ */
+class BusinessController extends Controller
+{
+    public function __construct(private BusinessService $shops)
+    {
+    }
+
+    public function home()
+    {
+        $today = $this->shops->today();
+        $stock = $this->shops->stock();
+        $checks = $this->shops->checks(7);
+
+        return view('body.business.home', [
+            'today' => $today,
+            'advice' => array_slice($stock['advice'], 0, 5),
+            'adviceCount' => count($stock['advice']),
+            'stockValue' => $stock['value'],
+            'checks' => array_slice($checks, 0, 6),
+            'checkCount' => count($checks),
+            'moves' => $this->shops->moves(7),
+        ]);
+    }
+
+    public function sales(Request $request)
+    {
+        $this->business();
+        $span = in_array((int) $request->query('days'), [7, 30, 90, 180, 365], true) ? (int) $request->query('days') : 30;
+
+        return view('body.business.sales', ['span' => $span, 'data' => $this->shops->sales($span), 'shops' => $this->shops->shops()]);
+    }
+
+    public function stock(Request $request)
+    {
+        $this->business();
+        $stock = $this->shops->stock();
+        $q = trim((string) $request->query('q'));
+        $rows = $stock['rows'];
+        if ($q !== '') {
+            $rows = array_values(array_filter($rows, fn ($r) => stripos($r['name'].' '.$r['sku'].' '.$r['category'], $q) !== false));
+        }
+
+        return view('body.business.stock', [
+            'shops' => $this->shops->shops(),
+            'rows' => $rows,
+            'stock' => $stock,
+            'q' => $q,
+            'body' => BodyContext::currentBody(),
+        ]);
+    }
+
+    public function moves()
+    {
+        $this->business();
+
+        return view('body.business.moves', ['moves' => $this->shops->moves(30), 'service' => $this->shops]);
+    }
+
+    public function checks()
+    {
+        $this->business();
+
+        return view('body.business.checks', ['checks' => $this->shops->checks(30), 'shops' => $this->shops->shops()]);
+    }
+
+    public function shareStock(Request $request)
+    {
+        $this->business();
+        $body = BodyContext::currentBody();
+        $body->update(['share_stock' => $request->boolean('share')]);
+
+        return back()->with('status', $body->share_stock
+            ? __('The branches can see each other\'s stock again.')
+            : __('The branches no longer see each other\'s stock.'));
+    }
+
+    private function business(): void
+    {
+        abort_unless(Sector::isBusiness(), 404);
+    }
+}

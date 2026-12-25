@@ -39,6 +39,11 @@ final class ConsoleMenu
             ]];
         }
 
+        // A business body: one owner's branches, and nothing of schools or health.
+        if (Sector::isBusiness()) {
+            return self::business($item, $user);
+        }
+
         $health = Sector::panel() === Sector::HEALTH;
         $words = institution_words();
         $groups = [];
@@ -114,6 +119,42 @@ final class ConsoleMenu
     }
 
     /**
+     * The menu of a business body: today, sales, stock, goods between branches, what to look into.
+     *
+     * @return list<array{label: string, icon: string, items: list<array<string, mixed>>}>
+     */
+    private static function business(\Closure $item, $user): array
+    {
+        $groups = [];
+        $shops = [$item(__('Overview'), 'body.dashboard', 'body.dashboard', 'layout-dashboard')];
+        if ($user->can('institution.view')) {
+            if ($user->can('finance.view')) {
+                $shops[] = $item(__('Sales and profit'), 'body.business.sales', 'body.business.sales', 'chart-pie');
+            }
+            $shops[] = $item(__('Stock across the branches'), 'body.business.stock', 'body.business.stock', 'package');
+            $shops[] = $item(__('Goods between branches'), 'body.business.moves', 'body.business.moves', 'truck');
+            $shops[] = $item(__('To look into'), 'body.business.checks', 'body.business.checks', 'zoom-question');
+        }
+        $groups[] = ['label' => __('Branches'), 'icon' => 'building-store', 'items' => $shops];
+
+        $manage = [];
+        if ($user->can('user.view')) {
+            $manage[] = $item(__('People'), 'body.manage.users.index', 'body.manage.users.*', 'users');
+        }
+        if ($user->can('role.view')) {
+            $manage[] = $item(__('Roles'), 'body.manage.roles.index', 'body.manage.roles.*', 'shield-check');
+        }
+        if ($user->can('audit.view')) {
+            $manage[] = $item(__('Activity'), 'body.activity', 'body.activity', 'history');
+        }
+        if ($manage) {
+            $groups[] = ['label' => __('Manage'), 'icon' => 'users', 'items' => $manage];
+        }
+
+        return $groups;
+    }
+
+    /**
      * Everything "Go to…" can open: every page in the menu, and each of the
      * body's institutions by name.
      *
@@ -130,7 +171,7 @@ final class ConsoleMenu
         }
 
         $user = auth()->user();
-        if ($user && ! BodyContext::isSuperAdmin() && $user->can('institution.view')) {
+        if ($user && ! BodyContext::isSuperAdmin() && $user->can('institution.view') && ! Sector::isBusiness()) {
             $kind = Sector::panel() === Sector::HEALTH ? __('Health facility') : __('School');
             foreach (Institution::query()->active()->orderBy('name')->get(array_unique(['id', 'name', (new Institution)->getRouteKeyName()])) as $institution) {
                 $out[] = ['label' => $institution->name, 'hint' => $kind, 'url' => route('body.institutions.show', $institution)];

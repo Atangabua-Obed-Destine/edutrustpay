@@ -64,7 +64,25 @@ class ActivityService
             }
         }
 
-        if ($user->can('institution.view')) {
+        // A business body: what to look into in its branches, from what they send each day.
+        if ($user->can('institution.view') && Sector::isBusiness()) {
+            $urgent = array_values(array_filter(app(BusinessService::class)->checks(7), fn ($c) => $c['level'] === 'high'));
+            foreach (array_slice($urgent, 0, self::MAX_PER_GROUP) as $i => $c) {
+                $items[] = [
+                    'id' => 'shop:'.md5($c['shop'].$c['what'].$c['date']),
+                    'group' => 'now',
+                    'tone' => 'critical',
+                    'title' => $c['what'].' · '.$c['shop'],
+                    'text' => $c['detail'],
+                    'at' => null,
+                    'url' => route('body.business.checks'),
+                    'action' => __('See'),
+                    'icon' => 'alert-triangle',
+                    'color' => '#d92d20',
+                    'snooze' => true,
+                ];
+            }
+        } elseif ($user->can('institution.view')) {
             $institutions = Institution::query()->active()->orderBy('name')->get();
             $isHealth = Sector::isHealth();
 

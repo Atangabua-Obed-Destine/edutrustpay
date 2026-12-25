@@ -34,6 +34,11 @@ class DashboardController extends Controller
     {
         $period = $this->resolvePeriod($request);
 
+        // A business body: one owner's branches, today, side by side.
+        if (\App\Support\Sector::isBusiness()) {
+            return app(\App\Http\Controllers\Body\BusinessController::class)->home();
+        }
+
         // A health console has its own overview: reporting, patients, births and
         // deaths, disease alerts, medicines. Never the school one with parts hidden.
         if (\App\Support\Sector::isHealth()) {

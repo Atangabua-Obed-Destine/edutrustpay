@@ -26,7 +26,9 @@
             <p class="mt-1 text-sm text-white/80">{{ ucfirst(now()->translatedFormat('l j F Y')) }} · {{ $line }}</p>
         </div>
 
-        <x-month-picker :period="$period" :options="$periodOptions" tone="hero" />
+        @isset($periodOptions)
+            <x-month-picker :period="$period" :options="$periodOptions" tone="hero" />
+        @endisset
     </div>
 
     <div class="relative mt-5 flex flex-wrap gap-2">
@@ -43,4 +45,4 @@
     </div>
 </section>
 {{-- On paper: the plain heading. --}}
-<header class="hidden px-6 pt-5 print:block"><h1 class="font-serif text-2xl text-ink">{{ __('Overview') }} · {{ period_text($period) }}</h1><p class="text-sm text-ink-soft">{{ $line }}</p></header>
+<header class="hidden px-6 pt-5 print:block"><h1 class="font-serif text-2xl text-ink">{{ __('Overview') }} · {{ isset($period) ? period_text($period) : ucfirst(now()->translatedFormat('l j F Y')) }}</h1><p class="text-sm text-ink-soft">{{ $line }}</p></header>

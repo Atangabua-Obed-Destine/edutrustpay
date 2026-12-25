@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Body;
 use App\Models\BranchMove;
+use App\Models\Concerns\BelongsToBody;
 use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Finding;
@@ -17,9 +18,11 @@ use App\Models\User;
 use App\Services\BusinessService;
 use App\Support\Ai\BodyAssistant;
 use App\Support\BodyContext;
+use App\Support\ConsoleMenu;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -285,5 +288,65 @@ class OneSchoolPersonTest extends TestCase
         $moves = app(BusinessService::class)->moves();
         $this->assertSame([['Douala', 'Yaounde']], $moves->map(fn ($m) => [$m->from->name, $m->to->name])->all());
         $this->get(route('body.business.moves'))->assertOk()->assertSee('Yaounde')->assertDontSee('Garoua');
+    }
+
+    /** Every page of their own menu, for a person of one hospital, one school and one shop, in a body over both kinds too. */
+    public function test_every_page_of_the_menu_opens_for_a_person_of_one_place(): void
+    {
+        $service = Body::create(['name' => 'Health Service', 'type' => 'health_service', 'sector' => 'health', 'currency' => 'XAF']);
+        $owner = Body::create(['name' => 'Maison Test', 'type' => 'Business', 'sector' => 'business']);
+        $both = tap($this->diocese)->update(['sector' => 'both']);
+        $place = fn (Body $body, string $name, string $type) => Institution::withoutBodyScope()->create(['body_id' => $body->id, 'name' => $name, 'type' => $type, 'system' => 'posinnova']);
+
+        // A form of the body's own is on the first page of a health console.
+        foreach ([$both, $service] as $body) {
+            $form = IndicatorDataset::withoutGlobalScopes()->create(['body_id' => $body->id, 'code' => 'RMA', 'sector' => 'health', 'name_en' => 'Monthly activity', 'name_fr' => 'Activite', 'period_type' => 'monthly', 'is_active' => true]);
+            IndicatorDatasetAssignment::create(['indicator_dataset_id' => $form->id, 'body_id' => $body->id]);
+        }
+
+        $people = [
+            [$both, $place($both, 'St Blaise Hospital', 'health'), ['body.health.dashboard', 'body.health.pharmacy']],
+            [$service, $place($service, 'St Luke Health Centre', 'health'), ['body.health.dashboard', 'body.health.pharmacy']],
+            [$both, $this->mine, ['body.institutions.index', 'body.capabilities']],
+            [$owner, $place($owner, 'Douala', 'business'), ['body.business.stock', 'body.business.checks']],
+        ];
+
+        foreach ($people as $n => [$body, $only, $expected]) {
+            foreach (['institution_liaison', 'bursary_head', 'health_coordinator', 'body_admin'] as $role) {
+                $who = User::create(['body_id' => $body->id, 'institution_id' => $only->id, 'name' => 'Person', 'email' => $role.$n.'@example.test', 'password' => 'password', 'role' => $role]);
+                $who->roles()->sync([$this->roleId($role)]);
+                $this->as($who);
+
+                $urls = collect(ConsoleMenu::groups())->flatMap(fn ($group) => $group['items'])->pluck('url');
+                foreach ($expected as $page) {
+                    $this->assertContains(route($page), $urls->all(), $role.' at '.$only->name);
+                }
+
+                foreach ($urls->push(route('body.institutions.show', $only)) as $url) {
+                    $this->assertSame(200, $this->get($url)->getStatusCode(), $role.' at '.$only->name.' opens '.$url);
+                }
+            }
+        }
+    }
+
+    /** What the body scope narrows by must be a column the table has: a model added later is caught here. */
+    public function test_every_model_of_a_body_can_be_read_by_a_person_of_one_place(): void
+    {
+        $this->diocese->update(['sector' => 'both']);
+        $hospital = Institution::withoutBodyScope()->create(['body_id' => $this->diocese->id, 'name' => 'St Blaise Hospital', 'type' => 'health', 'system' => 'posinnova']);
+        $models = collect(glob(app_path('Models/*.php')))->map(fn ($file) => 'App\\Models\\'.basename($file, '.php'))
+            ->filter(fn ($class) => in_array(BelongsToBody::class, class_uses_recursive($class), true));
+        $this->assertGreaterThan(10, $models->count());
+
+        foreach ([$hospital, $this->mine, null] as $only) {
+            $this->as($this->person('reader'.($only?->id ?? 0), 'bursary_head', $only));
+
+            foreach ($models as $class) {
+                $model = new $class;
+                $column = $model->getInstitutionColumn();
+                $this->assertTrue($column === null || Schema::hasColumn($model->getTable(), $column), "{$class} is narrowed by {$column}, which its table does not have.");
+                $this->assertIsInt($class::query()->count());
+            }
+        }
     }
 }

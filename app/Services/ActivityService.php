@@ -6,8 +6,10 @@ use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\User;
+use App\Support\ReportingState;
 use App\Support\Sector;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /**
  * What the activity bubble shows a body's person, in three groups:
@@ -17,7 +19,7 @@ use Illuminate\Support\Carbon;
  *               asked about waits quietly until its reply is late);
  *   unfinished  follow-ups given to this person or overdue, replies that did
  *               not come by the day expected, institutions gone quiet, and
- *               last month's reports not yet in;
+ *               those with a month missing;
  *   progress    reports that came in today.
  *
  * Every query goes through the body scope, so a person sees their body's
@@ -106,8 +108,11 @@ class ActivityService
                 ];
             }
 
-            // Gone quiet: past the body's silence threshold, or never reported.
-            $silent = $this->consolidation->notReporting($institutions);
+            // Judged as on the list of institutions and the Overview: the same months, the same words.
+            $states = ReportingState::forMany($institutions);
+
+            // Gone quiet: a month missing and past the body's silence threshold, or never reported.
+            $silent = $this->consolidation->notReporting($institutions, $states);
             foreach (array_slice($silent, 0, self::MAX_PER_GROUP) as $row) {
                 $items[] = [
                     'id' => 'silent:'.$row->institution->id,
@@ -116,7 +121,7 @@ class ActivityService
                     'title' => $row->institution->name,
                     'text' => $row->never_reported
                         ? __('Has never sent a report.')
-                        : trans_choice('{0}No report received.|{1}No report for 1 day.|[2,*]No report for :count days.', (int) $row->days_silent, ['count' => (int) $row->days_silent]),
+                        : Str::ucfirst($states[$row->institution->id]->text).'. '.trans_choice('{0}No report received.|{1}No report for 1 day.|[2,*]No report for :count days.', (int) $row->days_silent, ['count' => (int) $row->days_silent]),
                     'at' => null,
                     'url' => route('body.institutions.show', $row->institution),
                     'action' => __('See'),
@@ -127,21 +132,22 @@ class ActivityService
                 ];
             }
 
-            // Last month: who has not sent it yet.
-            $last = now()->subMonthNoOverflow()->format('Y-m');
-            $sent = PeriodReport::query()->where('period', $last)->where('is_current', true)->pluck('institution_id')->unique();
-            // One still being moved to its system owes no report yet, as on the Overview.
-            $owing = $isHealth ? $institutions : $institutions->reject(fn ($i) => $i->live_from?->isFuture())->values();
-            $missing = $owing->whereNotIn('id', $sent)->values();
+            // Whoever has a month missing, or sent one only in part. In the first
+            // days of a month the one just finished is not asked for yet.
+            $last = ReportingState::lastDueMonth();
+            $owing = $institutions->filter(fn ($i) => ! in_array($states[$i->id]->key, [ReportingState::OFF, ReportingState::NOT_LIVE], true))->values();
+            $missing = $owing->filter(fn ($i) => $states[$i->id]->needsACall())->values();
 
             if ($missing->isNotEmpty()) {
-                $month = Carbon::createFromFormat('!Y-m', $last)->translatedFormat('F Y');
+                $words = ['n' => $missing->count(), 'total' => $owing->count(), 'month' => period_text($last)];
+                // One month and nothing of it: said plainly. Else each name says which.
+                $plain = $missing->every(fn ($i) => $states[$i->id]->key === ReportingState::NEVER || $states[$i->id]->missing === [$last]);
                 $items[] = [
                     'id' => 'missing:'.$last.':'.$missing->count(),
                     'group' => 'unfinished',
                     'tone' => 'warning',
-                    'title' => __(':n of :total have not sent :month yet', ['n' => $missing->count(), 'total' => $owing->count(), 'month' => $month]),
-                    'text' => $missing->take(4)->pluck('name')->implode(', ').($missing->count() > 4 ? ' …' : ''),
+                    'title' => $plain ? __(':n of :total have not sent :month yet', $words) : __(':n of :total have a month missing', $words),
+                    'text' => $missing->take(4)->map(fn ($i) => $i->name.($plain ? '' : ' ('.$states[$i->id]->text.')'))->implode(', ').($missing->count() > 4 ? ' …' : ''),
                     'at' => null,
                     // The list of schools, those that sent nothing first, each with whom to call.
                     'url' => route('body.dashboard', ['period' => $last]).($isHealth ? '' : '#schools'),

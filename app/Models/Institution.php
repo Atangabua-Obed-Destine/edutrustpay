@@ -249,36 +249,29 @@ class Institution extends Model
         return $last ? (int) $last->diffInDays(now()) : null;
     }
 
+    /** Is it longer than its limit of days since a report came, or since it was first expected to send one? */
+    public function isPastItsLimit(): bool
+    {
+        return ($this->daysSilent() ?? (int) ($this->expectedSince()?->diffInDays(now()) ?? 0)) > $this->notReportingDays();
+    }
+
     /**
-     * Has it gone quiet: a finished month is missing, and it is longer than its
-     * threshold since a report came? See App\Support\ReportingState for the
-     * words; the nightly sweep raises the question from this.
+     * Has it gone quiet: the last month that should be in is missing or came
+     * only in part, and it is past its limit since a report came? What is
+     * missing is App\Support\ReportingState's answer, the one every page
+     * shows; the nightly sweep raises the question from this.
+     *
+     * @param  \App\Support\ReportingState|null  $state  when the page has it already
      */
-    public function isSilent(): bool
+    public function isSilent(?\App\Support\ReportingState $state = null): bool
     {
         // Not expected to send, so not late.
         if ($this->is_active === false || ! $this->isLive()) {
             return false;
         }
 
-        // Never sent one, and expected long enough ago that it should have.
-        $days = $this->daysSilent() ?? (int) ($this->expectedSince()?->diffInDays(now()) ?? 0);
-
-        return $days > $this->notReportingDays() && ! ($this->reportsMonthly() && $this->hasSentLastDueMonth());
-    }
-
-    /**
-     * Is the last month that should be in by now in, and whole? A report sent
-     * while that month was running counts only if its computer has been in touch
-     * since the end of it, because it would then have sent any change.
-     */
-    private function hasSentLastDueMonth(): bool
-    {
-        $due = \App\Support\ReportingState::lastDueMonth();
-
-        return $this->last_period_received !== null
-            && $this->last_period_received >= $due
-            && $this->inTouchAt()?->greaterThanOrEqualTo(\App\Support\ReportingState::endOf($due)) === true;
+        return $this->isPastItsLimit()
+            && (! $this->reportsMonthly() || ($state ?? \App\Support\ReportingState::of($this))->isBehind());
     }
 
     /** Its computer checks in, and its reports do not come: the reports stopped, not the machine. */

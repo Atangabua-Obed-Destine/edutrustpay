@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Models\Finding;
 use App\Models\Institution;
+use App\Support\ReportingState;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Turns the console's figures into what the landing page has to say first: how
@@ -34,7 +36,7 @@ class OverviewService
      * @param  array<string, mixed>  $collections  from ConsolidationService::collections()
      * @param  array<string, mixed>|null  $compliance  from ComplianceService::board(), null if not permitted
      * @param  Collection<int, object>  $findingGroups  from Finding::grouped()
-     * @param  array<int, object>  $notReporting  from ConsolidationService::notReporting()
+     * @param  Collection<int, ReportingState>|null  $states  by institution id, when the page has them already
      */
     public function build(
         Collection $institutions,
@@ -43,10 +45,10 @@ class OverviewService
         array $collections,
         ?array $compliance,
         Collection $findingGroups,
-        array $notReporting
+        ?Collection $states = null
     ): object {
         $money = collect($collections['rows'])->keyBy(fn ($row) => $row->institution->id);
-        $silent = collect($notReporting)->keyBy(fn ($row) => $row->institution->id);
+        $states ??= ReportingState::forMany($institutions);
         $boards = collect($compliance['rows'] ?? [])->keyBy(fn ($row) => $row->institution->id);
         $issues = $findingGroups->groupBy(fn ($group) => $group->latest->institution_id);
         $this->oneSchool = auth()->user()?->institution_id !== null;
@@ -57,7 +59,7 @@ class OverviewService
 
         $rows = $institutions->map(fn (Institution $institution) => (object) [
             'institution' => $institution,
-            'report' => $this->reportState($institution, $period, $position['reports']->get($institution->id), $silent->get($institution->id)),
+            'report' => $this->reportState($institution, $period, $states->get($institution->id)),
             'rules' => $compliance === null ? null : $this->ruleState($boards->get($institution->id)),
             'issues' => $this->issueState($issues->get($institution->id, collect()), $hidden->get($institution->id, 0)),
             'collected' => $money->get($institution->id)?->collected,
@@ -124,8 +126,8 @@ class OverviewService
 
     private function reportTile(Collection $rows, string $period, ?object $headline): object
     {
-        $expected = $rows->filter(fn ($row) => ! in_array($row->report->key, ['not_live', 'not_due'], true));
-        $received = $expected->filter(fn ($row) => $row->report->key === 'received')->count();
+        $expected = $rows->filter(fn ($row) => $this->isExpected($row));
+        $received = $expected->filter(fn ($row) => $row->report->key === ReportingState::RECEIVED)->count();
 
         return $this->tile(
             __('Reports for :month', ['month' => period_text($period)]),
@@ -200,13 +202,14 @@ class OverviewService
 
     /**
      * How pressing a school is, 0 first, or null when nothing about it calls
-     * for action: no report late, no rule broken, no question needing action.
+     * for action: no month missing or only in part, no rule broken, no
+     * question needing action.
      */
     private function attentionRank(object $row): ?int
     {
         return match (true) {
             $row->report->tone === 'bad' => 0,
-            $row->report->key === 'waiting' => 1,
+            $row->report->call => 1,
             ($row->rules?->broken ?? 0) > 0 => 2,
             $row->issues->urgent > 0 => 3,
             default => null,
@@ -329,40 +332,38 @@ class OverviewService
         return (object) ['label' => $label, 'value' => $value, 'tone' => $tone, 'hint' => $hint, 'href' => $href, 'unit' => null, 'caveat' => null];
     }
 
-    private function reportState(Institution $institution, string $period, $report, ?object $silent): object
+    /**
+     * The chosen month at one school, and what it must be called about.
+     *
+     * Both come from ReportingState, as on All schools and on its own page. A
+     * month missing elsewhere is said first, in the same words as there: the
+     * one shown having arrived does not make up for it.
+     *
+     * @return object{key: string, tone: string, text: string, note: ?string, call: bool, other: bool}
+     */
+    private function reportState(Institution $institution, string $period, ReportingState $state): object
     {
-        if ($institution->live_from?->isFuture()) {
-            return $this->state('not_live', 'muted', __('Being migrated, live from :date', [
-                'date' => $institution->live_from->translatedFormat('j F Y'),
-            ]));
+        $month = $state->forMonth($period);
+        $row = [
+            'key' => $month->key, 'tone' => $month->tone, 'text' => $month->text, 'note' => null,
+            'call' => $state->needsACall() || in_array($month->key, [ReportingState::MISSING, ReportingState::PART], true),
+            // Something else than the month shown is missing.
+            'other' => $state->needsACall() && $month->key !== ReportingState::NEVER && ! $state->callIsAbout($period),
+        ];
+
+        if ($state->key === ReportingState::LATE && $month->key !== ReportingState::NO_MONTHS) {
+            $row = ['tone' => $state->tone, 'text' => Str::ucfirst($state->text), 'note' => $row['other'] && $month->key !== ReportingState::BEFORE ? $month->sentence : null] + $row;
+        } elseif ($state->key === ReportingState::NEVER && $institution->checksInWithoutReporting()) {
+            $row['note'] = __('Connected, but no report has been sent.');
         }
 
-        if ($report) {
-            return $this->state('received', 'good', __('Received :date', [
-                'date' => local_time($report->received_at, 'j F Y'),
-            ]));
-        }
+        return (object) $row;
+    }
 
-        if ($silent?->never_reported) {
-            return $this->state('missing', 'bad', __('never reported'), $silent->alive_but_silent
-                ? __('Connected, but no report has been sent.')
-                : null);
-        }
-
-        if ($silent) {
-            return $this->state('missing', 'bad', __('Not received'), trans_choice(
-                '{0}No report for some time|{1}No report for 1 day|[2,*]No report for :count days',
-                (int) $silent->days_silent,
-                ['count' => (int) $silent->days_silent]
-            ));
-        }
-
-        // A month still running has no report to miss: schools file it once it ends.
-        if ($period >= now()->format('Y-m')) {
-            return $this->state('not_due', 'muted', __('Not due yet'));
-        }
-
-        return $this->state('waiting', 'warn', __('Not received yet'));
+    /** Is this school one of those that owe the month shown? One still running is owed by nobody. */
+    private function isExpected(object $row): bool
+    {
+        return ! in_array($row->report->key, [ReportingState::OFF, ReportingState::NOT_LIVE, ReportingState::RUNNING, ReportingState::BEFORE, ReportingState::NO_MONTHS], true);
     }
 
     private function ruleState(?object $board): object
@@ -409,21 +410,39 @@ class OverviewService
             return null;
         }
 
+        $line = $this->monthHeadline($rows, $period, $one, $many);
+
+        // The month shown may be in, and another one missing.
+        $elsewhere = $rows->filter(fn ($row) => $row->report->other);
+
+        if ($elsewhere->isNotEmpty()) {
+            $line->text .= ' '.($rows->count() === 1
+                ? __('Another month is missing.')
+                : trans_choice('{1}At 1 :one another month is missing.|[2,*]At :count :many another month is missing.', $elsewhere->count(), ['count' => $elsewhere->count(), 'one' => $one, 'many' => $many]));
+            $line->tone = $line->tone === 'bad' || $elsewhere->contains(fn ($row) => $row->report->tone === 'bad') ? 'bad' : 'warn';
+        }
+
+        return $line;
+    }
+
+    private function monthHeadline(Collection $rows, string $period, string $one, string $many): object
+    {
         $month = period_text($period);
-        $expected = $rows->filter(fn ($row) => ! in_array($row->report->key, ['not_live', 'not_due'], true));
-        $missing = $expected->filter(fn ($row) => $row->report->key !== 'received');
+        $expected = $rows->filter(fn ($row) => $this->isExpected($row));
+        $missing = $expected->filter(fn ($row) => $row->report->key !== ReportingState::RECEIVED);
         // Every one of them is named in the list of schools; here, the first few.
-        $names = $missing->take(6)->map(fn ($row) => $row->institution->name)->implode(', ')
+        $names = $missing->take(6)->map(fn ($row) => $row->institution->name.($row->report->key === ReportingState::PART ? ' ('.__('only in part').')' : ''))->implode(', ')
             .($missing->count() > 6 ? ' '.__('and :count more', ['count' => $missing->count() - 6]) : '');
         $total = $expected->count();
 
         if ($total === 0) {
-            return $this->headline('muted', $rows->contains(fn ($row) => $row->report->key === 'not_due')
-                ? __(':month has not finished, so no report is due yet.', ['month' => $month])
-                : __('All your :many are still being migrated, so none is judged yet.', ['many' => $many]));
+            return $this->headline('muted', match (true) {
+                $rows->contains(fn ($row) => $row->report->key === ReportingState::RUNNING) => __(':month has not finished, so no report is due yet.', ['month' => $month]),
+                $rows->contains(fn ($row) => $row->report->key === ReportingState::BEFORE) => __('No report is expected for :month: it is before their first month here.', ['month' => $month]),
+                $rows->contains(fn ($row) => $row->report->key === ReportingState::NOT_LIVE) => __('All your :many are still being migrated, so none is judged yet.', ['many' => $many]),
+                default => __('No monthly report is expected from your :many.', ['many' => $many]),
+            });
         }
-
-        $overdue = $missing->contains(fn ($row) => $row->report->tone === 'bad');
 
         if ($missing->isEmpty()) {
             return $this->headline('good', match ($total) {
@@ -433,11 +452,21 @@ class OverviewService
             });
         }
 
+        // In the first days of a month the one just finished is due, and nobody is late with it.
+        if ($period === ReportingState::lastFinishedMonth() && ReportingState::inGrace()) {
+            $words = ['month' => $month, 'date' => ReportingState::dueBy(), 'received' => $total - $missing->count(), 'total' => $total, 'one' => $one, 'many' => $many];
+
+            return $this->headline('muted', $missing->count() === $total
+                ? __('No report has arrived for :month yet. It is due by :date.', $words)
+                : __(':received of :total :many sent their report for :month. The others have until :date.', $words));
+        }
+
+        $overdue = $missing->contains(fn ($row) => $row->report->tone === 'bad');
+
         if ($missing->count() === $total) {
-            return $this->headline($overdue ? 'bad' : 'warn', __('No report has arrived for :month yet. Still missing: :names.', [
-                'month' => $month,
-                'names' => $names,
-            ]));
+            return $this->headline($overdue ? 'bad' : 'warn', $missing->contains(fn ($row) => $row->report->key === ReportingState::PART)
+                ? __('No whole report has arrived for :month yet. Still missing: :names.', ['month' => $month, 'names' => $names])
+                : __('No report has arrived for :month yet. Still missing: :names.', ['month' => $month, 'names' => $names]));
         }
 
         return $this->headline($overdue ? 'bad' : 'warn', __(':received of :total :many sent their report for :month. Still missing: :names.', [
@@ -511,11 +540,6 @@ class OverviewService
         }
 
         return $this->headline($urgent > 0 ? 'warn' : 'muted', $text.'.', '#look-into');
-    }
-
-    private function state(string $key, string $tone, string $text, ?string $note = null): object
-    {
-        return (object) ['key' => $key, 'tone' => $tone, 'text' => $text, 'note' => $note];
     }
 
     private function headline(string $tone, string $text, ?string $href = null): object

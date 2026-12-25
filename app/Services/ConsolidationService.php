@@ -6,6 +6,7 @@ use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Support\Figure;
 use App\Support\FigureAggregate;
+use App\Support\ReportingState;
 use EdutrustPay\Contract\Capability;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Carbon;
@@ -44,12 +45,15 @@ class ConsolidationService
      * needs a different conversation.
      *
      * @param  Collection<int, Institution>  $institutions
+     * @param  Collection<int, ReportingState>|null  $states  by id, when the page has them already
      * @return array<int, object>
      */
-    public function notReporting(Collection $institutions): array
+    public function notReporting(Collection $institutions, ?Collection $states = null): array
     {
+        $states ??= ReportingState::forMany($institutions);
+
         return $institutions
-            ->map(function (Institution $institution) {
+            ->map(function (Institution $institution) use ($states) {
                 $days = $institution->daysSilent();
                 $threshold = $institution->notReportingDays();
 
@@ -59,7 +63,7 @@ class ConsolidationService
                     'never_reported' => $days === null,
                     'threshold' => $threshold,
                     'last_period' => $institution->last_period_received,
-                    'overdue' => $institution->isSilent(),
+                    'overdue' => $institution->isSilent($states->get($institution->id)),
                     // Its computer checks in and no report comes, whether it once
                     // sent some or never did. That is a different problem from a
                     // machine that has stopped.

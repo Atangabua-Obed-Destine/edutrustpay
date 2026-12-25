@@ -71,7 +71,6 @@ class DashboardController extends Controller
 
         $position = $consolidation->position($institutions, $period);
 
-        $notReporting = $consolidation->notReporting($institutions);
         $compliance = $request->user()->can('compliance.view') ? app(ComplianceService::class)->board($institutions) : null;
         $allFindings = Finding::grouped(Finding::query()->open()->with('institution')->get());
         $findingGroups = $filter->isOn()
@@ -86,8 +85,7 @@ class DashboardController extends Controller
             'period' => $period,
             'periodOptions' => $this->periodOptions(),
             'institutions' => $institutions,
-            'overview' => $overview->build($institutions, $period, $position, $collections, $compliance, $findingGroups, $notReporting),
-            'notReporting' => $notReporting,
+            'overview' => $overview->build($institutions, $period, $position, $collections, $compliance, $findingGroups),
             'compliance' => $compliance,
             'findingGroups' => $findingGroups,
             // Issues, not months: one finding seen for twelve months is one thing to ask about.

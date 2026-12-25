@@ -4,8 +4,10 @@ namespace App\Support;
 
 use App\Models\Institution;
 use App\Models\PeriodReport;
+use Illuminate\Database\Eloquent\Collection as Models;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Is it sending its monthly reports? One answer, in words, for every page.
@@ -18,6 +20,12 @@ use Illuminate\Support\Collection;
  * whether to ask about the computer or about the reports.
  *
  * In the first days of a month the month just finished is due, not late.
+ *
+ * Every page reads this object and keeps no rule of its own: the list of
+ * schools, a school's page, the Overview (forMonth), the bubble, the set-up
+ * checklist (nightlyJobMonth) and the question about silence
+ * (Institution::isSilent). So all of them say the same of the same school on
+ * the same day.
  *
  * A shop of a business body sends days, not monthly reports, and is judged by
  * BusinessService; here it keeps the plain "have we heard anything" reading.
@@ -44,6 +52,34 @@ final class ReportingState
     public const DUE = 'due';
 
     public const UP_TO_DATE = 'up_to_date';
+
+    // Of one month alone (forMonth), beside OFF, NOT_LIVE, NEVER and DUE.
+    public const RECEIVED = 'received';
+
+    public const PART = 'part';
+
+    public const MISSING = 'missing';
+
+    public const RUNNING = 'running';
+
+    public const BEFORE = 'before';
+
+    /** It sends days and no monthly report, so a month says nothing about it. */
+    public const NO_MONTHS = 'no_months';
+
+    /** @var Collection<string, string> period => when it arrived */
+    private Collection $received;
+
+    /** The first month it is expected to send, or null when none is known yet. */
+    private ?string $first = null;
+
+    /** @var list<string> the months the call is about: those missing, and one sent only in part */
+    private array $callAbout = [];
+
+    /** The last month that should be in by now is not in, or only in part: what the silence is judged on. */
+    private bool $behind = false;
+
+    private bool $sendsMonths = true;
 
     /**
      * @param  string  $tone  good, warn, bad or muted
@@ -79,6 +115,9 @@ final class ReportingState
      */
     public static function forMany(Collection $institutions): Collection
     {
+        // Its limit of days may be set on the body: once for all of them.
+        (new Models($institutions->all()))->loadMissing('body');
+
         $received = PeriodReport::withoutBodyScope()
             ->whereIn('institution_id', $institutions->pluck('id'))
             ->where('is_current', true)
@@ -94,6 +133,97 @@ final class ReportingState
     public function needsACall(): bool
     {
         return $this->key === self::LATE || $this->key === self::NEVER;
+    }
+
+    /**
+     * Is the last month that should be in by now missing, or in only in part?
+     * With too many days gone by without a report, that is silence.
+     */
+    public function isBehind(): bool
+    {
+        return $this->behind;
+    }
+
+    /**
+     * One month of it, for a page that shows a month.
+     *
+     * The text is for a column that names the month; the sentence names it.
+     *
+     * @return object{key: string, tone: string, text: string, sentence: string}
+     */
+    public function forMonth(string $period): object
+    {
+        $say = fn (string $key, string $tone, string $text, ?string $sentence = null) => (object) ['key' => $key, 'tone' => $tone, 'text' => $text, 'sentence' => $sentence ?? $text];
+        $words = ['month' => period_text($period)];
+
+        // The same whatever the month.
+        if (in_array($this->key, [self::OFF, self::NOT_LIVE, self::NEVER], true)) {
+            return $say($this->key, $this->tone, Str::ucfirst($this->text));
+        }
+
+        $arrived = $this->received->get($period);
+        $on = $arrived ? local_time(Carbon::parse($arrived), 'j F Y') : null;
+        $before = $this->first !== null && $period < $this->first;
+
+        if ($arrived && ($period <= self::lastFinishedMonth() ? $before || $this->isWhole($period) : ! $this->sendsMonths)) {
+            return $say(self::RECEIVED, 'good', __('Received :date', ['date' => $on]), __(':month received on :date', $words + ['date' => $on]));
+        }
+
+        if (! $this->sendsMonths) {
+            return $say(self::NO_MONTHS, $this->tone, Str::ucfirst($this->text));
+        }
+
+        // A month still running has no report to miss, and what came of it is not the whole.
+        if ($period > self::lastFinishedMonth()) {
+            return $say(self::RUNNING, 'muted', $arrived ? __('Still running, last sent on :date', ['date' => $on]) : __('Not due yet'),
+                $arrived ? __(':month is still running, last sent on :date', $words + ['date' => $on]) : __(':month is not due yet', $words));
+        }
+
+        if ($period === $this->due) {
+            $until = ['date' => self::dueBy()];
+
+            return $say(self::DUE, 'muted', __('Due by :date', $until), __(':month is due by :date', $words + $until));
+        }
+
+        if ($arrived) {
+            $words['date'] = local_time(Carbon::parse($arrived), 'j F');
+
+            return $say(self::PART, $this->behind ? $this->tone : 'warn', __('Only in part, sent on :date', $words), __(':month only in part, sent on :date', $words));
+        }
+
+        if ($before) {
+            return $say(self::BEFORE, 'muted', __('Not expected: its first month here is :month', ['month' => period_text($this->first)]));
+        }
+
+        return $say(self::MISSING, $this->tone === 'bad' ? 'bad' : 'warn', __('Not received'), __(':months not received', ['months' => $words['month']]));
+    }
+
+    /** Is the call about this very month, so that what needsACall() says covers it? */
+    public function callIsAbout(string $period): bool
+    {
+        return in_array($period, $this->callAbout, true);
+    }
+
+    /**
+     * The month that shows whether its nightly job works: the last that should
+     * be in, or the one just finished when that is in already and nothing
+     * before it is missing. Never a month before its first.
+     */
+    public function nightlyJobMonth(): string
+    {
+        $finished = self::lastFinishedMonth();
+        $due = self::lastDueMonth();
+
+        return $this->isWhole($finished) && ! in_array($due, $this->missing, true) ? $finished : max($due, $this->sendsMonths && $this->key !== self::NOT_LIVE ? (string) $this->first : '');
+    }
+
+    /**
+     * Is a month in, and all of it? Sent after it ended, or its computer has
+     * been in touch since the end: then a change would have been sent.
+     */
+    public function isWhole(string $period): bool
+    {
+        return self::whole($period, $this->received, $this->inTouchAt);
     }
 
     /** Is its computer on and connected, as far as the console can tell? */
@@ -125,6 +255,12 @@ final class ReportingState
     public static function inGrace(): bool
     {
         return self::today()->day <= self::GRACE_DAYS;
+    }
+
+    /** The last day of the days of grace: "5 January". */
+    public static function dueBy(): string
+    {
+        return self::today()->startOfMonth()->addDays(self::GRACE_DAYS - 1)->translatedFormat('j F');
     }
 
     /** The moment a month ends, by the clock in Cameroon. */
@@ -196,6 +332,34 @@ final class ReportingState
     private static function judge(Institution $i, Collection $received): self
     {
         $touch = $i->inTouchAt();
+        $first = $received->keys()->min();
+
+        if ($i->live_from !== null) {
+            $first = max((string) $first, $i->live_from->format('Y-m'));
+        }
+
+        $missing = $received->isEmpty() ? [] : self::missingMonths((string) $first, $received);
+        // The last month that should be in by now came only in part: it was sent
+        // while it ran, and then nothing more was heard.
+        $judged = self::lastDueMonth();
+        $part = $judged >= $first && $received->has($judged) && ! self::whole($judged, $received, $touch) ? $judged : null;
+
+        $state = self::decide($i, $received, $touch, $first, $missing, $part);
+        $state->received = $received;
+        $state->first = $first;
+        $state->sendsMonths = $i->reportsMonthly();
+        $state->callAbout = $state->needsACall() ? array_values(array_filter([...$missing, $part])) : [];
+        $state->behind = $received->isEmpty() || $part !== null || in_array($judged, $missing, true);
+
+        return $state;
+    }
+
+    /**
+     * @param  Collection<string, string>  $received
+     * @param  list<string>  $missing
+     */
+    private static function decide(Institution $i, Collection $received, ?Carbon $touch, ?string $first, array $missing, ?string $part): self
+    {
         $one = institution_words_for($i->type);
 
         if ($i->is_active === false) {
@@ -213,13 +377,12 @@ final class ReportingState
             return self::judgeShop($i, $touch);
         }
 
-        $finished = $received->keys()->filter(fn ($p) => $p <= self::lastFinishedMonth())->sort()->values();
-        $last = $finished->last();
+        $pastItsLimit = $i->isPastItsLimit();
 
         if ($received->isEmpty()) {
             $since = $i->expectedSince();
 
-            return new self(self::NEVER, $i->isSilent() ? 'bad' : 'warn', __('has not sent anything yet'),
+            return new self(self::NEVER, $pastItsLimit ? 'bad' : 'warn', __('has not sent anything yet'),
                 $since === null
                     ? __('It has not sent anything yet.')
                     : ($i->live_from !== null && $since->isSameDay($i->live_from)
@@ -228,56 +391,68 @@ final class ReportingState
                 inTouchAt: $touch);
         }
 
-        // Sent after the month ended, or its computer has been in touch since the
-        // end: then the month is whole, for a change would have been sent.
-        $whole = fn (string $month) => $received->has($month)
-            && (Carbon::parse($received[$month])->greaterThanOrEqualTo(self::endOf($month))
-                || ($touch !== null && $touch->greaterThanOrEqualTo(self::endOf($month))));
+        $finished = $received->keys()->filter(fn ($p) => $p <= self::lastFinishedMonth())->sort()->values();
+        $last = $finished->last();
+        $sent = fn (string $month, string $format = 'j F') => ['month' => period_text($month), 'date' => local_time(Carbon::parse($received[$month]), $format)];
 
-        $finishedLast = self::lastFinishedMonth();
-        $due = self::inGrace() && ! $whole($finishedLast) ? $finishedLast : null;
-        $judged = $due === null ? $finishedLast : self::lastDueMonth();
-        $missing = self::missingMonths($i, $received);
+        // The month just finished is due, and not late, during the days of grace.
+        // A month before its first one is never asked for.
+        $due = self::inGrace() && self::lastFinishedMonth() >= $first && ! self::whole(self::lastFinishedMonth(), $received, $touch) ? self::lastFinishedMonth() : null;
+        $judged = self::inGrace() ? self::lastDueMonth() : self::lastFinishedMonth();
+        $tone = $pastItsLimit && ($part !== null || in_array($judged, $missing, true)) ? 'bad' : 'warn';
 
         if ($missing !== []) {
             $months = self::months($missing);
+            // The latest that came is named only when all of it came.
+            $lastWhole = $finished->last(fn ($p) => self::whole($p, $received, $touch));
 
-            return new self(self::LATE, $i->isSilent() ? 'bad' : 'warn', __(':months not received', ['months' => $months]),
-                trim(trans_choice('{1}:months has not arrived.|[2,*]:months have not arrived.', count($missing), ['months' => $months]).' '
-                    .($last !== null ? __('The latest finished month received is :month.', ['month' => period_text($last)]) : '')),
+            return new self(self::LATE, $tone, __(':months not received', ['months' => $months]).($part === null ? '' : '; '.__(':month only in part', $sent($part))),
+                implode(' ', array_filter([
+                    trans_choice('{1}:months has not arrived.|[2,*]:months have not arrived.', count($missing), ['months' => $months]),
+                    $lastWhole !== null ? __('The latest finished month received is :month.', ['month' => period_text($lastWhole)]) : null,
+                    $part !== null ? __(':month was sent on :date, before the month ended, and the end of it is missing.', $sent($part)) : null,
+                    $due !== null ? __(':month is due by :date.', ['month' => period_text($due), 'date' => self::dueBy()]) : null,
+                ])),
                 $missing, $due, $last, inTouchAt: $touch);
         }
 
-        if ($received->has($judged) && ! $whole($judged)) {
+        if ($part !== null) {
             // Sent while the month ran, then silence: the rest of the month is not in it.
-            $words = ['month' => period_text($judged), 'date' => local_time(Carbon::parse($received[$judged]), 'j F')];
-
-            return new self(self::LATE, $i->isSilent() ? 'bad' : 'warn', __(':month only in part, sent on :date', $words),
-                __(':month was sent on :date, before the month ended, and nothing has come since. The end of the month is missing.', $words),
+            return new self(self::LATE, $tone, __(':month only in part, sent on :date', $sent($part)),
+                __(':month was sent on :date, before the month ended, and nothing has come since. The end of the month is missing.', $sent($part)),
                 [], $due, $last, inTouchAt: $touch);
         }
 
-        $note = $received->has($judged) && Carbon::parse($received[$judged])->lessThan(self::endOf($judged))
-            ? __(':month was last sent on :date, before the month ended. Its computer has been in touch since and has sent no change.', ['month' => period_text($judged), 'date' => local_time(Carbon::parse($received[$judged]), 'j F')])
+        $shown = $due === null ? self::lastFinishedMonth() : $judged;
+        $note = $received->has($shown) && Carbon::parse($received[$shown])->lessThan(self::endOf($shown))
+            ? __(':month was last sent on :date, before the month ended. Its computer has been in touch since and has sent no change.', $sent($shown))
             : null;
 
         if ($due !== null) {
-            $until = self::today()->startOfMonth()->addDays(self::GRACE_DAYS - 1)->translatedFormat('j F');
+            $words = ['month' => period_text($due), 'date' => self::dueBy()];
 
-            return new self(self::DUE, 'muted', __(':month is due by :date', ['month' => period_text($due), 'date' => $until]),
-                __(':month is due. The :one has until :date to send it.', ['month' => period_text($due), 'date' => $until] + $one), [], $due, $last, $note, $touch);
+            return new self(self::DUE, 'muted', __(':month is due by :date', $words),
+                __(':month is due. The :one has until :date to send it.', $words + $one), [], $due, $last, $note, $touch);
         }
 
-        if (! $received->has($judged)) {
-            // Its first report is for a month still running: nothing has been missed.
-            $first = period_text($received->keys()->min());
+        if (! $received->has($shown)) {
+            // The first month asked for is still running: nothing has been missed.
+            $words = ['month' => period_text($first)];
 
-            return new self(self::DUE, 'muted', __(':month, its first month, is still running', ['month' => $first]),
-                __('Its first month here, :month, has not finished yet.', ['month' => $first]), inTouchAt: $touch);
+            return new self(self::DUE, 'muted', __(':month, its first month, is still running', $words),
+                __('Its first month here, :month, has not finished yet.', $words), inTouchAt: $touch);
         }
 
-        return new self(self::UP_TO_DATE, 'good', __('up to date'), __('Up to date: :month has arrived, and no month before it is missing.', ['month' => period_text($judged)]),
+        return new self(self::UP_TO_DATE, 'good', __('up to date'), __('Up to date: :month has arrived, and no month before it is missing.', ['month' => period_text($shown)]),
             [], null, $last, $note, $touch);
+    }
+
+    /** @param  Collection<string, string>  $received */
+    private static function whole(string $month, Collection $received, ?Carbon $touch): bool
+    {
+        return $received->has($month)
+            && (Carbon::parse($received[$month])->greaterThanOrEqualTo(self::endOf($month))
+                || ($touch !== null && $touch->greaterThanOrEqualTo(self::endOf($month))));
     }
 
     /**
@@ -287,14 +462,8 @@ final class ReportingState
      * @param  Collection<string, string>  $received
      * @return list<string>
      */
-    private static function missingMonths(Institution $i, Collection $received): array
+    private static function missingMonths(string $first, Collection $received): array
     {
-        $first = $received->keys()->min();
-
-        if ($i->live_from !== null) {
-            $first = max($first, $i->live_from->format('Y-m'));
-        }
-
         $to = self::lastDueMonth();
         $from = max($first, Carbon::createFromFormat('!Y-m', $to)->subMonths(self::MONTHS_BACK - 1)->format('Y-m'));
         $missing = [];
@@ -308,9 +477,14 @@ final class ReportingState
         return $missing;
     }
 
-    /** A shop: has anything been heard from it, as before. */
+    /** A shop: has anything been heard from it. */
     private static function judgeShop(Institution $i, ?Carbon $touch): self
     {
+        // Added a short while ago and never heard from: nothing to be green about.
+        if ($touch === null && ! $i->isSilent()) {
+            return new self(self::NEVER, 'warn', __('has not sent anything yet'), trim(__('It has not sent anything yet.').' '.($i->created_at === null ? '' : __('It was added here on :date.', ['date' => local_time($i->created_at, 'j F Y')]))));
+        }
+
         if (! $i->isSilent()) {
             return new self(self::UP_TO_DATE, 'good', __('up to date'), __('It has been in touch within the last :days days.', ['days' => $i->notReportingDays()]), inTouchAt: $touch);
         }

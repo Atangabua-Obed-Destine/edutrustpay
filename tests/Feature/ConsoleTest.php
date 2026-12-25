@@ -134,7 +134,7 @@ class ConsoleTest extends TestCase
             ->assertOk()
             ->assertSee('St Augustine College')
             // Never reported at all reads differently from having stopped.
-            ->assertSee('never reported');
+            ->assertSee('Has not sent anything yet');
     }
 
     public function test_the_capability_matrix_separates_a_closing_gap_from_a_permanent_one(): void

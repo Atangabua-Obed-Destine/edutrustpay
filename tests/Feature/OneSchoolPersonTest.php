@@ -219,6 +219,46 @@ class OneSchoolPersonTest extends TestCase
         $this->get(route('body.guide'))->assertOk();
     }
 
+    /** The form says what such a person can still decide, and it is so: in a body of schools and in one of health facilities. */
+    public function test_the_hint_beside_sees_only_says_what_they_can_still_decide(): void
+    {
+        $service = Body::create(['name' => 'Health Service', 'type' => 'Health service', 'sector' => 'health', 'currency' => 'XAF']);
+        $hospital = Institution::withoutBodyScope()->create(['body_id' => $service->id, 'name' => 'St Blaise Hospital', 'type' => 'health', 'system' => 'posinnova']);
+        $second = Institution::withoutBodyScope()->create(['body_id' => $service->id, 'name' => 'St Camillus', 'type' => 'health', 'system' => 'posinnova']);
+
+        foreach ([[$this->diocese, $this->mine, $this->other, 'education_secretary', 'school'], [$service, $hospital, $second, 'health_coordinator', 'health facility']] as $n => [$body, $own, $others, $role, $word]) {
+            $admin = $this->person('chief'.$n, 'body_admin');
+            $admin->forceFill(['body_id' => $body->id])->saveQuietly();
+            $said = 'If their role allows it, they can still answer the questions about that '.$word.', follow up on it, and record that it keeps a rule or is excused from it.';
+            $this->as($admin)->get(route('body.manage.users.create'))->assertOk()->assertSee($said);
+            $held = $this->person('held'.$n, $role, $own);
+            $held->forceFill(['body_id' => $body->id])->saveQuietly();
+            $this->get(route('body.manage.users.edit', $held))->assertOk()->assertSee($said);
+
+            $rule = \App\Models\Regulation::withoutBodyScope()->create(['body_id' => $body->id, 'area' => 'other', 'check_type' => \App\Models\Regulation::ATTESTATION, 'title' => 'A board meets each term', 'effective_from' => '2026-09-01']);
+            $ask = fn (Institution $of) => Finding::withoutBodyScope()->create(['body_id' => $of->body_id, 'institution_id' => $of->id, 'period' => self::PERIOD, 'rule' => 'not_reporting', 'severity' => 'medium', 'title' => 'Question', 'explanation' => 'Because.', 'figures' => [], 'status' => Finding::OPEN, 'first_detected_at' => now(), 'last_seen_at' => now(), 'occurrences' => 1]);
+            [$question, $anothers] = [$ask($own), $ask($others)];
+
+            // Of their own one, yes; of another, never.
+            $this->as($held);
+            $until = now()->addMonth()->toDateString();
+            $this->post(route('body.findings.resolve', $question), ['status' => Finding::EXPLAINED, 'note' => 'The bank was closed.'])->assertSessionHasNoErrors()->assertRedirect();
+            $this->assertSame(Finding::EXPLAINED, $question->fresh()->status);
+            $this->post(route('body.compliance.attest', [$rule->id, $own]), ['outcome' => 'complies', 'note' => 'Saw the minutes of it', 'valid_until' => $until])->assertSessionHasNoErrors()->assertRedirect();
+            $this->post(route('body.compliance.waiver', [$rule->id, $own]), ['reason' => 'Excused for this month', 'expires_on' => $until])->assertSessionHasNoErrors()->assertRedirect();
+            $this->post(route('body.findings.resolve', $anothers), ['status' => Finding::EXPLAINED, 'note' => 'The bank was closed.'])->assertNotFound();
+            $this->post(route('body.compliance.attest', [$rule->id, $others]), ['outcome' => 'complies', 'note' => 'Saw the minutes of it', 'valid_until' => $until])->assertNotFound();
+            $this->post(route('body.compliance.waiver', [$rule->id, $others]), ['reason' => 'Excused for this month', 'expires_on' => $until])->assertNotFound();
+        }
+
+        // An owner of shops has no such questions or rules on his pages, and is told of none.
+        $owner = Body::create(['name' => 'Maison Test', 'type' => 'Business', 'sector' => 'business']);
+        Institution::withoutBodyScope()->create(['body_id' => $owner->id, 'name' => 'Douala', 'type' => 'business', 'system' => 'posinnova']);
+        $boss = $this->person('boss', 'body_admin');
+        $boss->forceFill(['body_id' => $owner->id])->saveQuietly();
+        $this->as($boss)->get(route('body.manage.users.create'))->assertOk()->assertSee('A person who sees only one cannot add branches')->assertDontSee('they can still answer');
+    }
+
     /** Statistics are read by another road than the rest, so they are checked on their own. */
     public function test_statistics_of_other_schools_are_not_shown_or_counted(): void
     {

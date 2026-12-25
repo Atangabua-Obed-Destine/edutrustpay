@@ -67,6 +67,23 @@ class BudgetDaybookCheck
         return $this->of(collect([$institution]), collect([$institution->id => $sheet]), $sheet->period)[$institution->id] ?? null;
     }
 
+    /** What the part "other" of a sheet is called where it is shown. */
+    public static function otherHeading(): string
+    {
+        return __('Why the daybook shows other amounts');
+    }
+
+    /** @return list<string> what that part is for, in pieces short enough for a line of the workbook */
+    public static function otherExplained(): array
+    {
+        return [
+            __('These rows are not part of the budget. They say why the money that moved is not the income and spending above:'),
+            __('a loan, money put in by the owner or a transfer; a bill or a salary counted when it is due and paid later; an entry the accounts hold in another month.'),
+            __('Money paid out is a plain amount. Money that came in, or that is counted above and not paid yet, has a minus.'),
+            __('Income less expenditure, less capital, less these rows is the money in less money out of the daybook.'),
+        ];
+    }
+
     /** @return list<object> what there is to say: income and spending apart, or the whole of a sheet that explains the rest */
     public static function differences(?object $daybook): array
     {

@@ -113,7 +113,7 @@
                             </div>
                         </div>
                         @if ($row->daybook?->whole?->differs)
-                            <p class="mt-3 text-xs text-amber-800">{{ __($row->daybook->whole->difference > 0 ? 'With everything on its budget sheet counted, its daybook for the same months still shows :amount more.' : 'With everything on its budget sheet counted, its daybook for the same months still shows :amount less.', ['amount' => money_text(abs($row->daybook->whole->difference))]) }}</p>
+                            <p class="mt-3 text-xs text-amber-800">{{ __('With everything on its budget sheet counted, its daybook for the same months still differs by :amount.', ['amount' => money_text(abs($row->daybook->whole->difference))]) }}</p>
                         @elseif ($row->daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
                             <p class="mt-3 text-xs text-amber-800">{{ __('Its daybook for the same months shows :what than its budget lines.', ['what' => collect([$row->daybook->income, $row->daybook->spending])->filter(fn ($side) => $side->differs)->map(fn ($side) => $difference($side->part, $side->difference))->implode(__(' and '))]) }}</p>
                         @endif

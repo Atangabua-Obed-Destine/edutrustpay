@@ -36,7 +36,7 @@ return [
             __("“ahead of the year” in red: spending more than 10 points past the year gone. “behind the year”: income more than 10 points short of it."),
             __("Planned for the year and So far give the surplus or deficit; a deficit is in red."),
             __("The table sets the totals side by side. Budget years can differ, so their totals may cover different twelve months."),
-            __("“So far” counts the lines of each budget only. Where a school's daybook shows more or less for the same months, the page says so and by how much: most often it is money booked to no line."),
+            __("“So far” counts the lines of each budget only. Where a school's daybook shows more or less for the same months, the page says so and by how much: most often it is money booked to no line. A budget sheet that explains the difference itself, with its loans and its bills paid later, is not named."),
             __("Those with no budget sheet for the month are counted at the top; click “Which ones” for the names. Either no budget covers the month in their system, or it has not arrived. They are left out of the total, which says so."),
         ],
         'do' => [
@@ -61,6 +61,7 @@ return [
             __("A line shaded red is “over budget”, or “spent with no budget”."),
             __("If nothing is budgeted yet, spending can be seen but not measured against a plan."),
             __("The sheet is set against the school's daybook for the same months. If the daybook shows more or less than the lines add up to, a note says by how much: most often it is money booked to no line."),
+            __("Some schools also send rows under “Why the daybook shows other amounts”: loans and transfers, bills and salaries paid later than they are counted, and entries the accounts hold in another month. When these explain the whole difference, no note is shown."),
         ],
         'do' => [
             __("Change the month at the top right; only months with a budget sheet can be picked."),

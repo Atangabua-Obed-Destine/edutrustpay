@@ -133,7 +133,7 @@ class ExportController extends Controller
 
         $this->record('budget.exported', $institution, $period);
 
-        $sections = ['income' => __('Income'), 'expenditure' => __('Expenditure'), 'capital' => __('Capital')];
+        $sections = ['income' => __('Income'), 'expenditure' => __('Expenditure'), 'capital' => __('Capital'), BudgetDaybookCheck::OTHER => BudgetDaybookCheck::otherHeading()];
         $document = $sheet->document();
         $daybook = $check->one($institution, $sheet);
         // Under the total it belongs to: the sheet adds up its lines, and money booked to none of them is not in it.
@@ -162,7 +162,9 @@ class ExportController extends Controller
                 ...($daybook?->state === BudgetDaybookCheck::UNKNOWN && $daybook->months_sent < $daybook->months
                     ? [__('This sheet cannot be checked against the daybook: the daybook arrived for :sent of the :months months since the budget year began.', ['sent' => $daybook->months_sent, 'months' => $daybook->months])] : []),
             ],
-            [__('Budget') => __('Each part (income, expenditure, capital) with its lines and total.')],
+            [__('Budget') => $sectionsSent->contains(BudgetDaybookCheck::OTHER)
+                ? __('Each part (income, expenditure, capital) with its lines and total, and what explains the difference from the daybook.')
+                : __('Each part (income, expenditure, capital) with its lines and total.')],
         );
 
         $s = $book->sheet(__('Budget'));
@@ -171,7 +173,17 @@ class ExportController extends Controller
 
         foreach (collect($document['lines'] ?? [])->groupBy('section') as $section => $lines) {
             $s->row([$sections[$section] ?? ucfirst((string) $section)], 'section');
+            // Not budget lines: what each amounts to, and no budget to hold it against.
+            $explains = $section === BudgetDaybookCheck::OTHER;
+            foreach ($explains ? BudgetDaybookCheck::otherExplained() : [] as $sentence) {
+                $s->row(['', $sentence], 'note');
+            }
             foreach ($lines as $l) {
+                if ($explains) {
+                    $s->row(['', (string) $l['name'], null, Workbook::num($l['month']), Workbook::num($l['to_date'])], indent: 1);
+
+                    continue;
+                }
                 $budget = (float) $l['budget'];
                 $soFar = (float) $l['to_date'];
                 $over = $section !== 'income' && $budget > 0 && $soFar > $budget;
@@ -188,7 +200,7 @@ class ExportController extends Controller
             if ($t = $document['totals'][$section] ?? null) {
                 $s->row([
                     '', __('Total').' · '.($sections[$section] ?? $section),
-                    Workbook::num($t['budget']), Workbook::num($t['month']), Workbook::num($t['to_date']),
+                    $explains ? null : Workbook::num($t['budget']), Workbook::num($t['month']), Workbook::num($t['to_date']),
                     (float) $t['budget'] > 0 ? Workbook::num((float) $t['budget'] - (float) $t['to_date']) : null,
                     (float) $t['budget'] > 0 ? ['v' => (float) $t['to_date'] / (float) $t['budget'], 'fmt' => '0%'] : null,
                     '',

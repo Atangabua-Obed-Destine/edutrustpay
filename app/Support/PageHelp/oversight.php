@@ -436,6 +436,7 @@ return [
             __("Each line: budget, this month, so far, what is left (or still to come for income) and the share used. A heading includes the lines under it."),
             __("A line shaded red is “over budget”, or “spent with no budget”."),
             __("If nothing is budgeted yet, spending can be seen but not measured against a plan."),
+            __("Rows under “Why the daybook shows other amounts” are not budget lines: they lead from the income and spending of the budget to the money that moved."),
         ],
         'do' => [
             __("Change the month at the top right; only months with a budget sheet can be picked."),

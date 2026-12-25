@@ -157,7 +157,7 @@ class BudgetAgainstDaybookTest extends TestCase
         $this->assertSame(1, substr_count(json_encode($rows), 'Ask St Jerome'));
 
         $this->get(route('body.budgets.compare', ['period' => '2026-11']))->assertOk()
-            ->assertSee('With everything on its budget sheet counted, its daybook for the same months still shows 30 000 less.')
+            ->assertSee('With everything on its budget sheet counted, its daybook for the same months still differs by 30 000.')
             ->assertSee('At 2 of 2 schools')
             // The other school's difference alone: the two kinds are not added up.
             ->assertSee('In all: 85 200 more received.')
@@ -166,6 +166,37 @@ class BudgetAgainstDaybookTest extends TestCase
         $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
         $this->assertWorkbookRow($book['Against the daybook'], ['St Jerome', 1405200, 1375200, -30000]);
         $this->assertWorkbookRow($book['Against the daybook'], ['St Bede', 420000, 505200, 85200, 0, 0, 0]);
+    }
+
+    /** The rows that explain it: under a heading of their own that says what they are for, with no budget and nothing overspent. */
+    public function test_the_rows_that_explain_it_say_what_they_are_for(): void
+    {
+        $loan = 'Loans, capital, transfers and refunds (money in has a minus)';
+        $later = 'Salaries, taxes and supplier bills: paid in cash, less the cost counted above';
+        $school = $this->school('St Jerome');
+        $this->sheet($school, income: '505200.00', spending: '100000.00', other: [$loan => '-1000000.00', $later => '20000.00']);
+
+        $page = $this->as('bursary_head')->get(route('body.institutions.budget', [$school, 'period' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['Capital', 'Benches', 'Why the daybook shows other amounts', 'These rows are not part of the budget.', $loan, '-1 000 000', $later, '20 000', 'Total', '-980 000'])
+            ->assertDontSee('spent with no budget');
+        $part = substr($page->getContent(), strpos($page->getContent(), 'Why the daybook shows other amounts'));
+        foreach (['Left', 'Used', '>Budget<'] as $column) {
+            $this->assertStringNotContainsString($column, substr($part, 0, strpos($part, '</table>')), 'These rows have no budget to measure against.');
+        }
+
+        $book = $this->workbook($this->get(route('body.institutions.budget.xlsx', [$school, 'period' => '2026-11']))->assertOk()->streamedContent());
+        foreach ([['Why the daybook shows other amounts'], ['These rows are not part of the budget. They say why the money that moved is not the income and spending above:'], [$loan, 0, -1000000], [$later, 0, 20000], ['Total · Why the daybook shows other amounts', 0, -980000]] as $row) {
+            $this->assertWorkbookRow($book['Budget'], $row);
+        }
+        $this->assertStringNotContainsString('spent with no budget', json_encode($book['Budget']));
+
+        // A facility that sends such rows reads no word of schools.
+        $this->body->update(['sector' => 'health']);
+        $clinic = $this->school('St Blaise', 'health');
+        $this->sheet($clinic, income: '505200.00', spending: '100000.00', other: [$loan => '-1000000.00']);
+        BodyContext::flush();
+        $page = $this->get(route('body.institutions.budget', [$clinic, 'period' => '2026-11']))->assertOk()->assertSee('Why the daybook shows other amounts');
+        $this->assertDoesNotMatchRegularExpression('/\b(schools?|fees?|pupils?)\b/i', strip_tags(substr($page->getContent(), strpos($page->getContent(), 'Why the daybook shows other amounts'), 4000)));
     }
 
     /** Within a franc is rounding. A franc and a half is not. */

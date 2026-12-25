@@ -13,7 +13,7 @@
 @endsection
 
 @php
-    $sectionNames = ['income' => __('Income'), 'expenditure' => __('Expenditure'), 'capital' => __('Capital')];
+    $sectionNames = ['income' => __('Income'), 'expenditure' => __('Expenditure'), 'capital' => __('Capital'), \App\Services\BudgetDaybookCheck::OTHER => \App\Services\BudgetDaybookCheck::otherHeading()];
 @endphp
 
 @section('content')
@@ -66,6 +66,45 @@
         @endif
 
         @foreach (collect($document['lines'])->groupBy('section') as $section => $lines)
+            @if ($section === \App\Services\BudgetDaybookCheck::OTHER)
+            {{-- Not budget lines: what leads from the lines above to the money that moved. No budget to hold them against. --}}
+            <section class="mb-6">
+                <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $sectionNames[$section] }}</h2>
+                @php [$what, $which, $signs, $sum] = \App\Services\BudgetDaybookCheck::otherExplained(); @endphp
+                <p class="mb-2 max-w-4xl text-sm text-ink-soft">{{ $what }} {{ $which }}</p>
+                <div class="print-wide overflow-x-auto rounded border border-rule">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
+                        <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                            <tr>
+                                <th class="px-4 py-2 font-semibold">{{ __('What it is') }}</th>
+                                <th class="px-4 py-2 text-right font-semibold">{{ __('This month') }}</th>
+                                <th class="px-4 py-2 text-right font-semibold">{{ __('So far') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-rule bg-surface">
+                            @foreach ($lines as $line)
+                                <tr @class(['bg-surface-sunk font-semibold' => $line['heading']])>
+                                    <td class="px-4 py-2 {{ $line['heading'] ? 'text-ink' : 'text-ink-soft sm:pl-8' }}">{{ $line['name'] }}</td>
+                                    <td data-label="{{ __('This month') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($line['month']) }}</td>
+                                    <td data-label="{{ __('So far') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($line['to_date']) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                        @isset($document['totals'][$section])
+                            <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
+                                <tr>
+                                    <td class="px-4 py-2">{{ __('Total') }}</td>
+                                    <td data-label="{{ __('This month') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['month']) }}</td>
+                                    <td data-label="{{ __('So far') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['to_date']) }}</td>
+                                </tr>
+                            </tfoot>
+                        @endisset
+                    </table>
+                </div>
+                <p class="mt-2 max-w-4xl text-xs text-ink-muted">{{ $signs }} {{ $sum }}</p>
+            </section>
+            @continue
+            @endif
             <section class="mb-6">
                 <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $sectionNames[$section] ?? ucfirst($section) }}</h2>
                 <div class="print-wide overflow-x-auto rounded border border-rule">

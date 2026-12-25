@@ -141,6 +141,96 @@ class ChangedMonthTest extends TestCase
         $this->assertStringContainsString('The surplus moved from 500 000 to 800 000', $this->question()->explanation);
     }
 
+    /** The school's own system may work a figure out in a new way: that is not somebody changing closed books, and it may be both. */
+    public function test_a_closed_month_sent_by_an_updated_system_is_asked_about_less_strongly_and_says_so(): void
+    {
+        $this->sendFees(1, '1000000.00', format: '1.10');
+        $this->travel(3)->days();
+        $this->sendFees(2, '700000.00');
+
+        $question = $this->question();
+        $this->assertSame(['A closed month was refiled', 'high'], [$question->title, $question->severity]);
+        $this->assertStringContainsString('Fees collected so far went from 1 000 000 to 700 000.', $question->explanation);
+        $this->assertStringContainsString('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.', $question->explanation);
+        $this->assertStringContainsString('Ask the school whether the books were changed as well.', $question->explanation);
+        $this->assertStringNotContainsString('ask who changed it', $question->explanation);
+        $this->assertSame(['1.10', '1.11'], [$question->figureLines()['Report format, before'], $question->figureLines()['Report format, after']]);
+
+        // Answered, and changed once more with no update between: as serious as ever.
+        $question->resolve(Finding::EXPLAINED, $this->bursar, 'Money paid ahead is counted now.');
+        $this->travel(1)->days();
+        $this->sendFees(3, '600000.00');
+        $question = $this->question();
+        $this->assertSame('critical', $question->severity);
+        $this->assertStringNotContainsString('was updated', $question->explanation);
+        $this->assertStringContainsString('A closed month should not change, so ask who changed it and why.', $question->explanation);
+        $this->assertArrayNotHasKey('Report format, before', $question->figureLines());
+    }
+
+    /** An update must not make a change to closed books look harmless, whichever of the two came first. */
+    public function test_an_update_does_not_excuse_a_change_made_before_or_after_it(): void
+    {
+        $this->sendBooks(1, '2092978.00', format: '1.10');
+        $this->travel(1)->days();
+        $this->sendBooks(2, '-2907022.00', format: '1.10');
+        $this->assertSame('critical', $this->question()->severity);
+        $this->travel(1)->days();
+        $this->sendBooks(3, '-2908022.00');
+
+        $question = $this->question();
+        $this->assertSame([1, 3, 'critical'], [$question->figures['previous_sequence'], $question->figures['new_sequence'], $question->severity]);
+        $this->assertStringContainsString('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.', $question->explanation);
+        $this->assertStringContainsString('ask who changed it and why.', $question->explanation);
+
+        // The other way round: the update first, a change after it.
+        $question->delete();
+        PeriodReport::withoutBodyScope()->delete();
+        $this->sendBooks(1, '2092978.00', format: '1.10');
+        $this->travel(1)->days();
+        $this->sendBooks(2, '2100000.00');
+        $this->assertSame('high', $this->question()->severity);
+        $this->travel(1)->days();
+        $this->sendBooks(3, '-2908022.00');
+        $this->assertSame('critical', $this->question()->severity);
+        $this->assertStringContainsString('also changed without an update', $this->question()->explanation);
+    }
+
+    public function test_an_old_month_never_closed_sent_by_an_updated_system_is_asked_about_less_strongly_too(): void
+    {
+        $this->travelTo('2026-11-06 09:00:00');
+        $this->sendBooks(1, '500000.00', status: 'provisional', format: '1.4');
+        $this->travelTo('2026-12-08 09:00:00');
+        $this->sendBooks(2, '900000.00', status: 'provisional');
+
+        $question = $this->question();
+        $this->assertSame(['An old month was changed', 'medium'], [$question->title, $question->severity]);
+        $this->assertStringContainsString('The books St Jerome sent for October 2026 are not the ones it sent before: they changed 37 days after that month ended.', $question->explanation);
+        $this->assertStringContainsString('Its system was updated between the two versions', $question->explanation);
+        $this->assertStringContainsString('Ask the school whether the books were changed as well.', $question->explanation);
+        $this->assertStringNotContainsString('changed its books', $question->explanation);
+
+        // And with no update between: as before.
+        $this->travelTo('2026-12-12 09:00:00');
+        $this->sendBooks(3, '100000.00', status: 'provisional');
+        $this->assertSame('high', $this->question()->severity);
+    }
+
+    public function test_the_same_result_from_an_updated_system_is_not_called_reclassified(): void
+    {
+        $this->sendBooks(1, '500000.00', format: '1.10');
+        $this->sendBooks(2, '500000.00', entries: 'written another way');
+
+        $question = $this->question();
+        $this->assertSame('high', $question->severity);
+        $this->assertStringContainsString('The surplus is unchanged.', $question->explanation);
+        $this->assertStringNotContainsString('reclassified', $question->explanation);
+
+        $question->resolve(Finding::EXPLAINED, $this->bursar, 'The update of the system.');
+        $this->sendBooks(3, '500000.00', entries: 'moved between two accounts');
+        $this->assertStringContainsString('something was reclassified rather than re-valued', $this->question()->explanation);
+        $this->assertSame('critical', $this->question()->severity);
+    }
+
     public function test_a_version_that_comes_late_changes_no_question(): void
     {
         $this->sendBooks(8, '100000.00', unposted: 12);
@@ -182,6 +272,48 @@ class ChangedMonthTest extends TestCase
         $this->assertSame([2, 3], [$this->question()->figures['previous_sequence'], $this->question()->figures['new_sequence']]);
     }
 
+    /** Asked before the console knew of updates: told anew when it is installed, once. */
+    public function test_an_open_question_about_an_update_is_told_anew_when_the_console_is_installed(): void
+    {
+        $this->sendFees(1, '1000000.00', format: '1.10');
+        $this->travel(2)->days();
+        $this->sendFees(2, '700000.00');
+        $this->question()->forceFill([
+            'severity' => 'critical', 'explanation' => 'A month that changes after it was closed is the shape a retro-edited ledger takes.',
+            'figures' => ['period' => '2026-10', 'previous_sequence' => 1, 'new_sequence' => 2, 'days_between' => 2.0486111111111],
+        ])->saveQuietly();
+
+        $migration = require database_path('migrations/2026_12_25_000023_ask_again_about_months_changed_since_the_answer.php');
+        $migration->up();
+
+        $question = $this->question();
+        $this->assertSame('high', $question->severity);
+        $this->assertStringContainsString('Its system was updated between the two versions', $question->explanation);
+        $seen = $question->occurrences;
+        $migration->up();
+        $this->assertSame($seen, $this->question()->occurrences, 'Doing it twice changes nothing.');
+    }
+
+    /** The updated system sent the same month in another form, and the console of then asked: nothing was changed, so nothing was changed back. */
+    public function test_an_open_question_about_a_month_that_did_not_change_says_that_nothing_changed(): void
+    {
+        $this->sendFees(1, '1000000.00', format: '1.10');
+        $this->travel(2)->days();
+        $this->sendFees(2, '1000000.00', '1900000.00');
+        $this->assertNull($this->question());
+        Finding::withoutBodyScope()->create([
+            'body_id' => $this->school->body_id, 'institution_id' => $this->school->id, 'period' => '2026-10', 'rule' => 'final_restated', 'severity' => 'critical', 'title' => 'A closed month was refiled',
+            'explanation' => 'x', 'figures' => ['previous_sequence' => 1, 'new_sequence' => 2], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now(),
+        ]);
+
+        app(FindingEngine::class)->askAgainWhereChangedSinceTheAnswer();
+
+        $question = $this->question();
+        $this->assertSame(['open', 'low'], [$question->status, $question->severity]);
+        $this->assertStringContainsString('St Jerome sent October 2026 again on 7 December 2026, as version 2. The figures of the month are the same as in version 1, so nothing in it was changed.', $question->explanation);
+        $this->assertStringNotContainsString('changed it back', $question->explanation);
+    }
+
     // -------------------------------------------------------------- helpers
 
     private function question(string $rule = 'final_restated'): ?Finding
@@ -194,12 +326,12 @@ class ChangedMonthTest extends TestCase
         return PayloadBuilder::for($this->school->uuid, '2026-10')->status($status)->sequence($sequence)->generatedAt(now()->toIso8601ZuluString())->currency('XAF');
     }
 
-    private function sendFees(int $sequence, string $collected, string $billed = '2000000.00'): void
+    private function sendFees(int $sequence, string $collected, string $billed = '2000000.00', ?string $format = null): void
     {
-        $this->send($this->october($sequence)->enrolment(120, Money::of($billed), Money::of($collected), number_format((float) $collected / (float) $billed, 4, '.', ''), '0.10'), $sequence);
+        $this->send($this->october($sequence)->enrolment(120, Money::of($billed), Money::of($collected), number_format((float) $collected / (float) $billed, 4, '.', ''), '0.10'), $sequence, format: $format);
     }
 
-    private function sendBooks(int $sequence, string $surplus, string $status = 'final', int $unposted = 0, bool $stands = true): void
+    private function sendBooks(int $sequence, string $surplus, string $status = 'final', int $unposted = 0, bool $stands = true, ?string $format = null, ?string $entries = null): void
     {
         $m = fn (string $v) => Money::of($v);
         $income = Money::of('5000000.00');
@@ -208,12 +340,13 @@ class ChangedMonthTest extends TestCase
         $this->send($this->october($sequence, $status)
             ->ledger(['70' => $income], ['60' => $spent], $m($surplus), ['opening' => $m('0.00'), 'movement' => $m($surplus), 'closing' => $m($surplus)],
                 ['total_debits' => $m('9000000.00'), 'total_credits' => $m('9000000.00'), 'journal_entry_count' => 50, 'unposted_count' => $unposted])
-            ->integrity('sha256:'.hash('sha256', $surplus), 1, 0, 0), $sequence, $stands);
+            ->integrity('sha256:'.hash('sha256', $entries ?? $surplus), 1, 0, 0), $sequence, $stands, $format);
     }
 
-    private function send(PayloadBuilder $report, int $sequence, bool $stands = true): void
+    /** @param  string|null  $format  the contract version of the system that wrote it, or today's */
+    private function send(PayloadBuilder $report, int $sequence, bool $stands = true, ?string $format = null): void
     {
-        $answer = $this->client->pushReport($report->build());
+        $answer = $this->client->pushReport(array_filter(['contract_version' => $format]) + $report->build());
         $this->assertSame(202, $answer['status'], json_encode($answer['body']));
         $current = PeriodReport::withoutBodyScope()->where('is_current', true)->sole()->sequence;
         $stands ? $this->assertSame($sequence, $current) : $this->assertGreaterThan($sequence, $current);

@@ -6,6 +6,7 @@ use App\Findings\ChangedMonth;
 use App\Findings\FindingDraft;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
+use App\Models\Finding;
 use App\Models\PeriodReport;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
@@ -26,6 +27,12 @@ use EdutrustPay\Contract\Money;
  * Restating a PROVISIONAL month is not this. A month reported while still open
  * and refiled when it closes is ordinary bookkeeping, and treating it as an
  * incident would bury the real signal.
+ *
+ * One thing does explain a closed month that changed: the school's system was
+ * updated between the two versions (they carry different contract versions), and
+ * works a figure out in a new way. The question is still asked, one step less
+ * serious, and says so. A change with no update between is never excused by an
+ * update before or after it.
  */
 class FinalRestatedRule implements Rule
 {
@@ -63,11 +70,12 @@ class FinalRestatedRule implements Rule
             return $this->asItWas($context, $previous, __('A closed month was refiled'));
         }
 
-        $movement = $this->movement($previous, $report);
+        $updated = $this->updateExplains($previous, $report);
+        $movement = $this->movement($previous, $report, $updated);
 
         return new FindingDraft(
             rule: $this->code(),
-            severity: 'critical',
+            severity: $updated ? $this->lower('critical') : 'critical',
             title: __('A closed month was refiled'),
             explanation: $this->paragraph([
                 $this->isAfterAnAnswer($context)
@@ -76,7 +84,10 @@ class FinalRestatedRule implements Rule
                 $movement['sentence'],
                 $report->status === 'final' ? '' : __('The month is open again in its system.'),
                 $this->wholeChange($previous, $report),
-                __('Both versions are kept and can be compared. A closed month should not change, so ask who changed it and why.'),
+                $this->updateSentence($previous, $report, $updated),
+                $updated
+                    ? __('Both versions are kept and can be compared. Ask the :one whether the books were changed as well.', institution_words_for($context->institution->type))
+                    : __('Both versions are kept and can be compared. A closed month should not change, so ask who changed it and why.'),
             ]),
             figures: $this->figures($previous, $report, $movement) + ['days_between' => $this->days($previous, $report)],
             period: $report->period,
@@ -123,27 +134,34 @@ class FinalRestatedRule implements Rule
          * renumbered without the month's figures moving. Worth asking about, but
          * not the same thing as money changing in an old month.
          */
-        $movement = $this->movement($previous, $report);
+        $updated = $this->updateExplains($previous, $report);
+        $movement = $this->movement($previous, $report, $updated);
         $figuresMoved = (string) $previous->surplus_deficit !== (string) $report->surplus_deficit
             || (string) $previous->total_debits !== (string) $report->total_debits
             || $previous->journal_entry_count !== $report->journal_entry_count;
 
         return new FindingDraft(
             rule: $this->code(),
-            severity: $figuresMoved ? 'high' : 'medium',
+            severity: $updated ? $this->lower($figuresMoved ? 'high' : 'medium') : ($figuresMoved ? 'high' : 'medium'),
             title: $figuresMoved
                 ? __('An old month was changed')
                 : __('An old month\'s entries were re-created'),
             explanation: $this->paragraph([
-                $figuresMoved
+                $updated ? ($figuresMoved
+                    ? __('The books :name sent for :period are not the ones it sent before: they changed :days days after that month ended.', $this->words($context, $previous))
+                    : __('The entries :name sent for :period are not the ones it sent before: they changed :days days after that month ended. The month\'s totals did not change.', $this->words($context, $previous)))
+                : ($figuresMoved
                     ? __(':name changed its books for :period :days days after that month ended.', $this->words($context, $previous))
-                    : __(':name re-created or renumbered its entries for :period :days days after that month ended. The month\'s totals did not change.', $this->words($context, $previous)),
+                    : __(':name re-created or renumbered its entries for :period :days days after that month ended. The month\'s totals did not change.', $this->words($context, $previous))),
                 $figuresMoved ? $movement['sentence'] : '',
                 $this->isAfterAnAnswer($context) ? __('The last answer was about version :old; this is about what changed after it.', ['old' => $previous->sequence]) : '',
                 $this->wholeChange($previous, $report),
-                $figuresMoved
-                    ? __('Both versions are kept. Late entries can be honest catching up, so ask what was added and why; it can also mean that old books were rewritten.')
-                    : __('Both versions are kept. This usually means that the books were rebuilt, so ask who did it and why.'),
+                $this->updateSentence($previous, $report, $updated),
+                match (true) {
+                    $updated => __('Both versions are kept. Ask the :one whether the books were changed as well.', institution_words_for($context->institution->type)),
+                    $figuresMoved => __('Both versions are kept. Late entries can be honest catching up, so ask what was added and why; it can also mean that old books were rewritten.'),
+                    default => __('Both versions are kept. This usually means that the books were rebuilt, so ask who did it and why.'),
+                },
             ]),
             figures: $this->figures($previous, $report, $movement),
             period: $report->period,
@@ -153,7 +171,8 @@ class FinalRestatedRule implements Rule
     /**
      * Changed, and then changed back before anybody answered. The question stays,
      * because a month was reopened, but it must not go on telling of a movement
-     * that is no longer there.
+     * that is no longer there. An older console also asked when an updated system
+     * sent the same month in another form: then nothing was changed at all.
      */
     private function asItWas(RuleContext $context, PeriodReport $previous, string $title): ?FindingDraft
     {
@@ -161,17 +180,42 @@ class FinalRestatedRule implements Rule
             return null;
         }
 
+        $changed = ChangedMonth::everChanged($previous, $context->report);
+
         return new FindingDraft(
             rule: $this->code(),
-            severity: 'medium',
+            severity: $changed ? 'medium' : 'low',
             title: $title,
-            explanation: $this->paragraph([
+            explanation: ! $changed ? $this->paragraph([
+                __(':name sent :period again on :again, as version :new. The figures of the month are the same as in version :old, so nothing in it was changed.', $this->words($context, $previous)),
+                __('This was asked before the console could tell. You can answer it as explained.'),
+            ]) : $this->paragraph([
                 __(':name changed :period after it had sent it, and has since changed it back.', $this->words($context, $previous)),
                 __('Version :new, sent on :again, has the same figures as version :old. Every version is kept. Ask what happened in between.', $this->words($context, $previous)),
             ]),
             figures: $this->figures($previous, $context->report, $this->movement($previous, $context->report)),
             period: $context->report->period,
         );
+    }
+
+    /** Can an update of the school's system account for the whole change? */
+    private function updateExplains(PeriodReport $previous, PeriodReport $report): bool
+    {
+        return ChangedMonth::wasUpdated($previous, $report) && ! ChangedMonth::alsoChangedWithoutUpdate($previous, $report);
+    }
+
+    private function updateSentence(PeriodReport $previous, PeriodReport $report, bool $explains): string
+    {
+        return match (true) {
+            $explains => __('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.'),
+            ChangedMonth::wasUpdated($previous, $report) => __('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.'),
+            default => '',
+        };
+    }
+
+    private function lower(string $severity): string
+    {
+        return Finding::SEVERITIES[array_search($severity, Finding::SEVERITIES, true) + 1] ?? $severity;
     }
 
     /** @return array<string, string|int> */
@@ -223,6 +267,8 @@ class FinalRestatedRule implements Rule
             'period' => $report->period,
             'previous_sequence' => $previous->sequence,
             'new_sequence' => $report->sequence,
+            'previous_format' => ChangedMonth::wasUpdated($previous, $report) ? $previous->contract_version : null,
+            'new_format' => ChangedMonth::wasUpdated($previous, $report) ? $report->contract_version : null,
             'previous_surplus' => $previous->surplus_deficit,
             'new_surplus' => $report->surplus_deficit,
             'surplus_movement' => $movement['delta'],
@@ -265,9 +311,10 @@ class FinalRestatedRule implements Rule
     /**
      * How far the surplus moved, in words a bursary head can act on.
      *
+     * @param  bool  $updated  a new way of working it out may be all there is: then nothing is said of what somebody did
      * @return array{sentence: string, delta: string|null}
      */
-    private function movement(PeriodReport $previous, PeriodReport $report): array
+    private function movement(PeriodReport $previous, PeriodReport $report, bool $updated = false): array
     {
         $others = implode(' ', $this->otherChanges($previous, $report));
 
@@ -304,7 +351,7 @@ class FinalRestatedRule implements Rule
              * moving money between accounts looks like from up here.
              */
             return [
-                'sentence' => trim(__('The surplus is unchanged, so something was reclassified rather than re-valued.').' '.$others),
+                'sentence' => trim(($updated ? __('The surplus is unchanged.') : __('The surplus is unchanged, so something was reclassified rather than re-valued.')).' '.$others),
                 'delta' => $delta->value(),
             ];
         }

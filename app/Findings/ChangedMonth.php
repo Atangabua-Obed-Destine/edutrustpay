@@ -64,6 +64,58 @@ final class ChangedMonth
         return $closed !== null && ($closed->sequence <= $since->sequence || ! self::same($closed, $report));
     }
 
+    /** Were the two written by different versions of the school's system? */
+    public static function wasUpdated(PeriodReport $since, PeriodReport $report): bool
+    {
+        return (string) $since->contract_version !== (string) $report->contract_version;
+    }
+
+    /**
+     * Between these two, did the month also change from one version to the next
+     * with no update of the school's system between them? An update explains the
+     * step it falls on and no other: without this, an update that came after a
+     * closed month was changed would make that change look harmless.
+     */
+    public static function alsoChangedWithoutUpdate(PeriodReport $since, PeriodReport $report): bool
+    {
+        $closed = self::wasClosed($since, $report);
+        $before = null;
+
+        foreach (self::between($since, $report) as $version) {
+            if ($before && ! self::wasUpdated($before, $version)
+                && ! ($closed ? self::same($before, $version) : $before->ledger_hash === $version->ledger_hash)) {
+                return true;
+            }
+
+            $before = $version;
+        }
+
+        return false;
+    }
+
+    /** Did any version between these two, the later one with them, say anything else than the first? */
+    public static function everChanged(PeriodReport $since, PeriodReport $report): bool
+    {
+        foreach (self::between($since, $report) as $version) {
+            if (! self::same($since, $version)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return \Illuminate\Support\LazyCollection<int, PeriodReport>  one at a time: each carries its whole report */
+    private static function between(PeriodReport $since, PeriodReport $report): \Illuminate\Support\LazyCollection
+    {
+        return PeriodReport::withoutBodyScope()
+            ->where('institution_id', $report->institution_id)
+            ->where('period', $report->period)
+            ->whereBetween('sequence', [$since->sequence, $report->sequence])
+            ->orderBy('sequence')
+            ->cursor();
+    }
+
     /** Does the open question say this already? The same figures sent once more are not news. */
     public static function isTold(?Finding $question, PeriodReport $since, PeriodReport $report): bool
     {
@@ -76,6 +128,11 @@ final class ChangedMonth
             ->where('period', $report->period)
             ->where('sequence', $question->figures['new_sequence'] ?? 0)
             ->first();
+
+        // Asked before the console told of updates: the same figures, and not the same question.
+        if ($told !== null && self::wasUpdated($since, $told) && ! isset($question->figures['new_format'])) {
+            return false;
+        }
 
         return $told !== null && ($told->is($report) || (self::wasClosed($since, $report)
             ? self::same($told, $report)

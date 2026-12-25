@@ -427,6 +427,8 @@ class Finding extends Model
             'reversals' => [__('Entries reversed'), $plain],
             'previous_sequence' => [__('Earlier version'), $plain],
             'new_sequence' => [__('New version'), $plain],
+            'previous_format' => [__('Report format, before'), $plain],
+            'new_format' => [__('Report format, after'), $plain],
             'previous_surplus' => [__('Income less spending, before'), $money],
             'new_surplus' => [__('Income less spending, after'), $money],
             'surplus_movement' => [__('Change'), $money],

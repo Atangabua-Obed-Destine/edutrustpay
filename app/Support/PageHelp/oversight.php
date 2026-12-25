@@ -133,6 +133,7 @@ return [
             __("The box at the top says what was noticed, how serious it is, where, for which month, and in how many reports it was seen."),
             __("“The figures behind it” follow what the facility or school sends while the question is open. Once it is answered they are kept as they stood then, so that the answer can always be read with them."),
             __("If the figures change again after the answer, it is asked again. The earlier answer stays on the page, with what it was given for."),
+            __("A past month can also change because the system that sent it was updated and works a figure out in a new way. The question then says so and is marked one step less serious. Still ask whether the books were changed as well."),
             __("On the right: the answer form while it is open and you may answer; once answered, the outcome, the explanation, who answered and when."),
             __("It is a question to ask, not proof of anything."),
         ],

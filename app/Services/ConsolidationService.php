@@ -286,6 +286,7 @@ class ConsolidationService
             ->where('period', $period)
             ->where('is_current', true)
             ->get()
+            ->each($this->knowingItsInstitution($institutions))
             ->keyBy('institution_id');
 
         $figures = array_fill_keys(array_keys($columns), []);
@@ -606,6 +607,20 @@ class ConsolidationService
             ->where('period', $period)
             ->where('is_current', true)
             ->get()
+            ->each($this->knowingItsInstitution($institutions))
             ->keyBy('institution_id');
+    }
+
+    /**
+     * Gives a report the institution the page has already read, so that a
+     * figure that did not arrive can name it without asking for it again.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     */
+    private function knowingItsInstitution(Collection $institutions): \Closure
+    {
+        $byId = $institutions->keyBy('id');
+
+        return fn (PeriodReport $report) => $report->setRelation('institution', $byId->get($report->institution_id));
     }
 }

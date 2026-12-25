@@ -89,6 +89,10 @@ class Body extends Model
             }
         });
 
+        // What the request remembers of the tree is out of date from here on.
+        static::saved(fn () => \App\Support\BodyContext::flush());
+        static::deleted(fn () => \App\Support\BodyContext::flush());
+
         // The path can only be built once an id exists, so it is written after
         // insert and refreshed whenever the parent changes.
         static::created(fn (Body $body) => $body->rebuildPath());
@@ -155,6 +159,7 @@ class Body extends Model
             $this->path = $path;
             $this->depth = $depth;
             $this->saveQuietly();
+            \App\Support\BodyContext::flush();
         }
 
         foreach ($this->children as $child) {

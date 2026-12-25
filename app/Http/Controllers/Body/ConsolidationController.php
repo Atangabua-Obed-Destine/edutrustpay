@@ -141,6 +141,7 @@ class ConsolidationController extends Controller
         $everyone = Institution::query()->active()->with(['capabilities', 'body'])->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
         $institutions = $filter->apply($everyone);
+        Institution::readForAll($institutions);
 
         $starts = $this->yearStarts($institutions, $period);
         $from = $request->query('from');

@@ -53,9 +53,7 @@ class OverviewService
         $boards = collect($compliance['rows'] ?? [])->keyBy(fn ($row) => $row->institution->id);
         $issues = $findingGroups->groupBy(fn ($group) => $group->latest->institution_id);
         $this->oneSchool = auth()->user()?->institution_id !== null;
-        $hidden = (auth()->user()?->can('finance.view') ?? true)
-            ? collect()
-            : $institutions->mapWithKeys(fn (Institution $i) => [$i->id => Finding::hiddenOpenCount($i->id)]);
+        $hidden = Finding::hiddenOpenCounts($institutions->pluck('id'));
         $this->hidden = (int) $hidden->sum();
 
         $rows = $institutions->map(fn (Institution $institution) => (object) [

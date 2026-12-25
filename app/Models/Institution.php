@@ -197,6 +197,10 @@ class Institution extends Model
     /** The month its latest budget sheet's year opens, or null with no sheet. */
     public function budgetYearStartMonth(): ?int
     {
+        if ($this->budgetYearStartRead !== false) {
+            return $this->budgetYearStartRead;
+        }
+
         $starts = BudgetSheet::withoutGlobalScopes()
             ->where('institution_id', $this->id)
             ->where('is_current', true)
@@ -204,6 +208,33 @@ class Institution extends Model
             ->value('budget_starts');
 
         return $starts ? (int) \Illuminate\Support\Carbon::parse($starts)->month : null;
+    }
+
+    /** What readForAll() found for budgetYearStartMonth(); false when it was not asked. */
+    protected int|false|null $budgetYearStartRead = false;
+
+    /**
+     * Reads for many institutions at once what each would ask for by itself:
+     * the month its budget year opens and its own names for the account groups.
+     * For a page over the whole body; it lasts as long as these objects do.
+     *
+     * @param  \Illuminate\Support\Collection<int, Institution>  $institutions
+     */
+    public static function readForAll(\Illuminate\Support\Collection $institutions): void
+    {
+        $ids = $institutions->pluck('id');
+
+        // Oldest first, so the latest one wins.
+        $starts = BudgetSheet::withoutGlobalScopes()->whereIn('institution_id', $ids)->where('is_current', true)
+            ->orderBy('period')->pluck('budget_starts', 'institution_id');
+        $names = PeriodReport::query()->whereIn('institution_id', $ids)->where('is_current', true)->whereNotNull('group_names')
+            ->orderBy('period')->orderBy('sequence')->get(['institution_id', 'group_names'])->groupBy('institution_id');
+
+        foreach ($institutions as $institution) {
+            $start = $starts->get($institution->id);
+            $institution->budgetYearStartRead = $start ? (int) \Illuminate\Support\Carbon::parse($start)->month : null;
+            $institution->classNamesCache = self::latestNames($names->get($institution->id, collect())->pluck('group_names'));
+        }
     }
 
     /** Not still moving to its system: from this date on it is checked and expected to send. */
@@ -332,14 +363,21 @@ class Institution extends Model
             return $this->classNamesCache;
         }
 
-        $names = [];
-
-        $lists = $this->periodReports()
+        return $this->classNamesCache = self::latestNames($this->periodReports()
             ->where('is_current', true)
             ->whereNotNull('group_names')
             ->orderBy('period')
             ->orderBy('sequence')
-            ->pluck('group_names');
+            ->pluck('group_names'));
+    }
+
+    /**
+     * @param  iterable<int, array<string, string>|null>  $lists  oldest first
+     * @return array<string, string>
+     */
+    private static function latestNames(iterable $lists): array
+    {
+        $names = [];
 
         foreach ($lists as $list) {
             foreach ((array) $list as $group => $name) {
@@ -347,7 +385,7 @@ class Institution extends Model
             }
         }
 
-        return $this->classNamesCache = $names;
+        return $names;
     }
 
     public function reportFor(string $period): ?PeriodReport

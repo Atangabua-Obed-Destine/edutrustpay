@@ -183,7 +183,7 @@ class Indicator extends Model
     private const SCHOOL_HEAD_COUNTS = '\b(boys?|girls?|child|children|candidates?|scholars?|sisters?|brothers?|priests?|toilets?|latrines?|computers?|laptops?|benches|garcons?|filles?|enfants?|candidats?|externes?|soeurs?|freres?|pretres?|toilettes?|ordinateurs?|bancs?)\b';
 
     /** What was done to them or for them after all: "computers bought", "meals given to girls". Without accents too. */
-    private const SCHOOL_EVENTS = '\b(given|bought|purchased|received|donated|sold|lost|stolen|repaired|built|punish\w*|transfer\w*|bapti[sz]\w*|bapteme\w*|confirmed|communions?|meals?|mass|masses|lessons?|meetings?|cases?|accidents?|achete\w*|recue?s?|vendue?s?|perdue?s?|voles?|repare\w*|construit\w*|distribu\w*|puni\w*|donnee?s?|repas|messes?|reunions?|cas)\b';
+    private const SCHOOL_EVENTS = '\b(given|bought|purchased|received|donated|sold|lost|stolen|repaired|built|punish\w*|transfer\w*|bapti[sz]\w*|bapteme\w*|confirmed|communions?|meals?|mass|masses|lessons?|meetings?|cases?|sick|malaria|accidents?|achete\w*|recue?s?|vendue?s?|perdue?s?|voles?|repare\w*|construit\w*|distribu\w*|puni\w*|donnee?s?|repas|messes?|reunions?|cas|malades?|paludisme)\b';
 
     /** "Day pupils" are pupils, not days, and candidates registered for an examination stay registered. */
     private const SCHOOL_STANDING = '\bday[ -](?=(pupils?|students?|scholars?|boys?|girls?|child|children|care|nursery|schools?)\b)|\bcandidates? registered for\b';

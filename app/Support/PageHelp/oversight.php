@@ -407,7 +407,7 @@ return [
         'for' => __("One school's year so far: its monthly income and spending added up by account class. Shown only to people who may see the money."),
         'read' => [
             __("First, which months arrived. Green means arrived with income and spending (click to open it). Amber is missing, or came without income and spending. Dashed is still to come."),
-            __("If a month is missing, the totals leave it out. The real totals for the year are then higher than shown."),
+            __("If a month is missing, the totals leave it out. The real income and spending are then likely to be higher than shown. If none of the earlier months came, their column says “not sent”."),
             __("Three figures: income so far, spending so far, and income less spending so far."),
             __("Each table shows, per account class, the chosen month, the earlier months and the year so far."),
             __("The year starts in the month set for the school; if none is set, when its budget year starts; failing that, when your body's year starts. A note says so when the month set and the budget year differ."),

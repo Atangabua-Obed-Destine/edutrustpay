@@ -67,7 +67,7 @@
 
         @unless ($statement['complete'])
             <p class="mt-1 text-xs">
-                {{ __('The totals below leave those months out. They are missing, not zero, so the real totals for the year are higher than shown.') }}
+                {{ __('The totals below leave those months out. They are missing, not zero: the real income and spending are likely to be higher than shown, and the result can be higher or lower.') }}
             </p>
         @endunless
     </div>
@@ -136,14 +136,19 @@
         </div>
 
         @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$key, $heading])
-            @php $section = $statement['sections'][$key]; @endphp
+            @php
+                $section = $statement['sections'][$key];
+                // None of the earlier months came: there is no sum of them to give, not a sum of nought.
+                $noEarlier = $section['brought_months'] > 0 && count($section['brought_missing']) === $section['brought_months'];
+                $earlier = fn ($money) => $noEarlier ? __('not sent') : money_text($money->value());
+            @endphp
 
             <section class="mb-8">
                 <h2 class="mb-3 font-serif text-lg text-ink">{{ $heading }}</h2>
 
                 @if (empty($section['rows']))
                     <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">
-                        {{ __('None recorded so far this year.') }}
+                        {{ $statement['missing'] === [] ? __('None recorded so far this year.') : __('None recorded in the months that arrived.') }}
                     </p>
                 @else
                     <div class="overflow-x-auto rounded border border-rule bg-surface">
@@ -162,7 +167,7 @@
                                     <tr>
                                         <td class="px-4 py-2 text-ink-soft">{{ class_label($row->group, $classNames[$row->group] ?? null) }}</td>
                                         <td class="px-4 py-2 text-right" data-label="{{ $month }}"><x-figure :figure="$row->month" /></td>
-                                        <td class="px-4 py-2 text-right tabular-nums text-ink-soft" data-label="{{ __('Earlier months') }}">{{ money_text($row->brought->value()) }}</td>
+                                        <td class="px-4 py-2 text-right tabular-nums {{ $noEarlier ? 'italic text-ink-muted' : 'text-ink-soft' }}" data-label="{{ __('Earlier months') }}">{{ $earlier($row->brought) }}</td>
                                         <td class="px-4 py-2 text-right font-medium tabular-nums" data-label="{{ __('Year so far') }}">{{ money_text($row->cumulative->value()) }}</td>
                                     </tr>
                                 @endforeach
@@ -172,7 +177,7 @@
                                 <tr class="border-t-2 border-rule-strong font-semibold">
                                     <td class="px-4 py-2">{{ __('Total') }}</td>
                                     <td class="px-4 py-2 text-right" data-label="{{ $month }}"><x-figure :figure="$section['totals']->month" /></td>
-                                    <td class="px-4 py-2 text-right tabular-nums" data-label="{{ __('Earlier months') }}">{{ money_text($section['totals']->brought->value()) }}</td>
+                                    <td class="px-4 py-2 text-right tabular-nums {{ $noEarlier ? 'font-normal italic text-ink-muted' : '' }}" data-label="{{ __('Earlier months') }}">{{ $earlier($section['totals']->brought) }}</td>
                                     <td class="px-4 py-2 text-right tabular-nums" data-label="{{ __('Year so far') }}">{{ money_text($section['totals']->cumulative->value()) }}</td>
                                 </tr>
                             </tfoot>

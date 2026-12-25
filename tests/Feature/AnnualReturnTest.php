@@ -309,6 +309,33 @@ class AnnualReturnTest extends TestCase
             ->assertSee('Class 70');
     }
 
+    /** "Earlier months: 0" beside three months that never came is a figure nobody sent. */
+    public function test_earlier_months_that_did_not_arrive_say_so_and_are_no_nought(): void
+    {
+        $this->institution->body->update(['fiscal_year_start_month' => 6]);
+        $this->report('2026-07', income: '250000.00')->forceFill(['capabilities' => ['receivables']])->save();
+        $this->report('2026-08', income: '300000.00');
+        $this->actingAsBursar();
+        $url = route('body.institutions.annual', $this->institution).'?period=2026-08';
+        $earlier = function (string $period = '2026-08') {
+            preg_match_all('~data-label="Earlier months">([^<]*)</td>~', $this->get(route('body.institutions.annual', $this->institution).'?period='.$period)->assertOk()->getContent(), $cells);
+
+            return $cells[1];
+        };
+
+        $this->assertSame(['not sent', 'not sent'], $earlier(), 'In the class and in the total.');
+        $this->get($url)->assertSee('the result can be higher or lower')->assertDontSee('higher than shown.')
+            ->assertSee('None recorded in the months that arrived.')
+            ->assertSee('covers 0 of the 2 months before August 2026');
+
+        // One of the two came: their sum stands, and the note under it says which is not in it.
+        $this->report('2026-06', income: '100000.00');
+        $this->assertSame(['100 000', '100 000'], $earlier());
+
+        // The first month of the year has none before it: nothing is missing.
+        $this->assertSame(['0', '0'], $earlier('2026-06'));
+    }
+
     private function actingAsBursar(): void
     {
         $user = User::create([

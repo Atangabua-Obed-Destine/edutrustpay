@@ -375,7 +375,7 @@ class OverviewService
             'key' => $month->key, 'tone' => $month->tone, 'text' => $month->text, 'note' => null,
             'call' => $state->needsACall() || in_array($month->key, [ReportingState::MISSING, ReportingState::PART], true),
             // Something else than the month shown is missing.
-            'other' => $state->needsACall() && $month->key !== ReportingState::NEVER && ! $state->callIsAbout($period),
+            'other' => $state->needsACall() && $state->key !== ReportingState::NEVER && ! $state->callIsAbout($period),
         ];
 
         if ($state->key === ReportingState::LATE && $month->key !== ReportingState::NO_MONTHS) {

@@ -55,7 +55,10 @@
                 $plain = $toCall->every(fn ($row) => in_array($row->report->key, [\App\Support\ReportingState::MISSING, \App\Support\ReportingState::NEVER], true) && ! $row->report->other);
                 $needs[] = ['amber', 'phone', $plain
                     ? trans_choice('{1}1 facility has not reported :month|[2,*]:count facilities have not reported :month', $toCall->count(), ['count' => $toCall->count(), 'month' => period_text($period)])
-                    : trans_choice('{1}1 facility has a month missing|[2,*]:count facilities have a month missing', $toCall->count(), ['count' => $toCall->count()]), '#reporting'];
+                    // One that never sent anything has not missed a month that is still running, or one from before its start.
+                    : ($toCall->contains(fn ($row) => in_array($row->report->key, [\App\Support\ReportingState::RUNNING, \App\Support\ReportingState::BEFORE], true) && ! $row->report->other)
+                        ? trans_choice('{1}1 facility to call about its reports|[2,*]:count facilities to call about their reports', $toCall->count(), ['count' => $toCall->count()])
+                        : trans_choice('{1}1 facility has a month missing|[2,*]:count facilities have a month missing', $toCall->count(), ['count' => $toCall->count()])), '#reporting'];
             }
             foreach ($health->alerts->take(3) as $alert) {
                 $needs[] = ['red', 'bug', __(':disease at :place: :n', ['disease' => $alert->disease, 'place' => $alert->institution->name, 'n' => trans_choice('{1}1 case|[2,*]:count cases', $alert->cases, ['count' => $alert->cases])]), '#alerts'];

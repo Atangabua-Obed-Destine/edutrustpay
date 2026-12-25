@@ -158,12 +158,18 @@ class ActivityService
             if ($missing->isNotEmpty()) {
                 $words = ['n' => $missing->count(), 'total' => $owing->count(), 'month' => period_text($last)];
                 // One month and nothing of it: said plainly. Else each name says which.
-                $plain = $missing->every(fn ($i) => $states[$i->id]->key === ReportingState::NEVER || $states[$i->id]->onlyMissing($last));
+                $plain = $missing->every(fn ($i) => $states[$i->id]->owesOnly($last));
+                // One that never sent anything and whose first month is not over has missed none.
+                $noneOwed = $missing->contains(fn ($i) => $states[$i->id]->key === ReportingState::NEVER && ! $states[$i->id]->owesOnly($last));
                 $items[] = [
                     'id' => 'missing:'.$last.':'.$missing->count(),
                     'group' => 'unfinished',
                     'tone' => 'warning',
-                    'title' => $plain ? __(':n of :total have not sent :month yet', $words) : __(':n of :total have a month missing', $words),
+                    'title' => match (true) {
+                        $plain => __(':n of :total have not sent :month yet', $words),
+                        $noneOwed => __(':n of :total need a call about their reports', $words),
+                        default => __(':n of :total have a month missing', $words),
+                    },
                     'text' => $missing->take(4)->map(fn ($i) => $i->name.($plain ? '' : ' ('.$states[$i->id]->text.')'))->implode(', ').($missing->count() > 4 ? ' …' : ''),
                     'at' => null,
                     // The list of schools, those that sent nothing first, each with whom to call.

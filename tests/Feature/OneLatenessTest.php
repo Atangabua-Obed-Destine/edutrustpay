@@ -350,4 +350,53 @@ class OneLatenessTest extends TestCase
         $this->assertSame('January 2027 not received', ReportingState::of($closed->fresh())->text);
         $this->assertStringContainsString('The latest finished month received is December 2026.', ReportingState::of($closed->fresh())->sentence);
     }
+
+    /** One that never sent anything owes neither a month that is still running nor one from before its start. */
+    public function test_a_school_that_never_sent_owes_no_month_still_running_or_before_its_start(): void
+    {
+        $this->travelTo('2026-12-25 09:00:00');
+        $never = $this->sends('St Agnes', []);
+        $later = $this->sends('St Agatha', [], ['live_from' => '2027-01-01']);
+
+        // December is not over: nobody has missed it, and nothing but the first report is missing.
+        $overview = $this->overview('2026-12');
+        $this->assertSame(['not due', 'muted', 'December 2026 has not finished, so no report is due yet. 1 is still being set up.'], [$overview->tiles[0]->value, $overview->tiles[0]->tone, $overview->tiles[0]->hint]);
+        $this->assertSame([ReportingState::RUNNING, 'Has not sent anything yet', true, false], [($row = $this->row($overview, $never))->key, $row->text, $row->call, $row->other]);
+        // November is owed, by the one that is live.
+        $this->assertStringStartsWith('No report has arrived for November 2026 yet. Still missing: St Agnes.', $this->overview('2026-11')->tiles[0]->hint);
+
+        foreach (['2027-01-01 09:00', '2027-01-05 09:00', '2027-01-06 09:00', '2027-01-31 09:00', '2027-02-06 09:00'] as $day) {
+            $this->travelTo($day);
+            foreach (['2026-11', '2026-12'] as $before) {
+                $overview = $this->overview($before);
+                $this->assertSame('0 of 1', $overview->tiles[0]->value, $day.' '.$before);
+                $this->assertStringNotContainsString('St Agatha', $overview->tiles[0]->hint, $day);
+                $this->assertStringNotContainsString('nother month is missing', $overview->tiles[0]->hint, $day);
+                $this->assertSame([ReportingState::BEFORE, 'Has not sent anything yet', false], [($row = $this->row($overview, $later))->key, $row->text, $row->other], $day);
+                $this->get(route('body.institutions.show', ['institution' => $later, 'period' => $before]))->assertOk()
+                    ->assertSee('Not expected: its first month here is January 2027.')->assertDontSee('That is missing information');
+            }
+            $this->assertSame('not due', $this->overview($day < '2027-02' ? '2027-02' : '2027-03')->tiles[0]->value, $day);
+        }
+
+        // From the 6th of February January is owed by both.
+        $this->assertSame('No report has arrived for January 2027 yet. Still missing: St Agatha, St Agnes.', $this->overview('2027-01')->tiles[0]->hint);
+    }
+
+    /** Nor does the bubble say that it has not sent a month from before its start. */
+    public function test_the_bubble_does_not_say_a_school_missed_a_month_before_its_start(): void
+    {
+        $this->travelTo('2027-01-10 09:00:00');
+        $this->sends('St Agatha', [], ['live_from' => '2027-01-01']);
+        $this->sends('St Paul', ['2026-12' => '2027-01-01 03:00:00']);
+        $line = $this->bubble()->first(fn ($i) => str_starts_with($i['id'], 'missing:'));
+        $this->assertSame(['1 of 2 need a call about their reports', 'St Agatha (has not sent anything yet)'], [$line['title'], $line['text']]);
+
+        // Once January is over, it is January that is missing.
+        $this->travelTo('2027-02-06 09:00:00');
+        $this->sends('St Mark', ['2026-12' => '2027-01-01 03:00:00', '2027-01' => '2027-02-01 03:00:00']);
+        PeriodReport::withoutBodyScope()->where('period', '2026-12')->delete();
+        $line = $this->bubble()->first(fn ($i) => str_starts_with($i['id'], 'missing:'));
+        $this->assertSame('2 of 3 have not sent January 2027 yet', $line['title']);
+    }
 }

@@ -199,4 +199,14 @@ class HealthLatenessTest extends TestCase
             }
         }
     }
+
+    public function test_a_facility_that_never_sent_has_missed_no_month_that_is_still_running(): void
+    {
+        $this->travelTo('2026-12-25 09:00:00');
+        $this->sends('St Mary', []);
+        $page = $this->as($this->director)->get(route('body.dashboard', ['period' => '2026-12']))->assertOk();
+        $this->assertSame([0, 0], [$page->viewData('health')->reporting->received, $page->viewData('health')->reporting->expected]);
+        $page->assertSee('1 facility to call about its reports')->assertDontSee('has not reported December')->assertDontSee('has a month missing');
+        $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()->assertSee('1 facility has not reported November 2026');
+    }
 }

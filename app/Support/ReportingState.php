@@ -163,13 +163,24 @@ final class ReportingState
         $words = ['month' => period_text($period)];
 
         // The same whatever the month.
-        if (in_array($this->key, [self::OFF, self::NOT_LIVE, self::NEVER], true)) {
+        if (in_array($this->key, [self::OFF, self::NOT_LIVE], true)) {
             return $say($this->key, $this->tone, Str::ucfirst($this->text));
+        }
+
+        $before = $this->first !== null && $period < $this->first;
+        $notYet = __('Not expected: its first month here is :month', ['month' => $this->first === null ? '' : period_text($this->first)]);
+
+        // The same words whatever the month, and yet it owes only the months that are over and not before its start.
+        if ($this->key === self::NEVER) {
+            return match (true) {
+                $this->sendsMonths && $period > self::lastFinishedMonth() => $say(self::RUNNING, $this->tone, Str::ucfirst($this->text), __(':month is not due yet', $words)),
+                $this->sendsMonths && $before => $say(self::BEFORE, $this->tone, Str::ucfirst($this->text), $notYet),
+                default => $say(self::NEVER, $this->tone, Str::ucfirst($this->text)),
+            };
         }
 
         $arrived = $this->received->get($period);
         $on = $arrived ? local_time(Carbon::parse($arrived), 'j F Y') : null;
-        $before = $this->first !== null && $period < $this->first;
 
         if ($arrived && ($period <= self::lastFinishedMonth() ? $before || $this->isWhole($period) : ! $this->sendsMonths)) {
             return $say(self::RECEIVED, 'good', __('Received :date', ['date' => $on]), __(':month received on :date', $words + ['date' => $on]));
@@ -198,16 +209,22 @@ final class ReportingState
         }
 
         if ($before) {
-            return $say(self::BEFORE, 'muted', __('Not expected: its first month here is :month', ['month' => period_text($this->first)]));
+            return $say(self::BEFORE, 'muted', $notYet);
         }
 
         return $say(self::MISSING, $this->tone === 'bad' ? 'bad' : 'warn', __('Not received'), __(':months not received', ['months' => $words['month']]));
     }
 
-    /** Is this month missing, and nothing else: no month before it, and none that came only in part? */
-    public function onlyMissing(string $period): bool
+    /**
+     * Is this month what is missing, and no other to name: none before it, and
+     * none that came only in part? One that never sent anything owes it when it
+     * is not from before its start.
+     */
+    public function owesOnly(string $period): bool
     {
-        return $this->missing === [$period] && $this->callAbout === [$period];
+        return $this->key === self::NEVER
+            ? $this->first === null || $this->first <= $period
+            : $this->missing === [$period] && $this->callAbout === [$period];
     }
 
     /** Is the call about this very month, so that what needsACall() says covers it? */

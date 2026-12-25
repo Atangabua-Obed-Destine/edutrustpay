@@ -77,9 +77,26 @@ final class FigureAggregate
         return $this->total;
     }
 
+    /**
+     * The total for display, or the fact that there is no total.
+     *
+     * With nothing reported the arithmetic still yields 0, and printing it put
+     * "0 XAF" on the dashboard for a month no institution had filed: the exact
+     * confusion of missing with zero this class exists to prevent. Handled here
+     * rather than in each template so a new card cannot get it wrong.
+     */
     public function formatted(): string
     {
+        if ($this->covered === []) {
+            return __('no figures yet');
+        }
+
         return number_format((float) $this->total->value(), 0, '.', ' ');
+    }
+
+    public function hasFigures(): bool
+    {
+        return $this->covered !== [];
     }
 
     public function coveredCount(): int
@@ -138,21 +155,24 @@ final class FigureAggregate
         $total = $this->total_sources();
 
         if ($total === 0) {
-            return __('No institutions reporting.');
+            return __('No :many to add up.', institution_words());
         }
 
         if ($this->isComplete()) {
             return trans_choice(
-                '{1}Consolidated across the single institution.|[2,*]Consolidated across all :count institutions.',
+                '{1}From the one :one.|[2,*]Added up from all :count :many.',
                 $total,
-                ['count' => $total]
+                institution_words() + ['count' => $total]
             );
         }
 
-        return __('Consolidated across :covered of :total institutions. :missing not reporting.', [
+        // Named, so the reader knows whose figure the total lacks and why.
+        $left = collect($this->missing)->map(fn ($why, $name) => $name.' ('.mb_strtolower((string) $why).')')->implode(', ');
+
+        return __('Added up from :covered of :total :many. Left out: :left.', institution_words() +  [
             'covered' => $this->coveredCount(),
             'total' => $total,
-            'missing' => $this->missingCount(),
+            'left' => $left,
         ]);
     }
 }

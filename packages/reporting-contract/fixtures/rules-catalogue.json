@@ -1,0 +1,141 @@
+{
+    "name": "rules-catalogue",
+    "description": "GET /api/v1/indicators (1.8): rules using the parameters that came in 1.8 (who, value_below, species, from_weeks, dose, free), served to an institution at 1.8 or later. Reports are unchanged.",
+    "request": {
+        "method": "GET",
+        "path": "/api/v1/indicators",
+        "signed_string": "GET /api/v1/indicators",
+        "signature_base": "timestamp . \".\" . signed_string",
+        "timestamp": "2026-09-02T08:15:00Z",
+        "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
+        "signature": "sha256=3f12b0ec8cbf2f701718005ac22a09eba822dbd00aa5b53ce76c4d8e8bdb43ef"
+    },
+    "catalogue_version": "sha256:55824e4650ab51c6c3f0aedf53a0ae8f491e7c4f885618d7c0102c35a9e5fc76",
+    "catalogue_errors": [],
+    "cells": {
+        "RMA2-RULES/III.N14": [],
+        "RMA2-RULES/III.07.1": [],
+        "RMA2-RULES/III.04": [],
+        "RMA2-RULES/VI.05": [],
+        "RMA2-RULES/V3.15": [],
+        "RMA2-RULES/V3.08": []
+    },
+    "response_canonical_json": "{\"catalogue_version\":\"sha256:55824e4650ab51c6c3f0aedf53a0ae8f491e7c4f885618d7c0102c35a9e5fc76\",\"datasets\":[{\"code\":\"RMA2-RULES\",\"indicators\":[{\"code\":\"III.N14\",\"disaggregation\":\"none\",\"name_en\":\"Newborns referred\",\"name_fr\":\"Nouveau-nés référés\",\"rule\":{\"kind\":\"referrals_out\",\"rule_version\":2,\"who\":{\"age_to\":[28,\"d\"]}},\"section_en\":\"Newborns\",\"section_fr\":\"Nouveau-nés\",\"value_type\":\"integer\"},{\"code\":\"III.07.1\",\"disaggregation\":\"none\",\"name_en\":\"IPTp1 given\",\"name_fr\":\"TPIp1 administré\",\"rule\":{\"dose\":\"1\",\"kind\":\"dispensing\",\"measure\":\"patients\",\"product_tag\":\"sp_iptp\",\"rule_version\":2,\"who\":{\"pregnant\":true}},\"section_en\":\"Antenatal care\",\"section_fr\":\"Consultations prénatales\",\"value_type\":\"integer\"},{\"code\":\"III.04\",\"disaggregation\":\"none\",\"name_en\":\"Antenatal visits in the third trimester\",\"name_fr\":\"CPN au troisième trimestre\",\"rule\":{\"from_weeks\":28,\"kind\":\"antenatal_visits\",\"rule_version\":2,\"visit\":\"all\"},\"section_en\":\"Antenatal care\",\"section_fr\":\"Consultations prénatales\",\"value_type\":\"integer\"},{\"code\":\"VI.05\",\"disaggregation\":\"none\",\"name_en\":\"Anaemia detected (Hb under 9 g/dl)\",\"name_fr\":\"Anémie dépistée (Hb inférieure à 9 g/dl)\",\"rule\":{\"kind\":\"lab_tests\",\"result\":\"any\",\"rule_version\":2,\"test_tag\":\"hb\",\"value_below\":\"9\",\"who\":{\"pregnant\":true}},\"section_en\":\"Laboratory\",\"section_fr\":\"Laboratoire\",\"value_type\":\"integer\"},{\"code\":\"V3.15\",\"disaggregation\":\"none\",\"name_en\":\"Microscopy positive for P. falciparum\",\"name_fr\":\"Goutte épaisse positive à P. falciparum\",\"rule\":{\"kind\":\"lab_tests\",\"result\":\"positive\",\"rule_version\":2,\"species\":\"pf\",\"test_tag\":\"malaria_microscopy\"},\"section_en\":\"Malaria\",\"section_fr\":\"Paludisme\",\"value_type\":\"integer\"},{\"code\":\"V3.08\",\"disaggregation\":\"none\",\"name_en\":\"Malaria treated free of charge\",\"name_fr\":\"Paludisme traité gratuitement\",\"rule\":{\"free\":true,\"kind\":\"dispensing\",\"measure\":\"patients\",\"product_tag\":\"act\",\"rule_version\":2},\"section_en\":\"Malaria\",\"section_fr\":\"Paludisme\",\"value_type\":\"integer\"}],\"name_en\":\"RMA lines counted from records (sample)\",\"name_fr\":\"Lignes du RMA comptées depuis les dossiers (extrait)\",\"period_type\":\"monthly\"}]}",
+    "response": {
+        "catalogue_version": "sha256:55824e4650ab51c6c3f0aedf53a0ae8f491e7c4f885618d7c0102c35a9e5fc76",
+        "datasets": [
+            {
+                "code": "RMA2-RULES",
+                "indicators": [
+                    {
+                        "code": "III.N14",
+                        "disaggregation": "none",
+                        "name_en": "Newborns referred",
+                        "name_fr": "Nouveau-nés référés",
+                        "rule": {
+                            "kind": "referrals_out",
+                            "rule_version": 2,
+                            "who": {
+                                "age_to": [
+                                    28,
+                                    "d"
+                                ]
+                            }
+                        },
+                        "section_en": "Newborns",
+                        "section_fr": "Nouveau-nés",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "III.07.1",
+                        "disaggregation": "none",
+                        "name_en": "IPTp1 given",
+                        "name_fr": "TPIp1 administré",
+                        "rule": {
+                            "dose": "1",
+                            "kind": "dispensing",
+                            "measure": "patients",
+                            "product_tag": "sp_iptp",
+                            "rule_version": 2,
+                            "who": {
+                                "pregnant": true
+                            }
+                        },
+                        "section_en": "Antenatal care",
+                        "section_fr": "Consultations prénatales",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "III.04",
+                        "disaggregation": "none",
+                        "name_en": "Antenatal visits in the third trimester",
+                        "name_fr": "CPN au troisième trimestre",
+                        "rule": {
+                            "from_weeks": 28,
+                            "kind": "antenatal_visits",
+                            "rule_version": 2,
+                            "visit": "all"
+                        },
+                        "section_en": "Antenatal care",
+                        "section_fr": "Consultations prénatales",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "VI.05",
+                        "disaggregation": "none",
+                        "name_en": "Anaemia detected (Hb under 9 g/dl)",
+                        "name_fr": "Anémie dépistée (Hb inférieure à 9 g/dl)",
+                        "rule": {
+                            "kind": "lab_tests",
+                            "result": "any",
+                            "rule_version": 2,
+                            "test_tag": "hb",
+                            "value_below": "9",
+                            "who": {
+                                "pregnant": true
+                            }
+                        },
+                        "section_en": "Laboratory",
+                        "section_fr": "Laboratoire",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "V3.15",
+                        "disaggregation": "none",
+                        "name_en": "Microscopy positive for P. falciparum",
+                        "name_fr": "Goutte épaisse positive à P. falciparum",
+                        "rule": {
+                            "kind": "lab_tests",
+                            "result": "positive",
+                            "rule_version": 2,
+                            "species": "pf",
+                            "test_tag": "malaria_microscopy"
+                        },
+                        "section_en": "Malaria",
+                        "section_fr": "Paludisme",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "V3.08",
+                        "disaggregation": "none",
+                        "name_en": "Malaria treated free of charge",
+                        "name_fr": "Paludisme traité gratuitement",
+                        "rule": {
+                            "free": true,
+                            "kind": "dispensing",
+                            "measure": "patients",
+                            "product_tag": "act",
+                            "rule_version": 2
+                        },
+                        "section_en": "Malaria",
+                        "section_fr": "Paludisme",
+                        "value_type": "integer"
+                    }
+                ],
+                "name_en": "RMA lines counted from records (sample)",
+                "name_fr": "Lignes du RMA comptées depuis les dossiers (extrait)",
+                "period_type": "monthly"
+            }
+        ]
+    }
+}

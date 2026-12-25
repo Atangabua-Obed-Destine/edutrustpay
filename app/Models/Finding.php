@@ -21,8 +21,47 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Finding extends Model
 {
+    /**
+     * Collapse findings into one entry per institution and control.
+     *
+     * A control that fires every month produces one finding per month, correctly,
+     * since each month can be answered separately. Read as a flat list it buried
+     * everything else: 24 near-identical cards pushed the money off the first
+     * screen, and a limit of 8 hid the second school entirely.
+     *
+     * @param  iterable<int, self>  $findings
+     * @return \Illuminate\Support\Collection<int, object>
+     */
+    public static function grouped(iterable $findings): \Illuminate\Support\Collection
+    {
+        $rank = ['critical' => 0, 'high' => 1, 'medium' => 2, 'low' => 3];
+
+        return collect($findings)
+            ->groupBy(fn (self $f) => $f->institution_id.'|'.$f->rule)
+            ->map(function ($group) use ($rank) {
+                $ordered = $group->sortByDesc('period')->values();
+
+                return (object) [
+                    'latest' => $ordered->first(),
+                    'findings' => $ordered,
+                    'severity' => $ordered->sortBy(fn (self $f) => $rank[$f->severity] ?? 9)->first()->severity,
+                ];
+            })
+            ->sortBy(fn ($g) => ($rank[$g->severity] ?? 9).'|'.$g->latest->institution?->name)
+            ->values();
+    }
+
     use Auditable;
     use BelongsToBody;
+
+    /**
+     * Rules about money: the books, cash, fees, insurers and billing. Shown
+     * only to those given "See the money" (finance.view), like the rest of it.
+     */
+    public const MONEY_RULES = [
+        'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
+        'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
+    ];
 
     public const OPEN = 'open';
 
@@ -117,6 +156,86 @@ class Finding extends Model
     public function isOpen(): bool
     {
         return $this->status === self::OPEN;
+    }
+
+    /**
+     * What a severity asks of the reader, in words.
+     */
+    public static function severityLabel(string $severity): string
+    {
+        return match ($severity) {
+            'critical' => __('Act now'),
+            'high' => __('Needs action'),
+            default => __('Worth a look'),
+        };
+    }
+
+    /**
+     * The figures behind this finding, with names a reader can follow and amounts
+     * written as amounts. Internal fingerprints are left out: they mean nothing
+     * to a person, and the versions on the school's page show the change.
+     *
+     * @return array<string, string>
+     */
+    public function figureLines(): array
+    {
+        $money = fn ($v) => money_text($v);
+        $percent = fn ($v) => round((float) $v * ((float) $v <= 1 ? 100 : 1)).'%';
+        $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
+
+        $known = [
+            'period' => [__('Month'), fn ($v) => period_text((string) $v)],
+            'backdated_entries' => [__('Entries added after the month ended'), $plain],
+            'journal_entry_count' => [__('Entries in the month'), $plain],
+            'share_percent' => [__('Share of the month\'s entries'), fn ($v) => $v.'%'],
+            'reversals' => [__('Entries reversed'), $plain],
+            'previous_sequence' => [__('Earlier version'), $plain],
+            'new_sequence' => [__('New version'), $plain],
+            'previous_surplus' => [__('Income less spending, before'), $money],
+            'new_surplus' => [__('Income less spending, after'), $money],
+            'surplus_movement' => [__('Change'), $money],
+            'days_between' => [__('Days between the two'), $plain],
+            'cash_share' => [__('Taken as physical cash'), $percent],
+            'threshold' => [__('Raised above'), $percent],
+            'rise_from_earlier' => [__('Rise on earlier months'), $percent],
+            'collected' => [__('Collected so far'), $money],
+            'enrolment' => [__('Students'), $plain],
+            'expected_fees' => [__('Fees billed so far'), $money],
+            'shortfall' => [__('Difference'), $money],
+            'collection_rate' => [__('Collected, as a share of fees billed'), $percent],
+            'minimum_rate' => [__('Raised below'), $percent],
+            'difference' => [__('Out of balance by'), $money],
+            'days_silent' => [__('Days with nothing received'), $plain],
+            'notifiable_cases' => [__('Cases of notifiable diseases'), $plain],
+            'maternal_deaths' => [__('Maternal deaths'), $plain],
+            'deliveries' => [__('Deliveries'), $plain],
+            'caesareans' => [__('By caesarean'), $plain],
+            'shortfall_count' => [__('Cash counts short'), $plain],
+            'shortfall_value' => [__('Short by'), $money],
+            'drugs_out' => [__('Essential drugs out of stock'), $plain],
+            'expired_value' => [__('Expired, written off'), $money],
+            'stock_value' => [__('Stock held'), $money],
+            'insurers_owe' => [__('Insurers owe'), $money],
+            'over_90_days' => [__('Of it, over 90 days'), $money],
+            'voided_count' => [__('Receipts voided'), $plain],
+            'voided_value' => [__('Worth'), $money],
+            'share_of_income' => [__('Share of the month\'s income'), $percent],
+            'after_hours_files' => [__('Files opened after hours'), $plain],
+            'usual_before' => [__('Usual in earlier months'), $plain],
+        ];
+
+        $lines = [];
+
+        foreach ((array) $this->figures as $key => $value) {
+            if (str_ends_with((string) $key, '_hash') || $value === null) {
+                continue;
+            }
+
+            [$label, $format] = $known[$key] ?? [ucfirst(str_replace('_', ' ', (string) $key)), $plain];
+            $lines[$label] = $format($value);
+        }
+
+        return $lines;
     }
 
     public function severityRank(): int

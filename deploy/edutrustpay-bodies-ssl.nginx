@@ -1,0 +1,12 @@
+# EdutrustPay console: the bodies' sub-addresses over https, with the certificate "edutrustpay-bodies" that lists
+# each of them (kept up to date by /usr/local/sbin/edutrustpay-subdomain-certs, root cron, every 10 minutes).
+# Installed copy: /etc/nginx/sites-available/edutrustpay-bodies-ssl; the script enables it once the certificate exists.
+server {
+    listen 443 ssl;
+    server_name *.edutrustpay.innovakickstarter.com;
+    include /etc/nginx/snippets/edutrustpay-app.conf;
+    ssl_certificate /etc/letsencrypt/live/edutrustpay-bodies/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/edutrustpay-bodies/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}

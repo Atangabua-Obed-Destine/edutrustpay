@@ -1,4 +1,13 @@
 @import 'tailwindcss';
+@import './desk.css';
+
+/* A grid item never grows wider than its column: without this a chart or a
+   row of buttons in a one-column grid on a phone widens the whole page, and
+   everything pinned to the right edge slides off the screen. In the base
+   layer, so a min-w-* utility still wins. */
+@layer base {
+    .grid > * { min-width: 0; }
+}
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -35,7 +44,10 @@
      */
     --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
         Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
-    --font-serif: Georgia, Cambria, 'Times New Roman', Times, serif;
+    /* Headings are set in the same face as PosInnova, bold (see .font-serif
+       below): the console and the facilities' own system now look like one
+       family. The class name stays, so no view had to change. */
+    --font-serif: 'Segoe UI', ui-sans-serif, system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
     --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
     /*
@@ -51,14 +63,24 @@
      * Everything else is ink on parchment plus a single accent. A body may
      * override the accent with its own colour; see --color-accent below.
      */
-    --color-ink: #16202e;
-    --color-ink-soft: #46566b;
-    --color-ink-muted: #6f8096;
-    --color-ground: #f7f5f1;
+    /* PosInnova's neutrals: cool greys, white cards on a light grey ground. */
+    --color-ink: #101828;
+    --color-ink-soft: #475467;
+    --color-ink-muted: #667085;
+    --color-ground: #f3f4f6;
     --color-surface: #ffffff;
-    --color-surface-sunk: #f2efe9;
-    --color-rule: #ded8cf;
-    --color-rule-strong: #c8c0b3;
+    --color-surface-sunk: #f9fafb;
+    --color-rule: #eaecf0;
+    --color-rule-strong: #d0d5dd;
+
+    /* The window around the page, as in PosInnova's desktop: slate title bar,
+       green for "on" and "here". */
+    --color-chrome: #1e293b;
+    --color-chrome-soft: #334155;
+    --color-go: #16a34a;
+
+    /* Rounded like PosInnova's cards; a plain "rounded" is a soft corner. */
+    --radius-sm: 0.5rem;
 
     /* The default accent. Overridden per body at runtime by an inline custom
        property on <html>, so a deanery can carry its own colour without a
@@ -81,6 +103,13 @@
     body {
         background-color: var(--color-ground);
         color: var(--color-ink);
+        font-family: var(--font-sans);
+    }
+
+    /* Headings: bold sans, slightly tight, as in PosInnova. */
+    .font-serif {
+        font-weight: 700;
+        letter-spacing: -0.01em;
     }
 
     /* Money is compared down a column far more often than it is read across a
@@ -119,4 +148,17 @@
     thead {
         display: table-header-group;
     }
+}
+
+/* An amount never breaks across lines: "3 498 135", not "3 498" over "135".
+   A note set under an amount as a block may still wrap. */
+td.tabular-nums,
+span.tabular-nums,
+dd.tabular-nums {
+    white-space: nowrap;
+}
+
+td.tabular-nums .block,
+dd.tabular-nums .block {
+    white-space: normal;
 }

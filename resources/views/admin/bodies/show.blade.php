@@ -151,6 +151,66 @@
                 </dl>
             </x-card>
 
+            @php
+                $loginUrl = \App\Support\BodyHost::loginUrl($body);
+                $subHost = \App\Support\BodyHost::subdomainHost($body);
+                $serverIp = config('platform.hosts.server_ip');
+            @endphp
+            <x-card :title="__('Sign-in page')">
+                <p class="text-xs text-ink-muted">{{ __('Its people sign in here, on a page in its name.') }}</p>
+                <a href="{{ $loginUrl }}" target="_blank" rel="noopener" class="mt-2 block break-all font-mono text-xs text-accent hover:underline">{{ $loginUrl }}</a>
+
+                @if ($subHost)
+                    @php
+                        $subState = \App\Support\BodyHost::isCovered('subdomains', $subHost) ? 'live'
+                            : (\App\Support\BodyHost::pointsHere($subHost) ? 'cert' : 'dns');
+                    @endphp
+                    <div class="mt-4 border-t border-rule pt-3">
+                        <p class="text-xs font-semibold text-ink-soft">{{ __('Its own address') }}</p>
+                        <p class="mt-1 break-all font-mono text-xs">{{ $subHost }}</p>
+                        <p class="mt-1 text-xs {{ $subState === 'live' ? 'text-emerald-700' : 'text-amber-700' }}">
+                            @switch($subState)
+                                @case('live') {{ __('Ready: people are sent here.') }} @break
+                                @case('cert') {{ __('Waiting for its certificate, got within about ten minutes. Until then people use the page above.') }} @break
+                                @default {{ __('Not reaching this server yet. The DNS record *.:base must point to :ip.', ['base' => \App\Support\BodyHost::base(), 'ip' => $serverIp ?: '?']) }}
+                            @endswitch
+                        </p>
+                    </div>
+                @endif
+
+                @if ($body->custom_domain)
+                    @php
+                        $state = \App\Support\BodyHost::domainState($body->custom_domain);
+                        $live = \App\Support\BodyHost::isCovered('domains', $body->custom_domain);
+                    @endphp
+                    <div class="mt-4 border-t border-rule pt-3">
+                        <p class="text-xs font-semibold text-ink-soft">{{ __('Its own domain') }}</p>
+                        <p class="mt-1 break-all font-mono text-xs">{{ $body->custom_domain }}</p>
+                        @if ($live)
+                            <p class="mt-1 text-xs text-emerald-700">{{ __('Ready: people are sent here.') }}</p>
+                        @else
+                            <p class="mt-1 text-xs text-amber-700">
+                                @if (($state['state'] ?? null) === 'failed')
+                                    {{ __('Its certificate could not be got yet; tried again within the hour.') }}
+                                @elseif (\App\Support\BodyHost::pointsHere($body->custom_domain))
+                                    {{ __('Points here. Its certificate is got within about ten minutes.') }}
+                                @else
+                                    {{ __('Not pointing to this server yet. Whoever manages the domain creates:') }}
+                                @endif
+                            </p>
+                            @unless (\App\Support\BodyHost::pointsHere($body->custom_domain))
+                                <table class="mt-2 w-full text-left font-mono text-[11px]">
+                                    <tr class="text-ink-muted"><th class="pr-2 font-normal">{{ __('Type') }}</th><th class="pr-2 font-normal">{{ __('Name') }}</th><th class="font-normal">{{ __('Value') }}</th></tr>
+                                    <tr><td class="pr-2">A</td><td class="pr-2 break-all">{{ $body->custom_domain }}</td><td>{{ $serverIp ?: '?' }}</td></tr>
+                                    <tr><td class="pr-2">A</td><td class="pr-2 break-all">www.{{ $body->custom_domain }}</td><td>{{ $serverIp ?: '?' }}</td></tr>
+                                </table>
+                            @endunless
+                            @if (! empty($state['note']))<p class="mt-1 text-[11px] text-ink-muted">{{ $state['note'] }}</p>@endif
+                        @endif
+                    </div>
+                @endif
+            </x-card>
+
             <x-card :title="__('Tree position')">
                 <p class="text-xs text-ink-muted">
                     {{ __('This body and everything beneath it is resolved from a materialised path, so a consolidated view is one query at any depth.') }}
@@ -166,7 +226,7 @@
                     {{ __('A body that holds institutions or other bodies cannot be deleted — nothing is deleted where money is concerned. Deactivate it instead, from Edit.') }}
                 </p>
                 <form method="POST" action="{{ route('admin.bodies.destroy', $body) }}" class="mt-3"
-                      data-confirm="{{ __('Delete :name? This cannot be undone.', ['name' => $body->name]) }}">
+                      data-confirm="{{ __('Delete :name? This cannot be undone.', ['name' => $body->name]) }}" data-confirm-danger data-confirm-ok="{{ __('Delete') }}">
                     @csrf @method('DELETE')
                     <button type="submit"
                             class="rounded border border-rose-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50">

@@ -59,6 +59,12 @@ class BodyScope implements Scope
             $builder->whereIn($model->getQualifiedBodyColumn(), $ids ?: [0]);
 
             $this->narrowToLiaisonInstitution($builder, $model);
+            $this->narrowToPanel($builder, $model);
+
+            // Questions about money go to those given the money.
+            if ($model instanceof \App\Models\Finding && ! auth()->user()?->can('finance.view')) {
+                $builder->whereNotIn($model->qualifyColumn('rule'), \App\Models\Finding::MONEY_RULES);
+            }
         } finally {
             static::$resolving = false;
         }
@@ -94,6 +100,44 @@ class BodyScope implements Scope
         }
 
         $builder->where($model->qualifyColumn($column), $institutionId);
+    }
+
+    /**
+     * A body over both schools and health works in one panel at a time, and
+     * sees only that panel's institutions and what they sent, so the two are
+     * never listed or added up together. A body of one sector is not narrowed.
+     */
+    private function narrowToPanel(Builder $builder, Model $model): void
+    {
+        $types = \App\Support\Sector::panelTypes();
+
+        if ($types === null) {
+            return;
+        }
+
+        $column = method_exists($model, 'getInstitutionColumn') ? $model->getInstitutionColumn() : null;
+
+        if ($column === null) {
+            return;
+        }
+
+        if ($model instanceof \App\Models\Institution) {
+            $builder->whereIn($model->qualifyColumn('type'), $types);
+
+            return;
+        }
+
+        static $hasColumn = [];
+        $table = $model->getTable();
+        $hasColumn[$table.'.'.$column] ??= \Illuminate\Support\Facades\Schema::hasColumn($table, $column);
+
+        if (! $hasColumn[$table.'.'.$column]) {
+            return;
+        }
+
+        $qualified = $model->qualifyColumn($column);
+        $builder->where(fn ($q) => $q->whereNull($qualified)
+            ->orWhereIn($qualified, \Illuminate\Support\Facades\DB::table('institutions')->select('id')->whereIn('type', $types)));
     }
 
     public function extend(Builder $builder): void

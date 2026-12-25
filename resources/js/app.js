@@ -54,17 +54,9 @@ document.addEventListener('click', (event) => {
     }
 });
 
-/**
- * Confirmation for destructive actions.
- *
- * Revoking a credential stops an institution reporting, and from the console
- * that looks identical to one that has gone quiet — worth a deliberate second
- * step rather than a stray click.
+/*
+ * Confirmation for destructive actions (data-confirm on a form) is now the
+ * console's own question box, in desk.js: PosInnova's, not the browser's.
  */
-document.addEventListener('submit', (event) => {
-    const message = event.target.dataset?.confirm;
-
-    if (message && !window.confirm(message)) {
-        event.preventDefault();
-    }
-});
+import './desk';
+import './charts';

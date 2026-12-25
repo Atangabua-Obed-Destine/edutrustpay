@@ -44,6 +44,16 @@ class FindingEngine
         \App\Findings\Rules\UnpostedBacklogRule::class,
         \App\Findings\Rules\CollectionGapRule::class,
         \App\Findings\Rules\CashShareHighRule::class,
+        // Health facilities (contract 1.5). Each says nothing about a school.
+        \App\Findings\Rules\NotifiableDiseaseRule::class,
+        \App\Findings\Rules\MaternalDeathRule::class,
+        \App\Findings\Rules\CashShortfallRule::class,
+        \App\Findings\Rules\EssentialStockoutRule::class,
+        \App\Findings\Rules\ExpiredStockRule::class,
+        \App\Findings\Rules\InsurerArrearsRule::class,
+        \App\Findings\Rules\VoidedReceiptsRule::class,
+        \App\Findings\Rules\CaesareanRateRule::class,
+        \App\Findings\Rules\AfterHoursFilesRule::class,
     ];
 
     /**

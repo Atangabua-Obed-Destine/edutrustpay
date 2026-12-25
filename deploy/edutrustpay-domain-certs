@@ -1,0 +1,143 @@
+#!/bin/bash
+# EdutrustPay console: each body's own domain (set by the superadmin on the body, listed by `artisan console:domains`,
+# one line "domain www.domain"). For every domain that points to this server:
+#   - an nginx site of its own in /etc/nginx/edutrustpay-domains/<domain>.conf (port 80: Let's Encrypt checks, else
+#     https; port 443: the console, rules in /etc/nginx/snippets/edutrustpay-app.conf) - only its own names, never a
+#     catch-all, so the other sites on this server are never touched;
+#   - its own certificate "etp-<domain>" (webroot), extended when its www. starts pointing here too.
+# Never takes a name another site here already serves (PosInnova's businesses' domains included).
+# Tells the console what is ready: storage/app/domains_covered.txt (it only sends people to a domain listed there)
+# and storage/app/domains_state.txt (domain<TAB>live|dns|failed<TAB>time<TAB>note, shown to the superadmin).
+# A domain removed by the superadmin loses its site and certificate. Root's cron, every 10 minutes; after a failed
+# certificate a domain waits an hour. Installed copy: /usr/local/sbin/edutrustpay-domain-certs (kept in deploy/).
+set -uo pipefail
+APP=/var/www/edutrustpay
+DIR=/etc/nginx/edutrustpay-domains
+SNIP=/etc/nginx/snippets/edutrustpay-app.conf
+COVERED=$APP/storage/app/domains_covered.txt
+STATE=$APP/storage/app/domains_state.txt
+LOG=/var/log/edutrustpay-domain-certs.log
+WAIT=/var/lib/edutrustpay-domain-certs
+mkdir -p "$DIR" "$WAIT"
+
+log() { echo "$(date -Is) $*" >> "$LOG"; }
+envval() { grep -E "^$1=" "$APP/.env" | head -1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"; }
+
+IP=$(envval SERVER_IP)
+[ -z "$IP" ] && { log "no SERVER_IP in .env"; exit 0; }
+
+lines=$(cd "$APP" && runuser -u www-data -- php artisan console:domains 2>/dev/null) || { log "console:domains failed"; exit 0; }
+lines=$(echo "$lines" | grep -E '^[a-z0-9.-]+( [a-z0-9.-]+)*$' || true)
+
+points_here() { getent ahostsv4 "$1" | awk '{print $1}' | sort -u | grep -qx "$IP"; }
+cert_names() { openssl x509 -in "/etc/letsencrypt/live/etp-$1/cert.pem" -noout -ext subjectAltName 2>/dev/null | grep -o 'DNS:[^, ]*' | cut -d: -f2 | sort -u; }
+# another site on this server already answers for this name (never take it over)
+taken() {
+    local re=${1//./[.]}
+    grep -rlE "server_name[^;]*[[:space:]]${re}([[:space:];]|$)" /etc/nginx/sites-enabled/ /etc/nginx/posinnova-domains/ 2>/dev/null \
+        | grep -v -e '/edutrustpay-domains' | head -1
+}
+
+changed=0
+put() {   # put <file> <content>: write only when different
+    if [ ! -f "$1" ] || [ "$(cat "$1")" != "$2" ]; then printf '%s\n' "$2" > "$1"; changed=1; fi
+}
+site_http() {   # site_http <main> <names...>: port 80 only (before its certificate)
+    local main=$1; shift
+    put "$DIR/$main.conf" "# EdutrustPay: $main (a body's own domain; written by edutrustpay-domain-certs)
+server {
+    listen 80;
+    server_name $*;
+    root $APP/public;
+    location /.well-known/acme-challenge/ { try_files \$uri =404; }
+    location / { return 301 https://\$host\$request_uri; }
+}"
+}
+site_full() {   # site_full <main> <names...>: port 80 + 443 with its certificate
+    local main=$1; shift
+    put "$DIR/$main.conf" "# EdutrustPay: $main (a body's own domain; written by edutrustpay-domain-certs)
+server {
+    listen 80;
+    server_name $*;
+    root $APP/public;
+    location /.well-known/acme-challenge/ { try_files \$uri =404; }
+    location / { return 301 https://\$host\$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name $*;
+    include $SNIP;
+    ssl_certificate /etc/letsencrypt/live/etp-$main/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/etp-$main/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+}"
+}
+reload() {
+    if [ "$changed" = 1 ]; then
+        if nginx -t >/dev/null 2>&1; then systemctl reload nginx; else log "nginx -t failed: $(nginx -t 2>&1 | tail -2 | tr '\n' ' ')"; fi
+        changed=0
+    fi
+}
+
+covered=""; state=""; keep=""
+now=$(date -Is)
+while read -r line; do
+    [ -z "$line" ] && continue
+    read -r -a names <<< "$line"
+    main=${names[0]}
+    keep="$keep $main.conf"
+    if t=$(taken "$main") && [ -n "$t" ]; then
+        state+="$main	failed	$now	already served by another site on this server ($(basename "$t"))"$'\n'; continue
+    fi
+    if ! points_here "$main"; then
+        state+="$main	dns	$now	"$'\n'
+        [ -f "/etc/letsencrypt/live/etp-$main/cert.pem" ] || { [ -f "$DIR/$main.conf" ] && rm -f "$DIR/$main.conf" && changed=1; }
+        continue
+    fi
+    here=("$main"); for n in "${names[@]:1}"; do points_here "$n" && [ -z "$(taken "$n")" ] && here+=("$n"); done
+    failed=0
+    want=$(printf '%s\n' "${here[@]}" | sort -u)
+    have=$(cert_names "$main")
+    if [ -n "$(comm -23 <(echo "$want") <(echo "$have"))" ]; then
+        if [ -f "$WAIT/$main" ] && [ $(( $(date +%s) - $(stat -c %Y "$WAIT/$main") )) -lt 3600 ]; then
+            state+="$main	failed	$now	$(cat "$WAIT/$main")"$'\n'
+            [ -n "$have" ] && covered+="$main"$'\n'
+            continue
+        fi
+        # port 80 for the check (keeps the https part while it has a certificate already)
+        if [ -z "$have" ]; then site_http "$main" "${here[@]}"; else site_full "$main" $have; fi
+        reload
+        args=(); for n in "${here[@]}"; do args+=(-d "$n"); done
+        log "certificate for: ${here[*]}"
+        out=$(certbot certonly --webroot -w "$APP/public" --cert-name "etp-$main" --non-interactive --agree-tos \
+              --deploy-hook "systemctl reload nginx" "${args[@]}" 2>&1)
+        if [ $? -eq 0 ]; then
+            rm -f "$WAIT/$main"; have=$(cert_names "$main")
+        else
+            echo "$out" >> "$LOG"
+            note=$(echo "$out" | grep -E 'Detail:|Error|error' | head -1 | cut -c1-200 | tr '\t' ' ')
+            echo "${note:-certbot failed}" > "$WAIT/$main"
+            state+="$main	failed	$now	${note:-certbot failed}"$'\n'; failed=1
+            [ -z "$have" ] && continue
+        fi
+    fi
+    site_full "$main" $have
+    [ "$failed" = 0 ] && state+="$main	live	$now	"$'\n'
+    covered+="$main"$'\n'
+done <<< "$lines"
+
+# domains the superadmin removed: their site and certificate go
+for f in "$DIR"/*.conf; do
+    [ -e "$f" ] || continue
+    b=$(basename "$f")
+    case " $keep " in *" $b "*) ;; *)
+        rm -f "$f"; changed=1; d=${b%.conf}
+        certbot delete --cert-name "etp-$d" --non-interactive >/dev/null 2>&1 || true
+        rm -f "$WAIT/$d"; log "removed $d";;
+    esac
+done
+reload
+
+printf '%s' "$covered" > "$COVERED.tmp" && chown www-data:www-data "$COVERED.tmp" && mv "$COVERED.tmp" "$COVERED"
+printf '%s' "$state" > "$STATE.tmp" && chown www-data:www-data "$STATE.tmp" && mv "$STATE.tmp" "$STATE"

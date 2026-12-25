@@ -91,16 +91,47 @@ class DrillThroughTest extends TestCase
         $this->assertFalse($this->drill->available($institution));
     }
 
-    /**
-     * posinnova has no adapter yet, so there is nothing behind a link. An empty
-     * list is the correct answer rather than an omission.
-     */
+    /** A system with no screens to open (or none at all) offers nothing, rather than a guess. */
     public function test_a_system_with_no_adapter_offers_nothing(): void
     {
-        $institution = $this->institution('posinnova', 'business');
+        $institution = $this->institution('none', 'health');
 
         $this->assertSame([], $this->drill->for($institution, '2026-08'));
         $this->assertFalse($this->drill->available($institution));
+    }
+
+    /**
+     * PosInnova's oversight pages take any dates: the form for each data set
+     * the hospital reports, its patients day by day, its medicines at the close
+     * of the last day, and its money, the money only for those who may see it.
+     */
+    public function test_posinnova_opens_each_form_and_the_days_for_any_dates(): void
+    {
+        $hospital = $this->institution('posinnova', 'health');
+        $hospital->forceFill(['endpoint' => 'https://pos.innovakickstarter.com/oversight/15'])->save();
+        foreach (['RMA2-2026', 'CHS-MONTHLY'] as $code) {
+            $set = \App\Models\IndicatorDataset::create(['body_id' => $this->body->id, 'code' => $code, 'name_en' => $code, 'name_fr' => $code, 'period_type' => 'monthly', 'is_active' => true]);
+            \App\Models\IndicatorDatasetAssignment::create(['indicator_dataset_id' => $set->id, 'body_id' => $this->body->id]);
+        }
+
+        $links = collect($this->drill->between($hospital->refresh(), '2026-12-03', '2026-12-09'));
+        $this->assertSame([
+            'https://pos.innovakickstarter.com/oversight/15/statistics/CHS-MONTHLY?start_date=2026-12-03&end_date=2026-12-09',
+            'https://pos.innovakickstarter.com/oversight/15/statistics/RMA2-2026?start_date=2026-12-03&end_date=2026-12-09',
+            'https://pos.innovakickstarter.com/oversight/15/activity?start_date=2026-12-03&end_date=2026-12-09',
+            'https://pos.innovakickstarter.com/oversight/15/stock?date=2026-12-09',
+        ], $links->pluck('url')->all(), 'No money for someone signed out.');
+        $this->assertSame('Statistics: RMA2-2026', $links[1]->label);
+
+        // A month is its first to its last day.
+        $this->assertStringContainsString('statistics/RMA2-2026?start_date=2026-11-01&end_date=2026-11-30', implode(' ', array_column($this->drill->for($hospital, '2026-11'), 'url')));
+
+        // Someone who may see the books gets the money too.
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $user = \App\Models\User::create(['body_id' => $this->body->id, 'name' => 'Director', 'email' => 'd@example.test', 'password' => 'password', 'role' => 'education_secretary']);
+        $user->roles()->sync([\App\Models\Role::where('name', 'education_secretary')->value('id')]);
+        $this->actingAs($user);
+        $this->assertContains('https://pos.innovakickstarter.com/oversight/15/money?start_date=2026-12-03&end_date=2026-12-09', array_column($this->drill->between($hospital, '2026-12-03', '2026-12-09'), 'url'));
     }
 
     public function test_a_trailing_slash_on_the_address_does_not_double_up(): void

@@ -1,0 +1,61 @@
+{
+  "datasets": [
+    {
+      "code": "CHS-MONTHLY",
+      "name_en": "Catholic Health Service monthly statistics (starter)",
+      "name_fr": "Statistiques mensuelles du Service de Santé Catholique (départ)",
+      "period_type": "monthly",
+      "indicators": [
+        {"code": "OPD.NEW", "section_en": "Outpatients", "section_fr": "Consultations externes", "name_en": "New consultations", "name_fr": "Nouvelles consultations", "value_type": "integer", "disaggregation": "sex_age", "rule": {"rule_version": 1, "kind": "consultations", "case": "new"}},
+        {"code": "OPD.ALL", "section_en": "Outpatients", "section_fr": "Consultations externes", "name_en": "All consultations (new and returning)", "name_fr": "Toutes les consultations (nouvelles et anciennes)", "value_type": "integer", "disaggregation": "sex", "rule": {"rule_version": 1, "kind": "consultations", "case": "all"}},
+        {"code": "OPD.EMERG", "section_en": "Outpatients", "section_fr": "Consultations externes", "name_en": "Emergencies received", "name_fr": "Urgences reçues", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "emergencies"}},
+
+        {"code": "MAL.TESTED", "section_en": "Malaria", "section_fr": "Paludisme", "name_en": "Malaria tests done (RDT or thick film)", "name_fr": "Tests du paludisme réalisés (TDR ou goutte épaisse)", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "lab_tests", "test_tag": "malaria", "result": "any"}},
+        {"code": "MAL.POS", "section_en": "Malaria", "section_fr": "Paludisme", "name_en": "Malaria tests positive", "name_fr": "Tests du paludisme positifs", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "lab_tests", "test_tag": "malaria", "result": "positive"}},
+        {"code": "MAL.CASES", "section_en": "Malaria", "section_fr": "Paludisme", "name_en": "Malaria cases (new, confirmed)", "name_fr": "Cas de paludisme (nouveaux, confirmés)", "value_type": "integer", "disaggregation": "sex_age", "rule": {"rule_version": 1, "kind": "diagnosis", "icd10_prefixes": ["B50", "B51", "B52", "B53", "B54"], "case": "new", "certainty": "confirmed"}},
+        {"code": "MAL.SEVERE", "section_en": "Malaria", "section_fr": "Paludisme", "name_en": "Severe malaria cases", "name_fr": "Cas de paludisme grave", "value_type": "integer", "disaggregation": "age", "rule": {"rule_version": 1, "kind": "diagnosis", "icd10_prefixes": ["B50.0", "B50.8"], "case": "new", "certainty": "any"}},
+
+        {"code": "HIV.TESTED", "section_en": "HIV", "section_fr": "VIH", "name_en": "People tested for HIV", "name_fr": "Personnes testées pour le VIH", "value_type": "integer", "disaggregation": "sex", "rule": {"rule_version": 1, "kind": "lab_tests", "test_tag": "hiv", "result": "any"}},
+        {"code": "HIV.POS", "section_en": "HIV", "section_fr": "VIH", "name_en": "HIV tests positive", "name_fr": "Tests VIH positifs", "value_type": "integer", "disaggregation": "sex", "rule": {"rule_version": 1, "kind": "lab_tests", "test_tag": "hiv", "result": "positive"}},
+
+        {"code": "MAT.ANC1", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Antenatal care, first visit", "name_fr": "CPN, première visite", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "antenatal_visits", "visit": "first"}},
+        {"code": "MAT.ANC4", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Antenatal care, 4th visit or more", "name_fr": "CPN, 4e visite ou plus", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "antenatal_visits", "visit": "fourth_plus"}},
+        {"code": "MAT.DELIV", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Deliveries in the facility", "name_fr": "Accouchements dans la formation sanitaire", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "deliveries", "type": "any"}},
+        {"code": "MAT.CS", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Caesarean sections", "name_fr": "Césariennes", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "deliveries", "type": "cs"}},
+        {"code": "MAT.LIVEBIRTH", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Live births", "name_fr": "Naissances vivantes", "value_type": "integer", "disaggregation": "sex", "rule": {"rule_version": 1, "kind": "live_births"}},
+        {"code": "MAT.STILLBIRTH", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Stillbirths", "name_fr": "Mort-nés", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "stillbirths"}},
+        {"code": "MAT.LBW", "section_en": "Mothers and newborns", "section_fr": "Mères et nouveau-nés", "name_en": "Babies born under 2.5 kg", "name_fr": "Nouveau-nés de moins de 2,5 kg", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "low_birth_weight"}},
+
+        {"code": "HOSP.ADM", "section_en": "Hospital", "section_fr": "Hospitalisation", "name_en": "Admissions", "name_fr": "Admissions", "value_type": "integer", "disaggregation": "sex_age", "rule": {"rule_version": 1, "kind": "admissions"}},
+        {"code": "HOSP.BEDDAYS", "section_en": "Hospital", "section_fr": "Hospitalisation", "name_en": "Bed-days used", "name_fr": "Journées d'hospitalisation", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "bed_days"}},
+        {"code": "HOSP.REFOUT", "section_en": "Hospital", "section_fr": "Hospitalisation", "name_en": "Patients referred to another facility", "name_fr": "Patients référés vers une autre formation", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "referrals_out"}},
+
+        {"code": "DTH.ALL", "section_en": "Deaths", "section_fr": "Décès", "name_en": "Deaths in the facility", "name_fr": "Décès dans la formation sanitaire", "value_type": "integer", "disaggregation": "sex_age", "rule": {"rule_version": 1, "kind": "deaths", "group": "all"}},
+        {"code": "DTH.U5", "section_en": "Deaths", "section_fr": "Décès", "name_en": "Deaths of children under 5", "name_fr": "Décès d'enfants de moins de 5 ans", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "deaths", "group": "under5"}},
+        {"code": "DTH.NEONATAL", "section_en": "Deaths", "section_fr": "Décès", "name_en": "Newborn deaths (first 28 days)", "name_fr": "Décès néonatals (28 premiers jours)", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "deaths", "group": "neonatal"}},
+        {"code": "DTH.MATERNAL", "section_en": "Deaths", "section_fr": "Décès", "name_en": "Maternal deaths", "name_fr": "Décès maternels", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "deaths", "group": "maternal"}},
+
+        {"code": "STAFF.DOCTOR", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Doctors", "name_fr": "Médecins", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "doctor"}},
+        {"code": "STAFF.NURSE", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Nurses", "name_fr": "Infirmiers", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "nurse"}},
+        {"code": "STAFF.MIDWIFE", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Midwives", "name_fr": "Sages-femmes", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "midwife"}},
+        {"code": "STAFF.LAB", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Laboratory technicians", "name_fr": "Techniciens de laboratoire", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "lab"}},
+        {"code": "STAFF.PHARM", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Pharmacy staff", "name_fr": "Personnel de pharmacie", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "pharmacy"}},
+        {"code": "STAFF.OTHER", "section_en": "Workforce", "section_fr": "Personnel", "name_en": "Other staff", "name_fr": "Autre personnel", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "staff", "category": "other"}},
+
+        {"code": "COM.OUTREACH", "section_en": "Community", "section_fr": "Communauté", "name_en": "Community outreach sessions held", "name_fr": "Séances de sensibilisation communautaire", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "none"}},
+        {"code": "FIN.OCCUPANCY", "section_en": "Hospital", "section_fr": "Hospitalisation", "name_en": "Bed occupancy rate (%)", "name_fr": "Taux d'occupation des lits (%)", "value_type": "number", "scale": 1, "disaggregation": "none", "rule": {"rule_version": 1, "kind": "bed_occupancy"}}
+      ]
+    },
+    {
+      "code": "GF-MALARIA",
+      "name_en": "Global Fund malaria project (example of a project set)",
+      "name_fr": "Projet paludisme Fonds mondial (exemple de jeu de projet)",
+      "period_type": "monthly",
+      "indicators": [
+        {"code": "GF.MAL.U5CASES", "section_en": "Children under 5", "section_fr": "Enfants de moins de 5 ans", "name_en": "Confirmed malaria in children under 5", "name_fr": "Paludisme confirmé chez les moins de 5 ans", "value_type": "integer", "disaggregation": "sex", "rule": {"rule_version": 1, "kind": "diagnosis", "icd10_prefixes": ["B50", "B51", "B52", "B53", "B54"], "case": "new", "certainty": "confirmed", "age_max_months": 59}},
+        {"code": "GF.MAL.PREG", "section_en": "Pregnant women", "section_fr": "Femmes enceintes", "name_en": "Pregnant women given IPTp (3rd dose or more)", "name_fr": "Femmes enceintes ayant reçu le TPI (3e dose ou plus)", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "none"}},
+        {"code": "GF.MAL.LLIN", "section_en": "Prevention", "section_fr": "Prévention", "name_en": "Mosquito nets given out", "name_fr": "Moustiquaires distribuées", "value_type": "integer", "disaggregation": "none", "rule": {"rule_version": 1, "kind": "none"}}
+      ]
+    }
+  ]
+}

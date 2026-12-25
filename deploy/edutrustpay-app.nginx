@@ -1,0 +1,18 @@
+# EdutrustPay console: the app's rules, shared by the bodies' sub-addresses (edutrustpay-bodies-ssl) and
+# every body's own domain (sites written by edutrustpay-domain-certs into /etc/nginx/edutrustpay-domains/).
+# Installed copy: /etc/nginx/snippets/edutrustpay-app.conf. The same rules as the site edutrustpay.
+root /var/www/edutrustpay/public;
+index index.php;
+client_max_body_size 20M;
+
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+location ~ \.php$ {
+    include snippets/fastcgi-php.conf;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+}
+location ~ /\.(?!well-known) {
+    deny all;
+}

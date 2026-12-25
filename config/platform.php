@@ -18,7 +18,7 @@ return [
 
     'name' => env('PLATFORM_NAME', 'EdutrustPay'),
 
-    'console_name' => env('PLATFORM_CONSOLE_NAME', 'Body Console'),
+    'console_name' => env('PLATFORM_CONSOLE_NAME', 'EdutrustPay'),
 
     /*
     |--------------------------------------------------------------------------
@@ -57,13 +57,7 @@ return [
     |
     | Read by PlatformSeeder when standing up a new deployment.
     |
-    | These live here rather than being read from env() inside the seeder for a
-    | reason that bit this project on XAMPP: the console runs with its config
-    | CACHED, because Apache's mod_php keeps one PHP process across requests and
-    | Laravel's Dotenv refuses to overwrite variables another application in
-    | that same process already set. With the config cached, Laravel never reads
-    | .env at runtime at all — which is the point — and any stray env() call
-    | outside a config file silently returns null.
+    | Read through config so the seeder works whether or not the config is cached.
     |
     | A blank password means "generate one and print it once".
     |
@@ -74,5 +68,40 @@ return [
         'email' => env('OPERATOR_EMAIL', 'operator@edutrustpay.test'),
         'password' => env('OPERATOR_PASSWORD'),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Each body's own address
+    |--------------------------------------------------------------------------
+    |
+    | A body signs in at its own sub-address of `base` ("bamenda-health." +
+    | base) or at its own domain. Empty `base` switches both off: every body
+    | then signs in at /b/{name} on the main address. Live:
+    | BODY_SUBDOMAINS=edutrustpay.innovakickstarter.com.
+    |
+    | The certificates are got by root scripts on the server (deploy/), which
+    | write the names they cover into `covered_dir`. The console only sends
+    | people to an address listed there, so nobody is sent to a page the
+    | browser would refuse.
+    |
+    | `reserved_domains`: domains no body may claim as its own (the platform's).
+    |
+    */
+
+    'hosts' => [
+        'base' => strtolower(trim((string) env('BODY_SUBDOMAINS', ''))),
+        'server_ip' => env('SERVER_IP', ''),
+        'covered_dir' => env('HOSTS_COVERED_DIR', storage_path('app')),
+        'reserved_domains' => array_values(array_filter(array_map('trim', explode(',', (string) env('RESERVED_DOMAINS', 'innovakickstarter.com'))))),
+    ],
+
+
+    /*
+    | "How to use this page" on every console page (App\Support\PageHelp).
+    | Off in the test suite, so a test that checks a button is absent is not
+    | answered by the help text that names it; tests/Feature/PageHelpTest
+    | turns it on and checks the help itself.
+    */
+    'page_help' => (bool) env('PAGE_HELP', true),
 
 ];

@@ -63,14 +63,55 @@ class ConsoleTest extends TestCase
     // What the console says
     // ---------------------------------------------------------------
 
-    public function test_the_dashboard_states_coverage_alongside_the_total(): void
+    public function test_the_overview_does_not_pass_off_a_partial_total_as_the_whole(): void
     {
         $this->actingAsBodyUser('bursary_head', $this->bamenda)
             ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
             ->assertOk()
             // Never a bare number: brief §7.4 requires coverage to be explicit.
-            ->assertSee('Consolidated across', false)
-            ->assertSee('not reporting', false);
+            ->assertSee('only 1 of 2 sent');
+    }
+
+    public function test_the_overview_totals_a_figure_once_every_school_has_sent_it(): void
+    {
+        $this->pushMonths($this->silent, 3);
+
+        $this->actingAsBodyUser('bursary_head', $this->bamenda)
+            ->get(route('body.dashboard', ['period' => now()->subMonth()->format('Y-m')]))
+            ->assertOk()
+            ->assertDontSee('only 1 of 2 sent');
+    }
+
+    public function test_the_overview_says_in_words_who_reported_and_who_did_not(): void
+    {
+        $month = now()->subMonth();
+
+        $this->actingAsBodyUser('bursary_head', $this->bamenda)
+            ->get(route('body.dashboard', ['period' => $month->format('Y-m')]))
+            ->assertOk()
+            ->assertSee('1 of 2')
+            ->assertSee('Still missing: St Augustine College')
+            ->assertSee($month->format('F Y'))
+            ->assertDontSee('Buea Diocesan Clinic');
+    }
+
+    public function test_a_month_still_running_is_not_reported_as_missing(): void
+    {
+        $this->pushMonths($this->silent, 3);
+
+        $this->actingAsBodyUser('bursary_head', $this->bamenda)
+            ->get(route('body.dashboard', ['period' => now()->addMonth()->format('Y-m')]))
+            ->assertOk()
+            ->assertSee('has not finished, so no report is due yet')
+            ->assertDontSee('Still missing');
+    }
+
+    public function test_the_overview_says_so_when_no_rule_has_been_set(): void
+    {
+        $this->actingAsBodyUser('bursary_head', $this->bamenda)
+            ->get(route('body.dashboard'))
+            ->assertOk()
+            ->assertSee('You have not set any rules yet');
     }
 
     public function test_a_capability_that_was_never_declared_renders_as_words_not_zero(): void
@@ -83,7 +124,7 @@ class ConsoleTest extends TestCase
 
         // The institution reports a ledger but not receivables. The console must
         // say so in words.
-        $response->assertSee('not yet reporting');
+        $response->assertSee("doesn't send this");
     }
 
     public function test_a_silent_institution_is_named_on_the_landing_page(): void
@@ -105,7 +146,8 @@ class ConsoleTest extends TestCase
             ->get(route('body.capabilities'))
             ->assertOk()
             ->assertSee('not yet')   // will close as systems gain modules
-            ->assertSee('n/a');      // enrolment at a pharmacy never will
+            ->assertSee('does not apply')  // enrolment at a pharmacy never will
+            ->assertSee('Sent separately');  // the daybook and budget sheet are their own documents
     }
 
     public function test_the_consolidated_statement_exports_as_a_pdf(): void
@@ -259,7 +301,7 @@ class ConsoleTest extends TestCase
         $institution = Institution::withoutBodyScope()->create([
             'body_id' => $body->id,
             'name' => $name,
-            'type' => 'school_basic',
+            'type' => 'school_secondary',
             'system' => 'edutrustshsm',
         ]);
 
@@ -317,6 +359,55 @@ class ConsoleTest extends TestCase
         $user->roles()->sync([Role::where('name', $roleName)->value('id')]);
 
         return $user;
+    }
+
+    public function test_the_overview_welcomes_the_person_and_leads_with_the_key_figures(): void
+    {
+        $page = $this->actingAsBodyUser('bursary_head', $this->bamenda)->get(route('body.dashboard'));
+        // Greeted as PosInnova greets: by the time of day.
+        $this->assertMatchesRegularExpression('/Good (morning|afternoon|evening),/', $page->getContent());
+        $page->assertOk()
+            ->assertSee('How this console works')
+            ->assertSeeInOrder(['Reports for', 'To look into', 'Fees collected so far', 'Fees owed', 'Income less spending', 'Start here'])
+            // A total that leaves a school out says so beside the figure.
+            ->assertSee('schools only.');
+    }
+
+    public function test_the_start_here_guide_stays_until_the_person_hides_it_and_can_be_brought_back(): void
+    {
+        $user = $this->bodyUser('bursary_head', $this->bamenda);
+        $this->actingAs($user);
+        BodyContext::flush();
+
+        $this->get(route('body.dashboard'))->assertSee('Start here');
+
+        $this->post(route('body.guide.hide'))->assertRedirect(route('body.dashboard'));
+        $this->get(route('body.dashboard'))->assertDontSee('Start here')->assertSee('How this console works');
+        $this->assertNotNull($user->fresh()->guide_hidden_at, 'Hidden for the person, not the browser.');
+
+        $this->get(route('body.guide'))->assertSee('Show it again');
+        $this->post(route('body.guide.restore'))->assertRedirect(route('body.dashboard'));
+        $this->get(route('body.dashboard'))->assertSee('Start here');
+    }
+
+    public function test_the_guide_describes_only_the_pages_the_person_can_open(): void
+    {
+        $this->actingAsBodyUser('auditor', $this->bamenda)
+            ->get(route('body.guide'))
+            ->assertOk()
+            ->assertSee(route('body.compliance.index'))
+            ->assertSee(route('body.consolidation'));
+
+        // A liaison sees one school's reports and findings, and nothing added up,
+        // so the guide never sends them to a page they would be refused.
+        $this->actingAsBodyUser('institution_liaison', $this->bamenda)
+            ->get(route('body.guide'))
+            ->assertOk()
+            ->assertSee('What each page is for')
+            ->assertSee(route('body.findings.index'))
+            ->assertDontSee(route('body.compliance.index'))
+            ->assertDontSee(route('body.consolidation'))
+            ->assertDontSee(route('body.daybook.compare'));
     }
 
     private function actingAsBodyUser(string $roleName, Body $body): self

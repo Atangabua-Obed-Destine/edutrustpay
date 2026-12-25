@@ -1,0 +1,283 @@
+{
+    "name": "rma-indicators-catalogue",
+    "description": "GET /api/v1/indicators (1.7): a catalogue with custom breakdowns, an option and a quarterly line, served to an institution at 1.7 or later. \"cells\" lists every cell each indicator has, in order. rma-indicators.json was filled against it.",
+    "request": {
+        "method": "GET",
+        "path": "/api/v1/indicators",
+        "signed_string": "GET /api/v1/indicators",
+        "signature_base": "timestamp . \".\" . signed_string",
+        "timestamp": "2026-09-02T08:15:00Z",
+        "secret": "edutrustpay-test-vector-secret-do-not-use-in-production",
+        "signature": "sha256=3f12b0ec8cbf2f701718005ac22a09eba822dbd00aa5b53ce76c4d8e8bdb43ef"
+    },
+    "catalogue_version": "sha256:90f27c0deee308e488d338fb1d34e48309a9db393e5f91f28ce1725933d97199",
+    "catalogue_errors": [],
+    "cells": {
+        "RMA2-SAMPLE/RMA.CONS.NEW": [
+            "m.0_59m",
+            "m.5_14y",
+            "m.15yp",
+            "m.unknown",
+            "f.0_59m",
+            "f.5_14y",
+            "f.15yp",
+            "f.unknown",
+            "x.0_59m",
+            "x.5_14y",
+            "x.15yp",
+            "x.unknown"
+        ],
+        "RMA2-SAMPLE/RMA.MAL.CONF": [
+            "0_4y.p",
+            "0_4y.np",
+            "0_4y.x",
+            "5yp.p",
+            "5yp.np",
+            "5yp.x",
+            "unknown.p",
+            "unknown.np",
+            "unknown.x"
+        ],
+        "RMA2-SAMPLE/RMA.DTH.MAT": [
+            "lt15y",
+            "15_19y",
+            "20_24y",
+            "25_44y",
+            "45yp",
+            "unknown"
+        ],
+        "RMA2-SAMPLE/RMA.SVC.LAB": [],
+        "RMA2-SAMPLE/RMA.HIV.ART": [
+            "m",
+            "f",
+            "x"
+        ]
+    },
+    "response_canonical_json": "{\"catalogue_version\":\"sha256:90f27c0deee308e488d338fb1d34e48309a9db393e5f91f28ce1725933d97199\",\"datasets\":[{\"code\":\"RMA2-SAMPLE\",\"indicators\":[{\"breakdown\":{\"age_groups\":[{\"from\":[0,\"m\"],\"key\":\"0_59m\",\"to\":[60,\"m\"]},{\"from\":[5,\"y\"],\"key\":\"5_14y\",\"to\":[15,\"y\"]},{\"from\":[15,\"y\"],\"key\":\"15yp\",\"to\":null}],\"pregnancy\":false,\"sex\":true},\"code\":\"RMA.CONS.NEW\",\"disaggregation\":\"custom\",\"name_en\":\"New consultations\",\"name_fr\":\"Nouvelles consultations\",\"rule\":{\"case\":\"new\",\"kind\":\"consultations\",\"rule_version\":2},\"section_en\":\"Activities\",\"section_fr\":\"Activités\",\"value_type\":\"integer\"},{\"breakdown\":{\"age_groups\":[{\"from\":[0,\"y\"],\"key\":\"0_4y\",\"to\":[5,\"y\"]},{\"from\":[5,\"y\"],\"key\":\"5yp\",\"to\":null}],\"pregnancy\":true,\"sex\":false},\"code\":\"RMA.MAL.CONF\",\"disaggregation\":\"custom\",\"name_en\":\"Confirmed malaria cases\",\"name_fr\":\"Cas de paludisme confirmés\",\"rule\":{\"case\":\"new\",\"certainty\":\"confirmed\",\"icd10_prefixes\":[\"B50\",\"B51\",\"B52\",\"B53\",\"B54\"],\"kind\":\"diagnosis\",\"rule_version\":2},\"section_en\":\"Malaria\",\"section_fr\":\"Paludisme\",\"value_type\":\"integer\"},{\"breakdown\":{\"age_groups\":[{\"from\":[0,\"y\"],\"key\":\"lt15y\",\"to\":[15,\"y\"]},{\"from\":[15,\"y\"],\"key\":\"15_19y\",\"to\":[20,\"y\"]},{\"from\":[20,\"y\"],\"key\":\"20_24y\",\"to\":[25,\"y\"]},{\"from\":[25,\"y\"],\"key\":\"25_44y\",\"to\":[45,\"y\"]},{\"from\":[45,\"y\"],\"key\":\"45yp\",\"to\":null}],\"pregnancy\":false,\"sex\":false},\"code\":\"RMA.DTH.MAT\",\"disaggregation\":\"custom\",\"name_en\":\"Maternal deaths\",\"name_fr\":\"Décès maternels\",\"rule\":{\"group\":\"maternal\",\"kind\":\"deaths\",\"rule_version\":2},\"section_en\":\"Deaths\",\"section_fr\":\"Décès\",\"value_type\":\"integer\"},{\"code\":\"RMA.SVC.LAB\",\"disaggregation\":\"none\",\"name_en\":\"Laboratory\",\"name_fr\":\"Laboratoire\",\"options\":[{\"code\":\"functional\",\"name_en\":\"Functional\",\"name_fr\":\"Fonctionnel\"},{\"code\":\"not_functional\",\"name_en\":\"Not functional\",\"name_fr\":\"Non fonctionnel\"},{\"code\":\"not_applicable\",\"name_en\":\"Not applicable\",\"name_fr\":\"Non applicable\"}],\"rule\":{\"kind\":\"none\",\"rule_version\":2},\"section_en\":\"Services\",\"section_fr\":\"Services\",\"value_type\":\"option\"},{\"code\":\"RMA.HIV.ART\",\"disaggregation\":\"sex\",\"frequency\":\"quarterly\",\"name_en\":\"People on antiretroviral treatment\",\"name_fr\":\"Personnes sous traitement antirétroviral\",\"rule\":{\"kind\":\"none\",\"rule_version\":2},\"section_en\":\"HIV\",\"section_fr\":\"VIH\",\"value_type\":\"integer\"}],\"name_en\":\"Monthly activity report (sample)\",\"name_fr\":\"Rapport mensuel d’activités (extrait)\",\"period_type\":\"monthly\"}]}",
+    "response": {
+        "catalogue_version": "sha256:90f27c0deee308e488d338fb1d34e48309a9db393e5f91f28ce1725933d97199",
+        "datasets": [
+            {
+                "code": "RMA2-SAMPLE",
+                "indicators": [
+                    {
+                        "breakdown": {
+                            "age_groups": [
+                                {
+                                    "from": [
+                                        0,
+                                        "m"
+                                    ],
+                                    "key": "0_59m",
+                                    "to": [
+                                        60,
+                                        "m"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        5,
+                                        "y"
+                                    ],
+                                    "key": "5_14y",
+                                    "to": [
+                                        15,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        15,
+                                        "y"
+                                    ],
+                                    "key": "15yp",
+                                    "to": null
+                                }
+                            ],
+                            "pregnancy": false,
+                            "sex": true
+                        },
+                        "code": "RMA.CONS.NEW",
+                        "disaggregation": "custom",
+                        "name_en": "New consultations",
+                        "name_fr": "Nouvelles consultations",
+                        "rule": {
+                            "case": "new",
+                            "kind": "consultations",
+                            "rule_version": 2
+                        },
+                        "section_en": "Activities",
+                        "section_fr": "Activités",
+                        "value_type": "integer"
+                    },
+                    {
+                        "breakdown": {
+                            "age_groups": [
+                                {
+                                    "from": [
+                                        0,
+                                        "y"
+                                    ],
+                                    "key": "0_4y",
+                                    "to": [
+                                        5,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        5,
+                                        "y"
+                                    ],
+                                    "key": "5yp",
+                                    "to": null
+                                }
+                            ],
+                            "pregnancy": true,
+                            "sex": false
+                        },
+                        "code": "RMA.MAL.CONF",
+                        "disaggregation": "custom",
+                        "name_en": "Confirmed malaria cases",
+                        "name_fr": "Cas de paludisme confirmés",
+                        "rule": {
+                            "case": "new",
+                            "certainty": "confirmed",
+                            "icd10_prefixes": [
+                                "B50",
+                                "B51",
+                                "B52",
+                                "B53",
+                                "B54"
+                            ],
+                            "kind": "diagnosis",
+                            "rule_version": 2
+                        },
+                        "section_en": "Malaria",
+                        "section_fr": "Paludisme",
+                        "value_type": "integer"
+                    },
+                    {
+                        "breakdown": {
+                            "age_groups": [
+                                {
+                                    "from": [
+                                        0,
+                                        "y"
+                                    ],
+                                    "key": "lt15y",
+                                    "to": [
+                                        15,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        15,
+                                        "y"
+                                    ],
+                                    "key": "15_19y",
+                                    "to": [
+                                        20,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        20,
+                                        "y"
+                                    ],
+                                    "key": "20_24y",
+                                    "to": [
+                                        25,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        25,
+                                        "y"
+                                    ],
+                                    "key": "25_44y",
+                                    "to": [
+                                        45,
+                                        "y"
+                                    ]
+                                },
+                                {
+                                    "from": [
+                                        45,
+                                        "y"
+                                    ],
+                                    "key": "45yp",
+                                    "to": null
+                                }
+                            ],
+                            "pregnancy": false,
+                            "sex": false
+                        },
+                        "code": "RMA.DTH.MAT",
+                        "disaggregation": "custom",
+                        "name_en": "Maternal deaths",
+                        "name_fr": "Décès maternels",
+                        "rule": {
+                            "group": "maternal",
+                            "kind": "deaths",
+                            "rule_version": 2
+                        },
+                        "section_en": "Deaths",
+                        "section_fr": "Décès",
+                        "value_type": "integer"
+                    },
+                    {
+                        "code": "RMA.SVC.LAB",
+                        "disaggregation": "none",
+                        "name_en": "Laboratory",
+                        "name_fr": "Laboratoire",
+                        "options": [
+                            {
+                                "code": "functional",
+                                "name_en": "Functional",
+                                "name_fr": "Fonctionnel"
+                            },
+                            {
+                                "code": "not_functional",
+                                "name_en": "Not functional",
+                                "name_fr": "Non fonctionnel"
+                            },
+                            {
+                                "code": "not_applicable",
+                                "name_en": "Not applicable",
+                                "name_fr": "Non applicable"
+                            }
+                        ],
+                        "rule": {
+                            "kind": "none",
+                            "rule_version": 2
+                        },
+                        "section_en": "Services",
+                        "section_fr": "Services",
+                        "value_type": "option"
+                    },
+                    {
+                        "code": "RMA.HIV.ART",
+                        "disaggregation": "sex",
+                        "frequency": "quarterly",
+                        "name_en": "People on antiretroviral treatment",
+                        "name_fr": "Personnes sous traitement antirétroviral",
+                        "rule": {
+                            "kind": "none",
+                            "rule_version": 2
+                        },
+                        "section_en": "HIV",
+                        "section_fr": "VIH",
+                        "value_type": "integer"
+                    }
+                ],
+                "name_en": "Monthly activity report (sample)",
+                "name_fr": "Rapport mensuel d’activités (extrait)",
+                "period_type": "monthly"
+            }
+        ]
+    }
+}

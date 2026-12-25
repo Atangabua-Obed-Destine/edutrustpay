@@ -1,0 +1,10 @@
+# EdutrustPay console: each body at its own sub-address, {sub-address}.edutrustpay.innovakickstarter.com
+# (BODY_SUBDOMAINS). Port 80: Let's Encrypt checks (webroot) for the certificate "edutrustpay-bodies", else https.
+# Installed copy: /etc/nginx/sites-available/edutrustpay-bodies (enabled).
+server {
+    listen 80;
+    server_name *.edutrustpay.innovakickstarter.com;
+    root /var/www/edutrustpay/public;
+    location /.well-known/acme-challenge/ { try_files $uri =404; }
+    location / { return 301 https://$host$request_uri; }
+}

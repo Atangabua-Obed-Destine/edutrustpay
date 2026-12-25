@@ -8,6 +8,12 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 
+// XAMPP runs PHP inside one threaded Apache process, shared by every app it
+// serves. Loading .env with putenv() lets one app's DB_DATABASE reach another.
+// Same fix as edutrustshsm; it also means this app no longer depends on a cached
+// config to stay on its own database.
+\Illuminate\Support\Env::disablePutenv();
+
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         /*
@@ -37,10 +43,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // read it. See ResolveBodyContext for why that is not optional.
         $middleware->web(prepend: [ResolveBodyContext::class]);
 
+        // First of all: which body's address this is, and sending a wrong or
+        // unknown address where it belongs. See ResolveHostBody.
+        $middleware->web(prepend: [\App\Http\Middleware\ResolveHostBody::class]);
+
         // Appended, so it runs after the session is available and after auth —
         // it has no opinion about anonymous requests, and it must be able to
         // read the impersonation the session holds.
-        $middleware->web(append: [HandleImpersonation::class]);
+        // EnsureHostBody first: on a body's own address only its people stay signed in.
+        $middleware->web(append: [\App\Http\Middleware\EnsureHostBody::class, HandleImpersonation::class, \App\Http\Middleware\EnsurePasswordChosen::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

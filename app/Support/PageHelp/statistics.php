@@ -77,7 +77,7 @@ return [
     'body.indicators.report|health' => [
         'for' => __('The data set report: every line of the form, section by section with its sex and age columns, added up for the part of the service and the months you choose. Print it or export it to DHIS2.'),
         'read' => [
-            __('The box at the top says how many monthly reports were expected and how many came. "On time" appears only when one month is shown.'),
+            __('The box at the top says how many monthly reports were expected and how many came, and over several months from how many facilities. A line fewer of them gave says so beside its name. "On time" appears only when one month is shown.'),
             __('Over several months, each line reads as it counts: events added up, opening stock from the first month, closing stock, beds and staff from the last.'),
             __('Small notes beside a line say "at the start", "at the end", "monthly average", or that a quarterly line is not due in these months.'),
             __('A rate line shows "per facility": it is not added up. Use Analyse to see it. A blank cell is a figure nobody sent.'),

@@ -306,7 +306,8 @@ class IndicatorsTest extends TestCase
         $totals(['range' => 'custom', 'from' => '2026-09', 'to' => '2026-11'])
             ->assertSee('September 2026 – November 2026')
             ->assertSee('Over 3 months, facilities sent 4 of the 6 monthly reports expected (67%).')
-            ->assertSee('at the end')->assertSee('at the start')->assertSee('monthly average')->assertSee('Last quarter');
+            ->assertSee('at the end')->assertSee('at the start')->assertSee('monthly average')->assertSee('Last quarter')
+            ->assertSee('They come from 2 of 2 facilities.');
         // The same form for the same months, in the hospital's own system.
         $this->hospital->update(['endpoint' => 'https://pos.innovakickstarter.com/oversight/15']);
         $totals(['range' => 'custom', 'from' => '2026-09', 'to' => '2026-11'])
@@ -328,6 +329,38 @@ class IndicatorsTest extends TestCase
         $close = 'i'.$chs->indicators()->where('code', 'ORS.CLOSE')->value('id');
         $page = $this->get(route('body.indicators.analyse', ['dataset' => $chs, 'item' => $close, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']))->assertOk();
         $this->assertStringContainsString('3 months: 127, from 2 of 2 facilities.', $page->getContent());
+    }
+
+    public function test_the_data_set_report_says_from_how_many_facilities_a_figure_comes_and_the_export_does_not_change(): void
+    {
+        $third = Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => 'St Monica Clinic', 'type' => 'health', 'system' => 'none']);
+        $chs = $this->loadStarter();
+        $chs->indicators()->where('code', 'MAL.POS')->update(['dhis2_code' => 'DE_MAL_POS']);
+        $this->hospital->update(['dhis2_code' => 'OU_BLAISE']);
+        $record = fn (Institution $i, string $month, array $values) => app(IndicatorService::class)->record($i, $chs->fresh(), $month, array_map(fn ($v) => ['value' => $v, 'by' => null, 'reason' => $v === null ? 'not_applicable' : null, 'source' => 'manual'], $values), 'console');
+        foreach (['2026-09', '2026-10', '2026-11'] as $month) {
+            $record($this->hospital, $month, ['MAL.POS' => 10, 'MAL.TESTED' => 40]);
+        }
+        $record($this->clinic, '2026-11', ['MAL.POS' => 5, 'MAL.TESTED' => null]);
+        $this->as('education_secretary');
+        $over = ['dataset' => $chs, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11'];
+
+        // St Monica gave nothing: four reports of nine do not say that they come from two of three.
+        $page = $this->get(route('body.indicators.report', $over))->assertOk()
+            ->assertSee('facilities sent 4 of the 9 monthly reports expected (44%).')->assertSee('They come from 2 of 3 facilities.')->getContent();
+        $this->assertSame(1, substr_count($page, 'from 2 of 3 facilities'), 'Said once: a line both gave does not repeat it.');
+        $this->assertSame(1, substr_count($page, 'from 1 of 3 facilities, does not apply to 1'));
+        $this->assertDoesNotMatchRegularExpression('/school|pupil/i', strip_tags($page));
+
+        // One month says it for the line alone, and one facility is not "1 of 1".
+        $this->get(route('body.indicators.report', ['dataset' => $chs, 'period' => '2026-11']))->assertOk()->assertSee('Reporting rate 2 of 3')->assertSee('from 1 of 3 facilities')->assertDontSee('They come from');
+        $this->get(route('body.indicators.report', $over + ['unit' => 'i'.$this->clinic->id]))->assertOk()->assertSee('· does not apply')->assertDontSee('of 1 facilities');
+
+        // The export carries each month's own figure, and nothing about how many gave it.
+        $json = $this->get(route('body.indicators.dhis2', $over + ['format' => 'json']))->assertOk()->json();
+        $this->assertSame(['completeDate', 'dataValues', 'unmapped'], collect(array_keys($json))->reject('dataSet')->sort()->values()->all());
+        $this->assertSame([['dataElement', 'period', 'orgUnit', 'categoryOptionCombo', 'value']], collect($json['dataValues'])->map(fn ($row) => array_keys($row))->unique()->values()->all());
+        $this->assertSame(['202609' => '10', '202610' => '10', '202611' => '10'], collect($json['dataValues'])->pluck('value', 'period')->all());
     }
 
     public function test_the_dhis2_export_uses_only_codes_someone_entered(): void

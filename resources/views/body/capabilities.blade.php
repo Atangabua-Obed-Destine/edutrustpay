@@ -120,7 +120,7 @@
             @endforeach
             <div>
                 <dt class="font-medium text-ink">{{ __('Daybook') }}</dt>
-                <dd class="text-xs text-ink-muted">{{ __('Every movement of money in the month, line by line, with names.') }}</dd>
+                <dd class="text-xs text-ink-muted">{{ __('The money in and out recorded in the month, line by line, with names.') }}</dd>
             </div>
             <div>
                 <dt class="font-medium text-ink">{{ __('Budget sheet') }}</dt>

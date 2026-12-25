@@ -7,6 +7,7 @@ use App\Models\Body;
 use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Institution;
+use App\Models\PeriodReport;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DaybookAnalysisService;
@@ -204,7 +205,64 @@ class DaybookComparisonTest extends TestCase
         $this->get(route('body.daybook.compare.xlsx'))->assertForbidden();
     }
 
+    // ------------------------------- the daybook against the monthly report
+
+    public function test_the_daybook_page_sets_itself_against_the_change_in_cash(): void
+    {
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 700000, 'Tuition', 'fee:1'], ['expense', 'out', 300000, 'Food', 'expense:1'], ['payroll', 'in', 12000, 'Salaries', 'payroll:1']]);
+        $url = route('body.institutions.daybook', ['institution' => $this->school, 'period' => '2026-11']);
+        $this->page(['from' => '2026-11', 'to' => '2026-11']);
+
+        $this->get($url)->assertOk()->assertSee('It cannot be told: no monthly report has arrived for November 2026.');
+
+        $report = $this->report('2026-11', ['ledger'], '1500000.00');
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['Money in less money out, in this daybook', '412 000', 'Change in cash, in the monthly report', '1 500 000', 'Difference', '1 088 000'], false)
+            ->assertSee('The daybook does not list everything that moved cash in November 2026.')
+            ->assertSee('A payment that was reversed is a line of its own')
+            ->assertSee('usually count a fee as income when it is billed');
+
+        // A filter narrows the lines, never the comparison.
+        $this->get($url.'&kind=expense')->assertOk()->assertSee('1 088 000');
+
+        $report->update(['cash_movement' => '412000.00']);
+        $this->get($url)->assertOk()->assertSee('Yes. Money in less money out in the daybook is 412 000')->assertDontSee('does not list everything');
+
+        $report->update(['capabilities' => ['enrolment'], 'cash_movement' => null]);
+        $this->get($url)->assertOk()->assertSee('St Mary does not send the change in its cash with the monthly report.');
+    }
+
+    public function test_no_page_promises_every_movement_of_money(): void
+    {
+        $this->page([]);
+
+        $this->get(route('body.institutions.show', $this->school))->assertOk()
+            ->assertSee('The money in and out it recorded in the month, line by line.')->assertDontSee('Every movement of money');
+        $this->get(route('body.capabilities'))->assertOk()->assertDontSee('Every movement of money');
+    }
+
+    public function test_the_monthly_return_says_once_why_its_income_is_not_the_daybooks(): void
+    {
+        $this->report('2026-11', ['ledger'], '412000.00');
+        $this->page([]);
+
+        $html = $this->get(route('body.institutions.monthly', ['institution' => $this->school, 'period' => '2026-11']))->assertOk()->getContent();
+        $this->assertSame(1, substr_count($html, 'usually count a fee as income when it is billed'));
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /** @param list<string> $capabilities */
+    private function report(string $period, array $capabilities, ?string $cashMovement): PeriodReport
+    {
+        return PeriodReport::withoutBodyScope()->create([
+            'institution_id' => $this->school->id, 'body_id' => $this->body->id, 'period' => $period, 'sequence' => 1,
+            'status' => 'final', 'is_current' => true, 'contract_version' => '1.4', 'currency' => 'XAF',
+            'capabilities' => $capabilities, 'payload' => '{}', 'payload_hash' => hash('sha256', '{}'),
+            'signature' => str_repeat('a', 64), 'key_id' => 'etp_test', 'generated_at' => now(), 'received_at' => now(),
+            'cash_movement' => $cashMovement,
+        ]);
+    }
 
     private function page(array $query): \Illuminate\Testing\TestResponse
     {

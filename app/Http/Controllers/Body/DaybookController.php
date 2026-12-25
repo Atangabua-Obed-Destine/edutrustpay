@@ -7,11 +7,15 @@ use App\Models\AuditLog;
 use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Institution;
+use App\Models\PeriodReport;
 use App\Services\DaybookAnalysisService;
 use App\Support\BodyContext;
+use App\Support\DaybookReading;
 use App\Support\Excel\Workbook;
 use App\Support\InstitutionFilter;
+use App\Support\InstitutionType;
 use App\Support\MonthRange;
+use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -73,7 +77,71 @@ class DaybookController extends Controller
             'search' => $filters['q'] ?: null,
         ]);
 
-        return view('body.daybook.show', compact('institution', 'filings', 'period', 'filing', 'filters', 'lines', 'totals'));
+        $againstReport = $filing ? $this->againstReport($institution, $filing) : null;
+        $lineNotes = $filing ? $this->lineNotes($institution, $filing) : [];
+
+        return view('body.daybook.show', compact('institution', 'filings', 'period', 'filing', 'filters', 'lines', 'totals', 'againstReport', 'lineNotes'));
+    }
+
+    /**
+     * The daybook against the month's report: money in less money out here, and
+     * the change in cash there. The two come from different parts of a school's
+     * system, and what one leaves out is worth knowing before either is relied
+     * on. Whole month, whatever filter is on. Schools only: a health facility's
+     * report counts its cash another way.
+     *
+     * @return object{state: string, daybook?: float, report?: float, difference?: float}|null
+     */
+    private function againstReport(Institution $institution, DaybookFiling $filing): ?object
+    {
+        if (! InstitutionType::isSchool($institution->type)) {
+            return null;
+        }
+
+        $report = PeriodReport::query()->where('institution_id', $institution->id)
+            ->where('period', $filing->period)->where('is_current', true)->first();
+
+        if (! $report) {
+            return (object) ['state' => 'no_report'];
+        }
+
+        if (! $report->declares(Capability::LEDGER) || $report->cash_movement === null) {
+            return (object) ['state' => 'no_cash'];
+        }
+
+        $daybook = (float) $filing->money_in - (float) $filing->money_out;
+        $difference = (float) $report->cash_movement - $daybook;
+
+        return (object) [
+            // Under one franc is rounding, not money.
+            'state' => abs($difference) < 1 ? 'agree' : 'differ',
+            'daybook' => $daybook,
+            'report' => (float) $report->cash_movement,
+            'difference' => $difference,
+        ];
+    }
+
+    /**
+     * What makes the totals of this page differ from Compare schools, which
+     * takes a reversal off what it reversed and keeps loans apart.
+     *
+     * @return list<string>
+     */
+    private function lineNotes(Institution $institution, DaybookFiling $filing): array
+    {
+        if (! InstitutionType::isSchool($institution->type)) {
+            return [];
+        }
+
+        $sides = DaybookLine::query()->where('daybook_filing_id', $filing->id)
+            ->selectRaw('kind, direction, '.DaybookReading::SOURCE.' as source')
+            ->groupBy('kind', 'direction', 'source')->toBase()->get()
+            ->map(fn ($l) => DaybookReading::of($l->kind, $l->direction, $l->source));
+
+        return array_values(array_filter([
+            $sides->contains(fn ($r) => $r['sign'] < 0) ? __('A payment that was reversed is a line of its own the other way: a salary payment taken back is counted in money in here.') : null,
+            $sides->contains(fn ($r) => $r['side'] === DaybookReading::APART) ? __('Loans, money moved between accounts and opening balances are counted here too, though they are neither income nor spending.') : null,
+        ]));
     }
 
     public function compare(Request $request, DaybookAnalysisService $analysis)

@@ -78,7 +78,7 @@ class MoneyPagesTest extends TestCase
         $old = 'St Jerome collected 97% of its fees for November 2026 as physical cash, up 20 points on earlier months. This is not evidence that anything is wrong.';
         $finding = Finding::withoutBodyScope()->create([
             'body_id' => $school->body_id, 'institution_id' => $school->id, 'period' => '2026-11', 'rule' => 'cash_share_high', 'severity' => 'medium',
-            'title' => '97% of collections are physical cash', 'explanation' => $old, 'figures' => [], 'status' => 'open', 'first_detected_at' => now(), 'last_detected_at' => now(),
+            'title' => '97% of collections are physical cash', 'explanation' => $old, 'figures' => [], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now(),
         ]);
         $migration = require database_path('migrations/2026_12_25_000040_say_what_the_cash_share_covers.php');
 

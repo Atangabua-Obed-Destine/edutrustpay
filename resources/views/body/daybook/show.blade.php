@@ -35,6 +35,38 @@
                 </div>
             @endforeach
         </div>
+        @if ($lineNotes)
+            <p class="-mt-4 mb-6 max-w-4xl text-xs text-ink-muted">{{ implode(' ', $lineNotes) }}</p>
+        @endif
+
+        {{-- The whole month against the monthly report, whatever filter is on below. --}}
+        @if ($againstReport)
+            <section class="mb-6 max-w-4xl rounded border border-rule bg-surface px-5 py-4 text-sm">
+                <h2 class="font-semibold text-ink">{{ __('Does the daybook agree with the monthly report?') }}</h2>
+                @if ($againstReport->state === 'no_report')
+                    <p class="mt-1 text-ink-soft">{{ __('It cannot be told: no monthly report has arrived for :month.', ['month' => period_text($period)]) }}</p>
+                @elseif ($againstReport->state === 'no_cash')
+                    <p class="mt-1 text-ink-soft">{{ __('It cannot be told: :name does not send the change in its cash with the monthly report.', ['name' => $institution->name]) }}</p>
+                @elseif ($againstReport->state === 'agree')
+                    <p class="mt-1 text-ink-soft">{{ __('Yes. Money in less money out in the daybook is :amount, and so is the change in cash in the monthly report.', ['amount' => money_text($againstReport->daybook)]) }}</p>
+                @else
+                    <dl class="mt-2 max-w-xl divide-y divide-rule">
+                        @foreach ([
+                            [__('Money in less money out, in this daybook'), $againstReport->daybook, 'text-ink'],
+                            [__('Change in cash, in the monthly report'), $againstReport->report, 'text-ink'],
+                            [__('Difference'), $againstReport->difference, 'font-semibold text-amber-800'],
+                        ] as [$what, $amount, $tone])
+                            <div class="flex items-baseline justify-between gap-4 py-1.5">
+                                <dt class="text-ink-soft">{{ $what }}</dt>
+                                <dd class="whitespace-nowrap tabular-nums {{ $tone }}">{{ money_text($amount) }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
+                    <p class="mt-2 text-ink-soft">{{ __('The daybook does not list everything that moved cash in :month. What is often missing from it: money put in or taken out by the owner, loans, taxes and social insurance paid over, and entries made straight into the accounts. A supplier\'s bill can also be listed when it was approved and paid in another month. Ask :name what makes up the difference.', ['name' => $institution->name, 'month' => period_text($period)]) }}</p>
+                @endif
+                <p class="mt-2 text-xs text-ink-muted">{{ __('Do not compare the daybook with the income of the monthly report: a :one\'s books usually count a fee as income when it is billed, and the daybook counts it when it is paid.', institution_words_for($institution->type)) }}</p>
+            </section>
+        @endif
 
         <form method="GET" class="mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
             <input type="hidden" name="period" value="{{ $period }}">
@@ -80,8 +112,8 @@
                 {{ array_filter($filters) ? __('Nothing matches this filter.') : __(':name recorded no money moving in :month.', ['name' => $institution->name, 'month' => period_text($period)]) }}
             </p>
         @else
-            <div class="overflow-x-auto rounded border border-rule">
-                <table class="min-w-full divide-y divide-rule text-sm">
+            <div class="print-wide overflow-x-auto rounded border border-rule">
+                <table class="stack min-w-full divide-y divide-rule text-sm">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
                             <th class="px-4 py-2 font-semibold">{{ __('Date') }}</th>
@@ -97,17 +129,17 @@
                         @foreach ($lines as $line)
                             <tr>
                                 <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ $line->line_date->format('j M') }}</td>
-                                <td class="whitespace-nowrap px-4 py-2 text-xs text-ink-muted">{{ $line->ref }}</td>
+                                <td data-label="{{ __('Reference') }}" class="whitespace-nowrap px-4 py-2 text-xs text-ink-muted">{{ $line->ref }}</td>
                                 <td class="px-4 py-2 text-ink">
                                     {{ $line->description }}
                                     @if ($line->party && ! str_contains($line->description, $line->party))
                                         <span class="block text-xs text-ink-muted">{{ $line->party }}</span>
                                     @endif
                                 </td>
-                                <td class="px-4 py-2 text-ink-soft">{{ $line->heading }}</td>
-                                <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ $line->method ? __(\App\Models\DaybookLine::METHODS[$line->method]) : '—' }}</td>
-                                <td class="px-4 py-2 text-right tabular-nums">{{ $line->direction === 'in' ? money_text($line->amount) : '' }}</td>
-                                <td class="px-4 py-2 text-right tabular-nums">{{ $line->direction === 'out' ? money_text($line->amount) : '' }}</td>
+                                <td data-label="{{ __('Budget line') }}" class="px-4 py-2 text-ink-soft">{{ $line->heading }}</td>
+                                <td data-label="{{ __('Paid by') }}" class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ $line->method ? __(\App\Models\DaybookLine::METHODS[$line->method]) : '—' }}</td>
+                                <td data-label="{{ __('In') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ $line->direction === 'in' ? money_text($line->amount) : '' }}</td>
+                                <td data-label="{{ __('Out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ $line->direction === 'out' ? money_text($line->amount) : '' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

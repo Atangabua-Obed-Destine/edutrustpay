@@ -89,6 +89,7 @@ class FindingEngine
         \App\Findings\Rules\UnpostedBacklogRule::class,
         \App\Findings\Rules\CollectionGapRule::class,
         \App\Findings\Rules\CashShareHighRule::class,
+        \App\Findings\Rules\OpeningCashRule::class,
         // Health facilities (contract 1.5). Each says nothing about a school.
         \App\Findings\Rules\NotifiableDiseaseRule::class,
         \App\Findings\Rules\MaternalDeathRule::class,
@@ -113,9 +114,10 @@ class FindingEngine
     /**
      * Evaluate every report-stage rule against a newly processed report.
      *
+     * @param  array<int, class-string<Rule>>|null  $rules  only these, for a month whose neighbour changed
      * @return Collection<int, Finding>
      */
-    public function evaluateReport(PeriodReport $report): Collection
+    public function evaluateReport(PeriodReport $report, ?array $rules = null): Collection
     {
         $institution = $report->institution
             ?? Institution::withoutBodyScope()->find($report->institution_id);
@@ -132,7 +134,7 @@ class FindingEngine
             ->limit(6)
             ->get();
 
-        return $this->run(self::REPORT_RULES, $institution, $report, $history);
+        return $this->run($rules ?? self::REPORT_RULES, $institution, $report, $history);
     }
 
     /**

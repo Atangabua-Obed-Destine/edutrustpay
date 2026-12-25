@@ -20,17 +20,17 @@ final class FigureAggregate
 {
     private Money $total;
 
-    /** @var array<int, string> */
+    /** @var list<string> names of the sources that are in the total */
     private array $covered;
 
-    /** @var array<string, string> label => reason */
+    /** @var list<object{key: string, name: string, reason: string, state: string}> */
     private array $missing;
 
     private bool $anyStale;
 
     /**
-     * @param  array<int, string>  $covered
-     * @param  array<string, string>  $missing
+     * @param  list<string>  $covered
+     * @param  list<object{key: string, name: string, reason: string, state: string}>  $missing
      */
     private function __construct(Money $total, array $covered, array $missing, bool $anyStale)
     {
@@ -41,21 +41,26 @@ final class FigureAggregate
     }
 
     /**
-     * @param  array<string, Figure>  $figures  keyed by a label for each source
+     * Each figure is known by its key. Give institutions their id as the key
+     * and their names apart: two schools can carry the same name, and keyed by
+     * name the second silently replaced the first in every total.
+     *
+     * @param  array<int|string, Figure>  $figures  keyed by something unique to each source
+     * @param  array<int|string, string>  $names  what to call each source; its key when not given
      */
-    public static function of(array $figures): self
+    public static function of(array $figures, array $names = []): self
     {
         $amounts = [];
         $covered = [];
         $missing = [];
         $anyStale = false;
 
-        foreach ($figures as $label => $figure) {
-            $label = (string) $label;
+        foreach ($figures as $key => $figure) {
+            $name = (string) ($names[$key] ?? $key);
 
             if ($figure->hasValue()) {
                 $amounts[] = $figure->money();
-                $covered[] = $label;
+                $covered[] = $name;
 
                 if ($figure->isStale()) {
                     $anyStale = true;
@@ -66,7 +71,7 @@ final class FigureAggregate
 
             // Not summed. Recorded, so the number can never quietly pretend
             // these were zero.
-            $missing[$label] = $figure->label();
+            $missing[] = (object) ['key' => (string) $key, 'name' => $name, 'reason' => $figure->label(), 'state' => $figure->state()];
         }
 
         return new self(Money::sum($amounts), $covered, $missing, $anyStale);
@@ -120,10 +125,30 @@ final class FigureAggregate
         return $this->covered;
     }
 
-    /** @return array<string, string> */
+    /**
+     * Who is left out, and why, by name. Where two share a name use missing().
+     *
+     * @return array<string, string>
+     */
     public function missingLabels(): array
     {
+        return array_column($this->missing, 'reason', 'name');
+    }
+
+    /** @return list<object{key: string, name: string, reason: string, state: string}> */
+    public function missing(): array
+    {
         return $this->missing;
+    }
+
+    /**
+     * Who is left out, gathered by reason, for a list that names each once.
+     *
+     * @return array<string, list<string>> reason => names
+     */
+    public function missingByReason(): array
+    {
+        return collect($this->missing)->groupBy('reason')->map(fn ($set) => $set->pluck('name')->all())->all();
     }
 
     public function isComplete(): bool
@@ -166,13 +191,17 @@ final class FigureAggregate
             );
         }
 
-        // Named, so the reader knows whose figure the total lacks and why.
-        $left = collect($this->missing)->map(fn ($why, $name) => $name.' ('.mb_strtolower((string) $why).')')->implode(', ');
+        // How many are left out and why. Their names go in a list under it, once.
+        $why = collect($this->missing)->countBy('state')->map(fn (int $count, string $state) => match ($state) {
+            Figure::NOT_CAPABLE => trans_choice('{1}1 does not send this|[2,*]:count do not send this', $count, ['count' => $count]),
+            Figure::NOT_APPLICABLE => trans_choice('{1}it does not apply to 1|[2,*]it does not apply to :count', $count, ['count' => $count]),
+            default => trans_choice('{1}1 sent no report|[2,*]:count sent no report', $count, ['count' => $count]),
+        })->sortKeys()->implode(', ');
 
-        return __('Added up from :covered of :total :many. Left out: :left.', institution_words() +  [
+        return __('Added up from :covered of :total :many: :why.', institution_words() + [
             'covered' => $this->coveredCount(),
             'total' => $total,
-            'left' => $left,
+            'why' => $why,
         ]);
     }
 }

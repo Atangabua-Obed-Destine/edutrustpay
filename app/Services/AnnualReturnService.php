@@ -87,8 +87,10 @@ class AnnualReturnService
      * @return array{
      *     period: string,
      *     months: list<string>,
+     *     arrived: list<string>,
      *     reported: list<string>,
      *     missing: list<string>,
+     *     without_ledger: list<string>,
      *     sections: array<string, array{rows: list<object>, totals: object}>,
      *     complete: bool
      * }
@@ -108,7 +110,15 @@ class AnnualReturnService
             ->get()
             ->keyBy('period');
 
-        $missing = array_values(array_filter($elapsed, fn (string $m) => ! $reports->has($m)));
+        /*
+         * A month counts only if it brought its income and spending. A report
+         * without them (a school that began sending its ledger in November, say)
+         * adds nothing here, and calling the year complete because a report of
+         * some kind arrived would show those months as months of zero.
+         */
+        $arrived = array_values(array_filter($elapsed, fn (string $m) => $reports->has($m)));
+        $withoutLedger = array_values(array_filter($arrived, fn (string $m) => ! $reports->get($m)->declares(Capability::LEDGER)));
+        $missing = array_values(array_filter($elapsed, fn (string $m) => ! $reports->has($m) || in_array($m, $withoutLedger, true)));
 
         $sections = [];
 
@@ -121,8 +131,13 @@ class AnnualReturnService
             'fiscal_start' => $months[0],
             'months' => $months,
             'elapsed' => $elapsed,
+            // A report of any kind came.
+            'arrived' => $arrived,
+            // It came with income and spending, so it is in the totals.
             'reported' => array_values(array_diff($elapsed, $missing)),
+            // Not in the totals: no report, or one without income and spending.
             'missing' => $missing,
+            'without_ledger' => $withoutLedger,
             'sections' => $sections,
             'complete' => $missing === [],
             // A school that does not send income and spending has nothing to add
@@ -149,7 +164,7 @@ class AnnualReturnService
         foreach ($elapsed as $month) {
             $report = $reports->get($month);
 
-            if (! $report) {
+            if (! $report || in_array($month, $missing, true)) {
                 continue;
             }
 
@@ -206,12 +221,17 @@ class AnnualReturnService
     }
 
     /**
-     * This month's figure, or the fact that this month never arrived.
+     * This month's figure, or the fact that this month never arrived, or came
+     * without its income and spending.
      */
     private function monthFigure($reports, string $period, ?Money $money): Figure
     {
         if (! $reports->has($period)) {
             return Figure::notReported();
+        }
+
+        if (! $reports->get($period)->declares(Capability::LEDGER)) {
+            return Figure::notCapable();
         }
 
         return Figure::reported($money ?? Money::zero());
@@ -220,9 +240,10 @@ class AnnualReturnService
     /**
      * A plain-language coverage statement for a year-to-date column.
      *
-     * @param  list<string>  $missing
+     * @param  list<string>  $missing  every month that is not in the totals
+     * @param  list<string>  $withoutLedger  those of them whose report came without income and spending
      */
-    public function coverageStatement(int $elapsed, array $missing): string
+    public function coverageStatement(int $elapsed, array $missing, array $withoutLedger = []): string
     {
         if ($missing === []) {
             return trans_choice(
@@ -232,10 +253,26 @@ class AnnualReturnService
             );
         }
 
-        return __(':covered of the :total months of the year so far have arrived. Missing: :missing.', [
-            'covered' => $elapsed - count($missing),
-            'total' => $elapsed,
-            'missing' => implode(', ', array_map('period_text', $missing)),
-        ]);
+        $covered = $elapsed - count($missing);
+        $noReport = array_values(array_diff($missing, $withoutLedger));
+        $names = fn (array $months) => implode(', ', array_map('period_text', $months));
+
+        if ($withoutLedger === []) {
+            return trans_choice(
+                '{1}1 of the :total months of the year so far has arrived. Missing: :missing.|[0,*]:covered of the :total months of the year so far have arrived. Missing: :missing.',
+                $covered,
+                ['covered' => $covered, 'total' => $elapsed, 'missing' => $names($noReport)]
+            );
+        }
+
+        return trim(
+            trans_choice(
+                '{1}1 of the :total months of the year so far has arrived with its income and spending.|[0,*]:covered of the :total months of the year so far have arrived with their income and spending.',
+                $covered,
+                ['covered' => $covered, 'total' => $elapsed]
+            )
+            .' '.__('A report came without them for: :months.', ['months' => $names($withoutLedger)])
+            .($noReport ? ' '.__('No report came for: :months.', ['months' => $names($noReport)]) : '')
+        );
     }
 }

@@ -44,6 +44,19 @@
         </div>
     @else
 
+        @if ($inUse)
+            <div class="mb-6 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <p class="font-semibold">{{ __('This is version :n of :month, not the one in use.', ['n' => $report->sequence, 'month' => $month]) }}</p>
+                <p class="mt-0.5">{{ __('It came on :date and was replaced by version :current. No total in this console counts it.', ['date' => local_time($report->received_at), 'current' => $inUse->sequence]) }}</p>
+                <p class="no-print mt-1 flex flex-wrap gap-x-4">
+                    <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}" class="font-medium underline underline-offset-2">{{ __('Open the version in use') }}</a>
+                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                        <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $report->sequence, 'to' => $inUse->sequence]) }}" class="font-medium underline underline-offset-2">{{ __('See what changed since') }}</a>
+                    @endif
+                </p>
+            </div>
+        @endif
+
         {{-- ══════════════════════════════════════════════════════════
              What arrived, and whether it is still exactly what arrived.
 
@@ -59,7 +72,7 @@
                 @else
                     {{ __('The month is still open, so these figures may still change.') }}
                 @endif
-                @if ($versions->count() > 1)
+                @if ($versions->count() > 1 && ! $inUse)
                     {{ __('This is version :n; the earlier ones are kept at the foot of the page.', ['n' => $report->sequence]) }}
                 @endif
             </p>
@@ -81,10 +94,13 @@
         </section>
 
         {{-- Warnings raised when the report arrived. Accepted and stored, never a reason to refuse. --}}
-        @if ($report->warningList())
+        @if ($report->warningList() || $cashGap)
             <div class="mb-6 rounded border-l-4 border-rose-400 bg-rose-50 px-4 py-3">
                 <p class="text-sm font-semibold text-rose-900">{{ __('Points to check in this report') }}</p>
                 <ul class="mt-1 space-y-1 text-sm text-rose-800">
+                    @if ($cashGap)
+                        <li>· {{ $cashGap }}</li>
+                    @endif
                     @foreach ($report->warningList() as $warning)
                         <li>· {{ $warning['message'] }}</li>
                     @endforeach
@@ -144,6 +160,10 @@
                         </div>
                     @endforeach
                 </div>
+
+                @unless ($isHealth)
+                    <p class="mt-3 text-sm text-ink-muted">{{ __(':A_one\'s books usually count a fee as income when it is billed. The daybook counts it when it is paid. So the income here and the money in the daybook need not agree for one month.', institution_words_for($institution->type)) }}</p>
+                @endunless
 
                 <div class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <x-stat :label="__('Income less spending')" :figure="$report->figure('surplus_deficit', Capability::LEDGER)" />
@@ -223,8 +243,8 @@
 
                 {{-- Students, not fees: a student with three fees counts once. --}}
                 @php $s = $fees->students; @endphp
-                <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ __('Students') }}</p>
-                <dl class="mb-2 grid grid-cols-2 gap-px overflow-hidden rounded border border-rule bg-rule text-sm sm:grid-cols-4">
+                <p class="mb-1 break-after-avoid text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ __('Students') }}</p>
+                <dl class="mb-2 grid break-inside-avoid grid-cols-2 gap-px overflow-hidden rounded border border-rule bg-rule text-sm sm:grid-cols-4">
                     @foreach ([
                         ['paid', __('Paid everything'), 'text-ink'],
                         ['part_paid', __('Paid part'), 'text-ink'],
@@ -253,7 +273,7 @@
                             <div>
                                 <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ $heading }}</p>
                                 <div class="overflow-x-auto rounded border border-rule">
-                                    <table class="min-w-full divide-y divide-rule text-sm">
+                                    <table class="stack min-w-full divide-y divide-rule text-sm">
                                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                                             <tr>
                                                 <th class="px-3 py-2 font-semibold">{{ $column }}</th>
@@ -268,20 +288,20 @@
                                                 @php $rowShare = \App\Support\FeePosition::share($amounts['collected'], $amounts['expected']); @endphp
                                                 <tr>
                                                     <td class="px-3 py-2 text-ink-soft">{{ $name }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['expected']->value()) }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['collected']->value()) }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums {{ $amounts['owed']->isZero() ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ money_text($amounts['owed']->value()) }}</td>
-                                                    <td class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
+                                                    <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['expected']->value()) }}</td>
+                                                    <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['collected']->value()) }}</td>
+                                                    <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums {{ $amounts['owed']->isZero() ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ money_text($amounts['owed']->value()) }}</td>
+                                                    <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
                                         <tfoot class="border-t-2 border-rule-strong font-medium">
                                             <tr>
                                                 <td class="px-3 py-2 text-ink">{{ __('Total') }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->expected->value()) }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->collected->value()) }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->owed->value()) }}</td>
-                                                <td class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
+                                                <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->expected->value()) }}</td>
+                                                <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->collected->value()) }}</td>
+                                                <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->owed->value()) }}</td>
+                                                <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
                                             </tr>
                                         </tfoot>
                                     </table>
@@ -306,11 +326,38 @@
                 @elseif (! $report->declares(Capability::ENROLMENT))
                     <p class="text-sm italic text-ink-muted">{{ $notSent($report->declares(Capability::STUDENTS) ? __('its fees billed against fees collected. Its student numbers are below, under Students per class') : __('its student numbers or fees billed against fees collected')) }}</p>
                 @else
+                    {{-- With the fees for the year above, a second set of totals beside them only contradicts. Where both count the same fees, the one thing left to say is what was received and set against none. --}}
+                    @php
+                        $sameFees = $fees && $report->expected_fees !== null && $report->collected !== null && $fees->expected->equals(\EdutrustPay\Contract\Money::of($report->expected_fees));
+                        $unmatched = $sameFees ? \EdutrustPay\Contract\Money::of($report->collected)->subtract($fees->collected) : null;
+                    @endphp
                     <dl class="divide-y divide-rule text-sm">
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">{{ __('Students') }}</dt>
                             <dd class="tabular-nums font-medium">{{ $report->enrolment !== null ? number_format((int) $report->enrolment) : '—' }}</dd>
                         </div>
+                        @if ($sameFees && $unmatched->isZero())
+                        <div class="py-2 text-ink-soft">{{ __('The fees billed and collected are above, under Fees for the :session year. Everything received is set against a fee.', ['session' => $fees->session]) }}</div>
+                        @elseif ($sameFees && ! $unmatched->isNegative())
+                        <div class="flex items-baseline justify-between gap-4 py-2">
+                            <dt class="text-ink-soft">
+                                {{ __('Received, but not set against any fee') }}
+                                <span class="block text-xs text-ink-muted">{{ __('The :one received :all in all, and :matched of it is set against the fees above. Ask what the rest is for: it may be a payment not yet given to a student\'s fee.', institution_words_for($institution->type) + ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                            </dt>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text($unmatched->value()) }}</dd>
+                        </div>
+                        @elseif ($sameFees)
+                        <div class="flex items-baseline justify-between gap-4 py-2">
+                            <dt class="text-ink-soft">
+                                {{ __('Set against fees, but not among the payments received') }}
+                                <span class="block text-xs text-ink-muted">{{ __('The fees above count :matched as paid, and the payments received come to :all. Ask what makes the difference: it may be a bursary written down as a payment.', ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                            </dt>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text(-(float) $unmatched->value()) }}</dd>
+                        </div>
+                        @else
+                        @if ($fees)
+                        <div class="py-2 text-xs text-ink-muted">{{ __('These amounts count every year since the :one started using its system. The fees above count the :session year alone, so the two are not meant to agree.', institution_words_for($institution->type) + ['session' => $fees->session]) }}</div>
+                        @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">{{ __('Fees billed so far') }}</dt>
                             <dd><x-figure :figure="$report->figure('expected_fees', Capability::ENROLMENT)" /></dd>
@@ -330,10 +377,11 @@
                                 @endif
                             </dd>
                         </div>
+                        @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">
                                 {{ __('Taken as physical cash') }}
-                                <span class="block text-xs text-ink-muted">{{ __('Cash that never reaches a bank account is the hardest money to trace.') }}</span>
+                                <span class="block text-xs text-ink-muted">{{ __('Of all fees collected up to the end of :month. Cash that never reaches a bank account is the hardest money to trace.', ['month' => $month]) }}</span>
                             </dt>
                             <dd class="tabular-nums font-medium {{ (float) $report->cash_share >= 0.8 ? 'text-rose-700' : '' }}">
                                 {{ $report->cash_share !== null ? round((float) $report->cash_share * 100, 1).'%' : '—' }}
@@ -509,11 +557,11 @@
                     {{ $notSent(__('the fees it charges')) }}
                 </p>
             @else
-                <p class="mb-3 text-xs text-ink-muted">
+                <p class="mb-3 break-after-avoid text-xs text-ink-muted">
                     {{ __('What the :one is charging for the :session year, per student, and how many students each fee was charged to. These are what your fee rules are checked against.', institution_words_for($institution->type ?? null) +  ['session' => $feesCharged['session']]) }}
                 </p>
                 <div class="overflow-x-auto rounded border border-rule bg-surface">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Class') }}</th>
@@ -526,9 +574,9 @@
                             @foreach (collect($feesCharged['rows'])->sortBy(['level', 'category']) as $fee)
                                 <tr>
                                     <td class="px-4 py-2 text-ink-soft">{{ $fee['level'] }}</td>
-                                    <td class="px-4 py-2">{{ $fee['category'] }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($fee['amount']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ number_format((int) $fee['students']) }}</td>
+                                    <td data-label="{{ __('Fee') }}" class="px-4 py-2">{{ $fee['category'] }}</td>
+                                    <td data-label="{{ __('Per student') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($fee['amount']) }}</td>
+                                    <td data-label="{{ __('Students') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ number_format((int) $fee['students']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -606,9 +654,13 @@
         @if ($versions->count() > 1)
             <section>
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => $month, 'count' => $versions->count()]) }}</h2>
-                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}</p>
+                <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}
+                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                        <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period]) }}" class="no-print font-medium text-accent underline-offset-2 hover:underline">{{ __('See what changed') }}</a>
+                    @endif
+                </p>
                 <div class="overflow-x-auto rounded border border-rule">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Version') }}</th>
@@ -621,15 +673,23 @@
                         <tbody class="divide-y divide-rule bg-surface">
                             @foreach ($versions as $version)
                                 <tr>
-                                    <td class="px-4 py-2 tabular-nums">{{ $version->sequence }}</td>
-                                    <td class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
-                                    <td class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
-                                    @can('finance.view')<td class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
+                                    <td class="px-4 py-2 tabular-nums"><span class="sm:hidden">{{ __('Version') }}</span> {{ $version->sequence }}</td>
+                                    <td data-label="{{ __('Sent') }}" class="px-4 py-2 text-ink-muted">{{ local_time($version->generated_at) }}</td>
+                                    <td data-label="{{ __('The month was') }}" class="px-4 py-2 text-ink-soft">{{ $version->status === 'final' ? __('closed') : __('still open') }}</td>
+                                    @can('finance.view')<td data-label="{{ __('Income less spending') }}" class="px-4 py-2 text-right tabular-nums">{{ $version->surplus_deficit !== null ? money_text($version->surplus_deficit) : '—' }}</td>@endcan
                                     <td class="px-4 py-2 text-xs">
                                         @if ($version->is_current)
                                             <span class="font-medium text-emerald-700">{{ __('in use') }}</span>
                                         @else
                                             <span class="text-ink-muted">{{ __('replaced, kept') }}</span>
+                                        @endif
+                                        @if ($version->is($report))
+                                            <span class="ml-2 text-ink-muted">{{ __('on this page') }}</span>
+                                        @else
+                                            <a href="{{ route('body.institutions.monthly', array_filter(['institution' => $institution, 'period' => $period, 'version' => $version->is_current ? null : $version->sequence])) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('Open') }}</a>
+                                        @endif
+                                        @if (! $isHealth && ! $loop->last && auth()->user()->can('finance.view'))
+                                            <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $versions[$loop->index + 1]->sequence, 'to' => $version->sequence]) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('What changed') }}</a>
                                         @endif
                                     </td>
                                 </tr>

@@ -67,7 +67,7 @@
             <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}"
                class="rounded border border-rule bg-surface px-4 py-3 transition hover:bg-surface-sunk">
                 <span class="font-serif text-base text-ink">{{ __('Daybook') }}</span>
-                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('Every movement of money in the month, line by line.') }}</span>
+                <span class="mt-0.5 block text-xs text-ink-muted">{{ __('The money in and out it recorded in the month, line by line.') }}</span>
             </a>
         @endcan
         <a href="{{ route('body.institutions.budget', ['institution' => $institution, 'period' => $period]) }}"

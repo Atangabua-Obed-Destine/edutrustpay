@@ -3,10 +3,14 @@
 namespace App\Http\Controllers\Body;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\BudgetSheet;
 use App\Models\Institution;
+use App\Support\Excel\Workbook;
+use App\Support\InstitutionFilter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Every school's budget for the year, compared on its totals.
@@ -25,10 +29,74 @@ class BudgetCompareController extends Controller
 {
     public function index(Request $request)
     {
+        return view('body.budgets.compare', $this->build($request));
+    }
+
+    /** The same table as a workbook, for the same month and the same schools. */
+    public function export(Request $request): StreamedResponse
+    {
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals] = $this->build($request);
+        $words = institution_words();
+        $title = __('Budgets compared');
+        $subtitle = __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : '').' · '.__('Amounts in :currency.', ['currency' => config('platform.currency')]);
+        $share = fn (?int $value) => $value === null ? ['v' => __('nothing budgeted'), 'muted' => true] : ['v' => $value / 100, 'fmt' => '0%'];
+
+        AuditLog::log('budgets_compared.exported', null, null, null, array_filter(['period' => $period, 'only' => $filter->label()]));
+
+        $book = new Workbook($title.' · '.period_text($period), $title);
+        $book->about($title, __('Each :one\'s budget for the year on its totals, against what has come in and gone out so far.', $words), [
+            __('Up to') => __('the end of :month', ['month' => period_text($period)]),
+            __('Only') => $filter->label(),
+            __('Budget sheets') => __(':count of :total :many sent one for this month.', $words + ['count' => $totals?->covered ?? 0, 'total' => $rows->count()]),
+        ], [
+            __('Compare "used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),
+            __('"So far" runs from the start of each :one\'s own budget year.', $words),
+            __('The total covers only the :many that sent a budget sheet for the month.', $words),
+        ], [__('Budgets') => __('One row for each :one.', $words)]);
+
+        $s = $book->sheet(__('Budgets'));
+        $s->heading($title, $subtitle, 14);
+        $s->header([
+            __(':One', $words), __('Budget year'), __('Year gone'),
+            __('Income budgeted'), __('Income so far'), __('Income received'),
+            __('Spending budgeted'), __('Spending so far'), __('Spending used'),
+            __('Capital budgeted'), __('Capital so far'), __('Capital used'),
+            __('Planned result'), __('Result so far'),
+        ], 45);
+        foreach ($rows as $row) {
+            if (! $row->sheet) {
+                $s->row([$row->institution->name, ['v' => __('no budget sheet for this month'), 'muted' => true]]);
+
+                continue;
+            }
+            $cells = [$row->institution->name, $row->sheet->budget_title, ['v' => $row->year_gone / 100, 'fmt' => '0%']];
+            foreach (['income', 'spending', 'capital'] as $part) {
+                array_push($cells, Workbook::num($row->{$part}['budget']), Workbook::num($row->{$part}['to_date']), $share($row->{$part}['share']));
+            }
+            $s->row([...$cells, Workbook::num($row->planned), Workbook::num($row->so_far)]);
+        }
+        if ($totals) {
+            $cells = [$totals->covered === $totals->of ? __('Total') : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', ''];
+            foreach (['income', 'spending', 'capital'] as $part) {
+                array_push($cells, Workbook::num($totals->{$part}['budget']), Workbook::num($totals->{$part}['to_date']), null);
+            }
+            $s->row([...$cells, Workbook::num($totals->planned), Workbook::num($totals->so_far)], 'total');
+        }
+        $s->widths([38, 26, 9, 16, 16, 10, 16, 16, 10, 16, 16, 10, 16, 16]);
+        $s->finish(1);
+
+        return $book->download(Workbook::filename($title, (string) $filter->label(), $period));
+    }
+
+    /** @return array<string, mixed> what the page and its workbook both show */
+    private function build(Request $request): array
+    {
         $requested = (string) $request->query('period', '');
         $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : now()->subMonth()->format('Y-m');
 
-        $institutions = Institution::query()->active()->orderBy('name')->get();
+        $everyone = Institution::query()->active()->orderBy('name')->get();
+        $filter = InstitutionFilter::from($request, $everyone);
+        $institutions = $filter->apply($everyone);
 
         $sheets = BudgetSheet::query()
             ->where('period', $period)
@@ -53,12 +121,13 @@ class BudgetCompareController extends Controller
             'years_differ' => $sent->pluck('sheet.budget_title')->unique()->count() > 1,
         ];
 
-        return view('body.budgets.compare', [
+        return [
             'period' => $period,
+            'filter' => $filter,
             'periodOptions' => collect(range(0, 17))->map(fn (int $i) => Carbon::now()->startOfMonth()->subMonths($i)->format('Y-m'))->all(),
             'rows' => $rows,
             'totals' => $totals,
-        ]);
+        ];
     }
 
     private function row(Institution $institution, ?BudgetSheet $sheet): object

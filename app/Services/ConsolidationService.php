@@ -96,33 +96,36 @@ class ConsolidationService
 
         foreach ($institutions as $institution) {
             $report = $reports->get($institution->id);
-            $name = $institution->name;
+            // By id: two schools may share a name, and both must count.
+            $id = $institution->id;
 
             $groupIncome = $this->groupAggregate($institution, $report, 'income');
             $groupExpenditure = $this->groupAggregate($institution, $report, 'expenditure');
 
-            $income[$name] = $groupIncome;
-            $expenditure[$name] = $groupExpenditure;
-            $surplus[$name] = $this->figure($institution, $report, 'surplus_deficit', Capability::LEDGER);
-            $cash[$name] = $this->figure($institution, $report, 'cash_closing', Capability::LEDGER);
+            $income[$id] = $groupIncome;
+            $expenditure[$id] = $groupExpenditure;
+            $surplus[$id] = $this->figure($institution, $report, 'surplus_deficit', Capability::LEDGER);
+            $cash[$id] = $this->figure($institution, $report, 'cash_closing', Capability::LEDGER);
 
             $rows[] = (object) [
                 'institution' => $institution,
                 'report' => $report,
                 'income' => $groupIncome,
                 'expenditure' => $groupExpenditure,
-                'surplus' => $surplus[$name],
-                'cash_closing' => $cash[$name],
+                'surplus' => $surplus[$id],
+                'cash_closing' => $cash[$id],
                 'balanced' => $report ? $this->isBalanced($report) : null,
             ];
         }
 
+        $names = $this->names($institutions);
+
         return [
             'period' => $period,
-            'income' => Figure::sum($income),
-            'expenditure' => Figure::sum($expenditure),
-            'surplus' => Figure::sum($surplus),
-            'cash_closing' => Figure::sum($cash),
+            'income' => Figure::sum($income, $names),
+            'expenditure' => Figure::sum($expenditure, $names),
+            'surplus' => Figure::sum($surplus, $names),
+            'cash_closing' => Figure::sum($cash, $names),
             'reports' => $reports,
             'rows' => $rows,
         ];
@@ -145,13 +148,160 @@ class ConsolidationService
             $totals = $report ? $report->groupTotals($section) : [];
 
             foreach ($totals as $group => $money) {
-                $groups[$group][$institution->name] = Figure::reported($money, $report->generated_at);
+                $groups[$group][$institution->id] = Figure::reported($money, $report->generated_at);
             }
         }
 
         ksort($groups);
 
-        return array_map(fn (array $figures) => Figure::sum($figures), $groups);
+        $names = $this->names($institutions);
+
+        return array_map(fn (array $figures) => Figure::sum($figures, $names), $groups);
+    }
+
+    /**
+     * The same position over several months: each school's income and spending
+     * added up for the months it sent, and its cash as it stood at the end.
+     *
+     * A school that sent some of the months is in the totals with those, and
+     * its missing months are named, because a sum over nine months and one
+     * over twelve look alike on paper.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @param  list<string>  $months  oldest first
+     * @return array{
+     *     period: string, months: list<string>,
+     *     income: FigureAggregate, expenditure: FigureAggregate,
+     *     surplus: FigureAggregate, cash_closing: FigureAggregate,
+     *     groups: array{income: array<string, FigureAggregate>, expenditure: array<string, FigureAggregate>},
+     *     rows: array<int, object>
+     * }
+     */
+    public function statement(Collection $institutions, array $months): array
+    {
+        $last = end($months);
+
+        // Without the payload: twelve months of forty schools would fill the memory.
+        $reports = PeriodReport::query()
+            ->with('lines')
+            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'status', 'is_current', 'currency', 'capabilities', 'group_names', 'generated_at', 'received_at', 'surplus_deficit', 'cash_closing'])
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->whereIn('period', $months)
+            ->where('is_current', true)
+            ->get()
+            ->groupBy('institution_id');
+
+        $figures = ['income' => [], 'expenditure' => [], 'surplus' => [], 'cash_closing' => []];
+        $groups = ['income' => [], 'expenditure' => []];
+        $rows = [];
+
+        foreach ($institutions as $institution) {
+            $id = $institution->id;
+            $own = $reports->get($id, collect())->keyBy('period');
+            $sent = $own->filter(fn (PeriodReport $report) => $report->declares(Capability::LEDGER));
+
+            $none = match (true) {
+                $sent->isNotEmpty() => null,
+                $own->isEmpty() => Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name])),
+                default => Figure::notCapable(__(':name does not report a ledger yet.', ['name' => $institution->name])),
+            };
+
+            foreach (['income', 'expenditure'] as $section) {
+                $sum = Money::zero();
+                $byGroup = [];
+
+                foreach ($sent as $report) {
+                    foreach ($report->groupTotals($section) as $group => $money) {
+                        $sum = $sum->add($money);
+                        $byGroup[$group] = isset($byGroup[$group]) ? $byGroup[$group]->add($money) : $money;
+                    }
+                }
+
+                $figures[$section][$id] = $none ?? Figure::reported($sum, $sent->last()->generated_at);
+
+                foreach ($byGroup as $group => $money) {
+                    $groups[$section][$group][$id] = Figure::reported($money, $sent->last()->generated_at);
+                }
+            }
+
+            $figures['surplus'][$id] = $none ?? Figure::reported(
+                $figures['income'][$id]->money()->subtract($figures['expenditure'][$id]->money()),
+                $sent->last()->generated_at
+            );
+            $figures['cash_closing'][$id] = $this->figure($institution, $own->get($last), 'cash_closing', Capability::LEDGER);
+
+            $rows[] = (object) [
+                'institution' => $institution,
+                'report' => $own->get($last),
+                'income' => $figures['income'][$id],
+                'expenditure' => $figures['expenditure'][$id],
+                'surplus' => $figures['surplus'][$id],
+                'cash_closing' => $figures['cash_closing'][$id],
+                'balanced' => null,
+                'months_sent' => $sent->count(),
+                // Only of a school that is in the totals: the others are named as left out.
+                'missing_months' => $sent->isEmpty() ? [] : array_values(array_filter($months, fn (string $month) => ! $sent->has($month))),
+            ];
+        }
+
+        $names = $this->names($institutions);
+        $sum = fn (array $set) => Figure::sum($set, $names);
+        array_walk($groups, fn (array &$set) => ksort($set));
+
+        return [
+            'period' => $last,
+            'months' => $months,
+            ...array_map($sum, $figures),
+            'groups' => array_map(fn (array $set) => array_map($sum, $set), $groups),
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * What is owed, one row for each school: to it by age, by it, what its
+     * staff were paid in the month, and the tax and social insurance it had
+     * not yet paid over. Each total carries its own coverage, because a school
+     * may send one of these and not another.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return array{rows: array<int, object>, totals: array<string, FigureAggregate>}
+     */
+    public function owed(Collection $institutions, string $period): array
+    {
+        $columns = [];
+        foreach (['receivables' => Capability::RECEIVABLES, 'payables' => Capability::PAYABLES] as $prefix => $capability) {
+            foreach (['total', '0_30', '31_60', '61_90', '90_plus'] as $part) {
+                $columns[$prefix.'_'.$part] = $capability;
+            }
+        }
+        $columns += ['staff_cost' => Capability::PAYROLL, 'statutory_liabilities' => Capability::PAYROLL];
+
+        $reports = PeriodReport::query()
+            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'capabilities', 'generated_at', ...array_keys($columns)])
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->where('period', $period)
+            ->where('is_current', true)
+            ->get()
+            ->keyBy('institution_id');
+
+        $figures = array_fill_keys(array_keys($columns), []);
+        $rows = [];
+
+        foreach ($institutions as $institution) {
+            $row = ['institution' => $institution, 'sends' => false];
+
+            foreach ($columns as $column => $capability) {
+                $figure = $figures[$column][$institution->id] = $this->figure($institution, $reports->get($institution->id), $column, $capability);
+                $row[$column] = $figure;
+                $row['sends'] = $row['sends'] || $figure->hasValue();
+            }
+
+            $rows[] = (object) $row;
+        }
+
+        $names = $this->names($institutions);
+
+        return ['rows' => $rows, 'totals' => array_map(fn (array $set) => Figure::sum($set, $names), $figures)];
     }
 
     /**
@@ -176,7 +326,8 @@ class ConsolidationService
 
         foreach ($institutions as $institution) {
             $report = $reports->get($institution->id);
-            $name = $institution->name;
+            // By id: two schools may share a name, and both must count.
+            $id = $institution->id;
 
             /*
              * A school that sends its fees for the year (contract 1.4) is read
@@ -188,26 +339,26 @@ class ConsolidationService
              */
             $year = $report && $report->declares(Capability::FEES);
 
-            $expected[$name] = $year
+            $expected[$id] = $year
                 ? $this->figure($institution, $report, 'fees_expected', Capability::FEES)
                 : $this->figure($institution, $report, 'expected_fees', Capability::ENROLMENT);
-            $collected[$name] = $year
+            $collected[$id] = $year
                 ? $this->figure($institution, $report, 'fees_collected', Capability::FEES)
                 : $this->figure($institution, $report, 'collected', Capability::ENROLMENT);
-            $receivables[$name] = $year
+            $receivables[$id] = $year
                 ? $this->figure($institution, $report, 'fees_owed', Capability::FEES)
                 : $this->figure($institution, $report, 'receivables_total', Capability::RECEIVABLES);
 
             foreach (array_keys($ageing) as $bucket) {
-                $ageing[$bucket][$name] = $this->figure($institution, $report, 'receivables_'.$bucket, Capability::RECEIVABLES);
+                $ageing[$bucket][$id] = $this->figure($institution, $report, 'receivables_'.$bucket, Capability::RECEIVABLES);
             }
 
             $rows[] = (object) [
                 'institution' => $institution,
-                'expected' => $expected[$name],
-                'collected' => $collected[$name],
-                'receivables' => $receivables[$name],
-                'owed_over_90' => $ageing['90_plus'][$name],
+                'expected' => $expected[$id],
+                'collected' => $collected[$id],
+                'receivables' => $receivables[$id],
+                'owed_over_90' => $ageing['90_plus'][$id],
                 'basis' => $year ? 'year' : ($report ? 'running' : null),
                 'fee_session' => $year ? $report->fee_session : null,
                 'collection_rate' => $year
@@ -219,11 +370,13 @@ class ConsolidationService
             ];
         }
 
+        $names = $this->names($institutions);
+
         return [
-            'expected' => Figure::sum($expected),
-            'collected' => Figure::sum($collected),
-            'receivables' => Figure::sum($receivables),
-            'ageing' => array_map(fn (array $f) => Figure::sum($f), $ageing),
+            'expected' => Figure::sum($expected, $names),
+            'collected' => Figure::sum($collected, $names),
+            'receivables' => Figure::sum($receivables, $names),
+            'ageing' => array_map(fn (array $f) => Figure::sum($f, $names), $ageing),
             'rows' => $rows,
         ];
     }
@@ -244,30 +397,33 @@ class ConsolidationService
 
         foreach ($institutions as $institution) {
             $report = $reports->get($institution->id);
-            $name = $institution->name;
+            // By id: two schools may share a name, and both must count.
+            $id = $institution->id;
 
-            $budgeted[$name] = $this->figure($institution, $report, 'budgeted', Capability::BUDGET);
-            $actual[$name] = $this->figure($institution, $report, 'budget_actual', Capability::BUDGET);
+            $budgeted[$id] = $this->figure($institution, $report, 'budgeted', Capability::BUDGET);
+            $actual[$id] = $this->figure($institution, $report, 'budget_actual', Capability::BUDGET);
 
             $variance = null;
 
-            if ($budgeted[$name]->hasValue() && $actual[$name]->hasValue() && ! $budgeted[$name]->money()->isZero()) {
+            if ($budgeted[$id]->hasValue() && $actual[$id]->hasValue() && ! $budgeted[$id]->money()->isZero()) {
                 $variance = round(
-                    ((float) $actual[$name]->money()->value() - (float) $budgeted[$name]->money()->value())
-                    / (float) $budgeted[$name]->money()->value() * 100,
+                    ((float) $actual[$id]->money()->value() - (float) $budgeted[$id]->money()->value())
+                    / (float) $budgeted[$id]->money()->value() * 100,
                     1
                 );
             }
 
             $rows[] = (object) [
                 'institution' => $institution,
-                'budgeted' => $budgeted[$name],
-                'actual' => $actual[$name],
+                'budgeted' => $budgeted[$id],
+                'actual' => $actual[$id],
                 'variance_pct' => $variance,
             ];
         }
 
-        return ['budgeted' => Figure::sum($budgeted), 'actual' => Figure::sum($actual), 'rows' => $rows];
+        $names = $this->names($institutions);
+
+        return ['budgeted' => Figure::sum($budgeted, $names), 'actual' => Figure::sum($actual, $names), 'rows' => $rows];
     }
 
     /**
@@ -412,6 +568,17 @@ class ConsolidationService
         }
 
         return Money::of($report->total_debits)->equals(Money::of($report->total_credits));
+    }
+
+    /**
+     * What to call each institution in a total's coverage. Never a key.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return array<int, string>  id => name
+     */
+    private function names(Collection $institutions): array
+    {
+        return $institutions->pluck('name', 'id')->all();
     }
 
     /**

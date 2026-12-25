@@ -1,10 +1,14 @@
 @extends('layouts.console')
 
 @section('title', __('Budgets compared'))
-@section('subtitle', __('To the end of :month', ['month' => period_text($period)]))
+@section('subtitle', __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : ''))
 
 @section('header-actions')
     <x-print-button />
+    @can('consolidation.export')
+        <a href="{{ route('body.budgets.compare.xlsx', ['period' => $period] + $filter->query()) }}"
+           class="no-print inline-flex items-center gap-1.5 rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Download for Excel') }}</a>
+    @endcan
     <x-month-picker :period="$period" :options="$periodOptions" />
 @endsection
 
@@ -32,24 +36,34 @@
         {{ __('Each :one keeps its own budget for the year in its own system. Here they are set side by side on their totals: what each planned to receive and spend, and how far it has got. For :a_one\'s lines, open its budget sheet.', institution_words()) }}
     </p>
 
+    <x-institution-filter :filter="$filter" />
+
+    @php
+        $withSheet = $rows->filter(fn ($row) => $row->sheet !== null);
+        $noSheet = $rows->filter(fn ($row) => $row->sheet === null)->map(fn ($row) => $row->institution->name)->values();
+    @endphp
+    @if ($rows->isNotEmpty() && $noSheet->isNotEmpty())
+        <div class="mb-6 rounded border border-rule bg-surface px-4 py-3">
+            <p class="text-sm font-medium text-amber-700">{{ __('No budget sheet for :month from :count of :total :many. Either no budget covers this month, or it has not arrived yet.', institution_words() + ['month' => period_text($period), 'count' => $noSheet->count(), 'total' => $rows->count()]) }}</p>
+            <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all()]" />
+        </div>
+    @endif
+
     @if ($rows->isEmpty())
         <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">{{ __('No :many are connected yet.', institution_words()) }}</div>
-    @else
-        {{-- 1. AT A GLANCE: one card per school. --}}
-        <section class="mb-8 grid gap-4 lg:grid-cols-2">
-            @foreach ($rows as $row)
-                <div class="rounded border border-rule bg-surface p-5">
+    @elseif ($withSheet->isNotEmpty())
+        {{-- 1. AT A GLANCE: one card per school. Many of them fill ten sheets of
+             paper with what the table says on two, so only the table prints. --}}
+        @php $cardsOff = $withSheet->count() > 6 ? 'print:hidden' : ''; @endphp
+        <section class="{{ $cardsOff }} mb-8 grid gap-4 lg:grid-cols-2">
+            @foreach ($withSheet as $row)
+                <div class="break-inside-avoid rounded border border-rule bg-surface p-5">
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
                         <a href="{{ route('body.institutions.budget', ['institution' => $row->institution, 'period' => $period]) }}"
                            class="font-serif text-lg text-ink underline-offset-2 hover:underline">{{ $row->institution->name }}</a>
-                        @if ($row->sheet)
-                            <span class="text-xs text-ink-muted">{{ __(':title budget · :gone% of the year gone', ['title' => $row->sheet->budget_title, 'gone' => $row->year_gone]) }}</span>
-                        @endif
+                        <span class="text-xs text-ink-muted">{{ __(':title budget · :gone% of the year gone', ['title' => $row->sheet->budget_title, 'gone' => $row->year_gone]) }}</span>
                     </div>
 
-                    @if (! $row->sheet)
-                        <p class="mt-3 text-sm italic text-ink-muted">{{ __('No budget sheet for :month. Either no budget covers this month, or it has not arrived yet.', ['month' => period_text($period)]) }}</p>
-                    @else
                         <dl class="mt-4 space-y-4 text-sm">
                             @foreach ([
                                 ['income', __('Income received'), $row->income_behind, __('behind the year')],
@@ -89,11 +103,10 @@
                                 <p class="font-semibold tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink' }}">{{ $row->so_far < 0 ? __('deficit') : __('surplus') }} {{ money_text(abs($row->so_far)) }}</p>
                             </div>
                         </div>
-                    @endif
                 </div>
             @endforeach
         </section>
-        <p class="-mt-5 mb-8 flex items-center gap-2 text-xs text-ink-muted">
+        <p class="{{ $cardsOff }} -mt-5 mb-8 flex items-center gap-2 text-xs text-ink-muted">
             <span class="inline-block h-3 w-0.5 rounded bg-ink" aria-hidden="true"></span>
             {{ __('The mark on each bar is how much of that :one\'s budget year has gone. Spending well past it is shown in red and said in words.', institution_words()) }}
         </p>
@@ -101,8 +114,8 @@
         {{-- 2. THE TOTALS, IN ONE TABLE. --}}
         <section>
             <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('The totals side by side') }}</h2>
-            <div class="overflow-x-auto rounded border border-rule">
-                <table class="min-w-full divide-y divide-rule text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
+            <div class="print-wide overflow-x-auto rounded border border-rule">
+                <table class="stack min-w-full divide-y divide-rule text-sm [&_td]:whitespace-nowrap [&_th]:whitespace-nowrap">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>
                             <th rowspan="2" class="px-4 py-2 align-bottom font-semibold">{{ __(':One', institution_words()) }}</th>
@@ -118,24 +131,22 @@
                             @endforeach
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-rule bg-surface">
-                        @foreach ($rows as $row)
+                    {{-- On a phone the cards above already give each one's figures: only the totals here. --}}
+                    <tbody class="divide-y divide-rule bg-surface {{ $totals && $rows->count() > 1 ? 'max-sm:hidden!' : '' }}">
+                        @php $parts = ['income' => __('Income'), 'spending' => __('Spending'), 'capital' => __('Capital')]; @endphp
+                        @foreach ($withSheet as $row)
                             <tr>
-                                <td class="px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
-                                @if (! $row->sheet)
-                                    <td colspan="9" class="px-4 py-2 text-sm italic text-ink-muted">{{ __('no budget sheet for this month') }}</td>
-                                @else
-                                    <td class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ $row->sheet->budget_title }} <span class="block text-xs text-ink-muted">{{ __(':gone% gone', ['gone' => $row->year_gone]) }}</span></td>
-                                    @foreach (['income', 'spending', 'capital'] as $key)
-                                        <td class="border-l border-rule px-4 py-2 text-right tabular-nums">{{ money_text($row->{$key}['budget']) }}</td>
-                                        <td class="px-4 py-2 text-right tabular-nums {{ $key === 'spending' && $row->spending_ahead ? 'font-semibold text-rose-700' : 'text-ink-soft' }}">
-                                            {{ money_text($row->{$key}['to_date']) }}
-                                            @if ($row->{$key}['share'] !== null)<span class="block text-xs text-ink-muted">{{ $row->{$key}['share'] }}%</span>@endif
+                                <td class="min-w-44 whitespace-normal! px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
+                                    <td data-label="{{ __('Budget year') }}" class="px-4 py-2 text-ink-soft"><div>{{ $row->sheet->budget_title }} <span class="block text-xs text-ink-muted">{{ __(':gone% gone', ['gone' => $row->year_gone]) }}</span></div></td>
+                                    @foreach ($parts as $key => $partName)
+                                        <td data-label="{{ $partName }}, {{ mb_strtolower(__('Budgeted')) }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($row->{$key}['budget']) }}</td>
+                                        <td data-label="{{ $partName }}, {{ mb_strtolower(__('So far')) }}" class="px-4 py-2 text-right tabular-nums {{ $key === 'spending' && $row->spending_ahead ? 'font-semibold text-rose-700' : 'text-ink-soft' }}">
+                                            <div>{{ money_text($row->{$key}['to_date']) }}
+                                            @if ($row->{$key}['share'] !== null)<span class="block text-xs text-ink-muted">{{ $row->{$key}['share'] }}%</span>@endif</div>
                                         </td>
                                     @endforeach
-                                    <td class="border-l border-rule px-4 py-2 text-right tabular-nums {{ $row->planned < 0 ? 'text-rose-700' : '' }}">{{ money_text($row->planned) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink-soft' }}">{{ money_text($row->so_far) }}</td>
-                                @endif
+                                    <td data-label="{{ __('In less out, planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l {{ $row->planned < 0 ? 'text-rose-700' : '' }}">{{ money_text($row->planned) }}</td>
+                                    <td data-label="{{ __('In less out, so far') }}" class="px-4 py-2 text-right tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink-soft' }}">{{ money_text($row->so_far) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -145,12 +156,12 @@
                                 <td class="px-4 py-2 text-ink" colspan="2">
                                     {{ $totals->covered === $totals->of ? __('All :count :many', institution_words() +  ['count' => $totals->of]) : __('Total for :covered of :total :many', institution_words() +  ['covered' => $totals->covered, 'total' => $totals->of]) }}
                                 </td>
-                                @foreach (['income', 'spending', 'capital'] as $key)
-                                    <td class="border-l border-rule px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['budget']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['to_date']) }}</td>
+                                @foreach ($parts as $key => $partName)
+                                    <td data-label="{{ $partName }}, {{ mb_strtolower(__('Budgeted')) }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->{$key}['budget']) }}</td>
+                                    <td data-label="{{ $partName }}, {{ mb_strtolower(__('So far')) }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['to_date']) }}</td>
                                 @endforeach
-                                <td class="border-l border-rule px-4 py-2 text-right tabular-nums">{{ money_text($totals->planned) }}</td>
-                                <td class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->so_far) }}</td>
+                                <td data-label="{{ __('In less out, planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->planned) }}</td>
+                                <td data-label="{{ __('In less out, so far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->so_far) }}</td>
                             </tr>
                         </tfoot>
                     @endif

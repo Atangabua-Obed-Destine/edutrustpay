@@ -64,6 +64,7 @@ class Finding extends Model
      */
     public const MONEY_RULES = [
         'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
+        'opening_cash_gap',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -315,8 +316,11 @@ class Finding extends Model
             'previous_surplus' => [__('Income less spending, before'), $money],
             'new_surplus' => [__('Income less spending, after'), $money],
             'surplus_movement' => [__('Change'), $money],
+            'closing_before' => [__('Cash at the end of the month before'), $money],
+            'opening' => [__('Cash at the start of this month'), $money],
+            'gap' => [__('Difference between the two'), $money],
             'days_between' => [__('Days between the two'), $plain],
-            'cash_share' => [__('Taken as physical cash'), $percent],
+            'cash_share' => [__('Taken as physical cash, of all fees collected so far'), $percent],
             'threshold' => [__('Raised above'), $percent],
             'rise_from_earlier' => [__('Rise on earlier months'), $percent],
             'collected' => [__('Collected so far'), $money],

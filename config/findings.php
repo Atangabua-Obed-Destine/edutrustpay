@@ -122,6 +122,19 @@ return [
         ],
 
         /*
+         * A month opens with other cash than the month before it closed with.
+         *
+         * Usually an earlier month was changed at the school after it was last
+         * sent, so the console holds an old copy of it. It closes by itself
+         * when the earlier month arrives again and the two agree.
+         */
+        'opening_cash_gap' => [
+            'enabled' => true,
+            // Below this the two are the same amount, rounded differently.
+            'min_gap' => '1',
+        ],
+
+        /*
          * Health facilities (contract 1.5). The first two are about patients and
          * are always raised: a notifiable disease must reach the district, and
          * every maternal death calls for a review. The rest are about money and

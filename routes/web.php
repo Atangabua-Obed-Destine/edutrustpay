@@ -155,6 +155,11 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('institutions/{institution}/return/{period}', [InstitutionController::class, 'monthly'])
             ->where('period', '[0-9]{4}-[0-9]{2}')
             ->name('institutions.monthly');
+        // A month sent more than once: two of its versions, figure by figure.
+        Route::get('institutions/{institution}/return/{period}/versions', \App\Http\Controllers\Body\MonthVersionsController::class)
+            ->where('period', '[0-9]{4}-[0-9]{2}')
+            ->middleware('permission:finance.view')
+            ->name('institutions.versions');
         Route::get('institutions/{institution}/budget', [BodyBudgetSheetController::class, 'show'])
             ->middleware('permission:finance.view')
             ->name('institutions.budget');
@@ -206,6 +211,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
     Route::get('daybook/compare', [BodyDaybookController::class, 'compare'])
         ->middleware(['permission:daybook.compare', 'permission:finance.view'])
         ->name('daybook.compare');
+    Route::get('daybook/compare.xlsx', [BodyDaybookController::class, 'compareXlsx'])
+        ->middleware(['permission:daybook.compare', 'permission:finance.view'])
+        ->name('daybook.compare.xlsx');
 
     Route::prefix('compliance')->name('compliance.')->group(function () {
         Route::get('/', [ComplianceController::class, 'index'])->middleware('permission:compliance.view')->name('index');
@@ -282,6 +290,14 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('budgets', [\App\Http\Controllers\Body\BudgetCompareController::class, 'index'])->name('budgets.compare');
         Route::get('consolidation/export', [ConsolidationController::class, 'export'])
             ->middleware('permission:consolidation.export')->name('consolidation.export');
+        Route::get('consolidation.xlsx', [ConsolidationController::class, 'excel'])
+            ->middleware('permission:consolidation.export')->name('consolidation.xlsx');
+        Route::get('budgets.xlsx', [\App\Http\Controllers\Body\BudgetCompareController::class, 'export'])
+            ->middleware('permission:consolidation.export')->name('budgets.compare.xlsx');
+        // One row for each school: owed to it, owed by it, staff pay, taxes still to pay over.
+        Route::get('owed', [\App\Http\Controllers\Body\OwedController::class, 'index'])->name('owed');
+        Route::get('owed.xlsx', [\App\Http\Controllers\Body\OwedController::class, 'export'])
+            ->middleware('permission:consolidation.export')->name('owed.xlsx');
     });
 
     // Statistics: indicators the body defines and its institutions report (contract 1.6).

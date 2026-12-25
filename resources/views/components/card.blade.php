@@ -1,6 +1,6 @@
 @props(['title' => null, 'subtitle' => null])
 
-<section {{ $attributes->merge(['class' => 'rounded border border-rule bg-surface']) }}>
+<section {{ $attributes->merge(['class' => 'break-inside-avoid rounded border border-rule bg-surface']) }}>
     @if ($title)
         <header class="border-b border-rule px-4 py-3">
             <h2 class="font-serif text-base leading-tight text-ink">{{ $title }}</h2>

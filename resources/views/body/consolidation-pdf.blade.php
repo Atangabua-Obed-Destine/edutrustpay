@@ -2,7 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
-    <title>{{ __('All :many together', institution_words()) }} — {{ period_text($period) }}</title>
+    <title>{{ __('All :many together', institution_words()) }}: {{ $span }}</title>
     <style>
         /* dompdf: no external stylesheets, no flexbox, no grid. Tables and
            inline styles only. */
@@ -26,8 +26,11 @@
 <body>
 
 <h1>{{ $body?->name ?? platform_name() }}</h1>
+@if ($filter->isOn())
+    <p style="margin: 0 0 2px; font-weight: bold;">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->label()]) }}</p>
+@endif
 <p class="muted">
-    {{ __('All :many together', institution_words()) }} · {{ period_text($period) }} ·
+    {{ __('All :many together', institution_words()) }} · {{ $span }} ·
     {{ __('by OHADA account class') }} · {{ config('platform.currency') }}
 </p>
 
@@ -43,18 +46,13 @@
 <div class="coverage {{ $position['income']->isUnqualified() ? 'complete' : '' }}">
     <strong>{{ $position['income']->coverageStatement() }}</strong>
     @if ($position['income']->hasStale())
-        {{ __('Some figures are stale.') }}
+        {{ __('Some of these figures were sent more than :count days ago.', ['count' => (int) config('findings.stale_after_days', 45)]) }}
     @endif
-
-    @if (! empty($notReporting))
-        <ul class="excluded">
-            @foreach ($notReporting as $row)
-                <li>
-                    {{ $row->institution->name }} —
-                    {{ $row->never_reported ? __('has never sent anything') : __('nothing received for :days days', ['days' => $row->days_silent]) }}
-                </li>
-            @endforeach
-        </ul>
+    @if ($gaps->isNotEmpty())
+        {{ trans_choice('{1}One :one in the totals did not send every month. The months it did not send are not counted.|[2,*]:count :many in the totals did not send every month. The months they did not send are not counted.', $gaps->count(), institution_words() + ['count' => $gaps->count()]) }}
+    @endif
+    @if ($leftOut || $gaps->isNotEmpty())
+        {{ __('Their names are at the end.') }}
     @endif
 </div>
 
@@ -75,7 +73,7 @@
                 <td class="num">{{ $aggregate->coveredCount() }}</td>
             </tr>
         @empty
-            <tr><td colspan="3" class="muted">{{ __('None recorded by the :many that sent figures.', institution_words()) }}</td></tr>
+            <tr><td colspan="3" class="muted">{{ $position['income']->hasFigures() ? __('None recorded by the :many that sent figures.', institution_words()) : __('No :one sent figures for this month.', institution_words()) }}</td></tr>
         @endforelse
     </tbody>
     <tfoot>
@@ -104,7 +102,7 @@
                 <td class="num">{{ $aggregate->coveredCount() }}</td>
             </tr>
         @empty
-            <tr><td colspan="3" class="muted">{{ __('None recorded by the :many that sent figures.', institution_words()) }}</td></tr>
+            <tr><td colspan="3" class="muted">{{ $position['expenditure']->hasFigures() ? __('None recorded by the :many that sent figures.', institution_words()) : __('No :one sent figures for this month.', institution_words()) }}</td></tr>
         @endforelse
     </tbody>
     <tfoot>
@@ -116,34 +114,43 @@
     </tfoot>
 </table>
 
-<h2>{{ __('The month') }}</h2>
+<h2>{{ $ranged ? __('The result') : __('The month') }}</h2>
 <table>
     <tbody>
         <tr>
             <td>{{ __('Income less spending') }}</td>
             <td class="num">{{ $position['surplus']->formatted() }}</td>
+            <td class="num" style="width: 22%">{{ $position['surplus']->coveredCount() }} / {{ $position['surplus']->total_sources() }}</td>
         </tr>
         <tr>
-            <td>{{ __('Cash at month end') }}</td>
+            <td>{{ __('Cash at the end of :month', ['month' => period_text($period)]) }}</td>
             <td class="num">{{ $position['cash_closing']->formatted() }}</td>
+            <td class="num">{{ $position['cash_closing']->coveredCount() }} / {{ $position['cash_closing']->total_sources() }}</td>
         </tr>
     </tbody>
 </table>
 
 <h2>{{ __('By :one', institution_words()) }}</h2>
+@if ($listed->isNotEmpty())
 <table>
     <thead>
         <tr>
             <th>{{ __(':One', institution_words()) }}</th>
+            @if ($ranged)
+                <th class="num">{{ __('Months counted') }}</th>
+            @endif
             <th class="num">{{ __('Income') }}</th>
             <th class="num">{{ __('Spending') }}</th>
             <th class="num">{{ __('Income less spending') }}</th>
         </tr>
     </thead>
     <tbody>
-        @foreach ($position['rows'] as $row)
+        @foreach ($listed as $row)
             <tr>
                 <td>{{ $row->institution->name }}</td>
+                @if ($ranged)
+                    <td class="num">{{ __(':sent of :total', ['sent' => $row->months_sent, 'total' => count($months)]) }}</td>
+                @endif
                 {{-- A figure nobody sent prints as words here too. There is no
                      branch in this file that turns an absence into a 0. --}}
                 <td class="num">{{ $row->income->formatted() ?? $row->income->label() }}</td>
@@ -153,6 +160,28 @@
         @endforeach
     </tbody>
 </table>
+@endif
+
+@if ($unlisted)
+    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
+@endif
+
+{{-- Who is missing, once, at the end: on the first page the names of thirty
+     schools pushed the figures off it. --}}
+@if ($leftOut)
+    @foreach ($leftOut as $reason => $names)
+        {{-- The heading keeps to the first of them: it was left alone at the foot of a page. --}}
+        @if ($loop->first)<div style="page-break-inside: avoid;"><h2>{{ __('Not in the totals') }}</h2>@endif
+        <p style="margin: 4px 0;"><strong>{{ \Illuminate\Support\Str::ucfirst($reason) }} ({{ count($names) }}):</strong> {{ implode(', ', $names) }}</p>
+        @if ($loop->first)</div>@endif
+    @endforeach
+@endif
+@if ($gaps->isNotEmpty())
+    <h2>{{ __('Months that are missing') }}</h2>
+    @foreach ($gaps as $row)
+        <p style="margin: 4px 0;"><strong>{{ $row->institution->name }}:</strong> {{ implode(', ', array_map('period_text', $row->missing_months)) }}</p>
+    @endforeach
+@endif
 
 <p class="footnote">
     {{ __('Generated by :platform on :at.', ['platform' => platform_name(), 'at' => local_time($generatedAt)]) }}

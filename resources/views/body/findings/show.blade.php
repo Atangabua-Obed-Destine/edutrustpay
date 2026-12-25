@@ -43,6 +43,12 @@
                     {{ __('Open the report this came from') }}
                 </a>
             @endif
+            @if ($finding->rule === 'final_restated' && isset($finding->figures['previous_sequence'], $finding->figures['new_sequence']) && \App\Support\InstitutionType::isSchool($finding->institution->type) && auth()->user()->can('finance.view'))
+                <a href="{{ route('body.institutions.versions', ['institution' => $finding->institution, 'period' => $finding->period, 'from' => $finding->figures['previous_sequence'], 'to' => $finding->figures['new_sequence']]) }}"
+                   class="block mt-2 text-sm sm:mt-0 sm:ml-4 sm:inline-block text-ink-soft underline">
+                    {{ __('See what changed, figure by figure') }}
+                </a>
+            @endif
         </div>
 
         <div class="space-y-4">

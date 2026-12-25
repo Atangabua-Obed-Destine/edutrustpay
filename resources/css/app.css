@@ -167,6 +167,21 @@
         padding: 3px 5px !important;
     }
 
+    /* A note in a cell is never larger than the figure it goes with. */
+    .print-wide table .text-xs {
+        font-size: 8px;
+    }
+
+    .print-wide table .text-sm {
+        font-size: 9px;
+    }
+
+    /* A heading stays with what is under it. */
+    h2,
+    h3 {
+        break-after: avoid;
+    }
+
     .overflow-x-auto {
         overflow: visible !important;
     }

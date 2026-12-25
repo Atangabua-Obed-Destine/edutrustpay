@@ -140,7 +140,7 @@ class ExportController extends Controller
             __(':name budget sheet', ['name' => $institution->name]),
             __('The school\'s own budget for the year, line by line, against what came in and went out up to the end of :month.', ['month' => period_text($period)]),
             [
-                __('Budget year') => $sheet->budget_title.' · '.$sheet->budget_starts?->toFormattedDateString().' – '.$sheet->budget_ends?->toFormattedDateString(),
+                __('Budget year') => $sheet->budget_title.' · '.$sheet->budget_starts?->translatedFormat('j F Y').' – '.$sheet->budget_ends?->translatedFormat('j F Y'),
                 __('Up to') => __('the end of :month', ['month' => period_text($period)]),
                 __('Year gone') => $sheet->yearGoneShare().'%',
                 __('Spending budget used') => $sheet->spentShare() !== null ? $sheet->spentShare().'%' : __('nothing budgeted'),

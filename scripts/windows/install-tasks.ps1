@@ -11,6 +11,13 @@ For a school this deliberately runs only the EdutrustPay commands, never
 applies fines, which must not start because reporting was set up.
 
 Tasks run while this user is signed in, and catch up if the machine was off.
+A machine that has just started may run one before its database is up. So a daily
+task that fails is tried again every 15 minutes, three times, and a school's
+tasks run a second time at midday; a month that has not changed is not sent twice.
+
+Each school also sends the month in progress (--to-date) where its system knows
+how: edutrustshsm does, paxhitestbed does not. After updating a school's system,
+run this again.
 #>
 param(
     [switch]$Console,
@@ -25,12 +32,16 @@ $folder = '\EdutrustPay\'
 
 if (-not $Console -and $Schools.Count -eq 0) { $Console = $true }
 
-function Add-Task([string]$Name, [string]$App, [string]$Command, $Trigger) {
+# $Tries is how often the command is run until it succeeds, 15 minutes apart
+# (run-hidden.vbs does the waiting). Windows' own restart covers only a task that
+# could not be started: a command that started and failed counts as done.
+function Add-Task([string]$Name, [string]$App, [string]$Command, $Trigger, [int]$Tries = 1) {
     $action = New-ScheduledTaskAction -Execute 'wscript.exe' `
-        -Argument "//B `"$runner`" `"$App`" `"$Php`" `"$Command`""
+        -Argument "//B `"$runner`" `"$App`" `"$Php`" `"$Command`" $Tries 15"
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
         -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew `
-        -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+        -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 15) `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes (30 + 45 * ($Tries - 1)))
     Register-ScheduledTask -TaskName $Name -TaskPath $folder -Action $action -Trigger $Trigger `
         -Settings $settings -Force | Out-Null
     Write-Output "  $Name  ->  $Command"
@@ -41,18 +52,41 @@ function Every([int]$Minutes) {
         -RepetitionDuration (New-TimeSpan -Days 3650)
 }
 
+# One start a day for each time given.
+function Daily([string[]]$At) {
+    $At | ForEach-Object { New-ScheduledTaskTrigger -Daily -At $_ }
+}
+
+# Whether a school's own system has this option on this command, read from the
+# command itself. An option it does not have would make the whole command fail.
+function Test-Option([string]$App, [string]$Command, [string]$Option) {
+    $files = Get-ChildItem -Path (Join-Path $App 'app\Console\Commands') -Filter '*.php' -ErrorAction SilentlyContinue
+    foreach ($file in $files) {
+        $text = Get-Content -Path $file.FullName -Raw
+        if ($text -match "signature\s*=\s*['`"]\s*$([regex]::Escape($Command))[\s'`"]") {
+            return $text -match "\{\s*$([regex]::Escape($Option))[\s:=}]"
+        }
+    }
+    return $false
+}
+
+# The command with the last three months, and the month in progress where it can.
+function Months([string]$App, [string]$Command) {
+    if (Test-Option $App $Command '--to-date') { "$Command --months=3 --to-date" } else { "$Command --months=3" }
+}
+
 if ($Console) {
     Write-Output "Console: $ConsolePath"
     Add-Task 'Console background work' $ConsolePath 'schedule:run' (Every 1)
-    Add-Task 'Console silence check' $ConsolePath 'edutrustpay:sweep' (New-ScheduledTaskTrigger -Daily -At '07:00')
+    Add-Task 'Console silence check' $ConsolePath 'edutrustpay:sweep' (Daily '07:00') 4
 }
 
 foreach ($school in $Schools) {
     $label = Split-Path $school -Leaf
     Write-Output "School: $school"
-    Add-Task "$label report" $school 'edutrustpay:report --months=3' (New-ScheduledTaskTrigger -Daily -At '03:00')
-    Add-Task "$label daybook" $school 'edutrustpay:daybook --months=3' (New-ScheduledTaskTrigger -Daily -At '03:15')
-    Add-Task "$label budget sheet" $school 'edutrustpay:budget-sheet --months=3' (New-ScheduledTaskTrigger -Daily -At '03:30')
+    Add-Task "$label report" $school (Months $school 'edutrustpay:report') (Daily '03:00', '12:30') 4
+    Add-Task "$label daybook" $school (Months $school 'edutrustpay:daybook') (Daily '03:15', '12:45') 4
+    Add-Task "$label budget sheet" $school (Months $school 'edutrustpay:budget-sheet') (Daily '03:30', '13:00') 4
     Add-Task "$label deliver" $school 'edutrustpay:flush' (Every 60)
-    Add-Task "$label heartbeat" $school 'edutrustpay:heartbeat' (New-ScheduledTaskTrigger -Daily -At '05:30')
+    Add-Task "$label heartbeat" $school 'edutrustpay:heartbeat' (Daily '05:30', '13:15') 4
 }

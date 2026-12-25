@@ -90,6 +90,7 @@ return [
         ],
         'do' => [
             __('Ask the branch manager about each line: these are questions, not proof of anything.'),
+            __('For one branch alone, open its own page from All branches and click its line about things to look into.'),
         ],
         'words' => [
             __('Silent') => __('Nothing heard for two hours between 10:00 and 19:00, Monday to Saturday, in the branch\'s own time.'),

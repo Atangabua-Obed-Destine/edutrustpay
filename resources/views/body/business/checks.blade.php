@@ -18,6 +18,9 @@
     $count = collect($checks)->countBy('level');
 @endphp
 <div class="space-y-6">
+    @if ($only)
+        <p class="text-sm text-ink-soft">{{ __('Only what concerns :branch.', ['branch' => $only]) }} <a href="{{ route('body.business.checks') }}" class="no-print font-semibold text-accent hover:underline">{{ __('Show all branches') }}</a></p>
+    @endif
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <x-kpi :label="__('Act now')" :value="(string) ($count['high'] ?? 0)" icon="alert-triangle" :tone="($count['high'] ?? 0) ? 'red' : 'green'" :sub="__('tills short, below cost, goods missing, a branch silent')" />
         <x-kpi :label="__('Look into')" :value="(string) ($count['medium'] ?? 0)" icon="zoom-question" tone="amber" :sub="__('cancelled sales, discounts, losses, late, old debts')" />

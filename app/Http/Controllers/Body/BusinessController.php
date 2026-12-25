@@ -79,7 +79,15 @@ class BusinessController extends Controller
     {
         $this->business();
 
-        return view('body.business.checks', ['checks' => $this->shops->checks(30, $request->user()->can('finance.view')), 'shops' => $this->shops->shops()]);
+        $money = $request->user()->can('finance.view');
+        // One branch alone, from its own page.
+        $only = $request->filled('branch') ? $this->shops->shops()->firstWhere('uuid', $request->query('branch')) : null;
+
+        return view('body.business.checks', [
+            'checks' => $only ? $this->shops->checksOf($only, 30, $money) : $this->shops->checks(30, $money),
+            'shops' => $this->shops->shops(),
+            'only' => $only ? $this->shops->shortName($only) : null,
+        ]);
     }
 
     public function shareStock(Request $request)

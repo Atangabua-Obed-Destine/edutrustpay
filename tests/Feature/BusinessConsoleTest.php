@@ -344,6 +344,10 @@ class BusinessConsoleTest extends TestCase
         $person->roles()->sync([Role::where('name', 'institution_liaison')->value('id')]);
         BodyContext::flush();
         \Illuminate\Support\Facades\Cache::flush();
+        // Each visit makes its own; within one test the pages would keep the branches the owner saw.
+        foreach (app('router')->getRoutes() as $route) {
+            str_starts_with((string) $route->getName(), 'body.business.') && $route->flushController();
+        }
 
         return $person->fresh();
     }
@@ -631,6 +635,48 @@ class BusinessConsoleTest extends TestCase
         }
         // 31 March beside the 28 days of February.
         $this->assertStringContainsString('This month so far 50 840 000 · profit 20 336 000 · ▲ 11% against the same days last month', $this->readable('/body'));
+    }
+
+    /** The page of a branch said nothing could be looked into, while To look into listed points about it. */
+    public function test_a_branchs_own_page_says_what_there_is_to_look_into_about_it(): void
+    {
+        $this->fill();
+        $this->actingAs($this->boss);
+        $page = fn (string $who) => route('body.institutions.show', $this->shops[$who]['shop']);
+        $list = fn (string $who) => route('body.business.checks', ['branch' => $this->shops[$who]['shop']->uuid]);
+
+        $this->travelTo(now('Africa/Douala')->setTime(20, 0));
+        BodyContext::flush();
+        $this->get($page('yaounde'))->assertOk()->assertDontSee('Nothing can be looked into')->assertDontSee('needs looking into')
+            ->assertSee('4 things to look into over the last 30 days, 1 needing action. See the list.')->assertSee('href="'.$list('yaounde').'"', false);
+
+        // The list it opens holds those and no other, and leads back to all.
+        $checks = $this->readable($list('yaounde'), 'Only what concerns Yaoundé.', 'A branch counts as silent');
+        $this->assertStringContainsString('Till short Yaoundé', $checks);
+        $this->assertStringNotContainsString('Douala', $checks);
+        $this->assertSame(4, substr_count($checks, 'Yaoundé') - 1);
+        $this->get($list('yaounde'))->assertSee('Show all branches');
+        $this->get(route('body.business.checks'))->assertDontSee('Only what concerns')->assertDontSee('Show all branches');
+
+        // A branch with nothing to ask about, one that never sent, and one that has stopped.
+        \App\Models\TradeDay::withoutGlobalScopes()->update(['sales_amount' => 500000, 'checks' => json_encode($this->fixture('trade')['days'][1]['checks'])]);
+        \App\Models\ShopPosition::withoutGlobalScopes()->update(['figures' => json_encode(['customers_owe' => '0.00'])]);
+        BodyContext::flush();
+        $this->get($page('douala'))->assertSee('Nothing about it needs looking into over the last 30 days.');
+        $oldest = \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['douala']['shop']->id)->orderBy('date')->value('id');
+        \App\Models\TradeDay::withoutGlobalScopes()->where('id', '!=', $oldest)->delete();
+        \App\Models\TradeDay::withoutGlobalScopes()->where('id', $oldest)->update(['date' => now()->subDays(40)->toDateString()]);
+        BodyContext::flush();
+        $this->get($page('douala'))->assertSee('It has sent no sales over the last 30 days, so there is nothing to look at.')->assertDontSee('needs looking into');
+        \App\Models\TradeDay::withoutGlobalScopes()->delete();
+        BodyContext::flush();
+        $this->get($page('douala'))->assertSee('It has sent no sales yet, so there is nothing to look at.')->assertDontSee('Nothing can be looked into');
+
+        // Somebody without the money opens the same list, without an amount.
+        $this->actingAs($this->withoutTheMoney('yaounde'));
+        $this->get($page('yaounde'))->assertOk()->assertDontSee('Nothing can be looked into');
+        // Another branch's address says nothing to him: he reads his own.
+        $this->assertStringNotContainsString('Douala', $this->readable($list('douala')));
     }
 
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void

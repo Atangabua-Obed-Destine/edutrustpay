@@ -414,6 +414,131 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString('2 tills closed short.', $read(route('body.live')));
     }
 
+    private function at(string $when): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse($when, 'Africa/Douala'));
+        BodyContext::flush();
+        \Illuminate\Support\Facades\Cache::flush();
+    }
+
+    /** What a branch has sent by now, as the trade address keeps it: every day from $first to today, 6 sales a day. (The address itself goes by the real clock.) */
+    private function traded(string $who, string $first, float $amount = 1640000, int $count = 6): void
+    {
+        $shop = $this->shops[$who]['shop'];
+        $today = now('Africa/Douala')->toDateString();
+        for ($d = \Carbon\Carbon::parse($first); $d->toDateString() <= $today; $d->addDay()) {
+            \App\Models\TradeDay::withoutGlobalScopes()->updateOrCreate(['institution_id' => $shop->id, 'date' => $d->toDateString()], [
+                'body_id' => $shop->body_id, 'ended' => $d->toDateString() < $today, 'currency' => 'XAF', 'sales_count' => $count, 'sales_amount' => $amount, 'cost' => $amount * 0.6,
+                'discounts' => 0, 'returns' => 0, 'profit' => $amount * 0.4, 'units' => 9, 'received_cash' => $amount, 'received_total' => $amount, 'categories' => [], 'sellers' => [],
+                'checks' => $this->fixture('trade')['days'][1]['checks'], 'generated_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'), 'received_at' => now(),
+            ]);
+        }
+        \App\Models\ShopPosition::withoutGlobalScopes()->updateOrCreate(['institution_id' => $shop->id], ['body_id' => $shop->body_id, 'timezone' => 'Africa/Douala', 'currency' => 'XAF',
+            'generated_at' => now()->utc()->format('Y-m-d\TH:i:s\Z'), 'received_at' => now(), 'as_of' => now(), 'figures' => $this->fixture('trade')['now']]);
+        $this->inTouch($who);
+    }
+
+    private function inTouch(string $who): void
+    {
+        InstitutionCredential::withoutGlobalScopes()->where('institution_id', $this->shops[$who]['shop']->id)->update(['last_used_at' => now()]);
+    }
+
+    /** A branch whose Internet was down read "Sales today 0, no sale yet" and 100% less than last week. */
+    public function test_a_branch_not_heard_from_today_is_not_known_and_never_zero(): void
+    {
+        $this->at('2026-12-22 20:00');
+        $this->traded('douala', '2026-10-20');
+        $this->traded('yaounde', '2026-10-20', 656000);
+        $this->at('2026-12-23 12:00');
+        $this->traded('douala', '2026-12-23');
+        $this->actingAs($this->boss);
+
+        $card = $this->readable('/body', 'Yaoundé', 'All branches');
+        $this->assertStringContainsString('Yaoundé Wednesday 23 December as of 20:00 · 22 Dec', $card);
+        $this->assertStringContainsString('Sales today — not heard from today Profit today — not heard from today Against — same day last week — the usual Wednesday Received today — Sold on credit today — Cash in the tills 820 000', $card);
+        foreach (['no sale yet', '▼ 100%', 'The day is not over yet'] as $never) {
+            $this->assertStringNotContainsString($never, $card);
+        }
+        // The other branch reads as before, and the total says whose it is.
+        $this->assertStringContainsString('Sales today 1 640 000 6 sales', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
+        $this->assertStringContainsString('All branches Sales today 1 640 000 from 1 of 2 branches Profit today 656 000 from 1 of 2 branches Cash in the tills 1 640 000 Customers owe 5 900 000', $this->readable('/body', 'All branches', 'Month so far'));
+
+        // The charts stop at the last day sent; the days before keep their figures.
+        foreach ([7, 30] as $days) {
+            $this->get(route('body.business.sales', ['days' => $days]))->assertOk()
+                ->assertSee('Wed 23&#10;Douala: 1 640 000&#10;Yaoundé: not reported', false)->assertSee('Tue 22&#10;Douala: 1 640 000&#10;Yaoundé: 656 000', false)
+                ->assertSee('A day a branch did not send is left empty.');
+        }
+
+        // The assistant hears the same.
+        $brief = app(\App\Support\Ai\BodyAssistant::class)->brief($this->boss->fresh());
+        $this->assertArrayNotHasKey('sales_today', $brief['today_by_branch'][1]);
+        $this->assertArrayNotHasKey('number_of_sales_today', $brief['today_by_branch'][1]);
+        $this->assertArrayNotHasKey('change_vs_same_day_last_week_pct', $brief['today_by_branch'][1]);
+        $this->assertStringContainsString('not known', $brief['today_by_branch'][1]['note']);
+        $this->assertArrayNotHasKey('note', $brief['today_by_branch'][0]);
+
+        // Somebody without the money reads it too.
+        $this->actingAs($this->withoutTheMoney('yaounde'));
+        $this->get('/body')->assertOk()->assertSee('Not heard from today.')->assertDontSee('No sale yet today.')->assertDontSee('0 sales today');
+        $this->actingAs($this->boss);
+        BodyContext::flush();
+
+        // Ten days later there is nothing of the last seven days to add up, and that is no zero either.
+        $this->at('2027-01-02 12:00');
+        $this->traded('douala', '2026-12-24');
+        $sales = $this->readable(route('body.business.sales', ['days' => 7]));
+        $this->assertStringContainsString('Yaoundé nothing sent in these days — — — — — — —', $sales);
+        $this->assertStringContainsString('· from 1 of 2 branches', $sales);
+    }
+
+    /** A shop is closed at night and may be on a Sunday: said plainly, in grey, and no alarm. */
+    public function test_a_branch_that_may_not_be_open_yet_is_not_called_silent(): void
+    {
+        $this->at('2026-12-22 20:00');
+        $this->traded('douala', '2026-10-20');
+        $this->traded('yaounde', '2026-10-20', 656000);
+        $this->actingAs($this->boss);
+
+        foreach (['2026-12-23 00:30', '2026-12-23 06:00', '2026-12-23 09:30'] as $early) {
+            $this->at($early);
+            $card = $this->readable('/body', 'Yaoundé', 'All branches');
+            $this->assertStringContainsString('Sales today — not heard from yet today', $card, $early);
+            $this->assertStringContainsString('All branches Sales today — from 0 of 2 branches', $this->readable('/body', 'All branches', 'Month so far'), $early);
+            $this->get('/body')->assertSee('rounded-full bg-slate-400', false)->assertDontSee('rounded-full bg-amber-500', false)->assertDontSee('Silent in opening hours');
+        }
+        $this->at('2026-12-23 10:30');
+        $this->assertStringContainsString('Sales today — not heard from today', $this->readable('/body', 'Yaoundé', 'All branches'));
+        $this->get('/body')->assertSee('rounded-full bg-amber-500', false)->assertSee('Silent in opening hours');
+
+        // Its first word of the day, with nothing sold yet, is a true 0.
+        $this->at('2026-12-23 08:05');
+        $this->traded('douala', '2026-12-23');
+        $this->traded('yaounde', '2026-12-23', 0, 0);
+        $this->assertStringContainsString('Sales today 0 no sale yet Profit today 0', $this->readable('/body', 'Yaoundé', 'All branches'));
+        $this->get('/body')->assertDontSee('not heard from')->assertDontSee('of 2 branches');
+
+        // Sunday 27 December, nothing since Saturday evening.
+        $this->at('2026-12-26 19:00');
+        $this->traded('douala', '2026-12-24');
+        $this->traded('yaounde', '2026-12-24', 656000);
+        $this->at('2026-12-27 15:00');
+        $this->assertStringContainsString('Sales today — not heard from yet today', $this->readable('/body', 'Yaoundé', 'All branches'));
+    }
+
+    /** Heard from today by a check-in only: the sales of today are still not known. */
+    public function test_a_check_in_is_not_a_day_without_a_sale(): void
+    {
+        $this->at('2026-12-22 20:00');
+        $this->traded('douala', '2026-10-20');
+        $this->traded('yaounde', '2026-10-20', 656000);
+        $this->at('2026-12-23 12:00');
+        $this->inTouch('yaounde');
+
+        $this->actingAs($this->boss);
+        $this->assertStringContainsString("Sales today — today's sales not sent yet", $this->readable('/body', 'Yaoundé', 'All branches'));
+    }
+
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void
     {
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();

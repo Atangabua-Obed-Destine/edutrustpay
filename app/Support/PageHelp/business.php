@@ -6,11 +6,12 @@ return [
     'body.dashboard|business' => [
         'for' => __('Your first stop: how each branch is doing today, side by side, from what its till sent last, with what to look into, what to do with the stock and the goods on their way.'),
         'read' => [
-            __('Each branch has its own card. "as of 14:20" is when its figures were taken; green means it was heard from in the last two hours, amber that it has gone quiet.'),
+            __('Each branch has its own card. "as of 14:20" is when its figures were taken; green means it was heard from in the last two hours, amber that it has gone quiet, grey that it may not be open yet.'),
             __('Sales today against the same day last week and against the usual for that weekday (the four weeks before). Until the day is over, a lower figure is normal.'),
             __('Under the line: money received today, sold on credit, cash in the tills, what customers owe (in red what is over 60 days), what is owed to suppliers, deposits held, orders open, deliveries and stock held at cost.'),
             __('This month so far is compared with the same days last month. The strip under the cards adds the branches up.'),
             __('“nothing sent yet” means the branch has never sent its sales: they are not known, which is not the same as no sale. A total then says how many branches it covers.'),
+            __('“not heard from today” means the branch has sent nothing since the day began: its sales are not known, and no total counts them. The Internet may be down there, or the shop closed. In the morning, before a branch opens, it says “not heard from yet today”.'),
         ],
         'do' => [
             __('The page refreshes itself every minute: a sale rung up at a till shows here within a few minutes.'),
@@ -32,6 +33,7 @@ return [
             __('Day by day draws each branch\'s own line; over six months or a year it goes week by week.'),
             __('What sells ranks the categories; who sells ranks the sellers by name with their branch and share of sales.'),
             __('How customers paid counts everything handed over, old debts and order deposits included.'),
+            __('A day a branch did not send is left empty in the charts: its sales are not known. A day it sent with no sale shows at zero.'),
         ],
         'do' => [
             __('Pick the span at the top right: 7 days, 30 days, 90 days, six months or a year.'),

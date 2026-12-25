@@ -122,6 +122,26 @@ class BusinessService
         return $out;
     }
 
+    /** Before its opening hours, and on a Sunday, a branch that has sent nothing today is not a silent one. */
+    public function maybeClosed(Institution $shop): bool
+    {
+        $local = CarbonImmutable::now($this->timezone($shop));
+
+        return $local->dayOfWeek === 0 || $local->hour < self::OPEN_FROM + 2;
+    }
+
+    /** What to say of a branch whose sales of today are not known; null when they are. */
+    public static function todayWords(string $state): ?string
+    {
+        return match ($state) {
+            'never' => __('nothing sent yet'),
+            'early' => __('not heard from yet today'),
+            'quiet' => __('not heard from today'),
+            'unsent' => __('today\'s sales not sent yet'),
+            default => null,
+        };
+    }
+
     /** When the branch was last heard from: its last post of anything signed. */
     public function lastHeard(Institution $shop): ?CarbonImmutable
     {
@@ -138,6 +158,10 @@ class BusinessService
      * the month so far against the same days last month. A branch that never
      * sent its sales has null for each of them, and 'sent' is false.
      *
+     * A day the branch did not send is not known, and never 0: 'state' says why
+     * today is not (never, early, quiet, unsent), and is 'sent' when it is. A
+     * day it sent with no sale in it is a true 0.
+     *
      * @return array<int, array<string, mixed>>
      */
     public function today(): array
@@ -152,6 +176,13 @@ class BusinessService
             $mine = $days[$shop->id] ?? [];
             $day = $mine[$today->toDateString()] ?? null;
             $sent = $this->hasSentSales($shop);
+            $heard = $this->lastHeard($shop);
+            $state = match (true) {
+                $day !== null => 'sent',
+                ! $sent => 'never',
+                $heard !== null && $heard->gte($today) => 'unsent',
+                default => $this->maybeClosed($shop) ? 'early' : 'quiet',
+            };
             $sum = fn (string $f, string $from, string $to) => ! $sent ? null : array_sum(array_map(fn ($d) => (float) $d->{$f}, array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH)));
 
             $usual = [];
@@ -172,11 +203,12 @@ class BusinessService
                 'date' => $today,
                 'day' => $day,
                 'sent' => $sent,
-                'sales' => $day ? (float) $day->sales_amount : ($sent ? 0.0 : null),
-                'profit' => $day ? (float) $day->profit : ($sent ? 0.0 : null),
-                'count' => $day?->sales_count ?? ($sent ? 0 : null),
-                'received' => $day ? (float) $day->received_total : ($sent ? 0.0 : null),
-                'on_credit' => $day ? (float) $day->on_credit : ($sent ? 0.0 : null),
+                'state' => $state,
+                'sales' => $day ? (float) $day->sales_amount : null,
+                'profit' => $day ? (float) $day->profit : null,
+                'count' => $day?->sales_count,
+                'received' => $day ? (float) $day->received_total : null,
+                'on_credit' => $day ? (float) $day->on_credit : null,
                 'last_week' => isset($mine[$today->subDays(7)->toDateString()]) ? (float) $mine[$today->subDays(7)->toDateString()]->sales_amount : null,
                 'usual' => $usual ? array_sum($usual) / count($usual) : null,
                 'month' => $sum('sales_amount', $monthStart->toDateString(), $today->toDateString()),
@@ -184,8 +216,8 @@ class BusinessService
                 'last_month' => $sum('sales_amount', $lastMonthStart->toDateString(), $lastMonthSameDay->toDateString()),
                 'position' => $positions[$shop->id] ?? null,
                 'now' => ($positions[$shop->id] ?? null)?->figures ?? [],
-                'heard' => $this->lastHeard($shop),
-                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : ($sent ? 0.0 : null), range(0, 29)),
+                'heard' => $heard,
+                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : null, range(0, 29)),
             ];
         }
 
@@ -194,8 +226,10 @@ class BusinessService
 
     /**
      * Sales and profit over a range of days, branch by branch, with the
-     * categories, the sellers and the ways customers paid. A branch that never
-     * sent its sales is there with 'sent' false and nothing drawn for it.
+     * categories, the sellers and the ways customers paid. A branch that sent
+     * none of these days is there with 'sent' false and nothing drawn for it
+     * ('never' when it never sent any); a day it did not send is null, and its
+     * line stops there.
      *
      * @return array<string, mixed>
      */
@@ -247,9 +281,9 @@ class BusinessService
                     $sellers[$k]['name'] = ($s['name'] ?? null) ?: $sellers[$k]['name'];
                 }
             }
-            $sent = $this->hasSentSales($shop);
-            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
-                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : ($sent ? 0.0 : null), $dates)];
+            $sent = $mine !== [];
+            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'never' => ! $this->hasSentSales($shop), 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
+                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : null, $dates)];
         }
 
         // Six months, month by month: sales and profit per branch.

@@ -28,7 +28,7 @@
     ], fn ($page) => $page[3]));
 
     $round = array_values(array_filter([
-        [__('Has every branch been heard from?'), __('On the Overview each branch has a card that says when its figures were taken. Green: heard from in the last two hours. Amber: quiet for longer than that. Call it if it should be open.'), true],
+        [__('Has every branch been heard from?'), __('On the Overview each branch has a card that says when its figures were taken. Green: heard from in the last two hours. Amber: quiet for longer than that. Grey: it may not be open yet. Call it if it should be open.'), true],
         [__('How is the day going?'), __('Compare the sales with the same day last week and with the usual for that day of the week. Before closing time a lower figure is normal: a whole day is compared with the hours so far.'), $money],
         [__('What should be moved or ordered?'), __('Open Stock across the branches and read What to do. Then tell the branch manager: the goods are asked for or sent from the branch\'s own system.'), $branches],
         [__('Are goods waiting between two branches?'), __('Open Goods between branches. If a request has no answer, or goods sent have not been received, call the branch whose turn it is.'), $branches],
@@ -42,6 +42,7 @@
         [__('Asleep'), __('Goods held of which nothing was sold in 90 days.'), $branches],
         [__('Alert level'), __('The quantity at which a branch wants to order again. The branch sets it in its own system.'), $branches],
         [__('Arrived short'), __('The branch received fewer goods than the other one sent.'), $branches],
+        [__('Not heard from today'), __('The branch has sent nothing since the day began. Its sales of today are not known, which is not the same as no sale.'), true],
         [__('Silent'), __('Nothing has been heard for two hours between 10:00 and 19:00, Monday to Saturday. The Internet may be down, or the shop closed.'), $branches],
         [__('A dash'), __('The branch did not send this figure. It does not mean zero.'), true],
     ], fn ($word) => $word[2]));

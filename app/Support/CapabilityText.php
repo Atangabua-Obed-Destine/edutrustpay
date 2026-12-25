@@ -20,10 +20,15 @@ final class CapabilityText
     {
         // On a schools page nothing is said of patients; the operator's pages have no panel and say both.
         $schools = BodyContext::isActive() && Sector::isSchools();
+        $owed = match (true) {
+            BodyContext::isActive() && Sector::isHealth() => __('What patients, insurers and others owe, by how long they have owed it.'),
+            BodyContext::isActive() && Sector::isBusiness() => __('What customers owe, by how long they have owed it.'),
+            default => __('Mostly unpaid fees, by how long they have been owed.'),
+        };
 
         return [
             Capability::LEDGER => [__('Income and spending'), __('Money in and out, by account class, with cash at the start and end of the month.')],
-            Capability::RECEIVABLES => [__('Owed to it'), __('Mostly unpaid fees, by how long they have been owed.')],
+            Capability::RECEIVABLES => [__('Owed to it'), $owed],
             Capability::PAYABLES => [__('What it owes'), __('To suppliers and staff, by how long.')],
             Capability::ENROLMENT => [__('Students and fees collected'), __('Student numbers, fees billed and collected, and how much came in as cash.')],
             Capability::FEES_CHARGED => [__('Fees charged'), __('Each fee per class. Your fee rules are checked against this.')],

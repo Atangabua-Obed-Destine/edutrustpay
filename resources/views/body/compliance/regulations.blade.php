@@ -9,12 +9,12 @@
            class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">
             {{ __('New rule, confirmed by a person') }}
         </a>
-        @can('finance.view')
+        @if ($feeSchedules)
             <a href="{{ route('body.compliance.regulations.create') }}"
                class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">
                 {{ __('New fee schedule') }}
             </a>
-        @endcan
+        @endif
     @endcan
 @endsection
 
@@ -44,7 +44,7 @@
                         @php
                             $standing = $regulation->standing();
                             // A fee schedule opens for whoever may see its amounts.
-                            $opens = $regulation->check_type !== \App\Models\Regulation::FEE_SCHEDULE || auth()->user()->can('finance.view');
+                            $opens = $regulation->check_type !== \App\Models\Regulation::FEE_SCHEDULE || $feeSchedules;
                         @endphp
                         <tr @class(['text-ink-muted' => in_array($standing, [\App\Models\Regulation::RETIRED, \App\Models\Regulation::ENDED], true)])>
                             <td class="px-4 py-2 font-medium">
@@ -54,7 +54,7 @@
                                     {{ $regulation->title }}
                                 @endif
                             </td>
-                            <td data-label="{{ __('Area') }}" class="px-4 py-2">{{ __(\App\Models\Regulation::AREAS[$regulation->area] ?? $regulation->area) }}</td>
+                            <td data-label="{{ __('Area') }}" class="px-4 py-2">{{ \App\Models\Regulation::areas()[$regulation->area] ?? __($regulation->area) }}</td>
                             <td data-label="{{ __('Checked by') }}" class="px-4 py-2">
                                 {{ $regulation->check_type === \App\Models\Regulation::FEE_SCHEDULE
                                     ? __('The system, :count fees', ['count' => $regulation->fee_items_count])

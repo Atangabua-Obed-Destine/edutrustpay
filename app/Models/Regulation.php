@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBody;
+use App\Support\InstitutionType;
+use App\Support\Sector;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -194,11 +196,53 @@ class Regulation extends Model
     }
 
     /**
-     * Does this rule bind this institution?
+     * Does this rule bind this institution? A fee schedule for all of them is
+     * for all the schools: a hospital or a shop has no school fees to compare.
      */
     public function coversInstitution(Institution $institution): bool
     {
         return ($this->applies_to === null || $this->applies_to === $institution->type)
+            && ($this->check_type !== self::FEE_SCHEDULE || InstitutionType::isSchool($institution->type))
             && in_array($this->body_id, $institution->body?->pathIds() ?? [], true);
+    }
+
+    /**
+     * The types a rule can be for on the page being read, or null when nothing
+     * is narrowed. The Health panel offers and lists health facilities only,
+     * and the Schools panel of a body over both leaves those out.
+     *
+     * @return list<string>|null
+     */
+    public static function typesHere(): ?array
+    {
+        return match (true) {
+            Sector::isHealth() => [InstitutionType::HEALTH],
+            Sector::hasPanels() => Sector::types(Sector::SCHOOLS),
+            default => null,
+        };
+    }
+
+    /** Whether the rule belongs on the page being read: its type is, and in the Health panel it is no fee schedule. */
+    public function belongsHere(): bool
+    {
+        return ($this->applies_to === null || in_array($this->applies_to, self::typesHere() ?? [$this->applies_to], true))
+            && ! ($this->check_type === self::FEE_SCHEDULE && Sector::isHealth());
+    }
+
+    /**
+     * Whether this person writes fee schedules here. They are amounts of money,
+     * so only for those who may see the money, and a health facility has none.
+     */
+    public static function feeSchedulesFor(User $user): bool
+    {
+        return ! Sector::isHealth() && $user->can('finance.view');
+    }
+
+    /** @return array<string, string> the areas, in the words of the page being read */
+    public static function areas(): array
+    {
+        return array_map(fn ($area) => __($area), Sector::isHealth()
+            ? ['fees' => 'Charges to patients', 'calendar' => 'Calendar'] + self::AREAS
+            : self::AREAS);
     }
 }

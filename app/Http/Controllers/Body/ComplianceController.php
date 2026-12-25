@@ -59,7 +59,7 @@ class ComplianceController extends Controller
                 default => 2,
             })->values(),
             'oneSchool' => $user->institution_id !== null,
-            'feeSchedules' => $user->can('finance.view'),
+            'feeSchedules' => Regulation::feeSchedulesFor($user),
             'onlyHisOwn' => $this->onlyHisOwn($user),
             'cases' => $this->compliance->openCases($institutions)
                 ->when($this->onlyHisOwn($user), fn ($cases) => $cases->where('assigned_to', $user->id)->values()),

@@ -7,6 +7,7 @@ use App\Models\Indicator;
 use App\Models\IndicatorDataset;
 use App\Models\IndicatorDatasetAssignment;
 use App\Models\Institution;
+use App\Models\Regulation;
 use App\Models\Role;
 use App\Models\User;
 use App\Support\BodyContext;
@@ -175,5 +176,56 @@ class PanelWordsTest extends TestCase
             $page = $this->get(route('body.manage.institutions.edit', $institution))->assertOk();
             $panel === 'schools' ? $page->assertDontSee('dhis2_code', false) : $page->assertSee('name="dhis2_code"', false);
         }
+    }
+
+    /**
+     * In the Health panel only the rules that can bind a health facility are
+     * listed, opened and offered: the schools' fees are neither read nor
+     * switched off from there.
+     */
+    public function test_the_rules_of_the_health_panel_are_those_a_health_facility_can_have(): void
+    {
+        $rule = fn (string $title, array $more = []) => Regulation::withoutBodyScope()->create($more + ['body_id' => $this->body->id, 'area' => 'other', 'check_type' => Regulation::ATTESTATION, 'title' => $title, 'effective_from' => '2026-09-01']);
+        $fees = $rule('Amounts for the whole archdiocese', ['area' => 'fees', 'check_type' => Regulation::FEE_SCHEDULE]);
+        $fees->feeItems()->create(['level' => 'Form 1', 'category' => 'Tuition', 'amount' => '100000.00']);
+        $meeting = $rule('PTA meets each term', ['applies_to' => 'school_secondary', 'area' => 'calendar']);
+        $nurse = $rule('A nurse on duty at night', ['applies_to' => 'health']);
+        $everybody = $rule('Fire drill once a year');
+
+        // With the money or without it: a health facility has no fee schedule.
+        foreach (['education_secretary', 'health_coordinator', 'body_admin'] as $role) {
+            $this->in('health', $role);
+
+            $list = $this->get(route('body.compliance.regulations.index'))->assertOk();
+            $this->assertSame([$nurse->title, $everybody->title], $list->viewData('regulations')->pluck('title')->all(), $role);
+            foreach ([route('body.compliance.index'), route('body.compliance.regulations.index'), route('body.compliance.regulations.create'), route('body.compliance.regulations.create', ['type' => 'attestation']),
+                route('body.compliance.regulations.edit', $nurse), route('body.compliance.regulations.edit', $everybody), route('body.compliance.regulations.next', $nurse), route('body.compliance.show', [$nurse->id, $this->hospital]), route('body.capabilities')] as $url) {
+                $text = $this->read($url);
+                $this->assertDoesNotMatchRegularExpression(self::NOT_FOR_HEALTH, $text, $role.' '.$url);
+                $this->assertDoesNotMatchRegularExpression('/\b(fees?|PTA|tuition|(?<!account )class)\b/i', $text, $role.' '.$url);
+            }
+            $this->assertStringContainsString('Hospitals, health centres and pharmacies', $this->read(route('body.compliance.regulations.create')));
+
+            foreach ([$fees, $meeting] as $other) {
+                $this->get(route('body.compliance.regulations.edit', $other))->assertNotFound();
+                $this->get(route('body.compliance.regulations.next', $other))->assertNotFound();
+                $this->post(route('body.compliance.regulations.toggle', $other))->assertNotFound();
+                $this->post(route('body.compliance.regulations.copy', $other), ['title' => 'Next', 'effective_from' => '2027-09-01'])->assertNotFound();
+                $this->assertTrue($other->refresh()->is_active);
+            }
+            $written = ['title' => 'Written in the health panel', 'area' => 'other', 'effective_from' => '2026-09-01'];
+            $this->post(route('body.compliance.regulations.store'), $written + ['check_type' => 'fee_schedule', 'items' => [['level' => 'A', 'category' => 'B', 'amount' => '1']]])->assertSessionHasErrors('check_type');
+            $this->post(route('body.compliance.regulations.store'), $written + ['check_type' => 'attestation', 'applies_to' => 'school_primary'])->assertSessionHasErrors('applies_to');
+        }
+        // A fee schedule for all of them is for all the schools, so no hospital is held to it.
+        $this->get(route('body.compliance.show', [$fees->id, $this->hospital]))->assertNotFound();
+
+        // In the Schools panel nothing is missing.
+        $this->in('schools');
+        $this->assertEqualsCanonicalizing(['Amounts for the whole archdiocese', 'PTA meets each term', 'Fire drill once a year'],
+            $this->get(route('body.compliance.regulations.index'))->assertOk()->viewData('regulations')->pluck('title')->reject(fn ($t) => $t === $nurse->title)->values()->all());
+        $this->get(route('body.compliance.regulations.edit', $fees))->assertOk();
+        $this->get(route('body.compliance.show', [$fees->id, $this->school]))->assertOk()->assertSee('Tuition');
+        $this->get(route('body.compliance.regulations.create'))->assertOk()->assertSee('New fee schedule')->assertSee('Nursery and primary schools');
     }
 }

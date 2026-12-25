@@ -8,6 +8,7 @@ use App\Models\Regulation;
 use App\Services\ComplianceService;
 use App\Support\BodyContext;
 use App\Support\InstitutionType;
+use App\Support\Sector;
 use EdutrustPay\Contract\Money;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -36,8 +37,11 @@ class RegulationController extends Controller
         return view('body.compliance.regulations', [
             'regulations' => $rules->with('feeItems')->withCount('feeItems')
                 ->orderByDesc('is_active')->orderBy('area')->orderBy('title')->get()
-                ->when($request->user()->institution_id !== null, fn ($all) => $all->filter(fn (Regulation $r) => $school && $r->coversInstitution($school))->values()),
+                ->when($request->user()->institution_id !== null, fn ($all) => $all->filter(fn (Regulation $r) => $school && $r->coversInstitution($school)))
+                // The schools' rules are not read, changed or retired from the Health panel.
+                ->filter(fn (Regulation $r) => $r->belongsHere())->values(),
             'school' => $school,
+            'feeSchedules' => Regulation::feeSchedulesFor($request->user()),
         ]);
     }
 
@@ -47,17 +51,26 @@ class RegulationController extends Controller
         abort_if($checkType === Regulation::FEE_SCHEDULE && ! $request->user()->can('finance.view'), 403);
     }
 
+    /** A rule of the other panel is not found from here, and a fee schedule opens for those who may see the money. */
+    private function opens(Request $request, Regulation $regulation): void
+    {
+        abort_unless($regulation->belongsHere(), 404);
+        $this->amountsAreFor($request, $regulation->check_type);
+    }
+
     public function create(Request $request, ComplianceService $compliance)
     {
-        $this->amountsAreFor($request, $request->query('type') === Regulation::ATTESTATION ? Regulation::ATTESTATION : Regulation::FEE_SCHEDULE);
+        // A health facility has no fee schedule: its rules are confirmed by a person.
+        $type = $request->query('type') === Regulation::ATTESTATION || Sector::isHealth() ? Regulation::ATTESTATION : Regulation::FEE_SCHEDULE;
+        $this->amountsAreFor($request, $type);
 
         $institutions = Institution::query()->orderBy('name')->get();
         $copyFrom = $request->filled('copy_from') ? $institutions->firstWhere('uuid', $request->query('copy_from')) : null;
 
         return view('body.compliance.regulation-form', [
             'regulation' => new Regulation([
-                'area' => $request->query('type') === Regulation::ATTESTATION ? 'other' : 'fees',
-                'check_type' => $request->query('type') === Regulation::ATTESTATION ? Regulation::ATTESTATION : Regulation::FEE_SCHEDULE,
+                'area' => $type === Regulation::ATTESTATION ? 'other' : 'fees',
+                'check_type' => $type,
                 'fee_mode' => 'maximum',
                 'effective_from' => today(),
                 'applies_to' => $copyFrom?->type,
@@ -101,7 +114,7 @@ class RegulationController extends Controller
 
     public function edit(Request $request, Regulation $regulation)
     {
-        $this->amountsAreFor($request, $regulation->check_type);
+        $this->opens($request, $regulation);
 
         return view('body.compliance.regulation-form', [
             'regulation' => $regulation,
@@ -113,7 +126,7 @@ class RegulationController extends Controller
 
     public function update(Request $request, Regulation $regulation)
     {
-        $this->amountsAreFor($request, $regulation->check_type);
+        $this->opens($request, $regulation);
 
         $data = $this->validated($request, $regulation);
 
@@ -129,7 +142,7 @@ class RegulationController extends Controller
      */
     public function next(Request $request, Regulation $regulation)
     {
-        $this->amountsAreFor($request, $regulation->check_type);
+        $this->opens($request, $regulation);
 
         $mappings = $regulation->mappings()->get(['institution_id']);
 
@@ -142,7 +155,7 @@ class RegulationController extends Controller
 
     public function copy(Request $request, Regulation $regulation)
     {
-        $this->amountsAreFor($request, $regulation->check_type);
+        $this->opens($request, $regulation);
 
         $data = $request->validate([
             'title' => ['required', 'string', 'max:191'],
@@ -173,6 +186,8 @@ class RegulationController extends Controller
      */
     public function toggle(Regulation $regulation)
     {
+        abort_unless($regulation->belongsHere(), 404);
+
         $regulation->update(['is_active' => ! $regulation->is_active]);
 
         return back()->with('success', $regulation->is_active
@@ -189,8 +204,8 @@ class RegulationController extends Controller
             'title' => ['required', 'string', 'max:191'],
             'description' => ['nullable', 'string', 'max:2000'],
             'area' => ['required', Rule::in(array_keys(Regulation::AREAS))],
-            'check_type' => ['required', Rule::in([Regulation::FEE_SCHEDULE, Regulation::ATTESTATION])],
-            'applies_to' => ['nullable', Rule::in(InstitutionType::all())],
+            'check_type' => ['required', Rule::in(Sector::isHealth() ? [Regulation::ATTESTATION] : [Regulation::FEE_SCHEDULE, Regulation::ATTESTATION])],
+            'applies_to' => ['nullable', Rule::in(Regulation::typesHere() ?? InstitutionType::all())],
             'fee_mode' => ['nullable', Rule::in(['maximum', 'exact'])],
             'effective_from' => ['required', 'date'],
             'effective_to' => ['nullable', 'date', 'after_or_equal:effective_from'],
@@ -199,6 +214,14 @@ class RegulationController extends Controller
             'items.*.category' => ['nullable', 'string', 'max:191'],
             'items.*.amount' => ['nullable', 'string', 'max:30'],
         ], [], ['effective_from' => __('start date'), 'effective_to' => __('end date')]);
+
+        // "All facilities", said in the Health panel of a body that also has
+        // schools, is every facility and no school. A rule written for
+        // everybody stays one.
+        $appliesTo = $validated['applies_to'] ?? null;
+        if ($appliesTo === null && Sector::isHealth() && Sector::hasPanels() && ($existing === null || $existing->applies_to !== null)) {
+            $appliesTo = InstitutionType::HEALTH;
+        }
 
         // A rule's kind decides how it is judged, so it cannot change afterwards.
         $checkType = $existing?->check_type ?? $validated['check_type'];
@@ -217,7 +240,7 @@ class RegulationController extends Controller
                 'description' => $validated['description'] ?? null,
                 'area' => $validated['area'],
                 'check_type' => $checkType,
-                'applies_to' => $validated['applies_to'] ?? null,
+                'applies_to' => $appliesTo,
                 'fee_mode' => $validated['fee_mode'] ?? 'maximum',
                 'effective_from' => $validated['effective_from'],
                 'effective_to' => $validated['effective_to'] ?? null,

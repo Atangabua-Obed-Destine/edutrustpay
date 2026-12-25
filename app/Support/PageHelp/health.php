@@ -253,4 +253,108 @@ return [
         'words' => [],
         'ask' => __('What should I check first at the start of the month?'),
     ],
+
+    // The rules a health service sets. A health facility has no fee schedule, so every rule here is confirmed by a person.
+    'body.compliance.index|health' => [
+        'for' => __('The rules you set for your facilities, and whether each one follows them. A person confirms each rule, so this page is as good as the visits and calls behind it.'),
+        'read' => [
+            __('Three counts at the top: Rules broken (red), Cannot be checked (amber) and Complying (green).'),
+            __('The table has one row per facility and one column per rule. Each cell has a label and a short summary of what was found.'),
+            __('“does not apply” means the rule is not for that type of facility. “not live yet” means it is still moving to its system.'),
+            __('Open follow-ups lists the work still under way, who has it and when it is due. Overdue ones are in red.'),
+            __('“Not checked today” names the rules that have not started yet or have ended.'),
+        ],
+        'do' => [
+            __('Click a cell to see that rule at that facility in detail, and to act on it.'),
+            __('Click Rules to see every rule, and to write one if your role may set rules.'),
+            __('Click a name under Open follow-ups to see the work. You can record how it ended if it was given to you, or if your role may record follow-ups.'),
+            __('Print the board with the print button.'),
+        ],
+        'words' => [
+            __('Rule broken') => __('Somebody found that the rule is not being followed.'),
+            __('Cannot be checked') => __('Nobody has confirmed the rule yet, or what was confirmed is out of date.'),
+            __('Waived') => __('You allowed an exception, with a reason and an end date.'),
+            __('Follow-up') => __('A piece of work opened on a rule at one facility, given to a person with a due date, and closed when done.'),
+        ],
+        'ask' => __('Which facilities are breaking our rules, and what is being done about it?'),
+    ],
+
+    'body.compliance.show|health' => [
+        'for' => __('One rule at one facility: what was found, who confirmed it, and what is being done about it.'),
+        'read' => [
+            __('The box at the top gives the result and a summary. If a waiver is in force, it also says what the result would be without it.'),
+            __('Confirmed by a person: who confirmed it, what they found, and until when it holds.'),
+            __('Follow-up and Waiver show the work opened on this rule here, and any exception allowed.'),
+        ],
+        'do' => [
+            __('Record what you found: followed or not, how you know, and until when. (If your role may record follow-ups.)'),
+            __('Open a follow-up: what needs doing, who has it, when it is due. The console shows it to that person until it is closed. You can give it to somebody else or change its date later; each change is kept.'),
+            __('Close a follow-up by saying how it ended. The person it was given to can always do this.'),
+            __('Grant a waiver with a reason and an end date, or end one early. (If your role may allow exceptions.)'),
+        ],
+        'words' => [
+            __('Waiver') => __('An approved exception, with a reason and an end date. The rule applies again once it ends.'),
+        ],
+        'ask' => __('Why is this rule broken here, and what should I ask them?'),
+    ],
+
+    'body.compliance.regulations.index|health' => [
+        'for' => __('Every rule your facilities are expected to follow, in force or retired.'),
+        'read' => [
+            __('Each rule shows its area, which type it applies to, the dates it starts and ends, and whether it is checked today: “starts on” a date, in force, “ended on” a date, or retired.'),
+            __('“A person” means that someone records whether the rule is followed.'),
+            __('Retired rules are greyed out. They are kept, because a follow-up or waiver may point at them.'),
+        ],
+        'do' => [
+            __('Click “New rule, confirmed by a person” to write a rule, if your role may set rules.'),
+            __('Click Edit to change a rule.'),
+            __('Click Copy for next year when a new year begins: the rule is copied, and this one ends the day before the new one starts.'),
+            __('Click Retire to take a rule off the board for every facility, or Restore to bring it back.'),
+        ],
+        'words' => [
+            __('In force, retired') => __('In force rules are checked on the Compliance board. Rules that have not started, have ended or are retired are not checked, but are never deleted.'),
+        ],
+        'ask' => __('Which of our rules have no facility breaking them?'),
+    ],
+
+    'body.compliance.regulations.create|health' => [
+        'for' => __('Write a new rule for your facilities. A person then records, for each of them, whether it is followed.'),
+        'read' => [
+            __('The rule: a title, any details, its area, which type of facility it applies to, and the dates it is in force.'),
+        ],
+        'do' => [
+            __('Give the rule a title that says what has to be done and how often, then the date it starts.'),
+            __('Click “Put in force”. The message after saving says when checking begins.'),
+        ],
+        'words' => [
+            __('Rule confirmed by a person') => __('Someone records whether the rule is followed, how he knows, and until when that holds.'),
+        ],
+        'ask' => __('How do I write a rule that is easy to confirm on a visit?'),
+    ],
+
+    'body.compliance.regulations.next|health' => [
+        'for' => __("Make next year's rule from this one, so that nobody has to type it again."),
+        'read' => [
+            __('The new rule gets the same area, type and details.'),
+            __('This rule ends the day before the new one starts, so there is never a day with both. It is kept, with everything recorded on it.'),
+            __('Waivers, follow-ups and confirmations stay with this rule. They are not copied.'),
+        ],
+        'do' => [
+            __('Check the name and the date the new rule starts, then click the button to copy it.'),
+            __('The new rule opens for editing: change what is different next year, and save.'),
+        ],
+        'ask' => __('What should I change in a rule when a new year begins?'),
+    ],
+
+    'body.compliance.regulations.edit|health' => [
+        'for' => __('Change a rule you already have.'),
+        'read' => [
+            __('The rule: a title, any details, its area, which type of facility it applies to, and the dates it is in force.'),
+        ],
+        'do' => [
+            __('Change the title, the details or the dates, then click Save changes.'),
+            __('To stop a rule altogether, retire it on the Rules list.'),
+        ],
+        'ask' => __('What happens to what was already confirmed if I change this rule?'),
+    ],
 ];

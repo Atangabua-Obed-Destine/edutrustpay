@@ -78,6 +78,8 @@ class FinalRestatedRule implements Rule
             return null;
         }
 
+        $context = $this->asItChanged($context, $previous);
+        $report = $context->report;
         $updated = $this->updateExplains($previous, $report);
         $movement = $this->movement($previous, $report, $updated);
 
@@ -138,6 +140,9 @@ class FinalRestatedRule implements Rule
             return null;
         }
 
+        $context = $this->asItChanged($context, $previous);
+        $report = $context->report;
+
         /*
          * Same totals with a different hash means entries were re-created or
          * renumbered without the month's figures moving. Worth asking about, but
@@ -175,6 +180,19 @@ class FinalRestatedRule implements Rule
             figures: $this->figures($previous, $report, $movement),
             period: $report->period,
         );
+    }
+
+    /**
+     * Told of the version that brought the present figures, not of the last one
+     * sent: the same figures are often sent once more, for another list of fees
+     * or after an update, and the month did not change on that day.
+     */
+    private function asItChanged(RuleContext $context, PeriodReport $previous): RuleContext
+    {
+        $told = clone $context;
+        $told->report = ChangedMonth::firstLike($previous, $context->report);
+
+        return $told;
     }
 
     /**

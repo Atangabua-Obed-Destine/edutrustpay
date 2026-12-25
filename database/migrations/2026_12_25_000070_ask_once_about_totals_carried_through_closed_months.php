@@ -1,6 +1,7 @@
 <?php
 
 use App\Services\CarriedTotalsCheck;
+use App\Services\FindingEngine;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -10,13 +11,17 @@ use Illuminate\Support\Facades\DB;
  * together: one question, under the first such month, and the others closed by
  * the console with a note that says where it is asked. Answers stay as they are.
  *
- * Whom the school was asked by, and when, stays with the question that is left.
+ * The other open questions about a changed month are told again: they name every
+ * figure that changed, and count the days to the version that changed it.
+ *
+ * Who was asked, and when, stays with the question that is left.
  */
 return new class extends Migration
 {
     public function up(): void
     {
         app(CarriedTotalsCheck::class)->all();
+        app(FindingEngine::class)->tellAgain();
     }
 
     /** Asked month by month again, as the console before this knew them. Nothing is deleted. */

@@ -91,10 +91,11 @@ final class ChangedMonth
      */
     public static function firstLike(PeriodReport $since, PeriodReport $report): PeriodReport
     {
+        $closed = self::wasClosed($since, $report);
         $first = null;
 
         foreach (self::between($since, $report) as $version) {
-            $first = self::same($version, $report) ? ($first ?? $version) : null;
+            $first = ($closed ? self::same($version, $report) : $version->ledger_hash === $report->ledger_hash) ? ($first ?? $version) : null;
         }
 
         return $first ?? $report;
@@ -175,6 +176,11 @@ final class ChangedMonth
     /** Did a month that had been declared closed change between these two? */
     public static function wasClosed(PeriodReport $since, PeriodReport $report): bool
     {
+        // Also when the changed figures were sent more than once since.
+        if ($since->status === 'final') {
+            return true;
+        }
+
         $closed = PeriodReport::withoutBodyScope()
             ->where('institution_id', $report->institution_id)
             ->where('period', $report->period)

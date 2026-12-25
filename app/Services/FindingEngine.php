@@ -210,6 +210,41 @@ class FindingEngine
     }
 
     /**
+     * Tell every open question about a changed month in the words and with the
+     * days of today. For a migration: the figures are those it was asked for, so
+     * whom was asked, when it was noticed and how often stay as they are.
+     *
+     * @return int  how many read otherwise now
+     */
+    public function tellAgain(): int
+    {
+        $told = 0;
+        $rule = new \App\Findings\Rules\FinalRestatedRule;
+        $config = (array) config('findings.rules.'.$rule->code(), []);
+
+        foreach (Finding::withoutBodyScope()->open()->where('rule', $rule->code())->whereNotNull('period')->orderBy('id')->pluck('id') as $id) {
+            $question = Finding::withoutBodyScope()->find($id);
+            $report = PeriodReport::withoutBodyScope()->with('institution')
+                ->where('institution_id', $question->institution_id)->where('period', $question->period)->where('is_current', true)->first();
+            $since = $report?->institution ? ChangedMonth::since($question, $report) : null;
+            $draft = $since ? $rule->evaluate(new RuleContext($report->institution, $report, collect(), $config, $since, $question)) : null;
+
+            if ($draft === null) {
+                continue;
+            }
+
+            $question->forceFill(['severity' => $config['severity'] ?? $draft->severity, 'title' => $draft->title, 'explanation' => $draft->explanation, 'figures' => $draft->figures]);
+
+            if ($question->isDirty()) {
+                $question->saveQuietly();
+                $told++;
+            }
+        }
+
+        return $told;
+    }
+
+    /**
      * @param  array<int, class-string<Rule>>  $rules
      * @param  Collection<int, PeriodReport>  $history
      * @return Collection<int, Finding>

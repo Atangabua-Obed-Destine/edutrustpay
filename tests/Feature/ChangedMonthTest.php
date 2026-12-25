@@ -215,6 +215,42 @@ class ChangedMonthTest extends TestCase
         $this->assertSame('high', $this->question()->severity);
     }
 
+    /** The same figures sent once more, weeks later, did not change the month on that day. */
+    public function test_the_days_are_counted_to_the_version_that_brought_the_change(): void
+    {
+        $this->travelTo('2026-11-06 09:00:00');
+        $this->sendBooks(1, '500000.00', status: 'provisional', format: '1.10');
+        $this->travelTo('2026-12-08 09:00:00');
+        $this->sendBooks(2, '900000.00', status: 'provisional', format: '1.10');
+        $this->assertStringContainsString('37 days after that month ended', $this->question()->explanation);
+        // As an older console left it, which counted to the last sending.
+        $this->question()->forceFill(['explanation' => 'They changed 85 days after that month ended.'])->saveQuietly();
+        $asked = $this->question()->only(['id', 'occurrences', 'last_seen_at']);
+        $this->travelTo('2026-12-25 09:00:00');
+        $this->sendBooks(3, '900000.00', status: 'provisional');
+
+        $this->assertSame(1, app(FindingEngine::class)->tellAgain());
+        $question = $this->question();
+        $this->assertStringContainsString('St Jerome changed its books for October 2026 37 days after that month ended. The surplus moved from 500 000 to 900 000', $question->explanation);
+        $this->assertSame([2, 'high'], [$question->figures['new_sequence'], $question->severity]);
+        $this->assertStringNotContainsString('was updated', $question->explanation, 'The update came after, and changed nothing.');
+        $this->assertEquals($asked, $question->only(['id', 'occurrences', 'last_seen_at']));
+        $this->assertSame(0, app(FindingEngine::class)->tellAgain(), 'Doing it twice changes nothing.');
+
+        // A closed month: the date and the days are those of the change as well.
+        Finding::withoutBodyScope()->delete();
+        PeriodReport::withoutBodyScope()->delete();
+        $this->travelTo('2026-12-05 09:00:00');
+        $this->sendFees(1, '1000000.00');
+        $this->travelTo('2026-12-08 09:00:00');
+        $this->sendFees(2, '700000.00');
+        Finding::withoutBodyScope()->delete();
+        $this->travelTo('2026-12-28 09:00:00');
+        $this->sendFees(3, '700000.00', '1500000.00');
+        $this->assertStringContainsString('It sent the month again on 8 December 2026, as version 2, and the two are not the same.', $this->question()->explanation);
+        $this->assertSame([3, 2], [$this->question()->figures['days_between'], $this->question()->figures['new_sequence']]);
+    }
+
     public function test_the_same_result_from_an_updated_system_is_not_called_reclassified(): void
     {
         $this->sendBooks(1, '500000.00', format: '1.10');

@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
+use App\Models\DaybookFiling;
 use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
+use App\Models\Regulation;
+use App\Models\RegulationAttestation;
+use App\Models\RegulationWaiver;
 use App\Models\Role;
 use App\Models\SyncEvent;
 use App\Models\User;
@@ -147,10 +151,48 @@ class ReportingStateTest extends TestCase
 
         $this->as('education_secretary')->get(route('body.institutions.show', $new))->assertOk()
             ->assertSee('It has not sent anything yet. It was added here on 5 December 2026.')
+            // Once is enough: that it never sent anything covers every month.
+            ->assertDontSee('No report has arrived for')
             ->assertSee('Its computer has never been in touch either.')
             ->assertSee('Nothing can be looked into until it has sent a report.')
             ->assertDontSee('Nothing about it needs looking into')
             ->assertDontSee('bg-emerald-500', false);
+    }
+
+    public function test_a_report_without_its_money_says_missing_and_points_to_the_daybook(): void
+    {
+        $school = $this->school('St Bede', ['2026-10', '2026-11']);
+        $filing = DaybookFiling::withoutGlobalScopes()->create([
+            'body_id' => $school->body_id, 'institution_id' => $school->id, 'period' => '2026-11', 'sequence' => 1, 'is_current' => true, 'currency' => 'XAF',
+            'money_in' => 150000, 'money_out' => 0, 'line_count' => 3, 'payload_hash' => str_repeat('a', 64), 'generated_at' => now(), 'received_at' => now(),
+        ]);
+
+        $page = $this->as('education_secretary')->get(route('body.institutions.show', $school).'?period=2026-11')->assertOk()
+            ->assertSee('The report for November 2026 does not carry its income and spending. They are missing, not zero.')
+            ->assertSee('received. No payment out is written in it.')
+            ->assertDontSee('paid out')
+            ->assertSee('No income or spending has arrived for any of these months. They are missing, not zero.')
+            ->assertDontSee('Green is more income than spending');
+        $page->assertSee(route('body.institutions.daybook', ['institution' => $school, 'period' => '2026-11']));
+
+        $filing->update(['money_out' => 40000]);
+        $this->get(route('body.institutions.show', $school).'?period=2026-11')->assertOk()->assertSee('paid out.')->assertDontSee('No payment out');
+    }
+
+    public function test_following_the_rules_is_said_only_when_a_rule_was_met(): void
+    {
+        $school = $this->school('St Bede', ['2026-10', '2026-11']);
+        $rule = Regulation::withoutBodyScope()->create(['body_id' => $this->body->id, 'area' => 'other', 'check_type' => Regulation::ATTESTATION, 'title' => 'PTA meeting each term', 'effective_from' => '2026-01-01']);
+        $page = route('body.institutions.show', $school);
+
+        $this->as('education_secretary')->get($page)->assertOk()->assertSee('1 of your rules cannot be checked for it yet.')->assertDontSee('It is following your rules');
+
+        $waiver = RegulationWaiver::create(['regulation_id' => $rule->id, 'institution_id' => $school->id, 'reason' => 'New principal', 'expires_on' => '2027-01-31', 'granted_by' => auth()->id()]);
+        $this->get($page)->assertOk()->assertSee('Your rule is waived for it, so nothing was checked.')->assertDontSee('It is following your rules');
+
+        $waiver->delete();
+        RegulationAttestation::create(['regulation_id' => $rule->id, 'institution_id' => $school->id, 'outcome' => 'complies', 'note' => 'Minutes seen', 'valid_until' => '2027-06-30', 'attested_by' => auth()->id()]);
+        $this->get($page)->assertOk()->assertSee('It is following your rules, going by what its system records.');
     }
 
     public function test_a_school_still_moving_or_switched_off_is_not_late(): void

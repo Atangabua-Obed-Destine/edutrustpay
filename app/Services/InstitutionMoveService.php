@@ -24,6 +24,9 @@ use Illuminate\Support\Facades\Schema;
  */
 final class InstitutionMoveService
 {
+    /** @var list<string>|null */
+    private ?array $tables = null;
+
     /**
      * Bring everything of this school to the body it is in now.
      *
@@ -76,7 +79,8 @@ final class InstitutionMoveService
      */
     public function tables(): array
     {
-        return collect(Schema::getTableListing(Schema::getCurrentSchemaName(), false))
+        // Asked once: repair() goes through every school, and MySQL is slow to answer.
+        return $this->tables ??= collect(Schema::getTableListing(Schema::getCurrentSchemaName(), false))
             ->reject(fn (string $table) => $table === 'users')
             ->filter(fn (string $table) => Schema::hasColumns($table, ['institution_id', 'body_id']))
             ->values()->all();

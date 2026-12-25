@@ -141,7 +141,7 @@ class InstitutionController extends Controller
                 : __('The report for :month arrived on :date. The month is still open, so its figures may still change.', $words));
         } elseif ($period > ReportingState::lastFinishedMonth()) {
             $lines[] = $line('muted', __(':month has not finished, so no report is due yet.', ['month' => $month]));
-        } elseif ($state->key !== ReportingState::NOT_LIVE && $state->key !== ReportingState::OFF && $period !== $state->due) {
+        } elseif (! in_array($state->key, [ReportingState::NOT_LIVE, ReportingState::OFF, ReportingState::NEVER], true) && $period !== $state->due) {
             $lines[] = $line($institution->isSilent() ? 'bad' : 'warn', __('No report has arrived for :month. That is missing information, not a month of zeroes.', ['month' => $month]));
         }
 

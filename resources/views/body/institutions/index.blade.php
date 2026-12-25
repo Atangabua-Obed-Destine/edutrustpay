@@ -85,7 +85,7 @@
                                 <span class="mt-0.5 block text-xs text-ink-muted">{{ $state->inTouchText() ?? __('Its computer has never been in touch.') }}</span>
                             @endif
                         </td>
-                        <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Latest month') }}">{{ $institution->last_period_received ? period_text($institution->last_period_received) : __('none yet') }}</td>
+                        <td class="whitespace-nowrap px-4 py-2 text-ink-muted" data-label="{{ __('Latest month') }}">{{ $institution->last_period_received ? period_text($institution->last_period_received) : __('none yet') }}</td>
                         @if ($showPart)
                             <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Part of') }}">{{ $institution->body->name }}</td>
                         @endif

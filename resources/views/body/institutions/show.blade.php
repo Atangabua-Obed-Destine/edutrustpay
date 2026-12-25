@@ -258,7 +258,11 @@
                 <p>{{ __('The report for :month does not carry its income and spending. They are missing, not zero.', ['month' => period_text($period)]) }}</p>
                 @if ($daybook && $daybook->line_count > 0)
                     <p class="mt-2">
-                        {{ __('Its daybook for the month did come: :in received and :out paid out.', ['in' => money_text($daybook->money_in), 'out' => money_text($daybook->money_out)]) }}
+                        @if ((float) $daybook->money_out != 0.0)
+                            {{ __('Its daybook for the month did come: :in received and :out paid out.', ['in' => money_text($daybook->money_in), 'out' => money_text($daybook->money_out)]) }}
+                        @else
+                            {{ __('Its daybook for the month did come: :in received. No payment out is written in it.', ['in' => money_text($daybook->money_in)]) }}
+                        @endif
                         <a href="{{ route('body.institutions.daybook', ['institution' => $institution, 'period' => $period]) }}" class="text-accent underline-offset-2 hover:underline">{{ __('Open the daybook') }}</a>
                     </p>
                 @endif
@@ -364,6 +368,9 @@
     {{-- 6. MONTH BY MONTH. A step change is a signal; a missing month is a gap, not a zero. --}}
     <section class="mb-8">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Income less spending, month by month') }}</h2>
+        @if (! collect($trend)->contains(fn ($t) => $t->figure->hasValue()))
+        <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-4 text-sm text-ink-soft">{{ __('No income or spending has arrived for any of these months. They are missing, not zero.') }}</p>
+        @else
         <div class="overflow-x-auto rounded border border-rule bg-surface p-4">
             <div class="flex min-w-max items-end gap-1">
                 @php
@@ -394,6 +401,7 @@
             </div>
         </div>
         <p class="mt-2 text-xs text-ink-muted">{{ __('Green is more income than spending, red the reverse. A dashed gap is a month with no figures, not a month of zero.') }}</p>
+        @endif
     </section>
     @endif
 

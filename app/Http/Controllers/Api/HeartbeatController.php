@@ -29,6 +29,27 @@ class HeartbeatController extends Controller
         /** @var Institution $institution */
         $institution = $request->attributes->get(VerifyInstitutionSignature::INSTITUTION);
 
+        // Whose key this is, so that "Test connection" can say it by name.
+        $whose = ['name' => $institution->name, 'ref' => $institution->uuid];
+
+        /*
+         * A key pasted beside another school's reference passes the signature,
+         * and every report sent with the two would then be refused. Said here,
+         * it is found while somebody is still sitting at the settings page. No
+         * check-in is recorded: the console has not heard from that school. A
+         * check-in without the field is judged by its key alone, as before.
+         */
+        $ref = $request->input('institution_ref');
+
+        if (filled($ref) && $ref !== $institution->uuid) {
+            return response()->json([
+                'error' => 'institution_mismatch',
+                'message' => __('This key belongs to :name, but the reference sent with it is not the reference of that :one. Copy the key and the reference again, both from the same page of the console.', ['name' => $institution->name] + institution_words_for($institution->type)),
+                'institution' => $whose,
+                'contract_version' => ContractVersion::CURRENT,
+            ], 422);
+        }
+
         $institution->forceFill(['last_heartbeat_at' => now()])->saveQuietly();
 
         SyncEvent::record(
@@ -45,6 +66,7 @@ class HeartbeatController extends Controller
         return response()->json([
             'status' => 'ok',
             'acknowledged_at' => now()->toIso8601String(),
+            'institution' => $whose,
             // So a client can notice it is out of date without a separate call.
             'contract_version' => ContractVersion::CURRENT,
         ]);

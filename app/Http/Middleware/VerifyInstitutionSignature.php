@@ -101,7 +101,9 @@ class VerifyInstitutionSignature
         }
 
         if (! $credential->institution->is_active) {
-            return $this->deny('institution_inactive', 'This institution is not currently active.');
+            // The key is right, so this is no 401: its system reads that as a
+            // wrong key, and its bursar asked for a new one, which did not help.
+            return $this->deny('institution_inactive', __('This :one is switched off on the console. Ask the console\'s administrator to switch it on.', institution_words_for($credential->institution->type)), 403);
         }
 
         $credential->touchUsage();
@@ -136,7 +138,7 @@ class VerifyInstitutionSignature
         );
     }
 
-    private function deny(string $code, string $message): Response
+    private function deny(string $code, string $message, int $status = 401): Response
     {
         return response()->json([
             'error' => $code,
@@ -144,7 +146,7 @@ class VerifyInstitutionSignature
             // Always tell the client what we speak, so it can detect that it is
             // out of date even on a failed request (brief §8).
             'contract_version' => ContractVersion::CURRENT,
-        ], 401);
+        ], $status);
     }
 
     /**

@@ -384,6 +384,67 @@ class IngestApiTest extends TestCase
         $this->assertDatabaseHas('sync_events', ['type' => SyncEvent::HEARTBEAT]);
     }
 
+    /**
+     * "Test connection" can only say whose key it is if the console answers
+     * that, and a key of one school pasted beside another's reference passed
+     * the test and then had every report refused.
+     */
+    public function test_a_check_in_says_whose_key_it_is_and_refuses_another_ones_reference(): void
+    {
+        $whose = ['name' => 'Catholic University of Bamenda', 'ref' => $this->institution->uuid];
+
+        foreach ([$this->institution->uuid, strtoupper($this->institution->uuid), 'BEEF-0000', ['x']] as $i => $ref) {
+            $answer = $this->checkIn(['note' => 'Credential check.', 'institution_ref' => $ref]);
+
+            if ($i === 0) {
+                $answer->assertOk()->assertJson(['status' => 'ok', 'institution' => $whose])->assertJsonStructure(['acknowledged_at', 'contract_version']);
+                $this->institution->forceFill(['last_heartbeat_at' => null])->saveQuietly();
+                SyncEvent::query()->delete();
+
+                continue;
+            }
+
+            // Reports with this reference would be refused as well, so the test may not pass.
+            $answer->assertStatus(422)->assertJson(['error' => 'institution_mismatch', 'institution' => $whose])
+                ->assertJsonPath('message', 'This key belongs to Catholic University of Bamenda, but the reference sent with it is not the reference of that school. Copy the key and the reference again, both from the same page of the console.');
+            $this->assertNull($this->institution->fresh()->last_heartbeat_at);
+            $this->assertDatabaseMissing('sync_events', ['type' => SyncEvent::HEARTBEAT]);
+        }
+
+        // What the three systems send today: no reference, or none filled in.
+        foreach ([['note' => 'x'], ['note' => 'x', 'institution_ref' => ''], ['note' => 'x', 'institution_ref' => null]] as $body) {
+            $this->checkIn($body)->assertOk()->assertJson(['status' => 'ok', 'institution' => $whose]);
+        }
+        $this->assertNotNull($this->institution->fresh()->last_heartbeat_at);
+    }
+
+    /** 401 made its system say "the key is wrong", so a new key was asked for, which did not help. */
+    public function test_a_school_switched_off_is_told_so_and_not_that_its_key_is_wrong(): void
+    {
+        $this->institution->forceFill(['is_active' => false])->saveQuietly();
+
+        $this->checkIn(['note' => 'x'])->assertStatus(403)
+            ->assertJson(['error' => 'institution_inactive', 'message' => 'This school is switched off on the console. Ask the console\'s administrator to switch it on.']);
+        $this->push($this->payload())->assertStatus(403)->assertJson(['error' => 'institution_inactive']);
+        $this->assertNull($this->institution->fresh()->last_heartbeat_at);
+
+        // A wrong key stays a wrong key, and says nothing of who is switched off.
+        $this->secret = str_repeat('0', 64);
+        $this->checkIn(['note' => 'x'])->assertStatus(401)->assertJson(['error' => 'invalid_signature'])->assertDontSee('switched off');
+
+        $this->institution->forceFill(['type' => 'business'])->saveQuietly();
+        $this->secret = $this->credential->secret();
+        $this->checkIn(['note' => 'x'])->assertStatus(403)->assertJsonPath('message', 'This branch is switched off on the console. Ask the console\'s administrator to switch it on.');
+    }
+
+    private function checkIn(array $body): \Illuminate\Testing\TestResponse
+    {
+        $json = json_encode($body);
+        $timestamp = now()->toIso8601String();
+
+        return $this->call('POST', '/api/v1/heartbeat', [], [], [], $this->headers($timestamp, Signer::signRaw($json, $timestamp, $this->secret)), $json);
+    }
+
     public function test_a_school_still_on_the_previous_contract_is_accepted(): void
     {
         // Schools upgrade when they can, so 1.0 has to keep working.

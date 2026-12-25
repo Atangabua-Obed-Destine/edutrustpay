@@ -27,7 +27,7 @@
 
 <h1>{{ $body?->name ?? platform_name() }}</h1>
 @if ($filter->isOn())
-    <p style="margin: 0 0 2px; font-weight: bold;">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->label()]) }}</p>
+    <p style="margin: 0 0 2px; font-weight: bold;">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->inWords()]) }}</p>
 @endif
 <p class="muted">
     {{ __('All :many together', institution_words()) }} · {{ $span }} ·

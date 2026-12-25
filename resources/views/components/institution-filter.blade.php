@@ -34,6 +34,6 @@
         @endif
     </form>
     @if ($filter->isOn())
-        <p class="mb-4 text-sm font-medium text-ink">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->label()]) }}</p>
+        <p class="mb-4 text-sm font-medium text-ink">{{ __('Only :what. Every figure and total on this page covers these alone.', ['what' => $filter->inWords()]) }}</p>
     @endif
 @endif

@@ -79,8 +79,10 @@ class LocalTimesTest extends TestCase
             'body_id' => $this->body->id, 'institution_id' => $this->school->id, 'rule' => 'test.closed', 'severity' => 'medium',
             'status' => Finding::EXPLAINED, 'title' => 'Late', 'explanation' => 'Test', 'period' => '2026-10',
             'first_detected_at' => now(), 'last_seen_at' => now(), 'resolved_at' => now(), 'resolution_note' => 'Seen to.',
+            // A rule keeps the moment as it is stored; the page prints it by the reader's clock.
+            'figures' => ['last_report_at' => '2026-10-31 23:15:00'],
         ]);
-        $this->get(route('body.findings.show', $finding))->assertOk()->assertSee('2 December 2026, 00:30')->assertDontSee('Dec 1, 2026');
+        $this->get(route('body.findings.show', $finding))->assertOk()->assertSee('1 November 2026, 00:15')->assertDontSee('2026-10-31')->assertSee('2 December 2026, 00:30')->assertDontSee('Dec 1, 2026');
 
         $report = PeriodReport::withoutGlobalScopes()->create([
             'body_id' => $this->body->id, 'institution_id' => $this->school->id, 'period' => '2026-11', 'status' => 'provisional', 'sequence' => 1, 'is_current' => true,
@@ -104,8 +106,10 @@ class LocalTimesTest extends TestCase
                 if (preg_match('#/(business|Business|BusinessService|ShopController|BranchMove|BodyAssistant|Console)[^/]*(/|$)#', $path) || str_ends_with($path, 'institutions/show.blade.php')) {
                     continue;
                 }
+                // toDateTimeString() is how a moment is put away in a record; it is wrong only where somebody reads it: on a page, never where a rule keeps it among its figures.
+                $put = preg_match('#/views/#', $path) ? 'toDateTimeString|' : '';
                 foreach (file($path) as $n => $line) {
-                    if (preg_match('/(_at|_seen|now\(\)|[aA]t\(\))\??->(translatedFormat|toFormattedDateString|toDayDateTimeString|toDateTimeString|isoFormat|format\(\'[^\']*[GHhj])/', $line)) {
+                    if (preg_match('/(_at|_seen|now\(\)|[aA]t\(\))\??->(translatedFormat|toFormattedDateString|toDayDateTimeString|'.$put.'isoFormat|format\(\'[^\']*[GHhj])/', $line)) {
                         $wrong[] = basename($path).':'.($n + 1).' '.trim($line);
                     }
                 }

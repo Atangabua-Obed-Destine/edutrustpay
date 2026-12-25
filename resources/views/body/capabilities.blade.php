@@ -35,7 +35,7 @@
     // What each one sends and does not: read by the table, by the phone, and by the list at the foot.
     $w = institution_words();
     $without = \App\Support\CapabilityText::without();
-    $names += ['daybook' => [__('Daybook'), __('Every movement of money in the month, line by line, with names.')], 'budget_sheet' => [__('Budget sheet'), __('Each budget line against what has been spent so far.')]];
+    $names += ['daybook' => [__('Daybook'), __('The money in and out recorded in the month, line by line, with names.')], 'budget_sheet' => [__('Budget sheet'), __('Each budget line against what has been spent so far.')]];
     $states = [];
     foreach ($rows as $row) {
         $id = $row->institution->id;

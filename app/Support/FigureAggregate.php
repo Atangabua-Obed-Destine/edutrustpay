@@ -28,12 +28,17 @@ final class FigureAggregate
 
     private bool $anyStale;
 
+    /** @var list<string> names of those still being set up: not in the total, and not missing from it */
+    private array $settingUp;
+
     /**
      * @param  list<string>  $covered
      * @param  list<object{key: string, name: string, reason: string, state: string}>  $missing
+     * @param  list<string>  $settingUp
      */
-    private function __construct(Money $total, array $covered, array $missing, bool $anyStale)
+    private function __construct(Money $total, array $covered, array $missing, bool $anyStale, array $settingUp = [])
     {
+        $this->settingUp = $settingUp;
         $this->total = $total;
         $this->covered = $covered;
         $this->missing = $missing;
@@ -54,6 +59,7 @@ final class FigureAggregate
         $covered = [];
         $missing = [];
         $anyStale = false;
+        $settingUp = [];
 
         foreach ($figures as $key => $figure) {
             $name = (string) ($names[$key] ?? $key);
@@ -69,12 +75,19 @@ final class FigureAggregate
                 continue;
             }
 
+            // Nobody expects a figure from it yet, so it is not left out of anything.
+            if ($figure->state() === Figure::SETTING_UP) {
+                $settingUp[] = $name;
+
+                continue;
+            }
+
             // Not summed. Recorded, so the number can never quietly pretend
             // these were zero.
             $missing[] = (object) ['key' => (string) $key, 'name' => $name, 'reason' => $figure->label(), 'state' => $figure->state()];
         }
 
-        return new self(Money::sum($amounts), $covered, $missing, $anyStale);
+        return new self(Money::sum($amounts), $covered, $missing, $anyStale, $settingUp);
     }
 
     public function total(): Money
@@ -148,7 +161,19 @@ final class FigureAggregate
      */
     public function missingByReason(): array
     {
-        return collect($this->missing)->groupBy('reason')->map(fn ($set) => $set->pluck('name')->all())->all();
+        return collect($this->missing)->groupBy('reason')->map(fn ($set) => $set->pluck('name')->all())->all() + $this->settingUpByReason();
+    }
+
+    /** @return array<string, list<string>> the same for those still being set up, empty when there are none */
+    public function settingUpByReason(): array
+    {
+        return $this->settingUp === [] ? [] : [Figure::settingUp()->label() => $this->settingUp];
+    }
+
+    /** "1 is still being set up.", or null: said where a reader counting the list would find one more. */
+    public static function settingUpText(int $count): ?string
+    {
+        return $count === 0 ? null : trans_choice('{1}1 is still being set up.|[2,*]:count are still being set up.', $count, ['count' => $count]);
     }
 
     public function isComplete(): bool
@@ -176,6 +201,11 @@ final class FigureAggregate
      * The sentence that goes next to the number.
      */
     public function coverageStatement(): string
+    {
+        return trim($this->coverage().' '.self::settingUpText(count($this->settingUp)));
+    }
+
+    private function coverage(): string
     {
         $total = $this->total_sources();
 

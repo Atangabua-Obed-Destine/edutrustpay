@@ -356,14 +356,16 @@
             $feeTotals = [__('Expected') => $total($sumFees('expected')), __('Collected') => $total($sumFees('collected')), __('Still owed') => $total($sumFees('receivables'))];
             // The overall share only over the schools that sent both what they expect and what they collected.
             $bothSent = $feeRows->filter(fn ($row) => $row->expected->hasValue() && $row->collected->hasValue());
+            // One still being set up is not waited for, here as in the count of reports.
+            $feesFrom = $feeRows->reject(fn ($row) => $row->expected->state() === \App\Support\Figure::SETTING_UP)->count();
             $expectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->expected->money())->values()->all());
             $collectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->collected->money())->values()->all());
             $shareKnown = $bothSent->isNotEmpty() && ! $expectedOfBoth->isZero();
             $feeTotals[__('Share collected')] = (object) [
                 'text' => $shareKnown ? round((float) $collectedOfBoth->value() / (float) $expectedOfBoth->value() * 100).'%' : __('not known'),
                 'has' => $shareKnown,
-                'cover' => $shareKnown && $bothSent->count() < $feeRows->count()
-                    ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feeRows->count(), 'many' => $overview->many]) : null,
+                'cover' => $shareKnown && $bothSent->count() < $feesFrom
+                    ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feesFrom, 'many' => $overview->many]) : null,
             ];
             $isLow = fn ($row) => $row->collection_rate !== null && (float) $row->collection_rate < 0.5;
         @endphp
@@ -453,7 +455,7 @@
             @if ($fold)
                 @php $ahead = $institutions->filter(fn ($i) => $isAhead($budgetSheets->get($i->id))); @endphp
                 <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink">
-                    {{ __(':count of :total :many sent a budget sheet for this month.', ['count' => $budgetSheets->count(), 'total' => $institutions->count(), 'many' => $overview->many]) }}
+                    {{ __(':count of :total :many sent a budget sheet for this month.', ['count' => $budgetSheets->count(), 'total' => $institutions->filter(fn ($i) => $i->counts($budgetSheets->has($i->id)))->count(), 'many' => $overview->many]) }}
                     @if ($ahead->isEmpty())
                         {{ __('None of them is spending well ahead of its year.') }}
                     @else

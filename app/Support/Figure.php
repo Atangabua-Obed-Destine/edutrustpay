@@ -12,14 +12,16 @@ use EdutrustPay\Contract\Money;
  * different facts and must never be conflated (brief §4.6). Everywhere else in
  * this codebase that rule is a comment; here it is the type.
  *
- * A figure is in exactly one of four states, and only one of them has a number:
+ * A figure is in exactly one state, and only the first two have a number:
  *
  *   reported      the institution can report this and did — the value stands
  *   stale         it reported, but long enough ago that the figure is history
  *   notReported   it CAN report this, but this period has not arrived
  *   notCapable    it cannot report this at all (mid-build, or not applicable)
+ *   settingUp     it is not live yet and has sent nothing: not expected, so no
+ *                 total counts it among those it should have covered
  *
- * The last two both render as text, never as 0. There is no accessor that
+ * The others all render as text, never as 0. There is no accessor that
  * returns a number for them and no default to fall back on, so a Blade template
  * cannot accidentally print "0" for a figure nobody ever sent. Getting this
  * wrong is not a display bug — it converts every gap in the group's reporting
@@ -36,6 +38,8 @@ final class Figure
     public const NOT_CAPABLE = 'not_capable';
 
     public const NOT_APPLICABLE = 'not_applicable';
+
+    public const SETTING_UP = 'setting_up';
 
     private string $state;
 
@@ -104,6 +108,16 @@ final class Figure
         return new self(self::NOT_APPLICABLE, null);
     }
 
+    /**
+     * Still being set up, with nothing sent for the month. Nobody waits for it,
+     * so it is not one of the "of 41 schools" a total is measured against, as
+     * it is not in the count of reports. Once it sends, its figures count.
+     */
+    public static function settingUp(?string $note = null): self
+    {
+        return new self(self::SETTING_UP, null, null, $note);
+    }
+
     public function state(): string
     {
         return $this->state;
@@ -156,6 +170,8 @@ final class Figure
                 return __('not applicable');
             case self::NOT_REPORTED:
                 return __('no report');
+            case self::SETTING_UP:
+                return __('still being set up');
             default:
                 return '';
         }

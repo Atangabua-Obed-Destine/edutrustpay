@@ -213,6 +213,15 @@ class Institution extends Model
     }
 
     /**
+     * Is it one of the "of 41 schools" a total is measured against? One still
+     * being set up is not, until it has sent something.
+     */
+    public function counts(bool $hasSent): bool
+    {
+        return $hasSent || $this->isLive();
+    }
+
+    /**
      * Does it send a report each month? A school and a health facility do. A
      * shop sends its days instead (contract 1.11, see BusinessService).
      */

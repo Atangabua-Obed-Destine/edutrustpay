@@ -40,12 +40,12 @@
 
     @php
         $withSheet = $rows->filter(fn ($row) => $row->sheet !== null);
-        $noSheet = $rows->filter(fn ($row) => $row->sheet === null)->map(fn ($row) => $row->institution->name)->values();
+        [$noSheet, $settingUp] = $rows->filter(fn ($row) => $row->sheet === null)->partition(fn ($row) => $row->institution->isLive())->map(fn ($set) => $set->map(fn ($row) => $row->institution->name)->values());
     @endphp
     @if ($rows->isNotEmpty() && $noSheet->isNotEmpty())
         <div class="mb-6 rounded border border-rule bg-surface px-4 py-3">
-            <p class="text-sm font-medium text-amber-700">{{ __('No budget sheet for :month from :count of :total :many. Either no budget covers this month, or it has not arrived yet.', institution_words() + ['month' => period_text($period), 'count' => $noSheet->count(), 'total' => $rows->count()]) }}</p>
-            <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all()]" />
+            <p class="text-sm font-medium text-amber-700">{{ __('No budget sheet for :month from :count of :total :many. Either no budget covers this month, or it has not arrived yet.', institution_words() + ['month' => period_text($period), 'count' => $noSheet->count(), 'total' => $counted]) }} {{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }}</p>
+            <x-names-fold :groups="[__('No budget sheet for this month') => $noSheet->all(), __('still being set up') => $settingUp->all()]" />
         </div>
     @endif
 

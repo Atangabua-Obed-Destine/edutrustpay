@@ -35,7 +35,7 @@ class BudgetCompareController extends Controller
     /** The same table as a workbook, for the same month and the same schools. */
     public function export(Request $request): StreamedResponse
     {
-        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals] = $this->build($request);
+        ['period' => $period, 'filter' => $filter, 'rows' => $rows, 'totals' => $totals, 'counted' => $counted] = $this->build($request);
         $words = institution_words();
         $title = __('Budgets compared');
         $subtitle = __('To the end of :month', ['month' => period_text($period)]).($filter->isOn() ? ' · '.$filter->label() : '').' · '.__('Amounts in :currency.', ['currency' => config('platform.currency')]);
@@ -47,7 +47,7 @@ class BudgetCompareController extends Controller
         $book->about($title, __('Each :one\'s budget for the year on its totals, against what has come in and gone out so far.', $words), [
             __('Up to') => __('the end of :month', ['month' => period_text($period)]),
             __('Only') => $filter->label(),
-            __('Budget sheets') => __(':count of :total :many sent one for this month.', $words + ['count' => $totals?->covered ?? 0, 'total' => $rows->count()]),
+            __('Budget sheets') => __(':count of :total :many sent one for this month.', $words + ['count' => $totals?->covered ?? 0, 'total' => $counted]),
         ], [
             __('Compare "used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),
             __('"So far" runs from the start of each :one\'s own budget year.', $words),
@@ -107,12 +107,14 @@ class BudgetCompareController extends Controller
 
         $rows = $institutions->map(fn (Institution $institution) => $this->row($institution, $sheets->get($institution->id)));
         $sent = $rows->filter(fn ($row) => $row->sheet !== null);
+        // One still being set up is expected to send nothing yet.
+        $counted = $rows->filter(fn ($row) => $row->institution->counts($row->sheet !== null))->count();
 
         $sum = fn (string $part, string $column) => $sent->sum(fn ($row) => $row->{$part}[$column]);
 
         $totals = $sent->isEmpty() ? null : (object) [
             'covered' => $sent->count(),
-            'of' => $rows->count(),
+            'of' => $counted,
             'income' => ['budget' => $sum('income', 'budget'), 'to_date' => $sum('income', 'to_date')],
             'spending' => ['budget' => $sum('spending', 'budget'), 'to_date' => $sum('spending', 'to_date')],
             'capital' => ['budget' => $sum('capital', 'budget'), 'to_date' => $sum('capital', 'to_date')],
@@ -127,6 +129,7 @@ class BudgetCompareController extends Controller
             'periodOptions' => collect(range(0, 17))->map(fn (int $i) => Carbon::now()->startOfMonth()->subMonths($i)->format('Y-m'))->all(),
             'rows' => $rows,
             'totals' => $totals,
+            'counted' => $counted,
         ];
     }
 

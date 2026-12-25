@@ -173,7 +173,7 @@ class DaybookController extends Controller
         $book->about($title, __('Money in and money out from the daybooks, side by side.'), [
             __('Months') => $range->span(),
             __('Only') => $filter->label(),
-            __('Daybooks') => __(':count of :total :many sent at least one of these months.', $words + ['count' => $sent->count(), 'total' => $rows->count()]),
+            __('Daybooks') => __(':count of :total :many sent at least one of these months.', $words + ['count' => $sent->count(), 'total' => $rows->filter(fn ($row) => $row->institution->counts($row->has_data))->count()]),
         ], array_values(array_filter([
             __('Look at "Months sent" first: :many that sent fewer months have smaller totals for that reason alone.', $words),
             __('A payment that was reversed, or a receipt that was cancelled, is taken off what it corrected.'),

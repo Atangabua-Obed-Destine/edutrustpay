@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Finding;
 use App\Models\Institution;
+use App\Support\FigureAggregate;
 use App\Support\ReportingState;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -411,6 +412,13 @@ class OverviewService
         }
 
         $line = $this->monthHeadline($rows, $period, $one, $many);
+
+        // Among the schools listed and not among those counted here.
+        $settingUp = $rows->filter(fn ($row) => $row->report->key === ReportingState::NOT_LIVE)->count();
+
+        if ($settingUp > 0 && $settingUp < $rows->count()) {
+            $line->text .= ' '.FigureAggregate::settingUpText($settingUp);
+        }
 
         // The month shown may be in, and another one missing.
         $elsewhere = $rows->filter(fn ($row) => $row->report->other);

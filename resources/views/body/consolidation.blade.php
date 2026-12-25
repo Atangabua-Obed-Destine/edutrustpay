@@ -162,7 +162,7 @@
             </table>
         </div>
         @if ($unlisted)
-            <p class="mt-2 text-sm text-ink-muted">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. Their names are at the top of the page, under "Which ones".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
+            <p class="mt-2 text-sm text-ink-muted">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. Their names are at the top of the page, under "Which ones".', institution_words() + ['count' => $unlisted, 'total' => $counted]) }}</p>
         @endif
     </section>
 

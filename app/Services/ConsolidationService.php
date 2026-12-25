@@ -206,7 +206,7 @@ class ConsolidationService
 
             $none = match (true) {
                 $sent->isNotEmpty() => null,
-                $own->isEmpty() => Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name])),
+                $own->isEmpty() => $this->noReport($institution),
                 default => Figure::notCapable(__(':name does not report a ledger yet.', ['name' => $institution->name])),
             };
 
@@ -516,6 +516,7 @@ class ConsolidationService
      *
      * The order of these checks is the whole rule:
      *   not applicable  -> could never report it
+     *   setting up      -> no report, and none is expected before it is live
      *   no report       -> could report it, but this month has not arrived
      *   not capable     -> the report came, but without this capability
      *   stale / reported
@@ -538,10 +539,18 @@ class ConsolidationService
         }
 
         if (! $report) {
-            return Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]));
+            return $this->noReport($institution);
         }
 
         return $report->figure($column, $capability, Carbon::now()->subDays($this->staleDays));
+    }
+
+    /** Nothing came for the month: missing, or not expected yet of one still being set up. */
+    private function noReport(Institution $institution): Figure
+    {
+        return $institution->isLive()
+            ? Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]))
+            : Figure::settingUp(__(':name is still being set up, until :date.', ['name' => $institution->name, 'date' => $institution->live_from->translatedFormat('j F Y')]));
     }
 
     /**
@@ -551,7 +560,7 @@ class ConsolidationService
     private function groupAggregate(Institution $institution, ?PeriodReport $report, string $section): Figure
     {
         if (! $report) {
-            return Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name]));
+            return $this->noReport($institution);
         }
 
         if (! $report->declares(Capability::LEDGER)) {

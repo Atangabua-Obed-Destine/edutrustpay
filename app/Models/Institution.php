@@ -221,10 +221,13 @@ class Institution extends Model
         return $this->type !== \App\Support\InstitutionType::BUSINESS;
     }
 
-    /** When its computer was last in touch at all, with a report or a check-in. */
+    /** When its computer was last in touch at all, with a report or a check-in, or, for a shop, a day of sales. */
     public function inTouchAt(): ?\Illuminate\Support\Carbon
     {
-        return collect([$this->last_report_at, $this->last_heartbeat_at])->filter()->max();
+        $sales = $this->reportsMonthly() || ! $this->exists ? null
+            : TradeDay::withoutGlobalScopes()->where('institution_id', $this->id)->max('received_at');
+
+        return collect([$this->last_report_at, $this->last_heartbeat_at, $sales ? \Illuminate\Support\Carbon::parse($sales) : null])->filter()->max();
     }
 
     /** The day it could first be expected to send: when it was added here, or went live. */

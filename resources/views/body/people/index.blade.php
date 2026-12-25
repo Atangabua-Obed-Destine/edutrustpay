@@ -37,7 +37,7 @@
 @endsection
 
 @section('content')
-<div class="print-wide">
+<div class="print-wide print-read">
 
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">
         {{ __('How many pupils were enrolled, and how many people were on the staff, at the end of the month, as each :one\'s own system counts them. University and institute students are counted as pupils. Nobody is named here.', $words) }}

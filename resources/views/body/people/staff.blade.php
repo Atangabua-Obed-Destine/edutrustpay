@@ -23,7 +23,7 @@
 @endsection
 
 @section('content')
-<div class="print-wide">
+<div class="print-wide print-read">
 
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">
         {{ __('Who was on the staff at the end of :month, as each :one\'s own system records them: staff number, name, department and post. Never pay. Opening this list is recorded.', $words + ['month' => $month]) }}

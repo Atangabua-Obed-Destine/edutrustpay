@@ -47,7 +47,8 @@
         </p>
     @endif
 
-    <div class="overflow-x-auto rounded border border-rule">
+    {{-- Printed on its side: upright, a long name was broken over five lines. --}}
+    <div class="print-wide print-read overflow-x-auto rounded border border-rule">
         <table class="stack min-w-full divide-y divide-rule text-sm">
             <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                 <tr>

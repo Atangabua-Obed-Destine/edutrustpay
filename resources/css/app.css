@@ -139,10 +139,34 @@
         color: #000;
     }
 
-    /* A table split across a page break loses its header and its subtotal
-       lands alone on page two. */
-    table {
+    /* A row is never cut in two. The table itself may run over the page: kept
+       whole, a long one was pushed to page two and left page one empty. Its
+       heading row is printed again on each page (thead, below). */
+    tr {
         break-inside: avoid;
+    }
+
+    tfoot {
+        display: table-row-group;
+    }
+
+    /* A page whose table has many columns prints on its side, in smaller type,
+       so no column is lost off the right edge. Put on the page's wrapper. */
+    .print-wide {
+        page: wide;
+    }
+
+    .print-wide table {
+        font-size: 9px;
+    }
+
+    .print-wide th,
+    .print-wide td {
+        padding: 3px 5px !important;
+    }
+
+    .overflow-x-auto {
+        overflow: visible !important;
     }
 
     thead {
@@ -161,4 +185,67 @@ dd.tabular-nums {
 td.tabular-nums .block,
 dd.tabular-nums .block {
     white-space: normal;
+}
+
+@page wide {
+    size: A4 landscape;
+    margin: 12mm;
+}
+
+/*
+ * A LIST TABLE ON A PHONE
+ *
+ * On a narrow screen a wide table hides its last columns off the edge, and the
+ * last columns are usually the answer. With class="stack" each row becomes a
+ * card: the first cell (the name) on top, then one line per cell with its
+ * heading, taken from data-label. A cell with no data-label takes the whole
+ * line; class="stack-skip" leaves a cell out on a phone.
+ */
+@media screen and (max-width: 639px) {
+    table.stack,
+    table.stack tbody,
+    table.stack tfoot,
+    table.stack tr,
+    table.stack td {
+        display: block;
+    }
+
+    table.stack thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    table.stack tr {
+        padding: 0.625rem 1rem;
+    }
+
+    table.stack td {
+        padding: 0.125rem 0;
+        text-align: left;
+    }
+
+    table.stack td[data-label] {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 1rem;
+        text-align: right;
+    }
+
+    table.stack td[data-label]::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        color: var(--color-ink-muted);
+        font-size: 0.75rem;
+        font-weight: 400;
+        text-align: left;
+    }
+
+    table.stack td.stack-skip,
+    table.stack td:empty {
+        display: none;
+    }
 }

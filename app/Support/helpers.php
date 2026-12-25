@@ -172,10 +172,30 @@ if (! function_exists('class_label')) {
 if (! function_exists('period_text')) {
     /**
      * A reporting month in words: "2026-10" becomes "October 2026".
+     *
+     * Something that is not a month is given back as it stands: an old record
+     * can hold a mistyped one, and a page listing it must not fail for that.
      */
     function period_text(string $period): string
     {
+        if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
+            return $period;
+        }
+
         return \Carbon\Carbon::createFromFormat('!Y-m', $period)->translatedFormat('F Y');
+    }
+}
+
+if (! function_exists('local_time')) {
+    /**
+     * A moment by the clock on the reader's wall: "25 December 2026, 07:18".
+     *
+     * The database keeps UTC, an hour behind Cameroon, so a time printed as it
+     * is stored reads an hour early. Null gives an empty string.
+     */
+    function local_time(?\DateTimeInterface $at, string $format = 'j F Y, H:i'): string
+    {
+        return $at === null ? '' : \Carbon\Carbon::instance($at)->setTimezone(config('platform.timezone'))->translatedFormat($format);
     }
 }
 

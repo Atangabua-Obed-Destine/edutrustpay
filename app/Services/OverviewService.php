@@ -398,6 +398,7 @@ class OverviewService
             'count' => $groups->count(),
             'urgent' => $groups->filter(fn ($group) => $this->isUrgent($group))->count(),
             'waiting' => $groups->filter(fn ($group) => $group->waiting)->count(),
+            'overdue' => $groups->filter(fn ($group) => $group->overdue)->count(),
             'hidden' => $hidden,
         ];
     }

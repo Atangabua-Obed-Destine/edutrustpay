@@ -89,7 +89,7 @@ return [
             __("Use the buttons in the coloured band to open Compliance, To look into, All schools together or Statistics, as your role allows, or to print this page."),
             __("Under “Show”, choose one part, such as a deanery, or one type of school. Everything on the page then covers only those schools."),
             __("Click a key figure, a school's name or “See them” to go to the detail behind it. Click a line with ▸ to unfold it."),
-            __("Follow the four steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
+            __("Follow the steps under “Start here”, then hide the box with “I know my way, hide this”. The guide can bring it back."),
         ],
         'words' => [
             __("Not received yet, Not received") => __("Not received yet: the month is over and the report has not come. Not received, in red: the school has gone quiet for longer than allowed."),
@@ -187,7 +187,7 @@ return [
             __("Where a fee is named differently from your rule, choose under “Counts as” which line it is, then click Save matching. It stays matched. (If your role may set rules.)"),
             __("If many fees are not covered by this rule, put all that are left in one class, or all that are left, outside the rule with one click. (If your role may set rules.)"),
             __("Record what you found for a rule confirmed by a person: followed or not, how you know, and until when. (If your role may record follow-ups.)"),
-            __("Open a follow-up: what needs doing, who has it, when it is due. It then shows on that person's Overview. You can give it to somebody else or change its date later; each change is kept."),
+            __("Open a follow-up: what needs doing, who has it, when it is due. The console shows it to that person until it is closed. You can give it to somebody else or change its date later; each change is kept."),
             __("Close a follow-up by saying how it ended. The person it was given to can always do this."),
             __("Grant a waiver with a reason and an end date, or end one early. (If your role may allow exceptions.)"),
         ],

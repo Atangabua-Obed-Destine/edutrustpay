@@ -7,9 +7,10 @@
         'critical' => 'bg-rose-100 text-rose-800',
         'high' => 'bg-amber-100 text-amber-800',
     ][$line->severity] ?? 'bg-surface-sunk text-ink-soft';
+    $inTime = $line->waiting - $line->overdue;
     $asked = array_filter([
         $line->overdue > 0 ? trans_choice('{1}1 reply overdue|[2,*]:count replies overdue', $line->overdue, ['count' => $line->overdue]) : null,
-        $line->waiting > 0 ? trans_choice('{1}1 asked, waiting|[2,*]:count asked, waiting', $line->waiting, ['count' => $line->waiting]) : null,
+        $inTime > 0 ? trans_choice('{1}1 asked, waiting|[2,*]:count asked, waiting', $inTime, ['count' => $inTime]) : null,
     ]);
     $names = $line->groups->map(fn ($group) => $group->latest->institution->name);
 @endphp

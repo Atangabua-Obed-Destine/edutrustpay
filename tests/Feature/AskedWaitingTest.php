@@ -92,7 +92,7 @@ class AskedWaitingTest extends TestCase
 
         $this->get(route('body.findings.show', $finding))->assertOk()
             ->assertSee('Asked, waiting for the reply')
-            ->assertSee('The bursar, by telephone was asked on 15 December 2026, reply expected by 20 December 2026')
+            ->assertSee('Asked on 15 December 2026: The bursar, by telephone. Reply expected by 20 December 2026')
             ->assertSee('Why so much cash?')->assertSee('Record the reply');
 
         // In the list of open questions it carries its own word; its tab has it alone.
@@ -143,7 +143,7 @@ class AskedWaitingTest extends TestCase
 
         $auditor = $this->person('Mr Fon', 'auditor', $this->body);
         $this->as($auditor)->get(route('body.findings.show', $finding))->assertOk()
-            ->assertSee('The bursar was asked on')->assertDontSee('Record that I asked')->assertDontSee('Record the reply');
+            ->assertSee('Asked on 15 December 2026: The bursar.')->assertDontSee('Record that I asked')->assertDontSee('Record the reply');
         $this->get(route('body.findings.index', ['status' => 'waiting']))->assertOk()->assertSee('St Mary');
         $this->post(route('body.findings.ask', $finding), ['asked_who' => 'Somebody else', 'reply_by' => '2026-12-30'])->assertForbidden();
         $this->post(route('body.findings.resolve', $finding), ['status' => Finding::EXPLAINED, 'note' => 'Not mine to answer.'])->assertForbidden();

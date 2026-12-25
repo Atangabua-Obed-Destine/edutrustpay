@@ -144,13 +144,15 @@
                     <span class="text-xs text-ink-muted">{{ __('About 15 minutes, once a month') }}</span>
                 </div>
                 <p class="mt-1 max-w-3xl text-sm text-ink-soft">
-                    {{ __('Each :one\'s own accounting system sends its figures here by itself every month. Nobody types them in, and nothing you do here changes a :one\'s books. Your job is to notice what needs asking about. Go through these four steps:', ['one' => $overview->one]) }}
+                    {{ __('Each :one\'s own accounting system sends its figures here by itself every month. Nobody types them in, and nothing you do here changes a :one\'s books. Your job is to notice what needs asking about. Go through these steps, in this order:', ['one' => $overview->one]) }}
                 </p>
 
                 <ol class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                     @php
                         $steps = [
-                            [__('Did every report arrive?'), __('A :one that sends nothing tells you nothing, so call it first.', ['one' => $overview->one]), '#schools', __('Your :many, below', ['many' => $overview->many]), true],
+                            $overview->oneSchool
+                                ? [__('Did the report arrive?'), __('If it did not, find out why it was not sent.'), '#schools', __('Your :one, below', ['one' => $overview->one]), true]
+                                : [__('Did every report arrive?'), __('A :one that sends nothing tells you nothing, so call it first.', ['one' => $overview->one]), '#schools', __('Your :many, below', ['many' => $overview->many]), true],
                             [$overview->oneSchool ? __('Are the rules followed?') : __('Are your rules followed?'), __('See which fee or rule is out of line, and by how much.'), route('body.compliance.index'), __('Compliance'), $user->can('compliance.view')],
                             [__('What is worth asking about?'), $user->can('finding.resolve')
                                 ? __('Questions the system cannot explain. They are not proof of anything. Answer each one once you know what happened.')
@@ -158,7 +160,7 @@
                                 $user->can('finding.view') ? route('body.findings.index') : '#look-into', __('To look into'), true],
                             $user->can('consolidation.view')
                                 ? [__('How is the money?'), __('Open a :one for its month, its year so far and its daybook, or see all of them added up.', ['one' => $overview->one]), route('body.consolidation', ['period' => $period]), __('All :many together', institution_words()), true]
-                                : [__('How is the money?'), __('Open a :one for its month and its year so far.', ['one' => $overview->one]), '#money', __('The money, below'), true],
+                                : [__('How is the money?'), __('Open a :one for its month and its year so far.', ['one' => $overview->one]), '#money', __('The money, below'), $user->can('finance.view')],
                         ];
                         $steps = array_values(array_filter($steps, fn ($step) => $step[4]));
                     @endphp
@@ -196,7 +198,7 @@
             nothing are easily passed over. A long list folds what needs nothing.
         --}}
         <section id="schools" class="mb-8 scroll-mt-4">
-            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Your :many', ['many' => $overview->many]) }}</h2>
+            <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $overview->oneSchool ? __('Your :one', ['one' => $overview->one]) : __('Your :many', ['many' => $overview->many]) }}</h2>
 
             @if (! $fold)
                 @include('body.partials.overview-schools', ['rows' => $overview->attention->concat($overview->others)])
@@ -219,7 +221,8 @@
                 @endif
             @endif
             <p class="mt-2 text-xs text-ink-muted">
-                {{ __('Amounts are in :currency. Fees are running totals up to the end of the month chosen above. Rules and things to look into are as they stand today.', ['currency' => config('platform.currency')]) }}
+                @can('finance.view'){{ __('Amounts are in :currency. Fees are running totals up to the end of the month chosen above.', ['currency' => config('platform.currency')]) }}@endcan
+                {{ __('Rules and things to look into are as they stand today.') }}
             </p>
         </section>
     @endif

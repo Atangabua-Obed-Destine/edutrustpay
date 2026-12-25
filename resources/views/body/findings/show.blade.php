@@ -71,7 +71,7 @@
                         <div>
                             <label for="status" class="block text-sm text-ink-soft">{{ __('Outcome') }}</label>
                             <select name="status" id="status" required
-                                    class="mt-1 w-full rounded border-rule-strong bg-surface py-1.5 text-sm">
+                                    class="mt-1 w-full rounded border border-rule-strong bg-surface py-1.5 text-sm">
                                 <option value="{{ \App\Models\Finding::EXPLAINED }}">{{ __('Explained: there is a good reason') }}</option>
                                 <option value="{{ \App\Models\Finding::ACCEPTED }}">{{ __('Accepted: noted, no further action needed') }}</option>
                             </select>
@@ -81,7 +81,7 @@
                             <label for="note" class="block text-sm text-ink-soft">{{ __('Explanation') }}</label>
                             <textarea name="note" id="note" rows="5" required minlength="10"
                                       placeholder="{{ __('What did you find out, and who did you speak to?') }}"
-                                      class="mt-1 w-full rounded border-rule-strong bg-surface px-3 py-2 text-sm">{{ old('note') }}</textarea>
+                                      class="mt-1 w-full rounded border border-rule-strong bg-surface px-3 py-2 text-sm">{{ old('note') }}</textarea>
                             @error('note')
                                 <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
                             @enderror

@@ -57,6 +57,8 @@
                                     {{ $row->issues->count }}
                                     @if ($row->issues->urgent > 0)
                                         <span class="text-xs text-amber-700">({{ __(':count needing action', ['count' => $row->issues->urgent]) }})</span>
+                                    @elseif ($row->issues->overdue > 0)
+                                        <span class="text-xs text-rose-700">({{ trans_choice('{1}1 reply overdue|[2,*]:count replies overdue', $row->issues->overdue, ['count' => $row->issues->overdue]) }})</span>
                                     @elseif ($row->issues->waiting > 0)
                                         <span class="text-xs text-ink-muted">({{ __(':count asked, waiting', ['count' => $row->issues->waiting]) }})</span>
                                     @endif

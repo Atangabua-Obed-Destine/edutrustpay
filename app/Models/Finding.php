@@ -234,14 +234,14 @@ class Finding extends Model
         return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(today());
     }
 
-    /** "Sr Agnes was asked on 3 December 2026, reply expected by 10 December 2026", or null if nobody was. */
+    /** "Asked on 3 December 2026: Sr Agnes. Reply expected by 10 December 2026", or null if nobody was. */
     public function askedLine(): ?string
     {
         if (! $this->asked_at) {
             return null;
         }
 
-        return __(':who was asked on :date, reply expected by :by', [
+        return __('Asked on :date: :who. Reply expected by :by', [
             'who' => $this->asked_who,
             'date' => local_time($this->asked_at, 'j F Y'),
             'by' => $this->reply_by?->translatedFormat('j F Y') ?? __('no set day'),

@@ -98,13 +98,13 @@
                                                 'bg-amber-50' => $line->state === 'unmatched',
                                             ])>
                                                 @php $by = $line->difference !== null && (float) $line->difference !== 0.0 && $line->state !== 'ok' ? '('.((float) $line->difference > 0 ? '+' : '').money_text($line->difference).')' : ''; @endphp
-                                                <td class="px-4 py-2 text-ink-soft">{{ $line->level }}<span class="sm:hidden">, {{ $line->category }}</span>
+                                                <td class="px-4 py-2 text-ink-soft max-sm:font-medium max-sm:text-ink">{{ $line->level }}<span class="sm:hidden">, {{ $line->category }}</span>
                                                     {{-- On a phone the answer comes straight under the name. --}}
-                                                    <span class="block text-xs sm:hidden {{ $lineStates[$line->state][0] }}">{{ $lineStates[$line->state][1] }} {{ $by }}{{ $line->varies ? ', '.__('more than one amount in this class') : '' }}</span>
+                                                    <span class="block text-xs font-normal sm:hidden {{ $lineStates[$line->state][0] }}">{{ trim($lineStates[$line->state][1].' '.$by) }}{{ $line->varies ? ', '.__('more than one amount in this class') : '' }}</span>
                                                 </td>
                                                 <td class="stack-skip px-4 py-2 text-ink-soft">{{ $line->category }}</td>
                                                 <td data-label="{{ __('Charged') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line->amount) }}</td>
-                                                <td data-label="{{ __('Allowed') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->allowed !== null ? money_text($line->allowed) : '—' }}</td>
+                                                <td data-label="{{ __('Allowed') }}" @class(['px-4 py-2 text-right tabular-nums text-ink-muted', 'stack-skip' => $line->allowed === null])>{{ $line->allowed !== null ? money_text($line->allowed) : '—' }}</td>
                                                 <td data-label="{{ __('Students') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $line->students }}</td>
                                                 <td class="stack-skip whitespace-nowrap px-4 py-2 text-xs {{ $lineStates[$line->state][0] }}">
                                                     {{ $lineStates[$line->state][1] }} {{ $by }}
@@ -185,7 +185,7 @@
                         <p class="text-ink">{{ $case->note }}</p>
                         <p class="mt-1 text-xs {{ $case->isOverdue() ? 'font-medium text-rose-700' : 'text-ink-muted' }}">
                             {{ $isOpen && $isMine ? __('Given to you') : __('With :name', ['name' => $case->assignee?->name ?? __('nobody yet')]) }}
-                            @if ($case->due_on) · {{ __('due :date', ['date' => $case->due_on->toFormattedDateString()]) }} @endif
+                            @if ($case->due_on) · {{ __('due :date', ['date' => $case->due_on->translatedFormat('j F Y')]) }} @endif
                             @if ($case->isOverdue()) · {{ __('overdue') }} @endif
                         </p>
                         <p class="mt-0.5 text-xs text-ink-muted">{{ __('Opened by :name on :date', ['name' => $case->opener?->name ?? __('someone'), 'date' => local_time($case->created_at, 'j F Y')]) }}</p>
@@ -193,7 +193,7 @@
                             <p class="mt-0.5 text-xs text-ink-muted">{{ $line }}</p>
                         @endforeach
                         @if (! $isOpen)
-                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => $case->closed_at->toFormattedDateString(), 'outcome' => $case->outcome]) }}@if ($case->closer) ({{ $case->closer->name }})@endif</p>
+                            <p class="mt-1 text-xs text-emerald-700">{{ __('Closed :date: :outcome', ['date' => local_time($case->closed_at, 'j F Y'), 'outcome' => $case->outcome]) }}@if ($case->closer) ({{ $case->closer->name }})@endif</p>
                         @else
                             {{-- Whoever records follow-ups, or the person it was given to. --}}
                             @if ($isMine || auth()->user()->can('compliance.follow_up'))
@@ -245,7 +245,7 @@
                         <x-field name="note" :label="__('What needs doing?')" required class="sm:col-span-2">
                             <x-input name="note" required />
                         </x-field>
-                        <x-field name="assigned_to" :label="__('Give it to')" :hint="__('Only people who can open this page are listed. They see it on their Overview.')">
+                        <x-field name="assigned_to" :label="__('Give it to')" :hint="__('Only people who can open this page are listed. The console shows it to them until it is closed.')">
                             <x-select name="assigned_to" :placeholder="__('nobody yet')" :options="$people->pluck('name', 'id')->all()" />
                         </x-field>
                         <x-field name="due_on" :label="__('Due')">

@@ -48,7 +48,10 @@ final class StatisticsWorkbook
             ->mapWithKeys(fn ($r) => [$r->institution_id.'|'.$r->period => Carbon::parse($r->first_at)]);
         $bodies = Body::withoutGlobalScopes()->whereIn('id', $institutions->pluck('body_id')->unique()->all() ?: [0])->pluck('name', 'id');
 
-        $expected = $ids->count() * count($months);
+        // One still being set up is not waited for, until it has given one of these months.
+        $asked = $institutions->filter(fn ($i) => $i->counts($submissions->contains('institution_id', $i->id)))->count();
+        $settingUp = \App\Support\FigureAggregate::settingUpText($ids->count() - $asked);
+        $expected = $asked * count($months);
         $sent = $submissions->count();
         $rate = $expected ? round($sent / $expected * 100) : 0;
 
@@ -70,7 +73,7 @@ final class StatisticsWorkbook
             $dhis2 ? __('The figures the facilities sent for this form, added up the way the console\'s Data set report adds them.') : __('The figures the :many gave for this form, added up the way the console adds them.', $w),
             [
                 __('Form') => $dataset->name().' ('.$dataset->code.')'.($dhis2 && $dataset->dhis2_code ? ' · DHIS2 '.$dataset->dhis2_code : ''),
-                __('For') => $unitName.' · '.$ids->count().' '.($ids->count() === 1 ? $w['one'] : $w['many']),
+                __('For') => $unitName.' · '.$asked.' '.($asked === 1 ? $w['one'] : $w['many']).($settingUp ? '. '.$settingUp : ''),
                 ($range->frequency === FormCalendar::MONTHLY ? __('Months') : __('When')) => $range->span(),
                 __('Reports received') => $several
                     ? ($range->frequency === FormCalendar::MONTHLY
@@ -100,7 +103,7 @@ final class StatisticsWorkbook
         if ($several) {
             $this->byMonth($book, $dataset, $lines, $months, $ids);
         }
-        $this->whoReported($book, $dataset, $institutions, $months, $submissions, $firstSent, $bodies);
+        $this->whoReported($book, $dataset, $institutions, $asked, $months, $submissions, $firstSent, $bodies);
 
         return $book;
     }
@@ -342,7 +345,7 @@ final class StatisticsWorkbook
         $s->finish(1, filter: false);
     }
 
-    private function whoReported(Workbook $book, IndicatorDataset $dataset, Collection $institutions, array $months, Collection $submissions, Collection $firstSent, Collection $bodies): void
+    private function whoReported(Workbook $book, IndicatorDataset $dataset, Collection $institutions, int $asked, array $months, Collection $submissions, Collection $firstSent, Collection $bodies): void
     {
         $s = $book->sheet(__('Who reported'));
         $w = statistics_words() + ['of' => FormCalendar::one($dataset->frequency())];
@@ -358,7 +361,7 @@ final class StatisticsWorkbook
                 $key = $institution->id.'|'.$m;
                 $at = $firstSent->get($key);
                 if (! $submissions->has($key) || ! $at) {
-                    $row[] = ['v' => __('not sent'), 'bad' => true, 'center' => true];
+                    $row[] = $institution->isLive() ? ['v' => __('not sent'), 'bad' => true, 'center' => true] : ['v' => __('still being set up'), 'muted' => true, 'center' => true];
 
                     continue;
                 }
@@ -370,7 +373,7 @@ final class StatisticsWorkbook
             $row[] = __(':n of :total', ['n' => $count, 'total' => count($months)]);
             $s->row($row);
         }
-        $s->row(array_merge([__(':Many that sent', $w), ''], array_map(fn ($n) => ['v' => __(':n of :total', ['n' => $n, 'total' => $institutions->count()]), 'center' => true], array_values($perMonth)), ['']), 'total');
+        $s->row(array_merge([__(':Many that sent', $w), ''], array_map(fn ($n) => ['v' => __(':n of :total', ['n' => $n, 'total' => $asked]), 'center' => true], array_values($perMonth)), ['']), 'total');
 
         $s->widths(array_merge([32, 22], array_fill(0, count($months), 15), [13]));
         $s->finish(1);

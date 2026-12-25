@@ -7,7 +7,7 @@ return [
         'for' => __('Every statistics form your facilities fill each month (the Ministry\'s RMA, the service\'s own CHS form, any project\'s), and how many have sent it for the month shown. Start your monthly round here.'),
         'read' => [
             __('Each card is one data set: its code, its name and how many lines it has. "Switched off" means facilities no longer report it.'),
-            __('The large figure is how many facilities have sent this month, out of those expected. It turns amber while some are still missing.'),
+            __('The large figure is how many facilities have sent this month, out of those expected. It turns amber while some are still missing. A facility still being set up is said apart, and counts once its figures are in.'),
             __('The bar shows the same in colour: green for complete, amber for sent with gaps. The empty part is the facilities that have not sent yet.'),
             __('"Not given to anyone yet" means no facility has been chosen to report this data set. Open it to choose who does.'),
         ],

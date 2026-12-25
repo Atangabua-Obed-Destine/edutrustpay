@@ -81,7 +81,7 @@
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 class="font-serif text-lg text-ink">
                     {{ $view === 'reporting' ? __('Reporting rate') : $item->name }}
-                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n :many', ['n' => count($institutions)] + $w) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
+                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n :many', ['n' => count($counted)] + $w) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
                 </h2>
                 @if ($view !== 'reporting')
                     <p class="text-xs text-ink-muted">
@@ -93,7 +93,7 @@
                         @if (! $item->isRate && $range->several() && ($item->over ?? 'sum') === 'last' && $schools)
                             {{ __('A head count: the last :of each :one gave, not all of them added up.', $of + $w) }}
                         @endif
-                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all :many.', $w + ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($institutions)]) }}</span>
+                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all :many.', $w + ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($counted)]) }}</span>
                     </p>
                 @endif
             </div>
@@ -102,7 +102,7 @@
             @endif
             <x-chart :width="1100" :type="$chartType" :categories="$categories" :series="$series" :decimals="$decimals" :links="$links"
                      :unit="$view === 'reporting' ? '%' : $item->unit" :label="$view === 'reporting' ? __('Reporting rate') : $item->name" />
-            <p class="mt-2 text-xs text-ink-muted">{{ __('A :of nobody reported is left empty, never drawn as zero. A rate for several :many is worked out from their added-up figures, not by averaging their rates.', $of + $w) }} {{ $view === 'units' ? __('Click a :one to follow it :of by :of.', $of + $w) : __('Click a :of to open its figures.', $of) }}</p>
+            <p class="mt-2 text-xs text-ink-muted">{{ \App\Support\FigureAggregate::settingUpText($settingUp) }} {{ __('A :of nobody reported is left empty, never drawn as zero. A rate for several :many is worked out from their added-up figures, not by averaging their rates.', $of + $w) }} {{ $view === 'units' ? __('Click a :one to follow it :of by :of.', $of + $w) : __('Click a :of to open its figures.', $of) }}</p>
         </section>
 
         {{-- The table behind it. --}}
@@ -128,7 +128,7 @@
                                             $late = $row && $deadline && \Illuminate\Support\Carbon::parse($row->first_at)->gt($deadline);
                                         @endphp
                                         <td class="px-2 py-1.5 text-center text-xs">
-                                            @if (! $row)<span class="text-ink-muted" title="{{ __('not sent') }}">–</span>
+                                            @if (! $row)<span class="text-ink-muted" title="{{ $institution->isLive() ? __('not sent') : __('still being set up') }}">–</span>
                                             @elseif ($late)<span class="font-semibold text-amber-800" title="{{ __('sent late') }}">{{ __('late') }}</span>
                                             @else<span class="font-semibold text-emerald-700" title="{{ __('sent') }}">✓</span>@endif
                                         </td>
@@ -186,7 +186,7 @@
                             <tr>
                                 <td class="px-3 py-1.5 text-ink">{{ __('Total') }}</td>
                                 @foreach ($total['months'] as $t)
-                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all :many', ['n' => $t['from'], 'all' => count($institutions)] + $w) }}">{{ $fmt($t['value']) }}</td>
+                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all :many', ['n' => $t['from'], 'all' => count($counted)] + $w) }}">{{ $fmt($t['value']) }}</td>
                                 @endforeach
                                 <td class="px-3 py-1.5 text-right tabular-nums">{{ $fmt($total['range']['value']) }}</td>
                             </tr>

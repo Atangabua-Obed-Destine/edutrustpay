@@ -144,7 +144,7 @@
                 </div>
                 <div class="space-y-4 px-5 py-4">
                     @foreach ($health->statistics as $row)
-                        @php $c = $row->completeness; $done = $c['complete'] + $c['partial']; $all = $c['institutions']->count(); @endphp
+                        @php $c = $row->completeness; $done = $c['complete'] + $c['partial']; $all = $c['expected']; @endphp
                         <{{ $mayStats ? 'a' : 'div' }} @if ($mayStats) href="{{ route('body.indicators.show', ['dataset' => $row->dataset, 'period' => $period]) }}" @endif class="block rounded-lg p-1 -m-1 {{ $mayStats ? 'hover:bg-surface-sunk' : '' }}">
                             <div class="flex items-baseline justify-between gap-3 text-sm">
                                 <span class="truncate font-medium text-ink" title="{{ $row->dataset->name() }}">{{ $row->dataset->code }}</span>

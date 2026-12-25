@@ -75,7 +75,7 @@
                 @php
                     $d = $row->dataset;
                     $c = $row->completeness;
-                    $expected = $c['institutions']->count();
+                    $expected = $c['expected'];
                     $reported = $c['complete'] + $c['partial'];
                     // A term or a year still running: nobody is late with it yet.
                     $open = $d->isOpen($row->period);
@@ -99,14 +99,16 @@
                         <p class="mt-2 text-sm text-ink-soft">{{ __('For :period.', ['period' => $d->periodName($row->period)]) }}@if ($open) {{ __('Still open: figures can be typed in now.') }}@endif</p>
                     @endif
 
-                    @if ($expected === 0)
+                    @if ($c['institutions']->isEmpty())
                         <p class="mt-3 text-sm text-amber-800">{{ __('Not given to anyone yet. Open it to choose who reports it.') }}</p>
+                    @elseif ($expected === 0)
+                        <p class="mt-3 text-sm text-ink-muted">{{ \App\Support\FigureAggregate::settingUpText($c['setting_up']->count()) }}</p>
                     @else
                         <div class="mt-3 flex h-2 overflow-hidden rounded bg-surface-sunk" aria-hidden="true">
                             <div class="bg-emerald-600" style="width: {{ round($c['complete'] / $expected * 100) }}%"></div>
                             <div class="bg-amber-400" style="width: {{ round($c['partial'] / $expected * 100) }}%"></div>
                         </div>
-                        <p class="mt-2 text-xs text-ink-muted">{{ __(':complete complete, :partial with gaps, :missing not yet', ['complete' => $c['complete'], 'partial' => $c['partial'], 'missing' => $c['missing']]) }}</p>
+                        <p class="mt-2 text-xs text-ink-muted">{{ __(':complete complete, :partial with gaps, :missing not yet', ['complete' => $c['complete'], 'partial' => $c['partial'], 'missing' => $c['missing']]) }}@if ($c['setting_up']->isNotEmpty()). {{ \App\Support\FigureAggregate::settingUpText($c['setting_up']->count()) }}@endif</p>
                     @endif
 
                     <div class="mt-4 flex flex-wrap gap-4 text-sm">

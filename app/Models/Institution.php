@@ -253,6 +253,22 @@ class Institution extends Model
     }
 
     /**
+     * Those of these that do not count yet: still being set up, and no report
+     * has ever come from them. For a page that is about no one month's figures.
+     *
+     * @param  \Illuminate\Support\Collection<int, self>  $institutions
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function settingUp(\Illuminate\Support\Collection $institutions): \Illuminate\Support\Collection
+    {
+        $moving = $institutions->reject(fn (self $i) => $i->isLive());
+        $sent = $moving->isEmpty() ? collect()
+            : PeriodReport::query()->whereIn('institution_id', $moving->pluck('id'))->distinct()->pluck('institution_id')->flip();
+
+        return $moving->reject(fn (self $i) => $i->counts($sent->has($i->id)))->values();
+    }
+
+    /**
      * Does it send a report each month? A school and a health facility do. A
      * shop sends its days instead (contract 1.11, see BusinessService).
      */

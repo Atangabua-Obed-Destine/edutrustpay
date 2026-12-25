@@ -41,7 +41,7 @@
             @endcan
         </div>
     @else
-        <div class="mb-6 grid grid-cols-3 gap-2 sm:gap-4">
+        <div class="grid grid-cols-3 gap-2 sm:gap-4 {{ $settingUp > 0 ? 'mb-2' : 'mb-6' }}">
             @foreach ([
                 ['breach', __('Rules broken'), 'text-rose-700'],
                 ['unknown', __('Cannot be checked'), 'text-amber-700'],
@@ -52,11 +52,14 @@
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-2xl font-semibold tabular-nums {{ $totals[$key] > 0 ? $colour : '' }}">{{ $totals[$key] }}</p>
                     @if ($rows->count() > 1 && $at > 0)
-                        <p class="text-xs text-ink-muted">{{ __('at :count of :total :many', institution_words() + ['count' => $at, 'total' => $rows->count()]) }}</p>
+                        <p class="text-xs text-ink-muted">{{ __('at :count of :total :many', institution_words() + ['count' => $at, 'total' => $rows->count() - $settingUp]) }}</p>
                     @endif
                 </div>
             @endforeach
         </div>
+        @if ($settingUp > 0)
+            <p class="mb-6 text-xs text-ink-muted">{{ \App\Support\FigureAggregate::settingUpText($settingUp) }} {{ __('Nothing is checked there yet.') }}</p>
+        @endif
 
         <div class="print-wide print-read mb-3 overflow-x-auto rounded border border-rule">
             <table class="stack min-w-full divide-y divide-rule text-sm">

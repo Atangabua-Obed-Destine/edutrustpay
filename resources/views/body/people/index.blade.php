@@ -14,7 +14,9 @@
     // "From 33 of 40 schools": a total never stands without it.
     $from = fn (object $total) => match (true) {
         $total->value === null => __('No :one sent this for :month.', $words + ['month' => $month]),
-        $total->from === $total->of => trans_choice('{1}From the one :one here.|[2,*]From all :count :many.', $total->of, $words + ['count' => $total->of]),
+        $total->from === $total->of => $o->setting_up->isNotEmpty()
+            ? __('From :from of :of :many.', $words + ['from' => $total->from, 'of' => $total->of])
+            : trans_choice('{1}From the one :one here.|[2,*]From all :count :many.', $total->of, $words + ['count' => $total->of]),
         default => __('From :from of :of :many.', $words + ['from' => $total->from, 'of' => $total->of]),
     };
     $signed = fn (int $n) => $n === 0 ? '0' : ($n > 0 ? '+' : '−').count_text(abs($n));
@@ -77,6 +79,9 @@
             </ul>
         </details>
     @endif
+    @if ($o->setting_up->isNotEmpty())
+        <p class="mb-5 text-sm text-ink-soft">{{ \App\Support\FigureAggregate::settingUpText($o->setting_up->count()) }} {{ __('Not counted above: :names.', ['names' => $o->setting_up->pluck('name')->implode(', ')]) }}</p>
+    @endif
     @php $onlyStaffMissing = $o->no_staff->whereNotNull('pupils'); @endphp
     @if ($onlyStaffMissing->isNotEmpty())
         <p class="mb-5 text-sm text-ink-soft">{{ __('Pupils but no staff numbers came from: :names.', ['names' => $onlyStaffMissing->map(fn ($row) => $row->institution->name)->implode(', ')]) }}</p>
@@ -117,7 +122,7 @@
                                     <td class="whitespace-nowrap px-3 py-1.5 text-ink">{{ period_text($m->period) }}</td>
                                     @if ($trend->same > 0 && ! $alone)<td class="px-3 py-1.5 text-right tabular-nums {{ $m->same === null ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ $m->same === null ? '—' : count_text($m->same) }}</td>@endif
                                     <td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ count_text($m->pupils) }}</td>
-                                    @unless ($alone)<td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ __(':from of :of', ['from' => $m->schools, 'of' => $o->rows->count()]) }}</td>@endunless
+                                    @unless ($alone)<td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ __(':from of :of', ['from' => $m->schools, 'of' => $o->counted]) }}</td>@endunless
                                 </tr>
                             @endforeach
                         </tbody>

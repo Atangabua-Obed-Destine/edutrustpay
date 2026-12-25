@@ -52,13 +52,20 @@ class VisitController extends Controller
             ->paginate(25)->withQueryString();
 
         $rows = $this->lastContact($institutions, $term);
+        // One still being set up can be visited too, but is not one of "of 40 schools".
+        $settingUp = Institution::settingUp($institutions)->pluck('id');
+        foreach ($rows as $row) {
+            $row->counted = ! $settingUp->contains($row->institution->id);
+        }
 
         return view('body.visits.index', [
             'view' => $text('view') === 'schools' ? 'schools' : 'notes',
             'filter' => $filter,
             'term' => $term,
             'rows' => $rows,
-            'reached' => $rows->where('reached', true)->count(),
+            'counted' => $rows->where('counted', true)->count(),
+            'settingUp' => $settingUp->count(),
+            'reached' => $rows->where('counted', true)->where('reached', true)->count(),
             'notes' => $notes,
             'institutions' => $all,
             'writable' => $active,

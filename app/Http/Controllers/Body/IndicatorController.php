@@ -532,6 +532,8 @@ class IndicatorController extends Controller
         $sent = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->whereIn('period', $months)
             ->where('is_current', true)->whereIn('institution_id', $ids->all() ?: [0])->get(['institution_id', 'period'])
             ->unique(fn ($s) => $s->institution_id.'|'.$s->period);
+        // One still being set up is not waited for, until it has given one of these months.
+        $asked = $institutions->filter(fn (Institution $i) => $i->counts($sent->contains('institution_id', $i->id)))->count();
 
         return view('body.indicators.report', [
             'dataset' => $dataset,
@@ -543,11 +545,12 @@ class IndicatorController extends Controller
             'unit' => (string) $request->query('unit', ''),
             'indicators' => $dataset->indicators()->where('is_active', true)->get(),
             'totals' => $this->indicators->totalsOver($dataset, $months, $ids),
-            'expected' => $ids->count() * count($months),
+            'expected' => $asked * count($months),
             'reported' => $sent->count(),
             // How many different ones that is: 5 reports of 27 can come from two of nine.
             'gave' => $sent->unique('institution_id')->count(),
-            'asked' => $ids->count(),
+            'asked' => $asked,
+            'settingUp' => $ids->count() - $asked,
             'onTime' => count($months) === 1 && $completeness['deadline'] ? $completeness['first']->only($ids->all())->filter(fn ($at) => $at->lte($completeness['deadline']))->count() : null,
             // DHIS2 is the health service's: the schools panel says nothing about it.
             'unmapped' => Sector::isSchools() ? [] : $this->indicators->dhis2Values($dataset, $period, $institutions)['unmapped'],

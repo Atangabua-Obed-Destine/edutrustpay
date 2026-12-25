@@ -55,6 +55,7 @@
             @endif
             {{-- 5 reports of 27 can all come from two of nine: said for a school. --}}
             @if (count($months) > 1 && $gave && ! $dhis2) {{ __('They come from :gave of :asked :many.', $w + ['gave' => $gave, 'asked' => $asked]) }} @endif
+            {{ \App\Support\FigureAggregate::settingUpText($settingUp) }}
             @if ($onTime !== null) {{ __('On time :ontime.', ['ontime' => $onTime]) }} @endif
             {{ __('Figures added up from the :many that reported; one that did not is left out, never counted as zero.', $w) }}
             {{ \App\Support\FormCalendar::rule($range->frequency) }}

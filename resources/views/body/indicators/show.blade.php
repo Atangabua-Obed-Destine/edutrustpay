@@ -22,7 +22,7 @@
 @section('content')
     @php
         $c = $completeness;
-        $expected = $c['institutions']->count();
+        $expected = $c['expected'];
         $canEnter = auth()->user()->can('indicator.enter');
     @endphp
     <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => null]" />
@@ -48,14 +48,17 @@
             @else
                 {{ __('Reporting rate :rate%. Set a due day on the :form to see which came on time.', ['rate' => $rate] + $w) }}
             @endif
+            {{ \App\Support\FigureAggregate::settingUpText($c['setting_up']->count()) }}
             {{ __('"With gaps" means some figures were sent as not recorded. Nothing missing is ever counted as zero.') }}
         </p>
+        @elseif ($c['setting_up']->isNotEmpty())
+            <p class="mb-3 text-sm text-ink-muted">{{ \App\Support\FigureAggregate::settingUpText($c['setting_up']->count()) }}</p>
         @endif
         @if ($dataset->frequency() !== 'monthly')
             <p class="mb-3 text-sm text-ink-muted">{{ $dataset->frequency() === 'yearly' ? __('This :form is filled once a school year.', $w) : __('This :form is filled once every :one.', ['one' => \App\Support\FormCalendar::one($dataset->frequency())] + $w) }} {{ \App\Support\FormCalendar::rule($dataset->frequency()) }}@if ($open) {{ __(':When is not over yet: figures can be typed in now, and nobody is late.', ['when' => $when]) }}@endif</p>
         @endif
 
-        @if ($expected === 0)
+        @if ($c['institutions']->isEmpty())
             <p class="text-sm text-amber-800">{{ __('Nobody reports this :form yet. Choose who does below.', $w) }}</p>
         @else
             <div class="overflow-x-auto rounded border border-rule">
@@ -74,7 +77,9 @@
                             <tr>
                                 <td class="px-4 py-2 font-medium text-ink">{{ $institution->name }}</td>
                                 <td class="px-4 py-2">
-                                    @if (! $s && $open)
+                                    @if (! $s && ! $institution->isLive())
+                                        <span class="text-xs italic text-ink-muted">{{ __('still being set up') }}</span>
+                                    @elseif (! $s && $open)
                                         <span class="rounded bg-surface-sunk px-1.5 py-0.5 text-xs font-semibold text-ink-soft">{{ __('not yet') }}</span>
                                     @elseif (! $s)
                                         <span class="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">{{ __('not yet') }}</span>

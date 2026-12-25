@@ -8,7 +8,7 @@ return [
         'for' => __('Every form of figures you ask your schools for, such as pupils and teachers or exam results, and how many schools have answered.'),
         'read' => [
             __('Each card is one form: its code, its name, how many lines it has and, if it is not monthly, how often it is filled.'),
-            __('The large figure is how many schools have answered, out of those that were given the form. It turns amber while some are missing.'),
+            __('The large figure is how many schools have answered, out of those that were given the form. It turns amber while some are missing. A school still being set up is said apart, and counts once its figures are in.'),
             __('The bar shows the same in colour: green for complete, amber for sent with gaps. The empty part is the schools that have not answered.'),
             __('A form filled once a term or once a year shows the term or year that holds the month at the top. "Still open" means it is not over, so nobody is late.'),
             __('"Not given to anyone yet" means no school has been chosen to fill the form. Open it to choose.'),

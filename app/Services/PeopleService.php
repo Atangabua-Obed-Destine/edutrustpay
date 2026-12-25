@@ -25,7 +25,7 @@ class PeopleService
 
     /**
      * @param  Collection<int, Institution>  $institutions
-     * @return object  the totals (each a value, the schools it is from and how many there are), one row per school, and who sent nothing
+     * @return object  the totals (each a value, the schools it is from and how many there are), one row per school, who sent nothing, and who is still being set up
      */
     public function overview(Collection $institutions, string $period): object
     {
@@ -49,10 +49,14 @@ class PeopleService
             $reported->has($institution->id),
         ))->values();
 
+        // One still being set up is not one of "of 40 schools", nor one that failed to send.
+        $settingUp = Institution::settingUp($institutions)->reject(fn (Institution $i) => $counts->has($i->id))->values();
+        $counted = $rows->whereNotIn('institution.id', $settingUp->pluck('id'));
+
         $total = fn (string $key) => (object) [
             'value' => $rows->whereNotNull($key)->isEmpty() ? null : (int) $rows->sum($key),
             'from' => $rows->whereNotNull($key)->count(),
-            'of' => $rows->count(),
+            'of' => $counted->count(),
         ];
 
         return (object) [
@@ -69,8 +73,10 @@ class PeopleService
             'year_from' => $rows->whereNotNull('year_change')->pluck('year_from')->unique()->pipe(fn ($m) => $m->count() === 1 ? $m->first() : null),
             'new_year' => $rows->where('new_year', true)->count(),
             'departments' => $this->departments($rows),
-            'no_pupils' => $rows->whereNull('pupils')->values(),
-            'no_staff' => $rows->whereNull('staff')->values(),
+            'no_pupils' => $counted->whereNull('pupils')->values(),
+            'no_staff' => $counted->whereNull('staff')->values(),
+            'counted' => $counted->count(),
+            'setting_up' => $settingUp,
         ];
     }
 

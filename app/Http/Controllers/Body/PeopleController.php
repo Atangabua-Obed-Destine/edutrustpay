@@ -93,6 +93,7 @@ class PeopleController extends Controller
                 __('Staff') => $of($o->staff),
                 __('Pupils never charged') => $money ? $of($o->never_charged) : null,
                 __('No pupil numbers from') => $o->no_pupils->map(fn ($row) => $row->institution->name)->implode(', '),
+                __('Still being set up') => $o->setting_up->pluck('name')->implode(', '),
             ],
             array_values(array_filter([
                 __('An empty cell was not sent. It does not mean none.'),
@@ -185,6 +186,7 @@ class PeopleController extends Controller
             ->paginate(50)->withQueryString();
 
         $sent = $this->sentStaff($period, $institutions);
+        $settingUp = $this->settingUp($institutions, $sent);
 
         AuditLog::log('all_staff.viewed', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label(), 'institution_id' => $filters['school']?->id]));
 
@@ -199,7 +201,9 @@ class PeopleController extends Controller
             'uuids' => $all->pluck('uuid', 'id'),
             'total' => StaffMember::query()->where('period', $period)->whereIn('institution_id', $institutions->pluck('id'))->count(),
             'sent' => $sent->count(),
-            'missing' => $institutions->reject(fn (Institution $i) => $sent->has($i->id))->values(),
+            'counted' => $institutions->count() - $settingUp->count(),
+            'missing' => $institutions->reject(fn (Institution $i) => $sent->has($i->id) || $settingUp->contains('id', $i->id))->values(),
+            'settingUp' => $settingUp,
             // Counted once each, however many lists they are on.
             'worth' => DB::query()->fromSub($people->staff($institutions->pluck('id'), $period, $names->keys(), ['mark' => 'both'])
                 ->select(['name_key', 'number_key'])->distinct(), 'people')->count(),
@@ -228,6 +232,7 @@ class PeopleController extends Controller
         $chosen = $filters['school'] ? collect([$filters['school']]) : $institutions;
         $perSchool = $list->groupBy('institution_id')->map->count();
         $sent = $this->sentStaff($period, $chosen);
+        $settingUp = $this->settingUp($chosen, $sent);
 
         $book = new Workbook(__('All staff').' · '.$month, __('All staff'));
         $book->about(
@@ -239,7 +244,8 @@ class PeopleController extends Controller
                 __('Searched for') => $filters['q'] ?: null,
                 __('Only') => $filters['mark'] ? $this->marksOffered()[$filters['mark']] : null,
                 __('Names in this file') => (string) $list->count(),
-                __('Lists') => __(':from of :of :many sent a list', $words + ['from' => $sent->count(), 'of' => $chosen->count()]),
+                __('Lists') => __(':from of :of :many sent a list', $words + ['from' => $sent->count(), 'of' => $chosen->count() - $settingUp->count()]),
+                __('Still being set up') => $settingUp->pluck('name')->implode(', '),
             ],
             [
                 __('This file names people. Keep it where only those who need it can open it.'),
@@ -261,7 +267,7 @@ class PeopleController extends Controller
         $l->heading(__('Lists for :month', ['month' => $month]), null, 2);
         $l->header([$One, $filters['q'] !== '' || $filters['mark'] !== '' ? __('People found') : __('People')]);
         foreach ($chosen as $i) {
-            $l->row([$i->name, $sent->has($i->id) ? ($perSchool[$i->id] ?? 0) : ['v' => __('no list sent'), 'muted' => true]]);
+            $l->row([$i->name, $sent->has($i->id) ? ($perSchool[$i->id] ?? 0) : ['v' => $settingUp->contains('id', $i->id) ? __('still being set up') : __('no list sent'), 'muted' => true]]);
         }
         $l->widths([44, 16]);
         $l->finish(1, filter: false, portrait: true);
@@ -371,6 +377,12 @@ class PeopleController extends Controller
         // A list can hold nobody: the school sent it, so it is not missing.
         return Headcount::query()->where('period', $period)->whereIn('institution_id', $institutions->pluck('id'))
             ->whereNotNull('staff')->pluck('institution_id')->flip();
+    }
+
+    /** @return Collection<int, Institution> those still being set up, with no list for the month and no report ever */
+    private function settingUp(Collection $institutions, Collection $sent): Collection
+    {
+        return Institution::settingUp($institutions)->reject(fn (Institution $i) => $sent->has($i->id))->values();
     }
 
     private function period(Request $request): string

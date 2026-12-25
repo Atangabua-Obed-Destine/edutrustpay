@@ -57,6 +57,8 @@ class ComplianceController extends Controller
                 collect($row->cells)->contains(fn ($cell) => $cell?->state === ComplianceService::UNKNOWN) => 1,
                 default => 2,
             })->values(),
+            // Not checked yet, so not one of "at 2 of 40 schools" either.
+            'settingUp' => Institution::settingUp($institutions)->count(),
             'oneSchool' => $user->institution_id !== null,
             'feeSchedules' => Regulation::feeSchedulesFor($user),
             'onlyHisOwn' => $this->onlyHisOwn($user),

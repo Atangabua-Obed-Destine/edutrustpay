@@ -103,10 +103,13 @@ trait IndicatorAnalytics
         }
 
         // Reporting: rates by month, and who sent what, when.
-        $reporting = $analytics->reporting($dataset, $months, $ids);
         $sent = IndicatorSubmission::withoutGlobalScopes()->where('indicator_dataset_id', $dataset->id)->whereIn('period', $months)->whereIn('institution_id', $ids ?: [0])
             ->groupBy('institution_id', 'period')->selectRaw('institution_id, period, MIN(submitted_at) as first_at')->get()
             ->groupBy('institution_id')->map(fn ($rows) => $rows->keyBy('period'));
+        // One still being set up is not waited for, until it has given one of these months.
+        $counted = $institutions->filter(fn ($i) => $i->counts($sent->has($i->id)));
+        $settingUp = $institutions->count() - $counted->count();
+        $reporting = $analytics->reporting($dataset, $months, $counted->pluck('id')->all());
         if ($view === 'reporting') {
             $chartType = 'line';
             $series = [
@@ -118,7 +121,7 @@ trait IndicatorAnalytics
             $decimals = 0;
         }
 
-        return compact('dataset', 'period', 'range', 'yearStart', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'links', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'label', 'levels')
+        return compact('dataset', 'period', 'range', 'yearStart', 'months', 'unitName', 'unit', 'institutions', 'items', 'item', 'view', 'split', 'groups', 'total', 'series', 'categories', 'links', 'chartType', 'tooMany', 'decimals', 'reporting', 'sent', 'counted', 'settingUp', 'label', 'levels')
             + ['units' => $this->unitChoices($dataset)];
     }
 
@@ -151,7 +154,7 @@ trait IndicatorAnalytics
             [
                 __('Figure') => $name,
                 __('Form') => $a['dataset']->name().' ('.$a['dataset']->code.')',
-                __('For') => $a['unitName'].' · '.$a['institutions']->count().' '.($a['institutions']->count() === 1 ? $w['one'] : $w['many']),
+                __('For') => $a['unitName'].' · '.$a['counted']->count().' '.($a['counted']->count() === 1 ? $w['one'] : $w['many']).($a['settingUp'] ? '. '.\App\Support\FigureAggregate::settingUpText($a['settingUp']) : ''),
                 ($often ? __('Months') : __('When')) => $a['range']->span(),
                 ($often ? __('Over all the months') : __('Over all of it')) => $a['total']['range']['value'] === null ? __('nothing sent') : \App\Http\Controllers\Body\IndicatorController::plain((string) $a['total']['range']['value']),
             ],

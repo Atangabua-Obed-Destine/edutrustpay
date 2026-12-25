@@ -2,7 +2,7 @@
 
 @php
     $words = institution_words();
-    $of = $rows->count();
+    $of = $counted;
     $none = $of - $reached;
     $keep = $filter->query();
     $asked = array_filter(['school' => $chosen['school']?->uuid, 'by' => $chosen['by'], 'type' => $chosen['type']]);
@@ -41,6 +41,7 @@
                     ? trans_choice('{1}The :one was visited, called or met :term.|[2,*]All :count :many were visited, called or met :term.', $of, $words + ['count' => $of, 'term' => $term->name])
                     : ($of === 1 ? __(':Term, no visit, call or meeting with this :one is written here.', $words + ['term' => $term->name])
                     : trans_choice('{1}:Term, 1 of :of :many has no visit, call or meeting written here.|[2,*]:Term, :count of :of :many have no visit, call or meeting written here.', $none, $words + ['count' => $none, 'of' => $of, 'term' => $term->name])) }}</span>
+                {{ \App\Support\FigureAggregate::settingUpText($settingUp) }}
                 @if ($none > 0 && $of > 1 && $view === 'notes')
                     <a href="{{ route('body.visits.index', $keep + ['view' => 'schools']) }}" class="no-print ml-1 font-medium text-accent underline-offset-2 hover:underline">{{ __('See which') }} →</a>
                 @endif
@@ -118,6 +119,7 @@
                             <td data-label="{{ __('Last call or meeting') }}" class="px-4 py-2 text-ink-soft">{!! $row->call ? e($day($row->call)) : $unwritten !!}</td>
                             <td data-label="{{ \Illuminate\Support\Str::ucfirst($term->name) }}" class="px-4 py-2">
                                 @if ($row->reached)<span class="text-emerald-700">{{ trans_choice('{1}once|{2}twice|[3,*]:count times', $row->this_term, ['count' => $row->this_term]) }}</span>
+                                @elseif (! $row->counted)<span class="text-xs italic text-ink-muted">{{ __('still being set up') }}</span>
                                 @else<span class="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-900">{{ __('none :term', ['term' => $term->name]) }}</span>@endif
                             </td>
                             <td class="no-print px-4 py-2 sm:text-right">

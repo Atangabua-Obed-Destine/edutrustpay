@@ -416,7 +416,7 @@ class IndicatorService
      *
      * @param  Collection<int, Institution>|null  $institutions  whom to count; all it is given to when left out.
      *                                                           A page gives those its reader may see (institutionsSeen)
-     * @return array{institutions: Collection<int, Institution>, submissions: Collection<int, IndicatorSubmission>, complete: int, partial: int, missing: int}
+     * @return array{institutions: Collection<int, Institution>, expected: int, setting_up: Collection<int, Institution>, submissions: Collection<int, IndicatorSubmission>, complete: int, partial: int, missing: int}
      */
     public function completeness(IndicatorDataset $dataset, string $period, ?Collection $institutions = null): array
     {
@@ -442,13 +442,18 @@ class IndicatorService
             ->map(fn ($at) => \Illuminate\Support\Carbon::parse($at));
 
         $deadline = $dataset->deadline($period);
+        // One still being set up is not waited for, until it has given these figures.
+        $settingUp = $institutions->reject(fn (Institution $i) => $i->counts($submissions->has($i->id)))->values();
+        $expected = $institutions->count() - $settingUp->count();
 
         return [
             'institutions' => $institutions,
+            'expected' => $expected,
+            'setting_up' => $settingUp,
             'submissions' => $submissions,
             'complete' => $submissions->where('status', 'complete')->count(),
             'partial' => $submissions->where('status', 'partial')->count(),
-            'missing' => $institutions->count() - $submissions->count(),
+            'missing' => $expected - $submissions->count(),
             'first' => $first,
             'deadline' => $deadline,
             'on_time' => $deadline ? $first->filter(fn ($at) => $at->lte($deadline))->count() : null,

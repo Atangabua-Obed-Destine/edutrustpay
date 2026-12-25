@@ -2,7 +2,7 @@
 
 @section('title', __('Figures: :name', ['name' => $dataset->name()]))
 @php $w = statistics_words(); $when = $dataset->periodName($period); $schools = \App\Support\Sector::isSchools(); @endphp
-@section('subtitle', __(':month · added up from :reported of :expected', ['month' => $when, 'reported' => $completeness['complete'] + $completeness['partial'], 'expected' => $completeness['institutions']->count()]))
+@section('subtitle', __(':month · added up from :reported of :expected', ['month' => $when, 'reported' => $completeness['complete'] + $completeness['partial'], 'expected' => $completeness['expected']]))
 
 @section('header-actions')
     <x-print-button />
@@ -20,14 +20,14 @@
     @php
         $plain = fn ($v) => $v === null ? null : \App\Http\Controllers\Body\IndicatorController::plain((string) $v);
         $show = fn ($v) => $v === null ? '—' : (str_contains($plain($v), '.') ? $plain($v) : count_text((int) $plain($v)));
-        $missingNames = $completeness['institutions']->reject(fn ($i) => $completeness['submissions']->has($i->id))->pluck('name');
+        $missingNames = $completeness['institutions']->reject(fn ($i) => $completeness['submissions']->has($i->id) || $completeness['setting_up']->contains('id', $i->id))->pluck('name');
     @endphp
     <x-breadcrumb :items="[__('Statistics') => route('body.indicators.index'), $dataset->code => route('body.indicators.show', ['dataset' => $dataset, 'period' => $period]), __('Figures') => null]" />
 
     @if ($schools && $missingNames->count() > 12)
         {{-- Forty names would push the figures off the screen: the count, and the names when asked for. --}}
         <details class="mb-4 rounded border border-amber-200 print:hidden bg-amber-50 px-4 py-2 text-sm text-amber-900">
-            <summary class="cursor-pointer">{{ __(':n of the :expected :many are not in these totals, because they have not reported :month. See which.', ['n' => $missingNames->count(), 'expected' => $completeness['institutions']->count(), 'month' => $when] + $w) }}</summary>
+            <summary class="cursor-pointer">{{ __(':n of the :expected :many are not in these totals, because they have not reported :month. See which.', ['n' => $missingNames->count(), 'expected' => $completeness['expected'], 'month' => $when] + $w) }}</summary>
             <p class="mt-2">{{ $missingNames->implode(', ') }}</p>
         </details>
         {{-- Nothing can be opened on paper. --}}
@@ -36,6 +36,9 @@
         <p class="mb-4 rounded border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">
             {{ __('Not in these totals, because they have not reported :month: :names.', ['month' => $when, 'names' => $missingNames->implode(', ')]) }}
         </p>
+    @endif
+    @if ($completeness['setting_up']->isNotEmpty())
+        <p class="mb-4 text-sm text-ink-muted">{{ \App\Support\FigureAggregate::settingUpText($completeness['setting_up']->count()) }} {{ __('Not counted here: :names.', ['names' => $completeness['setting_up']->pluck('name')->implode(', ')]) }}</p>
     @endif
 
     <div class="mb-8 overflow-x-auto rounded border border-rule">

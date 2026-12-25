@@ -327,7 +327,7 @@ return [
             __('Click “Put in force”. The message after saving says when checking begins.'),
         ],
         'words' => [
-            __('Rule confirmed by a person') => __('Someone records whether the rule is followed, how he knows, and until when that holds.'),
+            __('Rule confirmed by a person') => __('Someone records whether the rule is followed, how they know, and until when that holds.'),
         ],
         'ask' => __('How do I write a rule that is easy to confirm on a visit?'),
     ],

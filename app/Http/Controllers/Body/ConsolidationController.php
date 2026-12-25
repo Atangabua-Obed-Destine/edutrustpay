@@ -71,6 +71,7 @@ class ConsolidationController extends Controller
             __('Months missing') => $data['gaps']->isEmpty() ? null : trans_choice('{1}One :one in the totals did not send every month.|[2,*]:count :many in the totals did not send every month.', $data['gaps']->count(), $words + ['count' => $data['gaps']->count()]),
         ], [
             __('A :one whose figure is missing is left out of the total and named on the last sheet, never counted as nought.', $words),
+            __('"How many it covers", under the total, says how many :many each total adds up.', $words),
             __(':Many may book the same kind of money under different classes, so compare them by class with care.', $words),
             $ranged ? __('Cash is as it stood at the end of :month. Income and spending are added up over the months.', ['month' => period_text($data['period'])]) : __('Cash is as it stood at the end of the month.'),
         ], [
@@ -106,7 +107,9 @@ class ConsolidationController extends Controller
                 $ranged ? implode(', ', array_map('period_text', $row->missing_months)) : '',
             ]);
         }
-        $s->row([__('Total'), $total($position['income']), $total($position['expenditure']), $total($position['surplus']), $total($position['cash_closing'])], 'total');
+        $added = [$position['income'], $position['expenditure'], $position['surplus'], $position['cash_closing']];
+        $s->row([__('Total'), ...array_map($total, $added)], 'total');
+        $s->row([__('How many it covers'), ...array_map(fn ($aggregate) => __(':n of :total', ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]), $added)], 'note');
         $s->widths([40, 17, 17, 17, 17, 10, 44]);
         $s->finish(1);
 

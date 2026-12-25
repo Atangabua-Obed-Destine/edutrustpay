@@ -213,6 +213,21 @@ class MoneyPagesTest extends TestCase
         $this->assertSame(1, \App\Models\AuditLog::where('action', 'consolidation.exported')->count());
     }
 
+    /** "Total 811 111" of a workbook is quoted without the page: each total says how many schools are in it. */
+    public function test_the_consolidated_workbook_says_what_each_total_covers(): void
+    {
+        $this->report($this->school('St Cash'), '2026-11', ['70' => '222000.00'], ['60' => '22000.00'], ['cash_closing' => '5000.00']);
+        $this->report($this->school('St No Cash'), '2026-11', ['70' => '1000.00'], []);
+        $this->school('St Quiet');
+
+        $this->as('bursary_head');
+        foreach ([[], ['from' => '2026-10']] as $months) {
+            $rows = $this->workbook($this->get(route('body.consolidation.xlsx', ['period' => '2026-11'] + $months))->assertOk()->streamedContent())['By school'];
+            $this->assertWorkbookRow($rows, ['Total', 223000, 22000, 201000, 5000]);
+            $this->assertWorkbookRow($rows, ['How many it covers', '2 of 3', '2 of 3', '2 of 3', '1 of 3']);
+        }
+    }
+
     public function test_budgets_compared_filters_and_downloads(): void
     {
         $this->school('St Elsewhere');

@@ -83,7 +83,7 @@ return [
             __("The box at the top says how many figures changed, and whether one of the two versions is the one in use."),
             __("A changed figure is shaded and gives the change. “same” means it did not change; “sent now” and “no longer sent” mean only one of the versions carries it."),
             __("The page opens with the version in use against the last one whose figures were different."),
-            __("What is owed is counted on the day a report is made, so it can change though nothing in the month did."),
+            __("Some systems count what is owed on the day the report is made; there it can change though nothing in the month did."),
         ],
         'do' => [
             __("Choose two versions and click Compare."),

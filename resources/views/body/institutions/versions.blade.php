@@ -98,7 +98,7 @@
             </div>
             <p class="mt-2 max-w-4xl text-xs text-ink-muted">
                 {{ __('Amounts are in :currency.', ['currency' => $after->currency]) }}
-                {{ __('Only figures at least one of the two versions carries are listed. What is owed is counted on the day a report is made, so it can change though nothing in the month did. The console does not know who changed the books or why: ask :name.', ['name' => $institution->name]) }}
+                {{ __('Only figures at least one of the two versions carries are listed. Some systems count what is owed on the day the report is made; there it can change though nothing in the month did. The console does not know who changed the books or why: ask :name.', ['name' => $institution->name]) }}
             </p>
         @endif
 

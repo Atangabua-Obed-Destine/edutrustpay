@@ -78,6 +78,26 @@ class MonthVersionsTest extends TestCase
             ->assertSee('No figure differs between version 2 and version 3.');
     }
 
+    public function test_what_is_owed_is_said_to_be_of_the_day_of_the_report_for_some_systems_only(): void
+    {
+        $this->version(1, ['70' => '400000.00'], [], ['receivables_total' => '50000.00']);
+        $this->version(2, ['70' => '400000.00'], [], ['receivables_total' => '45000.00'], current: true);
+        $words = 'Some systems count what is owed on the day the report is made; there it can change though nothing in the month did.';
+
+        // Under the table, and in the help of the page.
+        $this->as('bursary_head')->get($this->compare())->assertOk()->assertSee($words)->assertDontSee('What is owed is counted on the day');
+        $this->assertContains($words, \App\Support\PageHelp::for('body.institutions.versions', 'schools')['read']);
+    }
+
+    public function test_the_shares_of_two_versions_do_not_read_the_same_when_they_differ(): void
+    {
+        $this->version(1, ['70' => '400000.00'], [], ['capabilities' => ['ledger', 'enrolment'], 'cash_share' => '0.9996']);
+        $this->version(2, ['70' => '400000.00'], [], ['capabilities' => ['ledger', 'enrolment'], 'cash_share' => '0.9992'], current: true);
+
+        $this->as('bursary_head')->get($this->compare())->assertOk()
+            ->assertSeeInOrder(['Taken as physical cash', '99.96%', '99.92%', '-0.04 points']);
+    }
+
     public function test_the_question_about_a_changed_month_leads_to_what_changed(): void
     {
         $this->version(1, ['70' => '400000.00'], []);

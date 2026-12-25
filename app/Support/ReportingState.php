@@ -499,6 +499,9 @@ final class ReportingState
 
     private static function after(string $period): string
     {
-        return Carbon::createFromFormat('!Y-m', $period)->addMonth()->format('Y-m');
+        // Counted by hand: a list of schools asks this several hundred times.
+        [$year, $month] = array_map('intval', explode('-', $period));
+
+        return $month === 12 ? sprintf('%04d-01', $year + 1) : sprintf('%04d-%02d', $year, $month + 1);
     }
 }

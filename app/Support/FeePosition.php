@@ -68,17 +68,27 @@ final class FeePosition
         );
     }
 
-    /** Collected as a whole-number share of expected; null when nothing is billed. */
-    public function collectedShare(): ?int
+    /**
+     * What is paid of what was expected: what is no longer owed. Not the same as
+     * collected, which is all the money that came in for fees and was kept, also
+     * what was paid ahead or is held as a credit.
+     */
+    public function paid(): Money
     {
-        return self::share($this->collected, $this->expected);
+        return $this->expected->subtract($this->owed);
     }
 
-    public static function share(Money $collected, Money $expected): ?int
+    /** The share of what is expected that is paid, a whole number; null when nothing is billed. */
+    public function paidShare(): ?int
+    {
+        return self::share($this->expected, $this->owed);
+    }
+
+    public static function share(Money $expected, Money $owed): ?int
     {
         $billed = (float) $expected->value();
 
-        return $billed > 0 ? (int) round((float) $collected->value() / $billed * 100) : null;
+        return $billed > 0 ? (int) round((float) $expected->subtract($owed)->value() / $billed * 100) : null;
     }
 
     public function studentTotal(): int

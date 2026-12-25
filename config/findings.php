@@ -86,12 +86,14 @@ return [
         ],
 
         /*
-         * Collected far below what the fee structure says should have been.
+         * Far less is paid than was billed: the share of the fees billed that is
+         * no longer owed (not collected divided by expected: what was collected
+         * also holds money paid ahead).
          * Catches fraud models C and D — cash never entered, and students who
          * attend but were never enrolled.
          *
-         * expected_fees is a figure the institution chose, so comparing it to
-         * collected proves nothing by itself. 0.70 is a starting point, not a
+         * expected_fees is a figure the institution chose, so a share of it
+         * proves nothing by itself. 0.70 is a starting point, not a
          * finding of fact.
          */
         'collection_gap' => [

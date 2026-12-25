@@ -5,10 +5,11 @@ namespace App\Findings\Rules;
 use App\Findings\FindingDraft;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
+use App\Models\PeriodReport;
 use EdutrustPay\Contract\Money;
 
 /**
- * Far less was collected than enrolment implies should have been.
+ * Too little of what was billed is paid.
  *
  * This is the arithmetic that turns "do we trust the report" into a question
  * with an answer, and it reaches the two fraud models nothing else does:
@@ -18,7 +19,10 @@ use EdutrustPay\Contract\Money;
  *   D — students attending who were never enrolled, paying the bursar directly.
  *
  * A STRUCTURAL CAVEAT, and it is stated inside the finding rather than only
- * here: expected_fees is trustworthy only once the BODY pushes fee-structure
+ * here: the share paid is what is no longer owed of what was billed. It is not
+ * the money received divided by the fees: that money holds what was paid ahead.
+ *
+ * And: expected_fees is trustworthy only once the BODY pushes fee-structure
  * templates down and the institution reports enrolment against them. Until then
  * it is a figure the institution chose, and comparing it against what the same
  * institution says it collected proves very little. The finding says so, so that
@@ -53,7 +57,7 @@ class CollectionGapRule implements Rule
 
         $expected = Money::of($report->expected_fees);
         $collected = Money::of($report->collected ?? '0.00');
-        $shortfall = $expected->subtract($collected);
+        [$owed, $about] = $this->owed($report, $expected, $collected, $rate);
 
         /*
          * A gap standing next to a high physical-cash share is the combination
@@ -67,10 +71,11 @@ class CollectionGapRule implements Rule
             rule: $this->code(),
             // A prompt to ask, so it never claims to be the most serious kind.
             severity: $rate < $minimum / 2 ? 'high' : 'medium',
-            title: __('Collection is :rate% of what enrolment implies', ['rate' => round($rate * 100)]),
+            title: __(':rate% of the fees billed so far is paid', ['rate' => round($rate * 100)]),
             explanation: __(
-                ':name reported :enrolment students for :period, implying :expected in fees, but collected '
-                .':collected — a shortfall of :shortfall.:cash Expected fees are the school\'s own figure, '
+                ':name reported :enrolment students for :period and has billed :expected in fees so far. '
+                .':rate% of that is paid and :owed is still owed. It received :collected in fees in all, which '
+                .'also counts money paid ahead or held as a credit.:cash The fees billed are the school\'s own figure, '
                 .'so this is a prompt to ask rather than evidence.',
                 [
                     'name' => $context->institution->name,
@@ -78,9 +83,10 @@ class CollectionGapRule implements Rule
                     'period' => period_text($report->period),
                     'expected' => money_text($expected->value()),
                     'collected' => money_text($collected->value()),
-                    'shortfall' => money_text($shortfall->value()),
+                    'rate' => round($rate * 100),
+                    'owed' => $about ? __('about :amount', ['amount' => money_text($owed)]) : money_text($owed),
                     'cash' => $cashShare !== null && $cashShare > 0.5
-                        ? __(' :share% of what was collected was taken as physical cash.', ['share' => round($cashShare * 100)])
+                        ? __(' :share% of it was taken as physical cash.', ['share' => round($cashShare * 100)])
                         : '',
                 ]
             ),
@@ -88,12 +94,33 @@ class CollectionGapRule implements Rule
                 'enrolment' => $report->enrolment,
                 'expected_fees' => $expected->value(),
                 'collected' => $collected->value(),
-                'shortfall' => $shortfall->value(),
+                'shortfall' => number_format($owed, 2, '.', ''),
                 'collection_rate' => $report->collection_rate,
                 'minimum_rate' => $minimum,
                 'cash_share' => $report->cash_share,
             ], fn ($v) => $v !== null),
             period: $report->period,
         );
+    }
+
+    /**
+     * What is still owed of the fees billed. To the franc where the report has
+     * it: in its fees for the year when they are the same fees, or as billed less
+     * collected when no money is ahead. Otherwise from the share, which has four
+     * decimals, so it is said as "about".
+     *
+     * @return array{0: float, 1: bool}
+     */
+    private function owed(PeriodReport $report, Money $expected, Money $collected, float $rate): array
+    {
+        $billed = (float) $expected->value();
+
+        if ($report->fees_owed !== null && (string) $report->fees_expected === $expected->value()) {
+            return [(float) $report->fees_owed, false];
+        }
+
+        $left = (float) $expected->subtract($collected)->value();
+
+        return abs($left - $billed * (1 - $rate)) <= $billed * 0.0001 ? [$left, false] : [round($billed * (1 - $rate), 2), true];
     }
 }

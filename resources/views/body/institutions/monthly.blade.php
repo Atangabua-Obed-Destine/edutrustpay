@@ -236,13 +236,13 @@
                     {{ __('As at the end of :month, from the :one\'s own fee records. Owed and overpaid are worked out fee by fee, so one student paying too much never hides another\'s debt.', institution_words_for($institution->type ?? null) +  ['month' => $month]) }}
                 </p>
 
-                @php $share = $fees->collectedShare(); @endphp
+                @php $share = $fees->paidShare(); @endphp
                 <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <x-stat :label="__('Expected for the year')" :figure="$report->figure('fees_expected', Capability::FEES)" />
                     <div>
                         <x-stat :label="__('Collected')" :figure="$report->figure('fees_collected', Capability::FEES)" />
                         @if ($share !== null)
-                            <p class="mt-1 text-xs text-ink-muted">{{ __(':share% of what is expected', ['share' => $share]) }}</p>
+                            <p class="mt-1 text-xs text-ink-muted">{{ __(':share% of what is expected is paid', ['share' => $share]) }}</p>
                         @endif
                     </div>
                     <x-stat :label="__('Still owed')" :figure="$report->figure('fees_owed', Capability::FEES)" />
@@ -293,18 +293,18 @@
                                                 <th class="px-3 py-2 text-right font-semibold">{{ __('Expected') }}</th>
                                                 <th class="px-3 py-2 text-right font-semibold">{{ __('Collected') }}</th>
                                                 <th class="px-3 py-2 text-right font-semibold">{{ __('Owed') }}</th>
-                                                <th class="px-3 py-2 text-right font-semibold">%</th>
+                                                <th class="whitespace-nowrap px-3 py-2 text-right font-semibold">{{ __('% paid') }}</th>
                                             </tr>
                                         </thead>
                                         <tbody class="divide-y divide-rule bg-surface">
                                             @foreach ($groups as $name => $amounts)
-                                                @php $rowShare = \App\Support\FeePosition::share($amounts['collected'], $amounts['expected']); @endphp
+                                                @php $rowShare = \App\Support\FeePosition::share($amounts['expected'], $amounts['owed']); @endphp
                                                 <tr>
                                                     <td class="px-3 py-2 text-ink-soft">{{ $name }}</td>
                                                     <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['expected']->value()) }}</td>
                                                     <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['collected']->value()) }}</td>
                                                     <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums {{ $amounts['owed']->isZero() ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ money_text($amounts['owed']->value()) }}</td>
-                                                    <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
+                                                    <td data-label="{{ __('Paid, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -314,7 +314,7 @@
                                                 <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->expected->value()) }}</td>
                                                 <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->collected->value()) }}</td>
                                                 <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->owed->value()) }}</td>
-                                                <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
+                                                <td data-label="{{ __('Paid, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
                                             </tr>
                                         </tfoot>
                                     </table>
@@ -339,33 +339,36 @@
                 @elseif (! $report->declares(Capability::ENROLMENT))
                     <p class="text-sm italic text-ink-muted">{{ $notSent($report->declares(Capability::STUDENTS) ? __('its fees billed against fees collected. Its student numbers are below, under Students per class') : __('its student numbers or fees billed against fees collected')) }}</p>
                 @else
-                    {{-- With the fees for the year above, a second set of totals beside them only contradicts. Where both count the same fees, the one thing left to say is what was received and set against none. --}}
+                    {{-- With the fees for the year above, a second set of totals beside them only contradicts. Where both count the same fees, the one thing left to say is what was received and set against none: all that was received, less what is no longer owed. Under one franc is rounding. --}}
                     @php
                         $sameFees = $fees && $report->expected_fees !== null && $report->collected !== null && $fees->expected->equals(\EdutrustPay\Contract\Money::of($report->expected_fees));
-                        $unmatched = $sameFees ? \EdutrustPay\Contract\Money::of($report->collected)->subtract($fees->collected) : null;
+                        $unmatched = $sameFees ? (float) \EdutrustPay\Contract\Money::of($report->collected)->subtract($fees->paid())->value() : 0.0;
+                        $onlyAhead = $sameFees && abs($unmatched - (float) $fees->overpaid->value()) < 1;
                     @endphp
                     <dl class="divide-y divide-rule text-sm">
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">{{ __('Students') }}</dt>
                             <dd class="tabular-nums font-medium">{{ $report->enrolment !== null ? number_format((int) $report->enrolment) : '—' }}</dd>
                         </div>
-                        @if ($sameFees && $unmatched->isZero())
+                        @if ($sameFees && abs($unmatched) < 1)
                         <div class="py-2 text-ink-soft">{{ __('The fees billed and collected are above, under Fees for the :session year. Everything received is set against a fee.', ['session' => $fees->session]) }}</div>
-                        @elseif ($sameFees && ! $unmatched->isNegative())
+                        @elseif ($onlyAhead)
+                        <div class="py-2 text-ink-soft">{{ __('The fees billed and collected are above, under Fees for the :session year. :amount of what was received is set against no fee: it is what was paid beyond what was charged.', ['session' => $fees->session, 'amount' => money_text($unmatched)]) }}</div>
+                        @elseif ($sameFees && $unmatched > 0)
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">
                                 {{ __('Received, but not set against any fee') }}
-                                <span class="block text-xs text-ink-muted">{{ __('The :one received :all in all, and :matched of it is set against the fees above. Ask what the rest is for: it may be a payment not yet given to a student\'s fee.', institution_words_for($institution->type) + ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                                <span class="block text-xs text-ink-muted">{{ __('The :one received :all in all, and :matched of it is set against the fees above. Ask what the rest is for: it may be paid ahead, held as a credit, or not yet given to a student\'s fee.', institution_words_for($institution->type) + ['all' => money_text($report->collected), 'matched' => money_text($fees->paid()->value())]) }}</span>
                             </dt>
-                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text($unmatched->value()) }}</dd>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text($unmatched) }}</dd>
                         </div>
                         @elseif ($sameFees)
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">
                                 {{ __('Set against fees, but not among the payments received') }}
-                                <span class="block text-xs text-ink-muted">{{ __('The fees above count :matched as paid, and the payments received come to :all. Ask what makes the difference: it may be a bursary written down as a payment.', ['all' => money_text($report->collected), 'matched' => money_text($fees->collected->value())]) }}</span>
+                                <span class="block text-xs text-ink-muted">{{ __('The fees above count :matched as paid, and the payments received come to :all. Ask what makes the difference: it may be a bursary written down as a payment.', ['all' => money_text($report->collected), 'matched' => money_text($fees->paid()->value())]) }}</span>
                             </dt>
-                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text(-(float) $unmatched->value()) }}</dd>
+                            <dd class="whitespace-nowrap font-medium tabular-nums text-amber-800">{{ money_text(-$unmatched) }}</dd>
                         </div>
                         @else
                         @if ($fees)
@@ -380,21 +383,20 @@
                             <dd><x-figure :figure="$report->figure('collected', Capability::ENROLMENT)" /></dd>
                         </div>
                         <div class="flex items-baseline justify-between gap-4 py-2">
-                            <dt class="text-ink-soft">{{ __('Collected, as a share of fees billed') }}</dt>
-                            <dd class="tabular-nums font-medium">
-                                {{-- Worked out from the two amounts: the report's own rate stops at 100%, and collecting more than was billed is worth seeing. --}}
-                                @php $billed = (float) $report->expected_fees; $got = (float) $report->collected; @endphp
-                                {{ $billed > 0 ? round($got / $billed * 100).'%' : ($report->collection_rate !== null ? round((float) $report->collection_rate * 100).'%' : '—') }}
-                                @if ($billed > 0 && $got > $billed)
-                                    <span class="block text-xs font-normal text-amber-800">{{ __('more collected than billed') }}</span>
+                            <dt class="text-ink-soft">
+                                {{ __('Paid, of the fees billed') }}
+                                @if ((float) $report->expected_fees > 0 && (float) $report->collected > (float) $report->expected_fees)
+                                    <span class="block text-xs text-ink-muted">{{ __('More was received than was billed: some of it may be paid ahead or held as a credit.') }}</span>
                                 @endif
-                            </dd>
+                            </dt>
+                            {{-- The school's own figure: it alone knows what is still owed of all it ever billed. Collected holds money paid ahead too, so the two amounts above do not give it. --}}
+                            <dd class="tabular-nums font-medium">{{ $report->collection_rate !== null ? round((float) $report->collection_rate * 100).'%' : '—' }}</dd>
                         </div>
                         @endif
                         <div class="flex items-baseline justify-between gap-4 py-2">
                             <dt class="text-ink-soft">
                                 {{ __('Taken as physical cash') }}
-                                <span class="block text-xs text-ink-muted">{{ __('Of all fees collected up to the end of :month. Cash that never reaches a bank account is the hardest money to trace.', ['month' => $month]) }}</span>
+                                <span class="block text-xs text-ink-muted">{{ __('Of the fees collected up to the end of :month whose way of paying is known. Cash that never reaches a bank account is the hardest money to trace.', ['month' => $month]) }}</span>
                             </dt>
                             <dd class="tabular-nums font-medium {{ (float) $report->cash_share >= 0.8 ? 'text-rose-700' : '' }}">
                                 {{ $report->cash_share !== null ? round((float) $report->cash_share * 100, 1).'%' : '—' }}

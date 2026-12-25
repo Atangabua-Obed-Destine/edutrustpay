@@ -114,8 +114,8 @@ class OverviewTest extends TestCase
         $this->sendReport($odd, [], ['expected' => null, 'collected' => '5000.00', 'owed' => null]);
 
         $page = $this->as($this->bursar)->get(route('body.dashboard'))->assertOk();
-        $page->assertSeeInOrder(['Fees for the school year', 'Expected', 'for 9 of 11 schools', 'Collected', 'for 10 of 11 schools', 'Share collected', '40%', 'for 9 of 11 schools'])
-            ->assertSee('Less than half collected at 9 schools')
+        $page->assertSeeInOrder(['Fees for the school year', 'Expected', 'for 9 of 11 schools', 'Collected', 'for 10 of 11 schools', 'Share paid', '40%', 'for 9 of 11 schools'])
+            ->assertSee('Less than half of the fees paid at 9 schools')
             // Nobody sent income or spending: said in words, never as nought.
             ->assertDontSee('for 0 of');
 

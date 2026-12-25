@@ -67,7 +67,7 @@ class MoneyPagesTest extends TestCase
 
         $finding = Finding::withoutBodyScope()->where('rule', 'cash_share_high')->sole();
         $this->assertSame('97% of the fees collected so far came as physical cash', $finding->title);
-        $this->assertStringStartsWith('Of all the fees St Jerome had collected up to the end of November 2026, 97% came as physical cash.', $finding->explanation);
+        $this->assertStringStartsWith('Of the fees St Jerome had collected up to the end of November 2026 whose way of paying is known, 97% came as physical cash.', $finding->explanation);
         $this->assertStringNotContainsString('for November', $finding->explanation);
         $this->assertStringNotContainsString("\u{2014}", $finding->explanation);
     }

@@ -354,15 +354,15 @@
             // Over the schools listed here, and only those: a shop in the same body has no fees to be missing.
             $sumFees = fn (string $key) => \App\Support\Figure::sum($feeRows->mapWithKeys(fn ($row) => [$row->institution->id => $row->{$key}])->all());
             $feeTotals = [__('Expected') => $total($sumFees('expected')), __('Collected') => $total($sumFees('collected')), __('Still owed') => $total($sumFees('receivables'))];
-            // The overall share only over the schools that sent both what they expect and what they collected.
-            $bothSent = $feeRows->filter(fn ($row) => $row->expected->hasValue() && $row->collected->hasValue());
+            // The overall share only over the schools of which both are known: what they expect, and how much of it is paid.
+            $bothSent = $feeRows->filter(fn ($row) => $row->expected->hasValue() && $row->collection_rate !== null);
             // One still being set up is not waited for, here as in the count of reports.
             $feesFrom = $feeRows->reject(fn ($row) => $row->expected->state() === \App\Support\Figure::SETTING_UP)->count();
             $expectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->expected->money())->values()->all());
-            $collectedOfBoth = \EdutrustPay\Contract\Money::sum($bothSent->map(fn ($row) => $row->collected->money())->values()->all());
+            $paidOfBoth = $bothSent->sum(fn ($row) => (float) $row->expected->money()->value() * (float) $row->collection_rate);
             $shareKnown = $bothSent->isNotEmpty() && ! $expectedOfBoth->isZero();
-            $feeTotals[__('Share collected')] = (object) [
-                'text' => $shareKnown ? round((float) $collectedOfBoth->value() / (float) $expectedOfBoth->value() * 100).'%' : __('not known'),
+            $feeTotals[__('Share paid')] = (object) [
+                'text' => $shareKnown ? round($paidOfBoth / (float) $expectedOfBoth->value() * 100).'%' : __('not known'),
                 'has' => $shareKnown,
                 'cover' => $shareKnown && $bothSent->count() < $feesFrom
                     ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feesFrom, 'many' => $overview->many]) : null,
@@ -372,6 +372,7 @@
         <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Fees for the school year, as at the end of :month', ['month' => period_text($period)]) }}</h2>
         <p class="mb-3 text-xs text-ink-muted">
             {{ __('What each :one expects in fees for the year, what it has collected and what is still owed, from its own fee records.', institution_words()) }}
+            {{ __('Money paid ahead is in what was collected and not in the share paid.') }}
             @if ($runningRows->isNotEmpty())
                 {{ __('Marked *: the :one\'s system does not send its fees for the year yet, so its figures run from the day it started using the system, and what is owed comes from its books.', institution_words()) }}
             @endif
@@ -384,7 +385,7 @@
             @endif
             @php $low = $feeRows->filter($isLow)->sortBy(fn ($row) => (float) $row->collection_rate); @endphp
             @if ($low->isNotEmpty())
-                <p class="mt-2 text-sm text-ink-soft"><span class="font-medium text-amber-800">{{ trans_choice('{1}Less than half collected at 1 :one:|[2,*]Less than half collected at :count :many:', $low->count(), ['count' => $low->count(), 'one' => $overview->one, 'many' => $overview->many]) }}</span>
+                <p class="mt-2 text-sm text-ink-soft"><span class="font-medium text-amber-800">{{ trans_choice('{1}Less than half of the fees paid at 1 :one:|[2,*]Less than half of the fees paid at :count :many:', $low->count(), ['count' => $low->count(), 'one' => $overview->one, 'many' => $overview->many]) }}</span>
                     {{ $low->take(5)->map(fn ($row) => $row->institution->name.' ('.round((float) $row->collection_rate * 100).'%)')->implode(', ') }}{{ $low->count() > 5 ? ' '.__('and :count more', ['count' => $low->count() - 5]) : '' }}.</p>
             @endif
             @include('body.partials.overview-fold')
@@ -397,7 +398,7 @@
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Expected') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Collected') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Still owed') }}</th>
-                        <th class="px-4 py-2 text-right font-semibold">{{ __('Share collected') }}</th>
+                        <th class="px-4 py-2 text-right font-semibold">{{ __('Share paid') }}</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-rule bg-surface">
@@ -414,7 +415,7 @@
                             <td data-label="{{ __('Expected') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->expected" /></td>
                             <td data-label="{{ __('Collected') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->collected" /></td>
                             <td data-label="{{ __('Still owed') }}" class="px-4 py-2 text-right"><x-figure :figure="$row->receivables" /></td>
-                            <td data-label="{{ __('Share collected') }}" class="px-4 py-2 text-right tabular-nums {{ $isLow($row) ? 'font-medium text-amber-800' : 'text-ink-soft' }}">
+                            <td data-label="{{ __('Share paid') }}" class="px-4 py-2 text-right tabular-nums {{ $isLow($row) ? 'font-medium text-amber-800' : 'text-ink-soft' }}">
                                 {{ $row->collection_rate !== null ? round((float) $row->collection_rate * 100).'%' : '—' }}
                             </td>
                         </tr>

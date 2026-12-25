@@ -138,7 +138,7 @@ class FeesForTheYearTest extends TestCase
             ->get(route('body.institutions.show', ['institution' => $this->schools['SAHIK']['school'], 'period' => '2026-10']))
             ->assertOk()
             ->assertSee('Fees collected, 2026/2027')
-            ->assertSee('55% of 9 260 000 expected')
+            ->assertSee('55% of the 9 260 000 expected is paid')
             ->assertSee('Fees still owed, 2026/2027')
             ->assertSee('10 students have paid nothing yet');
     }
@@ -201,7 +201,7 @@ class FeesForTheYearTest extends TestCase
         $this->november()
             ->assertSeeInOrder(['Received, but not set against any fee', '806 200 in all, and 721 200 of it is set against the fees above', '85 000'], false)
             ->assertDontSee('Fees billed so far')->assertDontSee('Collected so far')
-            ->assertSee('Of all fees collected up to the end of November 2026.')
+            ->assertSee('Of the fees collected up to the end of November 2026 whose way of paying is known.')
             ->assertSee('97%');
     }
 
@@ -222,5 +222,105 @@ class FeesForTheYearTest extends TestCase
             ->assertSee('These amounts count every year since the school started using its system. The fees above count the 2026/2027 year alone')
             ->assertSeeInOrder(['Fees billed so far', '3 005 000', 'Collected so far', '2 806 200'], false)
             ->assertDontSee('not set against any fee');
+    }
+
+    /**
+     * What a school received in fees also counts money paid ahead or held as a
+     * credit; the share paid is what is no longer owed of what was billed.
+     */
+    private function novemberWithCredit(string $received): array
+    {
+        $m = fn (string $v) => Money::of($v);
+
+        return PayloadBuilder::for($this->schools['St Jerome']['school']->uuid, '2026-11')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->enrolment(30, $m('1000000.00'), $m($received), '0.60', '0.97')
+            ->fees('2026/2027', [
+                ['level' => 'Form 1', 'category' => 'Tuition Fee', 'expected' => $m('1000000.00'), 'collected' => $m('750000.00'), 'owed' => $m('400000.00'), 'overpaid' => $m('150000.00')],
+            ], ['paid' => 10, 'part_paid' => 10, 'not_paid' => 10, 'not_charged' => 0])
+            ->build();
+    }
+
+    public function test_money_paid_ahead_is_not_called_set_against_a_fee_although_the_two_totals_agree(): void
+    {
+        $this->push('St Jerome', $this->novemberWithCredit('750000.00'));
+
+        $this->november()
+            ->assertDontSee('Everything received is set against a fee')
+            ->assertSee('150 000 of what was received is set against no fee: it is what was paid beyond what was charged')
+            ->assertDontSee('Ask what the rest is for');
+    }
+
+    public function test_all_that_is_set_against_no_fee_is_named_the_credit_with_it(): void
+    {
+        $this->push('St Jerome', $this->novemberWithCredit('800000.00'));
+
+        // 600 000 of the fees are paid. 800 000 was received.
+        $this->november()
+            ->assertSeeInOrder(['Received, but not set against any fee', '800 000 in all, and 600 000 of it is set against the fees above', '200 000'], false)
+            ->assertDontSee('Everything received is set against a fee');
+    }
+
+    public function test_everything_is_set_against_a_fee_when_nothing_is_ahead_and_the_totals_agree(): void
+    {
+        // A third of a fee: under one franc is rounding, not money.
+        $this->push('St Jerome', $this->bothReport('1005000.00', '721200.33'));
+
+        $this->november()->assertSee('Everything received is set against a fee.')->assertDontSee('not set against any fee');
+    }
+
+    public function test_the_share_paid_is_of_what_is_no_longer_owed_not_of_what_came_in(): void
+    {
+        $this->push('St Jerome', $this->novemberWithCredit('750000.00'));
+
+        // 750 000 came in for 1 000 000 billed, and 400 000 is still owed: 60 of 100 is paid.
+        $this->november()
+            ->assertSee('60% of what is expected is paid')
+            ->assertSeeInOrder(['By class', 'Form 1', '1 000 000', '750 000', '400 000', '60%'], false)
+            ->assertDontSee('75%');
+
+        $school = $this->schools['St Jerome']['school'];
+        $this->get(route('body.institutions.show', ['institution' => $school, 'period' => '2026-11']))->assertOk()
+            ->assertSee('60% of the 1 000 000 expected is paid')->assertDontSee('75%');
+
+        $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()
+            ->assertSee('Share paid')
+            ->assertSee('Money paid ahead is in what was collected and not in the share paid')
+            ->assertSeeInOrder(['St Jerome', '1 000 000', '750 000', '400 000', '60%'], false)
+            ->assertDontSee('75%');
+    }
+
+    /** The school works the share out itself: it alone knows what is still owed of all it ever billed. */
+    public function test_a_school_that_sends_no_year_gives_the_share_itself(): void
+    {
+        $this->push('St Jerome', PayloadBuilder::for($this->schools['St Jerome']['school']->uuid, '2026-11')
+            ->status('provisional')->sequence(1)->generatedAt(now()->toIso8601String())->currency('XAF')
+            ->enrolment(30, Money::of('1000000.00'), Money::of('1100000.00'), '0.60', '0.40')->build());
+
+        $this->november()
+            ->assertSeeInOrder(['Collected so far', '1 100 000', 'Paid, of the fees billed', '60%'], false)
+            ->assertSee('More was received than was billed: some of it may be paid ahead or held as a credit.')
+            ->assertDontSee('110%');
+
+        $this->get(route('body.dashboard', ['period' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['Share paid', 'St Jerome', '60%'], false)->assertDontSee('110%');
+
+        $question = \App\Models\Finding::withoutBodyScope()->where('rule', 'collection_gap')->sole();
+        $this->assertSame('60% of the fees billed so far is paid', $question->title);
+        $this->assertStringContainsString('about 400 000 is still owed', $question->explanation);
+        $this->assertStringContainsString('It received 1 100 000 in fees in all, which also counts money paid ahead or held as a credit.', $question->explanation);
+        $this->assertStringNotContainsString('shortfall', $question->explanation);
+        $this->assertStringNotContainsString("\u{2014}", $question->explanation);
+        $this->assertEqualsWithDelta(400000, (float) $question->figures['shortfall'], 0.01);
+        $this->assertSame('60%', $question->figureLines()['Paid, of the fees billed']);
+        $this->assertSame('400 000', $question->figureLines()['Still owed']);
+    }
+
+    public function test_the_question_gives_what_is_owed_to_the_franc_where_the_report_has_it(): void
+    {
+        $this->push('St Jerome', $this->novemberWithCredit('800000.00'));
+
+        $question = \App\Models\Finding::withoutBodyScope()->where('rule', 'collection_gap')->sole();
+        $this->assertStringContainsString('60% of that is paid and 400 000 is still owed.', $question->explanation);
     }
 }

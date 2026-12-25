@@ -68,10 +68,11 @@ class CashShareHighRule implements Rule
             // evidence of anything, only where tracing the money is hardest.
             severity: 'medium',
             title: __(':share% of the fees collected so far came as physical cash', ['share' => round($share * 100)]),
-            // The share a school sends is of everything it has collected since it
-            // started, not of the month: a month cannot be read off it.
+            // The share a school sends is of what it has collected since it
+            // started, not of the month: a month cannot be read off it. A credit
+            // used and money from before its system have no way of paying.
             explanation: __(
-                'Of all the fees :name had collected up to the end of :period, :share% came as physical '
+                'Of the fees :name had collected up to the end of :period whose way of paying is known, :share% came as physical '
                 .'cash:trend. This is not evidence that anything is wrong: cash may be the only practical '
                 .'option here. But it is where the risk sits: money that never reaches an account cannot be traced by any '
                 .'figure in this report, and the books will balance whether or not it arrived. If any '

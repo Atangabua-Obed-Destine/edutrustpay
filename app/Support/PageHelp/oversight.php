@@ -96,6 +96,7 @@ return [
         'words' => [
             __("Not received, Only in part") => __("Not received: the month is over and the report has not come. Only in part: it was sent before the month ended and nothing has come since. In red: the school has gone quiet for longer than allowed. In the first five days of a month nothing is late: it is due by the 5th."),
             __("Doesn't send this") => __("That school's system does not report this figure. It does not mean zero."),
+            __("Share paid") => __("How much of the fees expected is no longer owed. Money paid ahead is counted in what was collected and not in this share."),
             __("Books add up") => __("Whether the two sides of every entry in the school's books came to the same total that month. “no”, in red, is worth asking about."),
             __("Year gone, Budget used") => __("How much of the school's budget year has passed, against how much of its spending budget is used. Used well ahead of the year shows in red."),
         ],
@@ -400,8 +401,10 @@ return [
             __("Print the month with the print button."),
         ],
         'words' => [
-            __("Received, but not set against any fee") => __("Money the school received that its fee records do not yet count as paid for any fee. Ask what it is for."),
+            __("Received, but not set against any fee") => __("Money the school received that pays none of the fees it has charged: it may be paid ahead, held as a credit, or not yet given to a student's fee. Ask what it is for."),
             __("Fees for the year") => __("What the school expects in fees for the school year, what it has collected and what is still owed, by class and by fee. No student is named."),
+            __("Collected") => __("All the money received for fees and kept, also what is paid ahead or held as a credit, and what was paid before the school began to use its system."),
+            __("% paid") => __("How much of the fees charged is no longer owed. Money paid ahead does not raise it, so it can be less than collected divided by expected."),
             __("Bank statement check") => __("The school's books set against its bank statement: the one record the bursar does not write. A difference is worth asking about."),
             __("Entered but never posted") => __("Entries started and left unfinished. A pile of them can hide a month that does not add up."),
             __("Signed, unchanged") => __("The report was signed by the school's system. If what is stored no longer matches, a red warning says not to rely on it."),

@@ -315,7 +315,12 @@ class ConsolidationService
     }
 
     /**
-     * Collection performance and arrears ageing across the body.
+     * What was collected and what is owed, by age, across the body.
+     *
+     * Collected is all the money received for fees and kept, also what was paid
+     * ahead. How much of the fees is paid is another figure: what is no longer
+     * owed of what was expected. A school that sends its fees for the year gives
+     * both amounts; one that does not gives the share itself.
      *
      * @param  Collection<int, Institution>  $institutions
      * @return array{
@@ -372,8 +377,8 @@ class ConsolidationService
                 'basis' => $year ? 'year' : ($report ? 'running' : null),
                 'fee_session' => $year ? $report->fee_session : null,
                 'collection_rate' => $year
-                    ? self::share($report->fees_collected, $report->fees_expected)
-                    : ($report && $report->declares(Capability::ENROLMENT) ? self::share($report->collected, $report->expected_fees) : null),
+                    ? self::paidShare($report->fees_expected, $report->fees_owed)
+                    : ($report && $report->declares(Capability::ENROLMENT) ? $report->collection_rate : null),
                 'cash_share' => $report && $report->declares(Capability::ENROLMENT)
                     ? $report->cash_share
                     : null,
@@ -527,14 +532,11 @@ class ConsolidationService
      *   not capable     -> the report came, but without this capability
      *   stale / reported
      */
-    /**
-     * Collected as a share of expected, from the two amounts, uncapped: more
-     * collected than expected is worth seeing. Null when nothing is expected.
-     */
-    private static function share(?string $collected, ?string $expected): ?string
+    /** How much of what is expected is no longer owed. Null when nothing is expected. */
+    private static function paidShare(?string $expected, ?string $owed): ?string
     {
-        return $collected !== null && (float) $expected > 0
-            ? number_format((float) $collected / (float) $expected, 4, '.', '')
+        return $owed !== null && (float) $expected > 0
+            ? number_format(((float) $expected - (float) $owed) / (float) $expected, 4, '.', '')
             : null;
     }
 

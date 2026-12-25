@@ -161,7 +161,7 @@
             $feeTiles = $yearFees
                 ? [
                     ['fees_collected', __('Fees collected, :session', ['session' => $yearFees->session]), \EdutrustPay\Contract\Capability::FEES,
-                        $yearFees->collectedShare() !== null ? __(':share% of :expected expected', ['share' => $yearFees->collectedShare(), 'expected' => money_text($yearFees->expected->value())]) : null],
+                        $yearFees->paidShare() !== null ? __(':share% of the :expected expected is paid', ['share' => $yearFees->paidShare(), 'expected' => money_text($yearFees->expected->value())]) : null],
                     ['fees_owed', __('Fees still owed, :session', ['session' => $yearFees->session]), \EdutrustPay\Contract\Capability::FEES,
                         $yearFees->students['not_paid'] > 0 ? trans_choice('{1}One student has paid nothing yet.|[2,*]:count students have paid nothing yet.', $yearFees->students['not_paid'], ['count' => number_format($yearFees->students['not_paid'])]) : null],
                 ]

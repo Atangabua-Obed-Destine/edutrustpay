@@ -92,7 +92,7 @@ class BudgetCompareController extends Controller
     private function build(Request $request): array
     {
         $requested = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : now()->subMonth()->format('Y-m');
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : \App\Support\ReportingState::lastFinishedMonth();
 
         $everyone = Institution::query()->active()->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);

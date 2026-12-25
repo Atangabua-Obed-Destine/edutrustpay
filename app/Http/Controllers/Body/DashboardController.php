@@ -111,7 +111,7 @@ class DashboardController extends Controller
 
         return preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested)
             ? $requested
-            : Carbon::now()->subMonth()->format('Y-m');
+            : \App\Support\ReportingState::lastFinishedMonth();
     }
 
     /**

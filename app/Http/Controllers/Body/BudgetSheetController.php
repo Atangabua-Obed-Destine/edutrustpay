@@ -21,7 +21,7 @@ class BudgetSheetController extends Controller
             ->get(['id', 'period']);
 
         $requested = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : ($sheets->first()?->period ?? now()->subMonth()->format('Y-m'));
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : ($sheets->first()?->period ?? \App\Support\ReportingState::lastFinishedMonth());
 
         $sheet = BudgetSheet::query()
             ->where('institution_id', $institution->id)

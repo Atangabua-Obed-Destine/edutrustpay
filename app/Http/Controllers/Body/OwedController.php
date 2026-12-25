@@ -12,7 +12,6 @@ use App\Support\FigureAggregate;
 use App\Support\InstitutionFilter;
 use App\Support\Sector;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -77,7 +76,7 @@ class OwedController extends Controller
         abort_if(Sector::isHealth() || Sector::isBusiness(), 404);
 
         $period = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : Carbon::now()->startOfMonth()->subMonth()->format('Y-m');
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
 
         $everyone = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);

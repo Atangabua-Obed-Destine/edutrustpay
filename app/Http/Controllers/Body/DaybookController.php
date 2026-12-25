@@ -36,7 +36,7 @@ class DaybookController extends Controller
             ->orderByDesc('period')
             ->get();
 
-        $period = $this->month($request->query('period')) ?? $filings->first()?->period ?? now()->subMonth()->format('Y-m');
+        $period = $this->month($request->query('period')) ?? $filings->first()?->period ?? \App\Support\ReportingState::lastFinishedMonth();
         $filing = $filings->firstWhere('period', $period);
 
         $filters = [

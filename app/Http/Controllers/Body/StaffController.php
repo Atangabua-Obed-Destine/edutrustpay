@@ -32,7 +32,7 @@ class StaffController extends Controller
             ->values();
 
         $requested = (string) $request->query('period', '');
-        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : ($reports->first()?->period ?? now()->subMonth()->format('Y-m'));
+        $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) ? $requested : ($reports->first()?->period ?? \App\Support\ReportingState::lastFinishedMonth());
 
         $chosen = $reports->firstWhere('period', $period);
         $staff = $chosen ? (PeriodReport::find($chosen->id)?->decodedPayload()['operational']['staff'] ?? null) : null;

@@ -135,7 +135,7 @@ class ConsolidationController extends Controller
         $period = (string) $request->query('period', '');
 
         if (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period)) {
-            $period = Carbon::now()->subMonth()->format('Y-m');
+            $period = \App\Support\ReportingState::lastFinishedMonth();
         }
 
         $everyone = Institution::query()->active()->with(['capabilities', 'body'])->orderBy('name')->get();

@@ -282,7 +282,7 @@ class InstitutionController extends Controller
         $requested = (string) $request->query('period', '');
         $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested)
             ? $requested
-            : ($institution->last_period_received ?? now()->subMonth()->format('Y-m'));
+            : ($institution->last_period_received ?? ReportingState::lastFinishedMonth());
 
         AuditLog::viewed(Institution::class, $institution->id, ['period' => $period, 'view' => 'annual'], $institution->body_id);
 

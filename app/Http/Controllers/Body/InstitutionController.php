@@ -249,6 +249,7 @@ class InstitutionController extends Controller
             'expenditure' => $report ? $report->groupTotals('expenditure') : [],
             'findings' => $institution->findings()->where('period', $period)
                 ->bySeverity()->get(),
+            'hiddenFindings' => $request->user()->can('finding.view') ? Finding::hiddenInMonth($institution, $period) : 0,
             // Links OUT for the detail this console does not hold. Absent
             // entirely when the institution has no recorded address.
             'drillThrough' => $drill->for($institution, $period),
@@ -269,7 +270,7 @@ class InstitutionController extends Controller
         $previous = $institution->reportFor(OpeningCashRule::monthBefore($report->period));
         $gap = OpeningCashRule::gap($previous, $report, (string) config('findings.rules.opening_cash_gap.min_gap', '1'));
 
-        return $gap ? OpeningCashRule::sentence($previous, $report, $gap).' '.OpeningCashRule::advice($institution->name, $previous) : null;
+        return $gap ? OpeningCashRule::sentence($previous, $report, $gap).' '.OpeningCashRule::advice($institution->name, $previous, $report) : null;
     }
 
     /**

@@ -65,9 +65,8 @@
     @else
         @php
             // Already put to somebody: still open, but listed apart from what nobody has raised yet.
+            // The controller has them in this order already, over all the pages.
             [$asked, $fresh] = $status === \App\Models\Finding::OPEN ? $groups->partition(fn ($group) => $group->waiting)->all() : [collect(), $groups];
-            $asked = $asked->sortBy(fn ($group) => $group->findings->min('reply_by'));
-            $fresh = $status === 'waiting' ? $fresh->sortBy(fn ($group) => $group->findings->min('reply_by')) : $fresh;
         @endphp
         <p class="mb-3 text-sm text-ink-muted">{{ __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is :a_one and a kind of question; it may cover several months.', institution_words()) }}</p>
         <div class="space-y-2">
@@ -77,7 +76,7 @@
         </div>
 
         @if ($asked->isNotEmpty())
-            <h2 class="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Asked, waiting for the reply (:count)', ['count' => $asked->count()]) }}</h2>
+            <h2 class="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Asked, waiting for the reply (:count)', ['count' => $askedCount]) }}</h2>
             <div class="space-y-2">
                 @foreach ($asked as $group)
                     @include('body.partials.finding-compact', ['group' => $group])

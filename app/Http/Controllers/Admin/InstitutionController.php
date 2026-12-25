@@ -120,7 +120,9 @@ class InstitutionController extends Controller
 
             // For the part it left, whose people can no longer open it.
             if ($institution->wasChanged('body_id')) {
-                AuditLog::log('institution.moved', Institution::class, $institution->id, ['body_id' => $before], ['body_id' => $institution->body_id, 'institution_id' => $institution->id], $before);
+                AuditLog::log('institution.moved', Institution::class, $institution->id,
+                    ['body_id' => $before, 'part' => Body::withoutGlobalScopes()->whereKey($before)->value('name')],
+                    ['body_id' => $institution->body_id, 'part' => Body::withoutGlobalScopes()->whereKey($institution->body_id)->value('name'), 'institution_id' => $institution->id], $before);
             }
         });
 

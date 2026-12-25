@@ -39,7 +39,8 @@ class Finding extends Model
         return collect($findings)
             ->groupBy(fn (self $f) => $f->institution_id.'|'.$f->rule)
             ->map(function ($group) use ($rank) {
-                $ordered = $group->sortByDesc('period')->values();
+                // Silences have no month and there can be several: the latest first.
+                $ordered = $group->sortByDesc(fn (self $f) => $f->period.'|'.str_pad((string) $f->id, 12, '0', STR_PAD_LEFT))->values();
                 $open = $ordered->filter(fn (self $f) => $f->isOpen());
 
                 return (object) [
@@ -65,6 +66,8 @@ class Finding extends Model
     public const MONEY_RULES = [
         'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
         'opening_cash_gap',
+        // It says by how much the surplus moved.
+        'final_restated',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -115,6 +118,46 @@ class Finding extends Model
 
     /** A question just raised has not been put to anybody. */
     protected $attributes = ['awaiting_reply' => false];
+
+    /**
+     * The same for one that comes back with other figures: whoever was asked
+     * was asked about the earlier ones. The record of who did what keeps it.
+     */
+    public const NOBODY_ASKED = ['awaiting_reply' => false, 'asked_who' => null, 'asked_note' => null, 'asked_at' => null, 'asked_by' => null, 'reply_by' => null];
+
+    /**
+     * What closing a question by itself changes: the figures answered it, so no
+     * person is named and no reply is awaited. Whom was asked, and when, stays.
+     *
+     * @return array<string, mixed>
+     */
+    public static function closedByTheConsole(string $note): array
+    {
+        return [
+            'status' => self::EXPLAINED,
+            'resolved_at' => now(),
+            // Deliberately null: no person decided this, and attributing it to
+            // one would be a small lie in the audit trail.
+            'resolved_by' => null,
+            'resolution_note' => $note,
+            'awaiting_reply' => false,
+            'reply_by' => null,
+        ];
+    }
+
+    /** Closed by the console, not answered by a person. */
+    public function wasClosedByTheConsole(): bool
+    {
+        return $this->status === self::EXPLAINED && $this->resolved_by === null;
+    }
+
+    /** How many questions about money stay hidden (see hiddenOpenCount) in one month of one institution, for that month's own page. */
+    public static function hiddenInMonth(Institution $institution, string $period): int
+    {
+        return auth()->check() && ! auth()->user()->can('finance.view')
+            ? static::withoutBodyScope()->open()->whereIn('rule', self::MONEY_RULES)->where('institution_id', $institution->id)->where('period', $period)->count()
+            : 0;
+    }
 
     protected function casts(): array
     {
@@ -237,6 +280,48 @@ class Finding extends Model
         return $this->isWaiting() && $this->reply_by !== null && $this->reply_by->lt(today());
     }
 
+    /**
+     * For a silence somebody answered and that goes on: how long it is by now.
+     * The question keeps the days it had when it was answered, because that is
+     * what the answer was about, so the days since are said beside it.
+     */
+    public function silenceGoesOn(): ?string
+    {
+        $institution = $this->institution;
+
+        if ($this->rule !== 'not_reporting' || $this->isOpen() || $this->wasClosedByTheConsole() || ! $institution?->is_active || ! $institution->isSilent()) {
+            return null;
+        }
+
+        $last = $institution->reportsMonthly() ? $institution->last_report_at : $institution->inTouchAt();
+
+        // Something came after the answer: the silence now is another one, with a question of its own.
+        if ($last !== null && $this->resolved_at !== null && $last->greaterThan($this->resolved_at)) {
+            return null;
+        }
+
+        $days = $institution->daysSilent();
+
+        return match (true) {
+            $days === null => __('Still nothing has come.'),
+            $institution->reportsMonthly() => trans_choice('{1}Still no report: 1 day now.|[2,*]Still no report: :count days now.', max(1, $days), ['count' => max(1, $days)]),
+            default => trans_choice('{1}Still nothing heard: 1 day now.|[2,*]Still nothing heard: :count days now.', max(1, $days), ['count' => max(1, $days)]),
+        };
+    }
+
+    /** Which figures a question shows: those of the last look while it is open, those it was answered for after that. */
+    public function figuresNote(): string
+    {
+        $words = institution_words() + ['date' => local_time($this->isOpen() ? $this->last_seen_at : $this->resolved_at, 'j F Y')];
+
+        return match (true) {
+            $this->isOpen() && $this->period === null => __('As they stood when this was last noticed, on :date. Until it is answered, they are brought up to date every night.', $words),
+            $this->isOpen() => __('As they stood when this was last noticed, on :date. Until it is answered, they change when the :one sends the month again and the same is noticed.', $words),
+            $this->wasClosedByTheConsole() => __('As they stood before this was closed, on :date. They are kept as they were, whatever the :one sends later.', $words),
+            default => __('As they stood when this was answered, on :date. They are kept as they were, whatever the :one sends later.', $words),
+        };
+    }
+
     /** "Asked on 3 December 2026: Sr Agnes. Reply expected by 10 December 2026", or null if nobody was. */
     public function askedLine(): ?string
     {
@@ -244,11 +329,12 @@ class Finding extends Model
             return null;
         }
 
-        return __('Asked on :date: :who. Reply expected by :by', [
-            'who' => $this->asked_who,
-            'date' => local_time($this->asked_at, 'j F Y'),
-            'by' => $this->reply_by?->translatedFormat('j F Y') ?? __('no set day'),
-        ]);
+        $words = ['who' => $this->asked_who, 'date' => local_time($this->asked_at, 'j F Y'), 'by' => $this->reply_by?->translatedFormat('j F Y')];
+
+        // Without a day once the console closed the question itself: no reply is expected any more.
+        return $this->reply_by
+            ? __('Asked on :date: :who. Reply expected by :by', $words)
+            : __('Asked on :date: :who', $words);
     }
 
     /**
@@ -304,6 +390,8 @@ class Finding extends Model
         $money = fn ($v) => money_text($v);
         $percent = fn ($v) => round((float) $v * ((float) $v <= 1 ? 100 : 1)).'%';
         $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
+        // Questions stored before days were counted whole hold "5.0486111111111".
+        $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
 
         $known = [
             'period' => [__('Month'), fn ($v) => period_text((string) $v)],
@@ -319,7 +407,15 @@ class Finding extends Model
             'closing_before' => [__('Cash at the end of the month before'), $money],
             'opening' => [__('Cash at the start of this month'), $money],
             'gap' => [__('Difference between the two'), $money],
-            'days_between' => [__('Days between the two'), $plain],
+            'days_between' => [__('Days between the two'), $days],
+            'collected_before' => [__('Fees collected so far, before'), $money],
+            'collected_after' => [__('Fees collected so far, after'), $money],
+            'enrolment_before' => [__('Students, before'), $plain],
+            'enrolment_after' => [__('Students, after'), $plain],
+            'staff_cost_before' => [__('Staff pay, before'), $money],
+            'staff_cost_after' => [__('Staff pay, after'), $money],
+            'budget_actual_before' => [__('Spending against the budget, before'), $money],
+            'budget_actual_after' => [__('Spending against the budget, after'), $money],
             'cash_share' => [__('Taken as physical cash, of all fees collected so far'), $percent],
             'threshold' => [__('Raised above'), $percent],
             'rise_from_earlier' => [__('Rise on earlier months'), $percent],
@@ -330,8 +426,8 @@ class Finding extends Model
             'collection_rate' => [__('Collected, as a share of fees billed'), $percent],
             'minimum_rate' => [__('Raised below'), $percent],
             'difference' => [__('Out of balance by'), $money],
-            'days_silent' => [__('Days without a report'), $plain],
-            'threshold_days' => [__('Asked after so many days'), $plain],
+            'days_silent' => [__('Days without a report'), $days],
+            'threshold_days' => [__('Asked after so many days'), $days],
             'last_period_received' => [__('Latest month received'), fn ($v) => period_text((string) $v)],
             'last_report_at' => [__('Last report arrived'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],
             'last_heartbeat_at' => [__('Its computer was last in touch'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],

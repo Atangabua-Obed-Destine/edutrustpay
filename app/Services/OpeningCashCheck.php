@@ -107,10 +107,10 @@ class OpeningCashCheck
             if ($question === null) {
                 $this->engine->evaluateReport(PeriodReport::withoutBodyScope()->findOrFail($report->id), [OpeningCashRule::class]);
                 $done->raised++;
-            } elseif ($question->status === Finding::EXPLAINED && $question->resolved_by === null) {
+            } elseif ($question->wasClosedByTheConsole()) {
                 $this->reopen($question, $institution, $previous, $report, $config);
                 $done->raised++;
-            } elseif ($question->isOpen() ? $this->changed($question, $previous, $report) : (float) ($question->figures['gap'] ?? 0) !== (float) $gap->value()) {
+            } elseif ($question->isOpen() ? $this->changed($question, $institution, $previous, $report) : (float) ($question->figures['gap'] ?? 0) !== (float) $gap->value()) {
                 $this->engine->evaluateReport(PeriodReport::withoutBodyScope()->findOrFail($report->id), [OpeningCashRule::class]);
             }
         }
@@ -118,28 +118,25 @@ class OpeningCashCheck
         return $done;
     }
 
-    private function changed(Finding $question, PeriodReport $previous, PeriodReport $report): bool
+    private function changed(Finding $question, Institution $institution, PeriodReport $previous, PeriodReport $report): bool
     {
         return (float) ($question->figures['closing_before'] ?? 0) !== (float) $previous->cash_closing
-            || (float) ($question->figures['opening'] ?? 0) !== (float) $report->cash_opening;
+            || (float) ($question->figures['opening'] ?? 0) !== (float) $report->cash_opening
+            // One of the two was sent again with the same amounts: the other may be the one to ask for now.
+            || ! str_contains((string) $question->explanation, OpeningCashRule::advice($institution->name, $previous, $report));
     }
 
     /** Nobody decided this, so nobody is named: the figures answered it. */
     private function close(Finding $question, PeriodReport $previous, PeriodReport $report): void
     {
-        $question->update([
-            'status' => Finding::EXPLAINED,
-            'resolved_at' => now(),
-            'resolved_by' => null,
-            'resolution_note' => __('The two months agree now: :before was sent on :before_date and ends with :amount, and :month, sent on :date, starts with the same. Closed by the console on :today, not by a person.', [
-                'before' => period_text($previous->period),
-                'before_date' => local_time($previous->generated_at, 'j F Y'),
-                'amount' => money_text($previous->cash_closing),
-                'month' => period_text($report->period),
-                'date' => local_time($report->generated_at, 'j F Y'),
-                'today' => local_time(now(), 'j F Y'),
-            ]),
-        ]);
+        $question->forceFill(Finding::closedByTheConsole(__('The two months agree now: :before was sent on :before_date and ends with :amount, and :month, sent on :date, starts with the same. Closed by the console on :today, not by a person.', [
+            'before' => period_text($previous->period),
+            'before_date' => local_time($previous->generated_at, 'j F Y'),
+            'amount' => money_text($previous->cash_closing),
+            'month' => period_text($report->period),
+            'date' => local_time($report->generated_at, 'j F Y'),
+            'today' => local_time(now(), 'j F Y'),
+        ])))->save();
     }
 
     /**
@@ -159,6 +156,7 @@ class OpeningCashCheck
             'resolution_note' => null,
             'last_seen_at' => now(),
             'occurrences' => $question->occurrences + 1,
-        ]);
+            // Nobody at the school has been asked about this difference yet.
+        ] + Finding::NOBODY_ASKED);
     }
 }

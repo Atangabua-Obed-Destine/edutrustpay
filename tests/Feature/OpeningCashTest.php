@@ -155,6 +155,68 @@ class OpeningCashTest extends TestCase
         $this->assertSame(1, Finding::withoutBodyScope()->where('rule', 'opening_cash_gap')->count());
     }
 
+    /** Whoever was asked was asked about the difference of that day, not about one that appears later. */
+    public function test_a_question_that_closes_itself_waits_for_nobody_and_comes_back_clean(): void
+    {
+        $this->push('2026-08', '100000.00', '200000.00');
+        $this->push('2026-09', '900000.00', '950000.00');
+        $bursar = $this->person('bursary_head');
+        $this->question('2026-09')->ask($bursar, 'Sr Example, bursar', now()->addDays(5), 'By telephone.');
+
+        $this->push('2026-08', '100000.00', '900000.00', 2);
+        $question = $this->question('2026-09');
+        $this->assertTrue($question->wasClosedByTheConsole());
+        $this->assertFalse((bool) $question->awaiting_reply);
+        $this->assertSame('Asked on 10 December 2026: Sr Example, bursar', $question->askedLine(), 'Whom was asked stays on record; no reply is expected.');
+
+        $this->travel(20)->days();
+        $this->push('2026-08', '100000.00', '300000.00', 3);
+        $question = $this->question('2026-09');
+        $this->assertTrue($question->isOpen());
+        $this->assertFalse($question->isWaiting());
+        $this->assertNull($question->askedLine());
+        $this->assertNull($question->reply_by);
+        $this->as('bursary_head')->get(route('body.findings.show', $question))->assertOk()->assertDontSee('the reply is overdue')->assertDontSee('Sr Example');
+        $this->assertStringContainsString('Cash does not carry over', json_encode(app(\App\Services\ActivityService::class)->for(auth()->user())), 'Nobody has asked yet, so it is in the bell.');
+    }
+
+    public function test_the_month_to_ask_for_is_the_one_sent_longer_ago(): void
+    {
+        $this->push('2026-08', '100000.00', '200000.00');
+        $this->push('2026-09', '900000.00', '950000.00');
+        $this->assertStringContainsString('Ask the school to send August 2026 again.', $this->question('2026-09')->explanation);
+
+        // August comes again with the same amounts: now September is the older copy.
+        $this->travelTo('2026-12-25 09:00:00');
+        $this->push('2026-08', '100000.00', '200000.00', 2);
+        $text = $this->question('2026-09')->explanation;
+        $this->assertStringContainsString('PAXHI last sent August 2026 on 25 December 2026, after September 2026, which came on 10 December 2026.', $text);
+        $this->assertStringContainsString('Ask the school to send September 2026 again.', $text);
+        $this->assertStringNotContainsString('send August 2026 again', $text);
+        $this->as('bursary_head')->get(route('body.institutions.monthly', [$this->school, '2026-09']))->assertOk()->assertSee('Ask the school to send September 2026 again.');
+
+        // And with another amount.
+        $this->travelTo('2026-12-26 09:00:00');
+        $this->push('2026-08', '100000.00', '250000.00', 3);
+        $this->assertStringContainsString('Ask the school to send September 2026 again.', $this->question('2026-09')->explanation);
+    }
+
+    public function test_the_sentence_under_the_figures_is_true_while_open_and_once_answered(): void
+    {
+        $this->push('2026-08', '100000.00', '200000.00');
+        $this->push('2026-09', '900000.00', '950000.00');
+        $page = route('body.findings.show', $this->question('2026-09'));
+        $this->as('bursary_head')->get($page)->assertOk()
+            ->assertSee('As they stood when this was last noticed, on 10 December 2026. Until it is answered, they change when the school sends the month again')->assertDontSee('kept as they were');
+
+        $this->travelTo('2026-12-12 09:00:00');
+        $this->push('2026-08', '100000.00', '250000.00', 2);
+        $this->get($page)->assertSee('last noticed, on 12 December 2026')->assertSee('650 000');
+
+        $this->question('2026-09')->resolve(Finding::ACCEPTED, auth()->user(), 'A gift booked late.');
+        $this->get($page)->assertSee('As they stood when this was answered, on 12 December 2026. They are kept as they were, whatever the school sends later.');
+    }
+
     // -------------------------------------------------------------- helpers
 
     private function push(string $period, string $opening, string $closing, int $sequence = 1, ?Institution $school = null, ?PushClient $client = null): void

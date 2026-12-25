@@ -19,10 +19,10 @@ use EdutrustPay\Contract\Money;
  * 14 million more than its August had closed with, on two pages nobody reads
  * side by side.
  *
- * The usual cause is harmless and worth fixing: entries were added to the
- * earlier month at the school after it was last sent, so the console holds an
- * old copy of that month. The question therefore asks for that month to be
- * sent again, and OpeningCashCheck closes it when the two agree.
+ * The usual cause is harmless and worth fixing: entries were added to a month
+ * at the school after it was last sent, so the console holds an old copy of it.
+ * The question therefore asks for the one sent longer ago, usually the earlier
+ * month, and OpeningCashCheck closes it when the two agree.
  *
  * Schools only: a hospital's cash is followed by its till counts.
  */
@@ -58,7 +58,7 @@ class OpeningCashRule implements Rule
             // A figure on this console is out of date until the month is sent again.
             severity: 'high',
             title: __('Cash does not carry over from one month to the next'),
-            explanation: self::sentence($previous, $report, $gap).' '.self::advice($context->institution->name, $previous),
+            explanation: self::sentence($previous, $report, $gap).' '.self::advice($context->institution->name, $previous, $report),
             figures: [
                 'closing_before' => $previous->cash_closing,
                 'opening' => $report->cash_opening,
@@ -110,8 +110,19 @@ class OpeningCashRule implements Rule
         ]);
     }
 
-    public static function advice(string $name, PeriodReport $previous): string
+    /** Which month to ask for: the one sent longer ago is the one that may be out of date. */
+    public static function advice(string $name, PeriodReport $previous, PeriodReport $report): string
     {
+        if ($previous->generated_at->greaterThan($report->generated_at)) {
+            return __(':name last sent :before on :date, after :month, which came on :month_date. So the copy of :month here may be the old one. Ask the school to send :month again. If the two amounts still differ after that, ask what the difference is.', [
+                'name' => $name,
+                'before' => period_text($previous->period),
+                'date' => local_time($previous->generated_at, 'j F Y'),
+                'month' => period_text($report->period),
+                'month_date' => local_time($report->generated_at, 'j F Y'),
+            ]);
+        }
+
         return __('Most often the books of :before were changed after :name last sent that month, on :date. Ask the school to send :before again. If the two amounts still differ after that, ask what the difference is.', [
             'before' => period_text($previous->period),
             'name' => $name,

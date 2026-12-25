@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\ActivityScope;
 use App\Support\BodyContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -87,7 +88,9 @@ class AuditLog extends Model
             'model_type' => $modelType,
             'model_id' => $modelId,
             'old_values' => $old,
-            'new_values' => $new,
+            // A page or a file about several institutions: which panel, part or
+            // school it covered, so that the entry says the same to every reader.
+            'new_values' => ($covered = ActivityScope::now($action, $modelType)) ? ($new ?? []) + $covered : $new,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
             'url' => request()->fullUrl(),

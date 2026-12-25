@@ -17,9 +17,9 @@
 
             @include('body.partials.finding-earlier-answers', ['finding' => $finding])
 
-            {{-- The figures behind it, frozen at the moment it fired. A restated
-                 period rewrites the numbers underneath; the finding must still
-                 be able to show what it was actually looking at. --}}
+            {{-- The figures behind it. They follow the month while the question is
+                 open, and are kept from the moment it is answered: an answer must
+                 still be able to show what it was about. --}}
             @if ($finding->figures)
                 <div class="rounded border border-rule bg-surface p-4">
                     <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">
@@ -33,7 +33,7 @@
                             </div>
                         @endforeach
                     </dl>
-                    <p class="mt-3 text-xs text-ink-muted">{{ __('As they stood when this was noticed. They are kept as they were even if the :one sends the month again.', institution_words()) }}</p>
+                    <p class="mt-3 text-xs text-ink-muted">{{ $finding->figuresNote() }}</p>
                 </div>
             @endif
 
@@ -155,6 +155,9 @@
                     <p class="mt-2 text-xs text-ink-muted">
                         {{ $finding->resolver?->name ?? __('the console itself') }} · {{ local_time($finding->resolved_at) }}
                     </p>
+                    @if ($still = $finding->silenceGoesOn())
+                        <p class="mt-2 text-sm font-medium text-ink">{{ $still }}</p>
+                    @endif
                     @if ($finding->asked_at)
                         <p class="mt-1 text-xs text-ink-muted">{{ $finding->askedLine() }}.</p>
                     @endif

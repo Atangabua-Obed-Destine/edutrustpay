@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\User;
+use App\Support\ActivityScope;
 use Illuminate\Http\Request;
 
 /**
@@ -23,7 +24,7 @@ class ActivityController extends Controller
         'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'budgets_compared.exported', 'daybook_comparison.exported', 'owed.exported', 'people.exported', 'all_staff.exported', 'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
         'people' => ['user.invited', 'user.invite_accepted', 'user.created', 'user.password_set', 'user.password_changed', 'user.roles_changed', 'role.permissions_changed'],
-        'changes' => ['created', 'updated', 'deleted', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
+        'changes' => ['created', 'updated', 'deleted', 'institution.moved', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
     ];
 
     public function index(Request $request)
@@ -57,7 +58,8 @@ class ActivityController extends Controller
             'filters' => $filters,
             'people' => User::query()->accessible()->orderBy('name')->get(['id', 'name']),
             'institutions' => $institutions,
-            'schoolNames' => $institutions->pluck('name', 'id'),
+            // What each entry was about, in words that do not depend on who reads it.
+            'about' => new ActivityScope,
         ]);
     }
 }

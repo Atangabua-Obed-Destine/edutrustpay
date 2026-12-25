@@ -57,6 +57,7 @@ class DashboardController extends Controller
                 // The last seven days, from facilities that send theirs (contract 1.10).
                 'recent' => app(\App\Services\DailyService::class)->load($facilities->where('type', \EdutrustPay\Contract\Capability::HEALTH_TYPE)->values(), \App\Support\DayRange::preset('last_7')),
                 'findingGroups' => $findingGroups,
+                'hiddenFindings' => Finding::hiddenOpenCount(),
                 'openFindingCount' => $findingGroups->count(),
             ]);
         }

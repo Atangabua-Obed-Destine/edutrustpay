@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\PeriodReport;
 use App\Models\SyncEvent;
 use App\Services\FindingEngine;
+use App\Services\OpeningCashCheck;
 use App\Services\ReportIngestService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -53,6 +54,10 @@ class ProcessPeriodReport implements ShouldQueue
          * (final_restated) depends on the supersession chain it resolves.
          */
         $findings->evaluateReport($report->refresh());
+
+        // This month's closing cash is the next month's opening cash, so a month
+        // sent again can raise or answer the question about the month after it.
+        app(OpeningCashCheck::class)->around($report);
     }
 
     /**

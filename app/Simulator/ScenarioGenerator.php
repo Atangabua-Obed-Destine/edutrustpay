@@ -51,6 +51,9 @@ class ScenarioGenerator
 
     private int $seed;
 
+    /** @var array<int, array<string, Money>> what each institution's months closed with */
+    private array $closing = [];
+
     public function __construct(?int $seed = null)
     {
         $this->seed = $seed ?? 20260909;
@@ -94,7 +97,12 @@ class ScenarioGenerator
             ->generatedAt(Carbon::parse($period.'-01')->endOfMonth()->addDays(2)->toIso8601ZuluString())
             ->currency('XAF');
 
-        $this->addLedger($builder, $scenario, $monthIndex, $income, $otherIncome, $expenditure);
+        // Cash carries over, as in real books: a month opens with what the one
+        // before it closed with.
+        $before = Carbon::createFromFormat('!Y-m', $period)->subMonthNoOverflow()->format('Y-m');
+        $opening = $this->closing[$institution->id][$before] ?? $this->money(2_300_000);
+
+        $this->closing[$institution->id][$period] = $this->addLedger($builder, $scenario, $monthIndex, $income, $otherIncome, $expenditure, $opening);
 
         if (in_array(Capability::RECEIVABLES, $capabilities, true)) {
             $this->addReceivables($builder, $scenario, $monthIndex, $r);
@@ -140,8 +148,9 @@ class ScenarioGenerator
         int $monthIndex,
         Money $income,
         Money $otherIncome,
-        Money $expenditure
-    ): void {
+        Money $expenditure,
+        Money $opening
+    ): Money {
         $totalIncome = $income->add($otherIncome);
         $surplus = $totalIncome->subtract($expenditure);
 
@@ -160,9 +169,9 @@ class ScenarioGenerator
             ['60' => $expenditure->subtract($this->money(900_000)), '66' => $this->money(900_000)],
             $surplus,
             [
-                'opening' => $this->money(2_300_000),
+                'opening' => $opening,
                 'movement' => $surplus,
-                'closing' => $this->money(2_300_000)->add($surplus),
+                'closing' => $opening->add($surplus),
             ],
             [
                 'total_debits' => $debits,
@@ -171,6 +180,8 @@ class ScenarioGenerator
                 'unposted_count' => $unposted,
             ]
         );
+
+        return $opening->add($surplus);
     }
 
     /**

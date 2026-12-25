@@ -6,6 +6,7 @@ use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\InstitutionCredential;
 use App\Services\FindingEngine;
+use App\Services\OpeningCashCheck;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 
@@ -39,6 +40,11 @@ class Sweep extends Command
         $before = Finding::withoutBodyScope()->where('rule', 'not_reporting')->count();
 
         $raised = $engine->sweep();
+
+        $cash = app(OpeningCashCheck::class)->all();
+        if ($cash->raised > 0 || $cash->closed > 0) {
+            $this->line(sprintf('Cash from one month to the next: %d question(s) raised, %d closed because the months now agree.', $cash->raised, $cash->closed));
+        }
 
         $retired = InstitutionCredential::expireRotated();
 

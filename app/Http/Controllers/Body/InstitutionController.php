@@ -3,13 +3,16 @@
 namespace App\Http\Controllers\Body;
 
 use App\Http\Controllers\Controller;
+use App\Findings\Rules\OpeningCashRule;
 use App\Models\Finding;
 use App\Services\ComplianceService;
 use App\Models\AuditLog;
 use App\Models\Institution;
+use App\Models\PeriodReport;
 use App\Services\AnnualReturnService;
 use App\Services\ConsolidationService;
 use App\Services\DrillThroughService;
+use App\Support\InstitutionType;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
 
@@ -155,18 +158,29 @@ class InstitutionController extends Controller
         // The route only checks the shape; "2026-13" is not a month.
         abort_unless(preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period), 404);
 
-        $report = $institution->reportFor($period);
+        $current = $institution->reportFor($period);
+        $versions = $institution->periodReports()->where('period', $period)->orderByDesc('sequence')->get();
 
-        AuditLog::viewed(Institution::class, $institution->id, ['period' => $period, 'view' => 'return'], $institution->body_id);
+        // ?version=3 opens the month as it was sent the third time. Every
+        // version is kept, and a question about a change needs both sides of it.
+        $report = $current;
+        if (($asked = $request->query('version')) !== null) {
+            $report = is_numeric($asked) ? $versions->firstWhere('sequence', (int) $asked) : null;
+            abort_unless($report, 404);
+        }
+
+        AuditLog::viewed(Institution::class, $institution->id, array_filter(['period' => $period, 'view' => 'return', 'version' => $report?->is_current ? null : $report?->sequence]), $institution->body_id);
 
         return view('body.institutions.monthly', [
             'institution' => $institution,
             'period' => $period,
             'report' => $report,
+            // The version in use, when an earlier one is on the screen.
+            'inUse' => $report && ! $report->is_current ? $current : null,
+            'cashGap' => $this->cashGap($institution, $report),
             'history' => $institution->periodReports()->where('is_current', true)
                 ->orderByDesc('period')->limit(18)->get(),
-            'versions' => $institution->periodReports()->where('period', $period)
-                ->orderByDesc('sequence')->get(),
+            'versions' => $versions,
             'income' => $report ? $report->groupTotals('income') : [],
             'expenditure' => $report ? $report->groupTotals('expenditure') : [],
             'findings' => $institution->findings()->where('period', $period)
@@ -175,6 +189,23 @@ class InstitutionController extends Controller
             // entirely when the institution has no recorded address.
             'drillThrough' => $drill->for($institution, $period),
         ]);
+    }
+
+    /**
+     * What to say when this month starts with other cash than the last one ended
+     * with, or null. Read from the figures now, not from the question about it,
+     * so it goes away as soon as the months agree.
+     */
+    private function cashGap(Institution $institution, ?PeriodReport $report): ?string
+    {
+        if (! $report?->is_current || ! InstitutionType::isSchool($institution->type) || ! auth()->user()?->can('finance.view')) {
+            return null;
+        }
+
+        $previous = $institution->reportFor(OpeningCashRule::monthBefore($report->period));
+        $gap = OpeningCashRule::gap($previous, $report, (string) config('findings.rules.opening_cash_gap.min_gap', '1'));
+
+        return $gap ? OpeningCashRule::sentence($previous, $report, $gap).' '.OpeningCashRule::advice($institution->name, $previous) : null;
     }
 
     /**

@@ -57,10 +57,8 @@
         {{-- The sheet adds up its lines, so money booked to none of them is not in it. The daybook of the same months has it. --}}
         @if ($daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
             <div class="mb-6 max-w-4xl rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                @foreach ([$daybook->income, $daybook->spending] as $side)
-                    @if ($side->differs)
-                        <p class="{{ $loop->first ? '' : 'mt-1' }}">{{ \App\Services\BudgetDaybookCheck::sentence($side, $institution->name) }}</p>
-                    @endif
+                @foreach (\App\Services\BudgetDaybookCheck::differences($daybook) as $side)
+                    <p class="{{ $loop->first ? '' : 'mt-1' }}">{{ \App\Services\BudgetDaybookCheck::sentence($side, $institution->name) }}</p>
                 @endforeach
             </div>
         @elseif ($daybook?->state === \App\Services\BudgetDaybookCheck::UNKNOWN && $daybook->months_sent < $daybook->months)

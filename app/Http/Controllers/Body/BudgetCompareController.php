@@ -55,6 +55,7 @@ class BudgetCompareController extends Controller
             __('"So far" runs from the start of each :one\'s own budget year.', $words),
             __('The total covers only the :many that sent a budget sheet for the month.', $words),
             ...($daybooks->checked ? [__('"So far" adds up the lines of each budget. Money booked to none of them is not in it: the sheet "Against the daybook" gives what the daybook of the same months shows.')] : []),
+            ...($daybooks->explains ? [__('Some budget sheets also give what is neither income nor spending, such as a loan or a bill that is paid later. Those are checked as a whole, in the last three columns of "Against the daybook".')] : []),
         ], [__('Budgets') => __('One row for each :one.', $words)] + ($daybooks->checked ? [__('Against the daybook') => __('Income and spending so far by the budget sheet and by the daybook of the same months.')] : []));
 
         $s = $book->sheet(__('Budgets'));
@@ -90,8 +91,11 @@ class BudgetCompareController extends Controller
 
         if ($daybooks->checked) {
             $s = $book->sheet(__('Against the daybook'));
-            $s->heading(__('The budget sheet against the daybook of the same months'), $subtitle, 7);
-            $s->header([__(':One', $words), __('Income by the budget lines'), __('Received by the daybook'), __('Daybook less budget lines'), __('Spending and capital by the budget lines'), __('Spent by the daybook'), __('Daybook less budget lines')], 45);
+            // A sheet that explains the difference itself is checked as a whole, in columns of its own.
+            $whole = $rows->contains(fn ($row) => ($row->daybook ?? null)?->whole !== null);
+            $s->heading(__('The budget sheet against the daybook of the same months'), $subtitle, $whole ? 10 : 7);
+            $s->header([__(':One', $words), __('Income by the budget lines'), __('Received by the daybook'), __('Daybook less budget lines'), __('Spending and capital by the budget lines'), __('Spent by the daybook'), __('Daybook less budget lines'),
+                ...($whole ? [__('Income less everything else on the budget sheet'), __('Money in less money out by the daybook'), __('Daybook less budget sheet')] : [])], 45);
             foreach ($rows as $row) {
                 if (! ($row->daybook ?? null)) {
                     continue;
@@ -101,11 +105,11 @@ class BudgetCompareController extends Controller
 
                     continue;
                 }
-                $s->row([$row->institution->name, ...collect([$row->daybook->income, $row->daybook->spending])->flatMap(fn ($side) => [
+                $s->row([$row->institution->name, ...collect([$row->daybook->income, $row->daybook->spending, ...($whole ? [$row->daybook->whole] : [])])->flatMap(fn ($side) => $side === null ? [null, null, null] : [
                     Workbook::num($side->lines), Workbook::num($side->daybook), $side->differs ? Workbook::num($side->difference) : 0,
                 ])]);
             }
-            $s->widths([38, 18, 18, 18, 18, 18, 18]);
+            $s->widths([38, 18, 18, 18, 18, 18, 18, ...($whole ? [18, 18, 18] : [])]);
             $s->finish(1);
         }
 
@@ -162,21 +166,26 @@ class BudgetCompareController extends Controller
     /**
      * The sheets against the daybooks of the same months, for all of them: how
      * many could be checked, which differ, and what is on no line of a budget.
+     * Sheets that explain the rest themselves are counted apart (whole).
      *
      * @param  \Illuminate\Support\Collection<int, object>  $sent
-     * @return object{checked: int, unknown: list<string>, differ: \Illuminate\Support\Collection<int, object>, income: float, spending: float}
+     * @return object{checked: int, explains: bool, unknown: list<string>, differ: \Illuminate\Support\Collection<int, object>, by_lines: int, whole: int, income: float, spending: float}
      */
     private function againstDaybooks($sent): object
     {
         $asked = $sent->filter(fn ($row) => $row->daybook !== null);
         $differ = $asked->filter(fn ($row) => $row->daybook->state === BudgetDaybookCheck::DIFFER)->values();
+        [$whole, $byLines] = $differ->partition(fn ($row) => $row->daybook->whole !== null);
 
         return (object) [
             'checked' => $asked->count(),
+            'explains' => $asked->contains(fn ($row) => $row->daybook->whole !== null),
             'unknown' => $asked->filter(fn ($row) => $row->daybook->state === BudgetDaybookCheck::UNKNOWN)->map(fn ($row) => $row->institution->name)->values()->all(),
             'differ' => $differ,
-            'income' => $differ->sum(fn ($row) => $row->daybook->income->difference),
-            'spending' => $differ->sum(fn ($row) => $row->daybook->spending->difference),
+            'by_lines' => $byLines->count(),
+            'whole' => $whole->count(),
+            'income' => $byLines->sum(fn ($row) => $row->daybook->income->difference),
+            'spending' => $byLines->sum(fn ($row) => $row->daybook->spending->difference),
         ];
     }
 

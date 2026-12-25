@@ -111,6 +111,89 @@ class BudgetAgainstDaybookTest extends TestCase
         $this->assertWorkbookRow($book['Against the daybook'], ['St Jerome', 'the daybook of these months is not complete']);
     }
 
+    /**
+     * A sheet that also says what is neither income nor spending explains itself:
+     * income less expenditure, less capital, less those rows is the daybook's
+     * money in less money out, the loan and the bank deposit counted with it.
+     */
+    public function test_a_sheet_that_explains_the_difference_itself_leaves_nothing_to_say(): void
+    {
+        $school = $this->school('St Jerome');
+        // 200 000 of salaries due and not paid yet, a loan of 1 000 000 received and 60 000 of it lent on.
+        $this->sheet($school, income: '505200.00', spending: '350000.00', capital: '50000.00', other: ['Loans, capital, transfers and refunds (money in has a minus)' => '-940000.00', 'Salaries, taxes and supplier bills: paid in cash, less the cost counted above' => '-200000.40']);
+        $this->daybook($school, '2026-09', [['other', 'in', 1000000]]);
+        $this->daybook($school, '2026-10', [['fee', 'in', 305200], ['expense', 'out', 150000], ['other', 'out', 60000]]);
+        $this->daybook($school, '2026-11', [['fee', 'in', 215200], ['fee', 'out', 15200], ['expense', 'out', 70000], ['payroll', 'in', 20000]]);
+
+        $this->as('bursary_head')->get(route('body.institutions.budget', [$school, 'period' => '2026-11']))->assertOk()
+            ->assertDontSee('Its daybook for the same months')->assertDontSee('Ask St Jerome');
+        $rows = $this->workbook($this->get(route('body.institutions.budget.xlsx', [$school, 'period' => '2026-11']))->assertOk()->streamedContent())['Budget'];
+        $this->assertStringNotContainsString('Ask St Jerome', json_encode($rows));
+
+        $this->get(route('body.budgets.compare', ['period' => '2026-11']))->assertOk()
+            ->assertDontSee('Its daybook for the same months')->assertDontSee('Do the budget sheets agree with the daybooks?');
+        $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['Against the daybook'], ['St Jerome', 1245200.4, 1245200, 0], 'Checked as a whole: no difference beside two amounts that are not the same thing.');
+    }
+
+    public function test_what_such_a_sheet_does_not_explain_is_said_once(): void
+    {
+        $school = $this->school('St Jerome');
+        $plain = $this->school('St Bede');
+        $this->sheet($school, income: '505200.00', spending: '100000.00', other: ['Loans, capital, transfers and refunds (money in has a minus)' => '-1000000.00']);
+        $this->sheet($plain, income: '420000.00', spending: '0.00');
+        foreach (['2026-09', '2026-10'] as $month) {
+            $this->daybook($school, $month, []);
+            $this->daybook($plain, $month, []);
+        }
+        $this->daybook($school, '2026-11', [['fee', 'in', 505200], ['other', 'in', 1000000], ['expense', 'out', 130000]]);
+        $this->daybook($plain, '2026-11', [['fee', 'in', 505200]]);
+        $say = 'Income less everything else on this sheet comes to 1 405 200. In its daybook for the same months, money in less money out comes to 1 375 200, which is 30 000 less. Ask St Jerome why.';
+
+        $page = $this->as('bursary_head')->get(route('body.institutions.budget', [$school, 'period' => '2026-11']))->assertOk()->assertSee($say)->assertDontSee('than the');
+        $this->assertSame(1, substr_count($page->getContent(), 'Ask St Jerome'), 'Once, not for each side.');
+        $rows = $this->workbook($this->get(route('body.institutions.budget.xlsx', [$school, 'period' => '2026-11']))->assertOk()->streamedContent())['Budget'];
+        $this->assertWorkbookRow($rows, [$say]);
+        $this->assertSame(1, substr_count(json_encode($rows), 'Ask St Jerome'));
+
+        $this->get(route('body.budgets.compare', ['period' => '2026-11']))->assertOk()
+            ->assertSee('With everything on its budget sheet counted, its daybook for the same months still shows 30 000 less.')
+            ->assertSee('At 2 of 2 schools')
+            // The other school's difference alone: the two kinds are not added up.
+            ->assertSee('In all: 85 200 more received.')
+            ->assertSee('At 1 of them the sheet also gives what is neither income nor spending, and a difference is still left.')
+            ->assertSeeInOrder(['Show each of them', 'St Bede', '505 200', '85 200 more', 'St Jerome', '1 405 200', '1 375 200', '30 000 less']);
+        $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['Against the daybook'], ['St Jerome', 1405200, 1375200, -30000]);
+        $this->assertWorkbookRow($book['Against the daybook'], ['St Bede', 420000, 505200, 85200, 0, 0, 0]);
+    }
+
+    /** Within a franc is rounding. A franc and a half is not. */
+    public function test_a_franc_is_rounding_and_more_is_not(): void
+    {
+        $school = $this->school('St Jerome');
+        $this->sheet($school, income: '500000.00', spending: '0.00', other: ['The accounts hold it in another month, or for another amount' => '-1.00']);
+        $this->daybook($school, '2026-09', []);
+        $this->daybook($school, '2026-10', []);
+        $this->daybook($school, '2026-11', [['fee', 'in', 500000]]);
+        $url = route('body.institutions.budget', [$school, 'period' => '2026-11']);
+
+        $this->as('bursary_head')->get($url)->assertOk()->assertDontSee('Ask St Jerome');
+        DaybookLine::withoutBodyScope()->update(['amount' => 499999.5]);
+        $this->get($url)->assertOk()->assertSee('Ask St Jerome why.');
+    }
+
+    /** The rest of the year is not there to compare with: as it was before. */
+    public function test_a_sheet_with_such_rows_is_not_checked_against_part_of_the_daybook(): void
+    {
+        $school = $this->school('St Jerome');
+        $this->sheet($school, income: '505200.00', spending: '0.00', other: ['Loans, capital, transfers and refunds (money in has a minus)' => '-1000000.00']);
+        $this->daybook($school, '2026-11', [['fee', 'in', 305200]]);
+
+        $this->as('bursary_head')->get(route('body.institutions.budget', [$school, 'period' => '2026-11']))->assertOk()
+            ->assertSee('This sheet cannot be checked against the daybook: the daybook arrived for 1 of the 3 months since the budget year began.')->assertDontSee('Ask St Jerome');
+    }
+
     /** A health facility's daybook is read another way: its budget pages stay as they are. */
     public function test_a_health_facilitys_budget_page_is_left_as_it_is(): void
     {
@@ -129,7 +212,7 @@ class BudgetAgainstDaybookTest extends TestCase
         return Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => $name, 'type' => $type, 'system' => 'edutrustshsm', 'status' => 'active']);
     }
 
-    private function sheet(Institution $school, string $income, string $spending, string $capital = '0.00', ?string $onNoLine = null): void
+    private function sheet(Institution $school, string $income, string $spending, string $capital = '0.00', ?string $onNoLine = null, array $other = []): void
     {
         $line = fn (string $name, string $section, string $budget, string $soFar) => ['code' => null, 'name' => $name, 'section' => $section, 'heading' => false, 'budget' => Money::of($budget), 'month' => Money::of('0.00'), 'to_date' => Money::of($soFar)];
         $document = BudgetSheet::build($school->uuid, '2026-11', 1, '2026-12-02T08:00:00Z', 'XAF', ['title' => '2026/2027', 'starts' => '2026-09-01', 'ends' => '2027-08-31'], array_values(array_filter([
@@ -137,6 +220,7 @@ class BudgetAgainstDaybookTest extends TestCase
             $onNoLine ? $line('Not on a budget line', 'income', '0.00', $onNoLine) : null,
             $line('Food', 'expenditure', '9000000.00', $spending),
             $line('Benches', 'capital', '1000000.00', $capital),
+            ...array_map(fn (string $name) => $line($name, 'other', '0.00', $other[$name]), array_keys($other)),
         ])));
         $this->assertSame([], BudgetSheet::errors($document), 'The contract as it is takes the extra row.');
 

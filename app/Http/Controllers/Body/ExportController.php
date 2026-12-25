@@ -138,7 +138,8 @@ class ExportController extends Controller
         $daybook = $check->one($institution, $sheet);
         // Under the total it belongs to: the sheet adds up its lines, and money booked to none of them is not in it.
         $sectionsSent = collect($document['lines'] ?? [])->pluck('section')->unique();
-        $under = ['income' => 'income', $sectionsSent->last(fn ($section) => $section !== 'income') ?? 'none' => 'spending'];
+        $said = collect(BudgetDaybookCheck::differences($daybook))->keyBy('part');
+        $under = ['income' => 'income', BudgetDaybookCheck::OTHER => 'whole', $sectionsSent->last(fn ($section) => ! in_array($section, ['income', BudgetDaybookCheck::OTHER], true)) ?? 'none' => 'spending'];
 
         $book = new Workbook(__(':name budget sheet', ['name' => $institution->name]).' · '.period_text($period), __('Budget sheet'));
         $book->about(
@@ -193,8 +194,7 @@ class ExportController extends Controller
                     '',
                 ], 'total');
             }
-            $side = isset($under[$section]) ? $daybook?->{$under[$section]} : null;
-            if ($side?->differs) {
+            if ($side = $said->get($under[$section] ?? '')) {
                 $s->row(['', BudgetDaybookCheck::sentence($side, $institution->name)], 'note');
             }
             $s->gap();

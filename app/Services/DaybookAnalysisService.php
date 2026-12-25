@@ -190,7 +190,7 @@ class DaybookAnalysisService
      *
      * @param  Collection<int, Institution>  $institutions
      * @param  array<int, string>  $from  institution id => its first month
-     * @return array<int, object{in: Money, out: Money, months_sent: int, months_total: int}>  by institution id
+     * @return array<int, object{in: Money, out: Money, net: Money, months_sent: int, months_total: int}>  by institution id; net is ALL the money that moved, in less out, loans and transfers with it
      */
     public function since(Collection $institutions, array $from, string $to): array
     {
@@ -211,10 +211,12 @@ class DaybookAnalysisService
 
         return $institutions->mapWithKeys(function (Institution $institution) use ($amounts, $sent, $from, $to) {
             $lines = $this->read($amounts->get($institution->id, collect()), $institution);
+            $all = $this->bothWays($lines);
 
             return [$institution->id => (object) [
                 'in' => $this->sum($lines->where('side', DaybookReading::IN)),
                 'out' => $this->sum($lines->where('side', DaybookReading::OUT)),
+                'net' => $all->in->subtract($all->out),
                 'months_sent' => (int) $sent->get($institution->id, 0),
                 'months_total' => count($this->months($from[$institution->id], $to)),
             ]];

@@ -17,6 +17,13 @@ use Illuminate\Support\Collection;
  * When a school sends a row of its own for that money ("Not on a budget line"),
  * the two agree and there is nothing to say. Schools only: a health facility's
  * daybook is read another way.
+ *
+ * A school's system may also send a last part, "other": what is neither income
+ * nor spending (a loan, a transfer), a bill or salary counted when it was due
+ * and paid later, an entry the accounts hold in another month. Income less
+ * expenditure, less capital, less that part is then all the money that moved in
+ * the daybook, in less out. Such a sheet explains itself, so income and spending
+ * are not held against the daybook one by one: only the whole is.
  */
 class BudgetDaybookCheck
 {
@@ -24,6 +31,9 @@ class BudgetDaybookCheck
     public const AGREE = 'agree';
 
     public const DIFFER = 'differ';
+
+    /** The part of a sheet that leads from its lines to the money that moved. */
+    public const OTHER = 'other';
 
     /** A daybook of the same months did not arrive, or the year does not open on the 1st. */
     public const UNKNOWN = 'unknown';
@@ -33,7 +43,7 @@ class BudgetDaybookCheck
     /**
      * @param  Collection<int, Institution>  $institutions
      * @param  Collection<int, BudgetSheet>  $sheets  of one month, keyed by institution id
-     * @return array<int, object{state: string, income: ?object, spending: ?object, months: int, months_sent: int}>  by institution id; none where there is nothing to compare
+     * @return array<int, object{state: string, income: ?object, spending: ?object, whole: ?object, months: int, months_sent: int}>  by institution id; none where there is nothing to compare
      */
     public function of(Collection $institutions, Collection $sheets, string $period): array
     {
@@ -57,9 +67,22 @@ class BudgetDaybookCheck
         return $this->of(collect([$institution]), collect([$institution->id => $sheet]), $sheet->period)[$institution->id] ?? null;
     }
 
+    /** @return list<object> what there is to say: income and spending apart, or the whole of a sheet that explains the rest */
+    public static function differences(?object $daybook): array
+    {
+        return array_values(array_filter([$daybook?->income, $daybook?->spending, $daybook?->whole], fn (?object $side) => (bool) $side?->differs));
+    }
+
     /** What the sheet and the daybook say, in a sentence: for the page and for its workbook. */
     public static function sentence(object $side, string $name): string
     {
+        if ($side->part === 'whole') {
+            return __($side->difference > 0
+                ? 'Income less everything else on this sheet comes to :lines. In its daybook for the same months, money in less money out comes to :daybook, which is :difference more. Ask :name why.'
+                : 'Income less everything else on this sheet comes to :lines. In its daybook for the same months, money in less money out comes to :daybook, which is :difference less. Ask :name why.',
+                ['lines' => money_text($side->lines), 'daybook' => money_text($side->daybook), 'difference' => money_text(abs($side->difference)), 'name' => $name]);
+        }
+
         $key = match (true) {
             $side->part === 'income' && $side->difference > 0 => __('Its daybook for the same months shows :daybook received, :difference more than the lines of this budget add up to.'),
             $side->part === 'income' => __('Its daybook for the same months shows :daybook received, :difference less than the lines of this budget add up to.'),
@@ -77,23 +100,35 @@ class BudgetDaybookCheck
         return strtr($key.' '.$why, [':daybook' => money_text($side->daybook), ':difference' => money_text(abs($side->difference)), ':name' => $name]);
     }
 
-    /** @return object{state: string, income: ?object, spending: ?object, months: int, months_sent: int} */
+    /** @return object{state: string, income: ?object, spending: ?object, whole: ?object, months: int, months_sent: int} */
     private function compare(BudgetSheet $sheet, object $daybook): object
     {
-        $found = ['months' => $daybook->months_total, 'months_sent' => $daybook->months_sent];
+        $found = ['months' => $daybook->months_total, 'months_sent' => $daybook->months_sent, 'income' => null, 'spending' => null, 'whole' => null];
 
         if ($daybook->months_sent < $daybook->months_total || $sheet->budget_starts->day !== 1) {
-            return (object) ($found + ['state' => self::UNKNOWN, 'income' => null, 'spending' => null]);
+            return (object) ($found + ['state' => self::UNKNOWN]);
         }
 
         $document = $sheet->document();
+        $soFar = fn (string $section) => (float) ($document['totals'][$section]['to_date'] ?? 0);
+
+        if (collect($document['lines'] ?? [])->contains('section', self::OTHER)) {
+            $lines = round($soFar('income') - $soFar('expenditure') - $soFar('capital') - $soFar(self::OTHER), 2);
+            $moved = (float) $daybook->net->value();
+            $whole = (object) ['part' => 'whole', 'lines' => $lines, 'daybook' => $moved, 'difference' => round($moved - $lines, 2)];
+            // Several rows, each rounded: a franc is still rounding.
+            $whole->differs = abs($whole->difference) > 1;
+
+            return (object) (['whole' => $whole, 'state' => $whole->differs ? self::DIFFER : self::AGREE] + $found);
+        }
+
         $ownRow = fn (array $sections) => collect($document['lines'] ?? [])->contains(fn ($line) => in_array($line['section'] ?? '', $sections, true)
             && self::isMoneyOnNoLine((string) ($line['name'] ?? '')));
 
         $income = $this->side('income', (float) $sheet->income_to_date, (float) $daybook->in->value(), $ownRow(['income']));
-        $spending = $this->side('spending', (float) $sheet->expenditure_to_date + (float) ($document['totals']['capital']['to_date'] ?? 0), (float) $daybook->out->value(), $ownRow(['expenditure', 'capital']));
+        $spending = $this->side('spending', (float) $sheet->expenditure_to_date + $soFar('capital'), (float) $daybook->out->value(), $ownRow(['expenditure', 'capital']));
 
-        return (object) ($found + ['state' => $income->differs || $spending->differs ? self::DIFFER : self::AGREE, 'income' => $income, 'spending' => $spending]);
+        return (object) (['state' => $income->differs || $spending->differs ? self::DIFFER : self::AGREE, 'income' => $income, 'spending' => $spending] + $found);
     }
 
     private function side(string $part, float $lines, float $daybook, bool $hasOwnRow): object

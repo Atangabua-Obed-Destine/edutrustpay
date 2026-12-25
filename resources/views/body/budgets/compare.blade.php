@@ -112,7 +112,9 @@
                                 <p class="font-semibold tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink' }}">{{ $row->so_far < 0 ? __('deficit') : __('surplus') }} {{ money_text(abs($row->so_far)) }}</p>
                             </div>
                         </div>
-                        @if ($row->daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
+                        @if ($row->daybook?->whole?->differs)
+                            <p class="mt-3 text-xs text-amber-800">{{ __($row->daybook->whole->difference > 0 ? 'With everything on its budget sheet counted, its daybook for the same months still shows :amount more.' : 'With everything on its budget sheet counted, its daybook for the same months still shows :amount less.', ['amount' => money_text(abs($row->daybook->whole->difference))]) }}</p>
+                        @elseif ($row->daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
                             <p class="mt-3 text-xs text-amber-800">{{ __('Its daybook for the same months shows :what than its budget lines.', ['what' => collect([$row->daybook->income, $row->daybook->spending])->filter(fn ($side) => $side->differs)->map(fn ($side) => $difference($side->part, $side->difference))->implode(__(' and '))]) }}</p>
                         @endif
                 </div>
@@ -197,8 +199,13 @@
                 @if ($daybooks->differ->isNotEmpty())
                     <p class="mt-1 max-w-4xl text-sm text-ink-soft">
                         {{ __('At :count of :total :many the daybook of the same months shows other amounts than the lines of the budget add up to.', institution_words() + ['count' => $daybooks->differ->count(), 'total' => $daybooks->checked]) }}
+                        @if ($daybooks->by_lines > 0)
                         {{ __('In all: :what.', ['what' => collect(['income' => $daybooks->income, 'spending' => $daybooks->spending])->filter(fn ($by) => abs($by) >= 1)->map(fn ($by, $part) => $difference($part, $by))->implode(__(' and ')) ?: __('the differences cancel out')]) }}
                         {{ __('"So far" on this page counts the lines of each budget only. Money booked to no line is not in it, and that is most often the reason.') }}
+                        @endif
+                        @if ($daybooks->whole > 0)
+                        {{ trans_choice('{1}At 1 of them the sheet also gives what is neither income nor spending, and a difference is still left.|[2,*]At :count of them the sheet also gives what is neither income nor spending, and a difference is still left.', $daybooks->whole, ['count' => $daybooks->whole]) }}
+                        @endif
                     </p>
                     <details data-print-open class="mt-2 text-xs text-ink-muted">
                         <summary class="cursor-pointer underline-offset-2 hover:underline">{{ __('Show each of them') }}</summary>
@@ -216,6 +223,12 @@
                                     @foreach ($daybooks->differ as $row)
                                         <tr>
                                             <td class="px-4 py-2 font-medium text-ink"><a href="{{ route('body.institutions.budget', ['institution' => $row->institution, 'period' => $period]) }}" class="hover:underline">{{ $row->institution->name }}</a></td>
+                                            @if ($row->daybook->whole)
+                                            <td colspan="4" class="px-4 py-2 text-ink-soft">
+                                                <div>{{ __('Checked as a whole. Income less everything else comes to :lines on its budget sheet. Money in less money out comes to :daybook in its daybook:', ['lines' => money_text($row->daybook->whole->lines), 'daybook' => money_text($row->daybook->whole->daybook)]) }}
+                                                <span class="font-medium text-amber-800">{{ $row->daybook->whole->difference > 0 ? __(':amount more', ['amount' => money_text($row->daybook->whole->difference)]) : __(':amount less', ['amount' => money_text(-$row->daybook->whole->difference)]) }}</span></div>
+                                            </td>
+                                            @else
                                             @foreach ([[$row->daybook->income, __('Income by the budget lines'), __('Received by the daybook')], [$row->daybook->spending, __('Spending and capital by the budget lines'), __('Spent by the daybook')]] as [$side, $byLines, $byDaybook])
                                                 <td data-label="{{ $byLines }}" class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ money_text($side->lines) }}</td>
                                                 <td data-label="{{ $byDaybook }}" class="px-4 py-2 text-right tabular-nums {{ $side->differs ? 'text-ink' : 'text-ink-soft' }}">
@@ -223,6 +236,7 @@
                                                     @if ($side->differs)<span class="block text-xs font-medium text-amber-800">{{ $side->difference > 0 ? __(':amount more', ['amount' => money_text($side->difference)]) : __(':amount less', ['amount' => money_text(-$side->difference)]) }}</span>@endif</div>
                                                 </td>
                                             @endforeach
+                                            @endif
                                         </tr>
                                     @endforeach
                                 </tbody>

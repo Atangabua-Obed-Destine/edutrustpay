@@ -71,6 +71,7 @@
             'platform.installed' => __('installed the console'),
             'institution.moved' => $about->moved($entry),
             'finding.asked_again' => __('asked again about figures that changed after the answer').$of.$for,
+            'finding.changed_since_asked' => __('put an item to look into back to “not asked”: its figures changed after the :one was asked', $words).$of.$for,
             'created' => __('added :thing', ['thing' => $thing]).$of,
             'updated' => match (true) {
                 $type === 'Finding' => __('answered an item to look into'),

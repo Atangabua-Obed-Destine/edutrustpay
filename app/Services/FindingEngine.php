@@ -312,7 +312,19 @@ class FindingEngine
             ];
 
             if ($existing->isOpen()) {
-                $existing->forceFill($seen + $facts)->saveQuietly();
+                // The school was asked about other figures than these: nobody has asked about them yet.
+                $askedOfOthers = $existing->awaiting_reply && $this->factsChanged($existing, $draft, $severity, stillOpen: true);
+                $asked = ['asked' => $existing->asked_who, 'asked_at' => $existing->asked_at?->toDateTimeString(), 'reply_by' => $existing->reply_by?->format('Y-m-d'), 'note' => $existing->asked_note];
+
+                $existing->forceFill($seen + $facts + ($askedOfOthers ? Finding::NOBODY_ASKED : []))->saveQuietly();
+
+                if ($askedOfOthers) {
+                    AuditLog::log('finding.changed_since_asked', Finding::class, $existing->id, $asked, [
+                        'rule' => $existing->rule,
+                        'institution_id' => $existing->institution_id,
+                        'period' => $existing->period,
+                    ], $existing->body_id);
+                }
             } elseif ($this->factsChanged($existing, $draft, $severity)) {
                 $this->askAgain($existing, $seen + $facts);
             } else {
@@ -343,9 +355,9 @@ class FindingEngine
     }
 
     /**
-     * Did a later version really change what the answer was about?
+     * Did a later version really change what the answer, or what was asked, was about?
      */
-    private function factsChanged(Finding $answered, FindingDraft $draft, string $severity): bool
+    private function factsChanged(Finding $answered, FindingDraft $draft, string $severity, bool $stillOpen = false): bool
     {
         // About silence, not about a month's figures: see isAnotherSilence().
         if ($draft->period === null) {
@@ -354,12 +366,24 @@ class FindingEngine
 
         // Compared with the very version that was answered for (ChangedMonth), so
         // the rule speaks only when the month really differs from it.
-        if ($draft->rule === 'final_restated') {
+        if ($draft->rule === 'final_restated' && ! $stillOpen) {
             return true;
         }
 
         $before = (array) $answered->figures;
         $after = $draft->figures;
+
+        // One still open is told again also when only its words are new. What the
+        // school was asked about is another matter only when the change is another.
+        if ($draft->rule === 'final_restated') {
+            unset($before['previous_format'], $before['new_format'], $after['previous_format'], $after['new_format']);
+
+            foreach (['previous_ledger_hash', 'new_ledger_hash'] as $hash) {
+                if (! isset($before[$hash], $after[$hash])) {
+                    unset($before[$hash], $after[$hash]);
+                }
+            }
+        }
 
         if (isset(self::ASK_AGAIN_FROM[$draft->rule])) {
             [$figure, $times] = self::ASK_AGAIN_FROM[$draft->rule];

@@ -121,7 +121,7 @@ return [
         ],
         'words' => [
             __("Act now, Needs action, Worth a look") => __("How serious a question is. None of them is proof of wrongdoing; each is something to ask."),
-            __("Asked, waiting") => __("Somebody asked the facility or school and is waiting for the reply. It stays in the Open list until an answer is recorded."),
+            __("Asked, waiting") => __("Somebody asked the facility or school and is waiting for the reply. It stays in the Open list until an answer is recorded. If its figures really change before that, it goes back to not asked: nobody was asked about the new ones."),
             __("Explained") => __("Answered: there is a good reason for what was seen."),
             __("Accepted") => __("Answered: noted, and no further action is needed."),
         ],

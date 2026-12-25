@@ -143,4 +143,39 @@ class AskAgainTest extends TestCase
         $this->assertCount(1, $question->earlier_answers);
         $this->assertNull($question->earlier_answers[0]['by']);
     }
+
+    public function test_an_open_question_asked_about_other_figures_is_not_waiting_for_a_reply_any_more(): void
+    {
+        $this->school->forceFill(['created_at' => '2026-01-01'])->saveQuietly();
+        Carbon::setTestNow('2026-10-10 10:00:00');
+        $this->check($this->version(1, '637080.00', 'a', ['backdated_entries' => 40, 'journal_entry_count' => 140]));
+        Carbon::setTestNow('2026-11-07 10:00:00');
+        $this->check($this->version(2, '636080.00', 'b', ['backdated_entries' => 42, 'journal_entry_count' => 142]));
+
+        foreach (['final_restated', 'backdated_entries'] as $rule) {
+            $this->question($rule)->ask($this->bursar, 'The accountant', now()->addDays(7), 'Why 1 000 less?');
+        }
+
+        // Sent again as it was, and with a little more of the same: what was asked still stands.
+        Carbon::setTestNow('2026-11-08 10:00:00');
+        $this->check($this->version(3, '636080.00', 'b', ['backdated_entries' => 43, 'journal_entry_count' => 143]));
+        app(FindingEngine::class)->askAgainWhereChangedSinceTheAnswer();
+        foreach (['final_restated', 'backdated_entries'] as $rule) {
+            $this->assertTrue($this->question($rule)->isWaiting(), $rule);
+        }
+        $this->assertSame('Why 1 000 less?', $this->question()->asked_note);
+
+        // 500 000 less is another question: nobody at the school was asked about it.
+        Carbon::setTestNow('2026-11-09 10:00:00');
+        $this->check($this->version(4, '136080.00', 'c', ['backdated_entries' => 90, 'journal_entry_count' => 190]));
+        foreach (['final_restated', 'backdated_entries'] as $rule) {
+            $question = $this->question($rule);
+            $this->assertTrue($question->isOpen() && ! $question->isWaiting(), $rule);
+            $this->assertSame([null, null, null, null], [$question->asked_who, $question->asked_note, $question->asked_at, $question->reply_by]);
+        }
+        $this->assertSame(2, AuditLog::where('action', 'finding.changed_since_asked')->count());
+        $this->assertSame('Why 1 000 less?', AuditLog::where('action', 'finding.changed_since_asked')->first()->old_values['note']);
+        $this->actingAs($this->bursar)->get(route('body.findings.show', $this->question()))->assertOk()->assertDontSee('waiting for the reply')->assertDontSee('Why 1 000 less?');
+        $this->get(route('body.activity'))->assertOk()->assertDontSee('changed since asked');
+    }
 }

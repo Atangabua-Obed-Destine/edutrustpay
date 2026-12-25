@@ -46,6 +46,42 @@ class BusinessService
         return $this->shops ??= Institution::query()->active()->where('type', 'business')->orderBy('name')->get();
     }
 
+    /** @var array<int, true>|null the branches that ever sent a day of sales */
+    private ?array $selling = null;
+
+    /**
+     * Has the branch ever sent a day of sales? Until it has, its sales are not
+     * known, which is not the same as nothing sold: a page says "nothing sent
+     * yet", never 0. A day it sent with no sale in it is a true 0.
+     */
+    public function hasSentSales(Institution $shop): bool
+    {
+        $this->selling ??= array_fill_keys(TradeDay::query()->whereIn('institution_id', $this->shops()->pluck('id'))->distinct()->pluck('institution_id')->all(), true);
+
+        return isset($this->selling[$shop->id]);
+    }
+
+    /**
+     * The branches that ever sent anything at all: sales, where their money
+     * stands, a stock list, or goods asked for or sent.
+     *
+     * @return Collection<int, Institution>
+     */
+    public function heardShops(): Collection
+    {
+        $ids = $this->shops()->pluck('id');
+        $other = ShopStock::query()->whereIn('institution_id', $ids)->pluck('institution_id')
+            ->merge(BranchMove::query()->whereIn('started_by_institution_id', $ids)->distinct()->pluck('started_by_institution_id'));
+
+        return $this->shops()->filter(fn (Institution $s) => $this->hasSentSales($s) || isset($this->positions()[$s->id]) || $other->contains($s->id))->values();
+    }
+
+    /** "from 1 of 2 branches", for a total that some branches are missing from; null when all are in it. */
+    public static function covers(int $sent, int $of): ?string
+    {
+        return $sent < $of ? __('from :n of :all branches', ['n' => $sent, 'all' => $of]) : null;
+    }
+
     public function shortName(Institution $shop): string
     {
         return ShopGroup::shortName($shop, BodyContext::currentBody());
@@ -99,7 +135,8 @@ class BusinessService
     /**
      * Today, branch by branch: sales, profit, money received, against the same
      * weekday last week and the usual for that weekday (four weeks before), and
-     * the month so far against the same days last month.
+     * the month so far against the same days last month. A branch that never
+     * sent its sales has null for each of them, and 'sent' is false.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -114,7 +151,8 @@ class BusinessService
             $today = $this->todayOf($shop);
             $mine = $days[$shop->id] ?? [];
             $day = $mine[$today->toDateString()] ?? null;
-            $sum = fn (string $f, string $from, string $to) => array_sum(array_map(fn ($d) => (float) $d->{$f}, array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH)));
+            $sent = $this->hasSentSales($shop);
+            $sum = fn (string $f, string $from, string $to) => ! $sent ? null : array_sum(array_map(fn ($d) => (float) $d->{$f}, array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH)));
 
             $usual = [];
             foreach ([7, 14, 21, 28] as $back) {
@@ -133,11 +171,12 @@ class BusinessService
                 'name' => $this->shortName($shop),
                 'date' => $today,
                 'day' => $day,
-                'sales' => $day ? (float) $day->sales_amount : 0.0,
-                'profit' => $day ? (float) $day->profit : 0.0,
-                'count' => $day?->sales_count ?? 0,
-                'received' => $day ? (float) $day->received_total : 0.0,
-                'on_credit' => $day ? (float) $day->on_credit : 0.0,
+                'sent' => $sent,
+                'sales' => $day ? (float) $day->sales_amount : ($sent ? 0.0 : null),
+                'profit' => $day ? (float) $day->profit : ($sent ? 0.0 : null),
+                'count' => $day?->sales_count ?? ($sent ? 0 : null),
+                'received' => $day ? (float) $day->received_total : ($sent ? 0.0 : null),
+                'on_credit' => $day ? (float) $day->on_credit : ($sent ? 0.0 : null),
                 'last_week' => isset($mine[$today->subDays(7)->toDateString()]) ? (float) $mine[$today->subDays(7)->toDateString()]->sales_amount : null,
                 'usual' => $usual ? array_sum($usual) / count($usual) : null,
                 'month' => $sum('sales_amount', $monthStart->toDateString(), $today->toDateString()),
@@ -146,7 +185,7 @@ class BusinessService
                 'position' => $positions[$shop->id] ?? null,
                 'now' => ($positions[$shop->id] ?? null)?->figures ?? [],
                 'heard' => $this->lastHeard($shop),
-                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : 0.0, range(0, 29)),
+                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : ($sent ? 0.0 : null), range(0, 29)),
             ];
         }
 
@@ -155,7 +194,8 @@ class BusinessService
 
     /**
      * Sales and profit over a range of days, branch by branch, with the
-     * categories, the sellers and the ways customers paid.
+     * categories, the sellers and the ways customers paid. A branch that never
+     * sent its sales is there with 'sent' false and nothing drawn for it.
      *
      * @return array<string, mixed>
      */
@@ -207,8 +247,9 @@ class BusinessService
                     $sellers[$k]['name'] = ($s['name'] ?? null) ?: $sellers[$k]['name'];
                 }
             }
-            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'totals' => $t,
-                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : 0.0, $dates)];
+            $sent = $this->hasSentSales($shop);
+            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
+                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : ($sent ? 0.0 : null), $dates)];
         }
 
         // Six months, month by month: sales and profit per branch.
@@ -221,8 +262,8 @@ class BusinessService
         $monthly = [];
         foreach ($this->shops() as $shop) {
             foreach ($months as $ym) {
-                $monthly[$shop->id]['sales'][$ym] = 0.0;
-                $monthly[$shop->id]['profit'][$ym] = 0.0;
+                $monthly[$shop->id]['sales'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
+                $monthly[$shop->id]['profit'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
             }
             foreach ($monthDays[$shop->id] ?? [] as $date => $d) {
                 $ym = substr($date, 0, 7);

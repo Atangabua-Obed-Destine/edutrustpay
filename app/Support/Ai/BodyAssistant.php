@@ -196,7 +196,8 @@ final class BodyAssistant
     {
         $svc = app(\App\Services\BusinessService::class);
         $money = $user->can('finance.view');
-        $m = fn ($v) => $money ? money_text($v) : null;
+        // A branch that never sent has null, not 0: it is left out of its line, and the line says why.
+        $m = fn ($v) => $money && $v !== null ? money_text($v) : null;
         $b = ['body' => [
             'name' => $body?->name,
             'kind' => 'shops: one owner\'s branches, each on its own till system that reports within minutes',
@@ -209,6 +210,7 @@ final class BodyAssistant
         try {
             $b['today_by_branch'] = array_values(array_map(fn ($t) => array_filter([
                 'branch' => $t['name'],
+                'note' => $t['sent'] ? null : 'has sent no sales yet: its sales are not known, they are not zero',
                 'figures_as_of' => $t['position']?->as_of?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
                 'last_heard' => $t['heard']?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
                 'day_over' => (bool) ($t['day']?->ended ?? false),
@@ -238,7 +240,7 @@ final class BodyAssistant
                 $b['last_30_days_categories'] = array_map(fn ($c) => ['category' => $c['name'], 'sales' => money_text($c['amount']), 'profit' => money_text($c['amount'] - $c['cost']), 'units' => \App\Services\BusinessService::q($c['units'])], array_slice($sales['categories'], 0, 12));
                 $b['last_30_days_sellers'] = array_map(fn ($x) => ['seller' => $x['name'] ?: $x['staff_number'], 'branch' => $x['shop'], 'sales' => money_text($x['amount']), 'number' => $x['count']], array_slice($sales['sellers'], 0, 15));
                 $b['last_30_days_paid_by'] = array_map(fn ($byShop) => array_map(fn ($v) => money_text($v), $byShop), $sales['methods']);
-                $b['six_months_sales_by_branch'] = array_map(fn ($x) => array_map(fn ($v) => money_text($v), $x['sales']), $sales['monthly']);
+                $b['six_months_sales_by_branch'] = array_map(fn ($x) => array_map(fn ($v) => $m($v), $x['sales']), $sales['monthly']);
             }
 
             $stock = $svc->stock();

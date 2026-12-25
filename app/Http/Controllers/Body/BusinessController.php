@@ -71,7 +71,7 @@ class BusinessController extends Controller
     {
         $this->business();
 
-        return view('body.business.moves', ['moves' => $this->shops->moves(30), 'service' => $this->shops]);
+        return view('body.business.moves', ['moves' => $this->shops->moves(30), 'service' => $this->shops, 'heard' => $this->shops->heardShops()->count(), 'branches' => $this->shops->shops()->count()]);
     }
 
     public function checks()

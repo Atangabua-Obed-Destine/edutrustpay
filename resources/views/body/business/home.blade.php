@@ -32,6 +32,11 @@
         $tot['sales'] += $t['sales']; $tot['profit'] += $t['profit']; $tot['month'] += $t['month']; $tot['last_month'] += $t['last_month'];
         $tot['received'] += $t['received']; $tot['cash'] += (float) ($t['now']['cash_in_tills'] ?? 0); $tot['owe'] += (float) ($t['now']['customers_owe'] ?? 0);
     }
+    // A total of the branches that sent it, and it says so when one is missing.
+    $sent = count(array_filter($today, fn ($t) => $t['sent']));
+    $has = fn (string $k) => count(array_filter($today, fn ($t) => isset($t['now'][$k])));
+    $covers = fn (int $n) => \App\Services\BusinessService::covers($n, count($today));
+    $total = fn ($v, int $n) => $n === 0 ? '—' : money_text($v);
 @endphp
 
 @section('hero')
@@ -93,28 +98,36 @@
                         <div class="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
                             <div>
                                 <p class="text-[13px] font-medium text-ink-soft">{{ __('Sales today') }}</p>
+                                @if ($t['sent'])
                                 <p class="text-[28px] font-bold leading-tight tabular-nums text-ink">{{ money_text($t['sales']) }}</p>
                                 <p class="text-xs text-ink-muted">{{ trans_choice('{0}no sale yet|{1}1 sale|[2,*]:count sales', $t['count'], ['count' => $t['count']]) }}</p>
+                                @else
+                                <p class="mt-1 text-base font-semibold leading-tight text-ink-muted">{{ __('nothing sent yet') }}</p>
+                                @endif
                             </div>
                             <div>
                                 <p class="text-[13px] font-medium text-ink-soft">{{ __('Profit today') }}</p>
+                                @if ($t['sent'])
                                 <p class="text-[28px] font-bold leading-tight tabular-nums text-ink">{{ money_text($t['profit']) }}</p>
                                 <p class="text-xs text-ink-muted">{{ $margin === null ? '—' : __(':n% of sales', ['n' => $margin]) }}</p>
+                                @else
+                                <p class="mt-1 text-base font-semibold leading-tight text-ink-muted">{{ __('nothing sent yet') }}</p>
+                                @endif
                             </div>
                             <div class="col-span-2 sm:col-span-1">
                                 <p class="text-[13px] font-medium text-ink-soft">{{ __('Against') }}</p>
                                 @php $dayOpen = ! ($t['day']?->ended ?? false); @endphp
                                 <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['last_week']), $dayOpen) !!} <span class="text-ink-muted">{{ __('same day last week') }}</span></p>
                                 <p class="text-xs leading-6">{!! $arrow($pct($t['sales'], $t['usual']), $dayOpen) !!} <span class="text-ink-muted">{{ __('the usual :day', ['day' => $t['date']->translatedFormat('l')]) }}</span></p>
-                                @if ($dayOpen)<p class="text-[11px] text-ink-muted">{{ __('The day is not over yet: a whole day is compared with the hours so far.') }}</p>@endif
+                                @if ($dayOpen && $t['sent'])<p class="text-[11px] text-ink-muted">{{ __('The day is not over yet: a whole day is compared with the hours so far.') }}</p>@endif
                             </div>
                         </div>
 
                         <div class="mt-3 overflow-hidden [&_svg]:h-9 [&_svg]:w-full"><x-sparkline :series="array_map(fn ($v) => ['period' => '', 'value' => $v], $t['series'])" :width="560" :height="36" :label="__('Sales, the last 30 days')" /></div>
 
                         <dl class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-rule pt-4 text-sm sm:grid-cols-3">
-                            <div><dt class="text-xs text-ink-muted">{{ __('Received today') }}</dt><dd class="font-semibold tabular-nums">{{ money_text($t['received']) }}</dd></div>
-                            <div><dt class="text-xs text-ink-muted">{{ __('Sold on credit today') }}</dt><dd class="font-semibold tabular-nums">{{ money_text($t['on_credit']) }}</dd></div>
+                            <div><dt class="text-xs text-ink-muted">{{ __('Received today') }}</dt><dd class="font-semibold tabular-nums">{{ $t['sent'] ? money_text($t['received']) : '—' }}</dd></div>
+                            <div><dt class="text-xs text-ink-muted">{{ __('Sold on credit today') }}</dt><dd class="font-semibold tabular-nums">{{ $t['sent'] ? money_text($t['on_credit']) : '—' }}</dd></div>
                             <div><dt class="text-xs text-ink-muted">{{ __('Cash in the tills') }}</dt><dd class="font-semibold tabular-nums">{{ isset($now['cash_in_tills']) ? money_text($now['cash_in_tills']) : '—' }} <span class="text-xs font-normal text-ink-muted">{{ isset($now['tills_open']) ? trans_choice('{0}· no till open|{1}· 1 till open|[2,*]· :count tills open', $now['tills_open'], ['count' => $now['tills_open']]) : '' }}</span></dd></div>
                             <div><dt class="text-xs text-ink-muted">{{ __('Customers owe') }}</dt><dd class="font-semibold tabular-nums">{{ isset($now['customers_owe']) ? money_text($now['customers_owe']) : '—' }}
                                 @if ((float) ($now['customers_owe_over_60'] ?? 0) > 0)<span class="block text-xs font-normal text-rose-700">{{ __(':n over 60 days', ['n' => money_text($now['customers_owe_over_60'])]) }}</span>@endif</dd></div>
@@ -132,12 +145,16 @@
 
                         <p class="mt-4 rounded-xl bg-surface-sunk px-3 py-2 text-sm">
                             <span class="text-ink-soft">{{ __('This month so far') }}</span>
+                            @if ($t['sent'])
                             <strong class="tabular-nums">{{ money_text($t['month']) }}</strong>
                             <span class="text-ink-muted">· {{ __('profit :p', ['p' => money_text($t['month_profit'])]) }} ·</span>
                             {!! $arrow($pct($t['month'], $t['last_month'])) !!} <span class="text-ink-muted">{{ __('against the same days last month') }}</span>
+                            @else
+                            <span class="text-ink-muted">· {{ __('nothing sent yet') }}</span>
+                            @endif
                         </p>
                     @else
-                        <p class="mt-4 text-sm text-ink-muted">{{ trans_choice('{0}No sale yet today.|{1}1 sale today.|[2,*]:count sales today.', $t['count'], ['count' => $t['count']]) }} {{ __('Amounts are shown to those allowed to see the money.') }}</p>
+                        <p class="mt-4 text-sm text-ink-muted">{{ $t['sent'] ? trans_choice('{0}No sale yet today.|{1}1 sale today.|[2,*]:count sales today.', $t['count'], ['count' => $t['count']]) : __('Nothing sent yet.') }} {{ __('Amounts are shown to those allowed to see the money.') }}</p>
                     @endif
                 </article>
             @endforeach
@@ -145,12 +162,14 @@
 
         @if ($money && count($today) > 1)
             <div class="mt-4 flex flex-wrap items-center gap-x-8 gap-y-2 rounded-2xl border border-rule bg-surface px-5 py-3 text-sm">
-                <span class="font-semibold text-ink">{{ __('All branches') }}</span>
-                <span>{{ __('Sales today') }} <strong class="tabular-nums">{{ money_text($tot['sales']) }}</strong></span>
-                <span>{{ __('Profit today') }} <strong class="tabular-nums">{{ money_text($tot['profit']) }}</strong></span>
-                <span>{{ __('Cash in the tills') }} <strong class="tabular-nums">{{ money_text($tot['cash']) }}</strong></span>
-                <span>{{ __('Customers owe') }} <strong class="tabular-nums">{{ money_text($tot['owe']) }}</strong></span>
-                <span>{{ __('Month so far') }} <strong class="tabular-nums">{{ money_text($tot['month']) }}</strong> {!! $arrow($pct($tot['month'], $tot['last_month'])) !!}</span>
+                <span class="font-semibold text-ink">{{ __('All branches') }}@if ($covers($sent)) <span class="font-normal text-ink-muted">{{ $covers($sent) }}</span>@endif</span>
+                <span>{{ __('Sales today') }} <strong class="tabular-nums">{{ $total($tot['sales'], $sent) }}</strong></span>
+                <span>{{ __('Profit today') }} <strong class="tabular-nums">{{ $total($tot['profit'], $sent) }}</strong></span>
+                {{-- Where the money stands comes apart from the days: another number of branches is said at the figure. --}}
+                @foreach (['cash_in_tills' => [__('Cash in the tills'), $tot['cash']], 'customers_owe' => [__('Customers owe'), $tot['owe']]] as $key => [$label, $amount])
+                    <span>{{ $label }} <strong class="tabular-nums">{{ $total($amount, $has($key)) }}</strong>@if ($has($key) !== $sent && $covers($has($key))) <span class="text-ink-muted">{{ $covers($has($key)) }}</span>@endif</span>
+                @endforeach
+                <span>{{ __('Month so far') }} <strong class="tabular-nums">{{ $total($tot['month'], $sent) }}</strong> {!! $sent === 0 ? '' : $arrow($pct($tot['month'], $tot['last_month'])) !!}</span>
             </div>
         @endif
     </section>

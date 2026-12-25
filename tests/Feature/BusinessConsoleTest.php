@@ -68,10 +68,11 @@ class BusinessConsoleTest extends TestCase
         return json_decode((string) file_get_contents(base_path('packages/reporting-contract/fixtures/shops/'.$name.'.json')), true);
     }
 
-    private function fill(): void
+    /** @param  array<string, float>  $branches  who sends, and how much beside the other */
+    private function fill(array $branches = ['douala' => 1.0, 'yaounde' => 0.4]): void
     {
         $today = now('Africa/Douala')->startOfDay();
-        foreach (['douala' => 1.0, 'yaounde' => 0.4] as $who => $factor) {
+        foreach ($branches as $who => $factor) {
             $doc = $this->fixture('trade');
             $doc['institution_ref'] = $this->shops[$who]['shop']->uuid;
             $doc['generated_at'] = now()->utc()->format('Y-m-d\TH:i:s\Z');
@@ -100,6 +101,10 @@ class BusinessConsoleTest extends TestCase
                 $stock['items'][0] = ['qty' => '0', 'sold_30' => '5', 'sold_90' => '9', 'price' => '360000.00'] + $stock['items'][0];
             }
             $this->send($who, 'stock', $stock);
+        }
+
+        if (! isset($branches['yaounde'])) {
+            return;
         }
 
         $move = $this->fixture('move-ask');
@@ -152,6 +157,94 @@ class BusinessConsoleTest extends TestCase
 
         // The menu offers the branches' pages, not the school or health ones.
         $this->get('/body')->assertSee('Stock across the branches')->assertDontSee('Compliance')->assertDontSee('Statistics');
+    }
+
+    /** The text of a page as it is read, or of the part of it that begins and ends with these. */
+    private function readable(string $url, ?string $from = null, ?string $to = null): string
+    {
+        $text = html_entity_decode(trim(preg_replace('~\s+~u', ' ', strip_tags(preg_replace('~<(script|style|title)\b.*?</\1>|<!--.*?-->~s', '', str_replace('<', ' <', $this->get($url)->assertOk()->getContent()))))), ENT_QUOTES);
+        if ($from !== null) {
+            $this->assertStringContainsString($from, $text, $url);
+            $text = $from.\Illuminate\Support\Str::after($text, $from);
+        }
+
+        return $to === null ? $text : \Illuminate\Support\Str::before($text, $to);
+    }
+
+    public function test_a_branch_that_never_sent_anything_reads_so_and_never_as_zero(): void
+    {
+        $this->fill(['douala' => 1.0]);
+        $this->actingAs($this->boss);
+
+        // The Overview: its card, and the line that adds the branches up.
+        $card = $this->readable('/body', 'Yaoundé', 'All branches');
+        $this->assertStringContainsString('Sales today nothing sent yet Profit today nothing sent yet', $card);
+        $this->assertStringContainsString('Received today — Sold on credit today — Cash in the tills —', $card);
+        $this->assertStringContainsString('This month so far · nothing sent yet', $card);
+        $this->assertStringNotContainsString('no sale yet', $card);
+        $this->assertDoesNotMatchRegularExpression('~(?<![\d ])0(?![\d])~', $card);
+        $this->assertStringContainsString('All branches from 1 of 2 branches Sales today 1 640 000', $this->readable('/body', 'All branches', 'Month so far'));
+
+        // Sales: its row, the totals, and what customers paid.
+        $sales = $this->readable(route('body.business.sales', ['days' => 30]));
+        $this->assertStringContainsString('Yaoundé nothing sent yet — — — — — — —', $sales);
+        $this->assertStringContainsString('sold on credit · from 1 of 2 branches', $sales);
+        $this->assertStringContainsString('Douala Yaoundé nothing sent yet Cash', $sales);
+        foreach ([30, 365] as $days) {
+            $this->get(route('body.business.sales', ['days' => $days]))->assertOk()->assertSee('Yaoundé: not reported');
+        }
+
+        // Stock: no list, no column of dashes that looks like nothing held.
+        $stock = $this->readable(route('body.business.stock'));
+        $this->assertStringContainsString('Yaoundé — nothing sent yet', $stock);
+        $this->assertStringContainsString('Yaoundé nothing sent yet All from 1 of 2 branches', $stock);
+        $this->assertStringContainsString('Not counted here, because no stock list has come from it yet: Yaoundé.', $stock);
+
+        // Goods: the counts say whom they come from.
+        $goods = $this->readable(route('body.business.moves'));
+        $this->assertStringContainsString('Open 0 asked for, or on the way · from 1 of 2 branches', $goods);
+
+        // The assistant is not told that it sold nothing.
+        BodyContext::flush();
+        \Illuminate\Support\Facades\Cache::flush();
+        $brief = app(\App\Support\Ai\BodyAssistant::class)->brief($this->boss);
+        $this->assertArrayNotHasKey('sales_today', $brief['today_by_branch'][1]);
+        $this->assertStringContainsString('not known', $brief['today_by_branch'][1]['note']);
+        $this->assertNull($brief['last_30_days_by_branch'][1]['sales']);
+        $this->assertNotContains('0', $brief['six_months_sales_by_branch'][$this->shops['yaounde']['shop']->id]);
+
+        // Somebody without the money reads it too.
+        $manager = User::create(['name' => 'Manager', 'email' => 'manager@example.test', 'password' => 'password', 'role' => 'institution_liaison', 'body_id' => $this->owner->id, 'institution_id' => $this->shops['yaounde']['shop']->id]);
+        $manager->roles()->sync([Role::where('name', 'institution_liaison')->value('id')]);
+        $this->actingAs($manager->fresh());
+        BodyContext::flush();
+        $this->get('/body')->assertOk()->assertSee('Nothing sent yet.')->assertDontSee('No sale yet today.');
+    }
+
+    public function test_when_no_branch_ever_sent_there_is_no_zero_on_any_of_his_pages(): void
+    {
+        $this->actingAs($this->boss);
+
+        $this->assertStringContainsString('All branches from 0 of 2 branches Sales today — Profit today — Cash in the tills — Customers owe — Month so far —', $this->readable('/body', 'All branches', 'To look into, this week'));
+        $sales = $this->readable(route('body.business.sales'), 'At a glance', 'Branch Sales');
+        $this->assertStringContainsString('Sales — nothing sent yet Profit — nothing sent yet Money received — nothing sent yet', $sales);
+        $this->assertStringContainsString('Open — nothing sent yet Waiting too long — nothing sent yet Arrived short — nothing sent yet Nothing sent yet.', $this->readable(route('body.business.moves')));
+        $this->get(route('body.business.stock'))->assertOk()->assertSee('No stock list has come in yet.')->assertDontSee('every branch holds what it sells');
+    }
+
+    public function test_a_day_on_which_a_branch_sold_nothing_is_a_true_zero_and_all_sent_reads_as_before(): void
+    {
+        $this->fill(['douala' => 1.0, 'yaounde' => 0.0]);
+        \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['yaounde']['shop']->id)->update(['sales_count' => 0]);
+        $this->actingAs($this->boss);
+
+        $card = $this->readable('/body', 'Yaoundé', 'All branches');
+        $this->assertStringContainsString('Sales today 0 no sale yet', $card);
+        $this->assertStringContainsString('All branches Sales today 1 640 000', $this->readable('/body'));
+
+        foreach (['/body', route('body.business.sales'), route('body.business.stock'), route('body.business.moves')] as $page) {
+            $this->get($page)->assertOk()->assertDontSee('nothing sent yet')->assertDontSee('of 2 branches');
+        }
     }
 
     /** @return list<string>  what a page says that only a school, a church or a hospital would */

@@ -10,6 +10,7 @@ return [
             __('Sales today against the same day last week and against the usual for that weekday (the four weeks before). Until the day is over, a lower figure is normal.'),
             __('Under the line: money received today, sold on credit, cash in the tills, what customers owe (in red what is over 60 days), what is owed to suppliers, deposits held, orders open, deliveries and stock held at cost.'),
             __('This month so far is compared with the same days last month. The strip under the cards adds the branches up.'),
+            __('“nothing sent yet” means the branch has never sent its sales: they are not known, which is not the same as no sale. A total then says how many branches it covers.'),
         ],
         'do' => [
             __('The page refreshes itself every minute: a sale rung up at a till shows here within a few minutes.'),

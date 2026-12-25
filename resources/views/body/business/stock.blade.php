@@ -21,6 +21,9 @@
     $names = $shops->mapWithKeys(fn ($s) => [$s->id => $svc->shortName($s)]);
     $kinds = ['move' => [__('Move'), 'bg-sky-50 text-sky-800 ring-sky-200'], 'order' => [__('Order'), 'bg-violet-50 text-violet-800 ring-violet-200'], 'asleep' => [__('Asleep'), 'bg-slate-100 text-slate-700 ring-slate-200'], 'price' => [__('Price'), 'bg-amber-50 text-amber-800 ring-amber-200']];
     $qty = fn ($v) => \App\Services\BusinessService::q($v);
+    // The branches whose list has come in: a column without one is unknown, not empty.
+    $noList = $shops->reject(fn ($s) => isset($stock['lists'][$s->id]));
+    $covers = \App\Services\BusinessService::covers($shops->count() - $noList->count(), $shops->count());
 @endphp
 
 @section('content')
@@ -29,8 +32,8 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ($shops as $shop)
             @php $list = $stock['lists'][$shop->id] ?? null; @endphp
-            <x-kpi :label="$names[$shop->id]" :value="$money ? money_text($stock['value'][$shop->id] ?? 0) : ($list ? count_text($list->item_count) : null)" icon="building-store" tone="teal"
-                   :sub="$list ? __(':n products · list of :when', ['n' => $list->item_count, 'when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j M H:i')]).($list->skipped ? ' · '.__(':n left out (code not usable)', ['n' => $list->skipped]) : '') : __('No stock list yet')" />
+            <x-kpi :label="$names[$shop->id]" :value="! $list ? null : ($money ? money_text($stock['value'][$shop->id] ?? 0) : count_text($list->item_count))" icon="building-store" tone="teal"
+                   :sub="$list ? __(':n products · list of :when', ['n' => $list->item_count, 'when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j M H:i')]).($list->skipped ? ' · '.__(':n left out (code not usable)', ['n' => $list->skipped]) : '') : ($svc->hasSentSales($shop) ? __('No stock list yet') : __('nothing sent yet'))" />
         @endforeach
     </div>
 
@@ -43,8 +46,11 @@
                 <p class="min-w-0 text-sm text-ink">{{ $a['text'] }}</p>
             </div>
         @empty
-            <p class="mt-3 text-sm text-ink-muted">{{ __('Nothing to suggest: every branch holds what it sells.') }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $noList->isEmpty() ? __('Nothing to suggest: every branch holds what it sells.') : ($noList->count() === $shops->count() ? __('No stock list has come in yet.') : __('Nothing to suggest from the stock lists that have come in.')) }}</p>
         @endforelse
+        @if ($noList->isNotEmpty() && $noList->count() < $shops->count())
+            <p class="mt-3 text-xs text-ink-muted">{{ __('Not counted here, because no stock list has come from it yet: :names.', ['names' => $noList->map(fn ($s) => $names[$s->id])->implode(', ')]) }}</p>
+        @endif
     </section>
 
     {{-- Product by product. --}}
@@ -62,9 +68,9 @@
                     <tr class="border-b border-rule text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th class="py-2 pr-4 font-semibold">{{ __('Product') }}</th>
                         @foreach ($shops as $shop)
-                            <th class="py-2 pr-4 text-right font-semibold">{{ $names[$shop->id] }}<span class="block font-normal normal-case">{{ __('held · sold 30 d') }}</span></th>
+                            <th class="py-2 pr-4 text-right font-semibold">{{ $names[$shop->id] }}<span class="block font-normal normal-case">{{ isset($stock['lists'][$shop->id]) ? __('held · sold 30 d') : __('nothing sent yet') }}</span></th>
                         @endforeach
-                        <th class="py-2 pr-4 text-right font-semibold">{{ __('All') }}</th>
+                        <th class="py-2 pr-4 text-right font-semibold">{{ __('All') }}@if ($covers)<span class="block font-normal normal-case">{{ $covers }}</span>@endif</th>
                         @if ($money)<th class="py-2 pr-4 text-right font-semibold">{{ __('Value at cost') }}</th>@endif
                         <th class="py-2 pr-4 font-semibold">{{ __('To do') }}</th>
                     </tr>

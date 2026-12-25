@@ -32,6 +32,11 @@
     $all = ['sales' => 0, 'profit' => 0, 'count' => 0, 'received' => 0, 'on_credit' => 0, 'discounts' => 0, 'returns' => 0, 'expenses' => 0];
     foreach ($byShop as $b) { foreach ($all as $k => $_) { $all[$k] += $b['totals'][$k]; } }
     $margin = fn ($p, $s) => $s > 0 ? (int) round(100 * $p / $s) : null;
+    // A total of the branches that sent their sales, and it says so when one never did.
+    $sent = count(array_filter($byShop, fn ($b) => $b['sent']));
+    $covers = \App\Services\BusinessService::covers($sent, count($byShop));
+    $kpi = fn ($v) => $sent === 0 ? null : money_text($v);
+    $sub = fn (string $words) => $sent === 0 ? __('nothing sent yet') : $words.($covers ? ' · '.$covers : '');
 
     // Day by day, or week by week over a long span, so the chart stays readable.
     $dates = $data['dates'];
@@ -43,7 +48,7 @@
         foreach ($dates as $i => $d) { $groups[\Carbon\Carbon::parse($d)->startOfWeek()->toDateString()][] = $i; }
         foreach ($groups as $wk => $idx) {
             $labels[] = \Carbon\Carbon::parse($wk)->translatedFormat('j M');
-            foreach ($byShop as $id => $b) { $daily[$id][] = array_sum(array_map(fn ($i) => $b['daily'][$i], $idx)); }
+            foreach ($byShop as $id => $b) { $daily[$id][] = $b['sent'] ? array_sum(array_map(fn ($i) => $b['daily'][$i], $idx)) : null; }
         }
     } else {
         $labels = array_map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat(count($dates) > 31 ? 'j M' : 'D j'), $dates);
@@ -66,10 +71,10 @@
     <section data-slide data-slide-title="{{ __('At a glance') }}" aria-label="{{ __('At a glance') }}">
         <h2 class="{{ $h2 }} mb-3">{!! \App\Support\Icon::svg('layout-dashboard', 'h-5 w-5 text-ink-soft') !!} {{ __('At a glance') }} <span class="text-sm font-normal text-ink-muted">· {{ trans_choice('{1}the last day|[2,*]the last :count days', $span, ['count' => $span]) }}</span></h2>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <x-kpi :label="__('Sales')" :value="money_text($all['sales'])" icon="cash" tone="blue" :sub="trans_choice('{0}no sale|{1}1 sale|[2,*]:count sales', $all['count'], ['count' => count_text($all['count'])])" />
-            <x-kpi :label="__('Profit')" :value="money_text($all['profit'])" icon="trending-up" tone="green" :sub="$margin($all['profit'], $all['sales']) === null ? '—' : __(':n% of sales', ['n' => $margin($all['profit'], $all['sales'])])" />
-            <x-kpi :label="__('Money received')" :value="money_text($all['received'])" icon="coins" tone="teal" :sub="__(':n sold on credit', ['n' => money_text($all['on_credit'])])" />
-            <x-kpi :label="__('Discounts and returns')" :value="money_text($all['discounts'] + $all['returns'])" icon="receipt" tone="amber" :sub="__('discounts :d · returns :r', ['d' => money_text($all['discounts']), 'r' => money_text($all['returns'])])" />
+            <x-kpi :label="__('Sales')" :value="$kpi($all['sales'])" icon="cash" tone="blue" :sub="$sub(trans_choice('{0}no sale|{1}1 sale|[2,*]:count sales', $all['count'], ['count' => count_text($all['count'])]))" />
+            <x-kpi :label="__('Profit')" :value="$kpi($all['profit'])" icon="trending-up" tone="green" :sub="$sub($margin($all['profit'], $all['sales']) === null ? '—' : __(':n% of sales', ['n' => $margin($all['profit'], $all['sales'])]))" />
+            <x-kpi :label="__('Money received')" :value="$kpi($all['received'])" icon="coins" tone="teal" :sub="$sub(__(':n sold on credit', ['n' => money_text($all['on_credit'])]))" />
+            <x-kpi :label="__('Discounts and returns')" :value="$kpi($all['discounts'] + $all['returns'])" icon="receipt" tone="amber" :sub="$sub(__('discounts :d · returns :r', ['d' => money_text($all['discounts']), 'r' => money_text($all['returns'])]))" />
         </div>
         <div class="mt-4 overflow-x-auto rounded-2xl border border-rule bg-surface">
             <table class="min-w-full text-sm">
@@ -89,6 +94,10 @@
                         @php $t = $b['totals']; @endphp
                         <tr class="border-b border-rule/60">
                             <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}</td>
+                            @if (! $b['sent'])
+                            <td class="px-4 py-2 text-right text-ink-muted">{{ __('nothing sent yet') }}</td>
+                            @for ($n = 0; $n < 7; $n++)<td class="px-4 py-2 text-right text-ink-muted">—</td>@endfor
+                            @else
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['sales']) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['profit']) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ $margin($t['profit'], $t['sales']) === null ? '—' : $margin($t['profit'], $t['sales']).'%' }}</td>
@@ -97,6 +106,7 @@
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['received']) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['on_credit']) }}</td>
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['expenses']) }}</td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>
@@ -133,11 +143,11 @@
     <section data-slide data-slide-title="{{ __('What sells') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('package', 'h-5 w-5 text-ink-soft') !!} {{ __('What sells: categories') }}</h2>
         @if (! $topCats)
-            <p class="mt-3 text-sm text-ink-muted">{{ __('No sale in this period.') }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? __('Nothing sent yet.') : __('No sale in this period.') }}</p>
         @else
             <div class="mt-4 grid gap-6 xl:grid-cols-5">
                 <div class="xl:col-span-2">
-                    <x-chart type="bar" :categories="array_column($topCats, 'name')" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($c) => $c['by'][$id] ?? 0, $topCats)], array_keys($byShop))" :label="__('Sales by category')" />
+                    <x-chart type="bar" :categories="array_column($topCats, 'name')" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($c) => $c['by'][$id] ?? ($byShop[$id]['sent'] ? 0 : null), $topCats)], array_keys($byShop))" :label="__('Sales by category')" />
                 </div>
                 <div class="overflow-x-auto xl:col-span-3">
                     <table class="min-w-full text-sm">
@@ -170,7 +180,7 @@
     <section data-slide data-slide-title="{{ __('Who sells') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('users', 'h-5 w-5 text-ink-soft') !!} {{ __('Who sells') }}</h2>
         @if (! $topSellers)
-            <p class="mt-3 text-sm text-ink-muted">{{ __('No sales by staff in this period.') }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? __('Nothing sent yet.') : __('No sales by staff in this period.') }}</p>
         @else
             <div class="mt-4 grid gap-6 xl:grid-cols-5">
                 <div class="xl:col-span-2">
@@ -207,19 +217,19 @@
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('coins', 'h-5 w-5 text-ink-soft') !!} {{ __('How customers paid') }}</h2>
         <div class="mt-4 grid gap-6 xl:grid-cols-5">
             <div class="xl:col-span-3">
-                <x-chart type="column" :categories="array_values($methodNames)" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($m) => $data['methods'][$m][$id] ?? 0, array_keys($methodNames))], array_keys($byShop))" :label="__('Money received by method')" />
+                <x-chart type="column" :categories="array_values($methodNames)" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($m) => $data['methods'][$m][$id] ?? ($byShop[$id]['sent'] ? 0 : null), array_keys($methodNames))], array_keys($byShop))" :label="__('Money received by method')" />
             </div>
             <div class="xl:col-span-2">
                 <table class="min-w-full text-sm">
                     <thead><tr class="border-b border-rule text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th class="py-2 pr-4 font-semibold">{{ __('Method') }}</th>
-                        @foreach ($byShop as $b)<th class="py-2 pr-4 text-right font-semibold">{{ $b['name'] }}</th>@endforeach
+                        @foreach ($byShop as $b)<th class="py-2 pr-4 text-right font-semibold">{{ $b['name'] }}@if (! $b['sent'])<span class="block font-normal normal-case">{{ __('nothing sent yet') }}</span>@endif</th>@endforeach
                     </tr></thead>
                     <tbody>
                         @foreach ($methodNames as $m => $label)
                             <tr class="border-b border-rule/60">
                                 <td class="py-2 pr-4 font-medium text-ink">{{ $label }}</td>
-                                @foreach ($byShop as $id => $b)<td class="py-2 pr-4 text-right tabular-nums">{{ money_text($data['methods'][$m][$id] ?? 0) }}</td>@endforeach
+                                @foreach ($byShop as $id => $b)<td class="py-2 pr-4 text-right tabular-nums">{{ $b['sent'] ? money_text($data['methods'][$m][$id] ?? 0) : '—' }}</td>@endforeach
                             </tr>
                         @endforeach
                     </tbody>

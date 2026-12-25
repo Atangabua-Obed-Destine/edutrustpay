@@ -272,8 +272,8 @@
                         @foreach ([[__('By class'), __('Class'), $fees->byClass()], [__('By fee'), __('Fee'), $fees->byFee()]] as [$heading, $column, $groups])
                             <div>
                                 <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ $heading }}</p>
-                                <div class="overflow-x-auto rounded border border-rule">
-                                    <table class="min-w-full divide-y divide-rule text-sm">
+                                <div class="print-wide overflow-x-auto rounded border border-rule">
+                                    <table class="stack min-w-full divide-y divide-rule text-sm">
                                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                                             <tr>
                                                 <th class="px-3 py-2 font-semibold">{{ $column }}</th>
@@ -288,20 +288,20 @@
                                                 @php $rowShare = \App\Support\FeePosition::share($amounts['collected'], $amounts['expected']); @endphp
                                                 <tr>
                                                     <td class="px-3 py-2 text-ink-soft">{{ $name }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['expected']->value()) }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['collected']->value()) }}</td>
-                                                    <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums {{ $amounts['owed']->isZero() ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ money_text($amounts['owed']->value()) }}</td>
-                                                    <td class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
+                                                    <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['expected']->value()) }}</td>
+                                                    <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($amounts['collected']->value()) }}</td>
+                                                    <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums {{ $amounts['owed']->isZero() ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ money_text($amounts['owed']->value()) }}</td>
+                                                    <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $rowShare !== null ? $rowShare.'%' : '—' }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
                                         <tfoot class="border-t-2 border-rule-strong font-medium">
                                             <tr>
                                                 <td class="px-3 py-2 text-ink">{{ __('Total') }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->expected->value()) }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->collected->value()) }}</td>
-                                                <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->owed->value()) }}</td>
-                                                <td class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
+                                                <td data-label="{{ __('Expected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->expected->value()) }}</td>
+                                                <td data-label="{{ __('Collected') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->collected->value()) }}</td>
+                                                <td data-label="{{ __('Owed') }}" class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ money_text($fees->owed->value()) }}</td>
+                                                <td data-label="{{ __('Collected, of what is expected') }}" class="px-3 py-2 text-right tabular-nums text-ink-muted">{{ $share !== null ? $share.'%' : '—' }}</td>
                                             </tr>
                                         </tfoot>
                                     </table>
@@ -560,8 +560,8 @@
                 <p class="mb-3 text-xs text-ink-muted">
                     {{ __('What the :one is charging for the :session year, per student, and how many students each fee was charged to. These are what your fee rules are checked against.', institution_words_for($institution->type ?? null) +  ['session' => $feesCharged['session']]) }}
                 </p>
-                <div class="overflow-x-auto rounded border border-rule bg-surface">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                <div class="print-wide overflow-x-auto rounded border border-rule bg-surface">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Class') }}</th>
@@ -574,9 +574,9 @@
                             @foreach (collect($feesCharged['rows'])->sortBy(['level', 'category']) as $fee)
                                 <tr>
                                     <td class="px-4 py-2 text-ink-soft">{{ $fee['level'] }}</td>
-                                    <td class="px-4 py-2">{{ $fee['category'] }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($fee['amount']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ number_format((int) $fee['students']) }}</td>
+                                    <td data-label="{{ __('Fee') }}" class="px-4 py-2">{{ $fee['category'] }}</td>
+                                    <td data-label="{{ __('Per student') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($fee['amount']) }}</td>
+                                    <td data-label="{{ __('Students') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ number_format((int) $fee['students']) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -57,8 +57,8 @@
         @foreach (collect($document['lines'])->groupBy('section') as $section => $lines)
             <section class="mb-6">
                 <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $sectionNames[$section] ?? ucfirst($section) }}</h2>
-                <div class="overflow-x-auto rounded border border-rule">
-                    <table class="min-w-full divide-y divide-rule text-sm">
+                <div class="print-wide overflow-x-auto rounded border border-rule">
+                    <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-4 py-2 font-semibold">{{ __('Line') }}</th>
@@ -79,16 +79,16 @@
                                     $unplanned = $section !== 'income' && $budget == 0.0 && $soFar > 0;
                                 @endphp
                                 <tr @class(['bg-surface-sunk font-semibold' => $line['heading'], 'bg-rose-50' => ! $line['heading'] && ($over || $unplanned)])>
-                                    <td class="px-4 py-2 {{ $line['heading'] ? 'text-ink' : 'pl-8 text-ink-soft' }}">
+                                    <td class="px-4 py-2 {{ $line['heading'] ? 'text-ink' : 'text-ink-soft sm:pl-8' }}">
                                         @if ($line['code'])<span class="mr-2 text-xs text-ink-muted">{{ $line['code'] }}</span>@endif{{ $line['name'] }}
                                         @if ($over)<span class="ml-2 text-xs font-medium text-rose-700">{{ __('over budget') }}</span>@endif
                                         @if ($unplanned)<span class="ml-2 text-xs font-medium text-rose-700">{{ __('spent with no budget') }}</span>@endif
                                     </td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($line['budget']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($line['month']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($line['to_date']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums {{ $budget - $soFar < 0 && $section !== 'income' ? 'text-rose-700' : '' }}">@if ($budget > 0 && $section === 'income' && $soFar > $budget)<span class="text-emerald-700">{{ __(':amount more than budgeted', ['amount' => money_text($soFar - $budget)]) }}</span>@else{{ $budget > 0 ? money_text($budget - $soFar) : '—' }}@endif</td>
-                                    <td class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $used !== null ? $used.'%' : '—' }}</td>
+                                    <td data-label="{{ __('Budget') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['budget']) }}</td>
+                                    <td data-label="{{ __('This month') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['month']) }}</td>
+                                    <td data-label="{{ __('So far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['to_date']) }}</td>
+                                    <td data-label="{{ $section === 'income' ? __('Still to come') : __('Left') }}" class="px-4 py-2 text-right tabular-nums {{ $budget - $soFar < 0 && $section !== 'income' ? 'text-rose-700' : '' }}">@if ($budget > 0 && $section === 'income' && $soFar > $budget)<span class="text-emerald-700">{{ __(':amount more than budgeted', ['amount' => money_text($soFar - $budget)]) }}</span>@else{{ $budget > 0 ? money_text($budget - $soFar) : '—' }}@endif</td>
+                                    <td data-label="{{ $section === 'income' ? __('Received') : __('Used') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $used !== null ? $used.'%' : '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -96,10 +96,10 @@
                             <tfoot class="border-t-2 border-rule-strong bg-surface-sunk font-medium">
                                 <tr>
                                     <td class="px-4 py-2">{{ __('Total') }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['budget']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['month']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['to_date']) }}</td>
-                                    <td class="px-4 py-2 text-right tabular-nums">{{ (float) $document['totals'][$section]['budget'] > 0 ? money_text((float) $document['totals'][$section]['budget'] - (float) $document['totals'][$section]['to_date']) : '—' }}</td>
+                                    <td data-label="{{ __('Budget') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['budget']) }}</td>
+                                    <td data-label="{{ __('This month') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['month']) }}</td>
+                                    <td data-label="{{ __('So far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($document['totals'][$section]['to_date']) }}</td>
+                                    <td data-label="{{ $section === 'income' ? __('Still to come') : __('Left') }}" class="px-4 py-2 text-right tabular-nums">{{ (float) $document['totals'][$section]['budget'] > 0 ? money_text((float) $document['totals'][$section]['budget'] - (float) $document['totals'][$section]['to_date']) : '—' }}</td>
                                     <td></td>
                                 </tr>
                             </tfoot>

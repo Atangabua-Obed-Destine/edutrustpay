@@ -234,22 +234,24 @@ return [
     /* ───────────────────────────── Money ───────────────────────────── */
 
     'body.consolidation' => [
-        'for' => __("Every facility's or school's income and spending for one month, added up by account class, with cash. Shown only to people who may see the money."),
+        'for' => __("Every facility's or school's income and spending for one month, or from the start of a year up to that month, added up by account class, with cash. Shown only to people who may see the money."),
         'read' => [
-            __("Which facilities or schools are in the totals comes first. One whose figure is missing is named and left out, never counted as zero."),
+            __("Which facilities or schools are in the totals comes first. One whose figure is missing is left out, never counted as zero. Click “Which ones” for the names, by reason, with how long each has been silent."),
+            __("Over several months, “Months sent” is in amber where one or more did not come. Those months are not in the totals, and “Which months are missing” names them."),
             __("Income and Spending are by account class, with how many facilities or schools each amount comes from. “Total for 3 of 4” means one is left out."),
-            __("Income less spending and Cash at month end follow, saying “From N of M only” when someone is missing."),
-            __("By facility or school shows each one's share, so a total can be traced back. Gone quiet names those that have stopped sending."),
+            __("Income less spending and Cash at the end of the month follow, saying “From N of M only” when someone is missing. Cash is as it stood at the end of the last month, never a sum."),
+            __("By facility or school shows each one's share, so a total can be traced back."),
             __("The classes are each one's own. They may book the same kind of money under different classes, so compare by class with care."),
         ],
         'do' => [
             __("Change the month at the top right."),
+            __("Under “Months”, choose the month alone or the year up to it. Each year that is kept is offered, with how many keep it."),
+            __("Where it is offered, choose one part of your body or one type; every total then covers those alone, and so do the downloads."),
             __("Click a name to open everything it sent for that month."),
-            __("Click Download PDF for a copy to print or send, if your role may. The PDF says who is left out, and the download is recorded."),
+            __("Click Download PDF for a copy to print or send, or Download for Excel for a workbook, if your role may. Both say who is left out, and each download is recorded."),
         ],
         'words' => [
             __("Account class") => __("A heading in the chart of accounts, such as 70 to 79 for income and 60 to 69 for spending, named in each one's own words."),
-            __("Gone quiet") => __("Nothing received for longer than allowed. Call them first: a facility or school that sends nothing tells you nothing."),
         ],
         'ask' => __("Who is missing from this month's totals, and what difference would they make?"),
     ],
@@ -261,12 +263,13 @@ return [
             __("“ahead of the year” in red: spending more than 10 points past the year gone. “behind the year”: income more than 10 points short of it."),
             __("Planned for the year and So far give the surplus or deficit; a deficit is in red."),
             __("The table sets the totals side by side. Budget years can differ, so their totals may cover different twelve months."),
-            __("“no budget sheet for this month” means no budget covers the month in its system, or it has not arrived. It is left out of the total, which says so."),
+            __("Those with no budget sheet for the month are counted at the top; click “Which ones” for the names. Either no budget covers the month in their system, or it has not arrived. They are left out of the total, which says so."),
         ],
         'do' => [
             __("Change the month at the top right: “So far” runs from the start of each budget year to the end of that month."),
+            __("Where it is offered, choose one part of your body or one type; the totals then cover those alone."),
             __("Click a name to open its budget sheet, line by line."),
-            __("Print the page with the print button."),
+            __("Print the page with the print button, or click “Download for Excel” if your role may."),
         ],
         'words' => [
             __("Year gone") => __("How much of that facility's or school's own budget year has passed by the end of the month."),
@@ -282,12 +285,14 @@ return [
             __("Check “Months sent” first: in amber when a facility or school has not sent every month, so its totals cover less time."),
             __("Side by side gives money in and out, fees, staff pay and other spending. Where salaries are not paid through payroll, they are counted in other spending."),
             __("How each compares: the share of income from fees, of spending on staff pay, and of money in taken as cash. A dash means it cannot be worked out."),
-            __("What each spends most on uses its own headings, so names can differ. Month by month shows money in and out, or “not sent”."),
+            __("What each spends most on uses its own headings, so names can differ. Month by month shows money in on top and money out under it, or “not sent”."),
+            __("One heading: pick a heading as it is named in the daybooks, and see what came in or went out under it, month by month."),
         ],
         'do' => [
             __("Choose the months at the top right: last 6 months to begin with, or another choice, or months of your own (up to 36)."),
+            __("Where it is offered, choose one part of your body or one type; every figure then covers those alone."),
             __("Click a name to read that daybook line by line, if your role may read daybooks."),
-            __("Print the page with the print button."),
+            __("Print the page with the print button, or click “Download for Excel” for the same tables in a workbook."),
         ],
         'words' => [
             __("Money in taken as cash") => __("The share of money received as physical cash, counting only lines whose method of payment was recorded."),
@@ -348,15 +353,18 @@ return [
             __("Red “Points to check” were noticed on arrival. Something the school does not send says so and is never shown as zero."),
             __("If you may see the money: money in and out by account class, cash, what is owed by age, fees for the year, staff pay, budget and the bank check."),
             __("Students per class and Staff are counts, with no student named. The staff list with names opens only for roles allowed to see it."),
+            __("If you may see the money: when the cash at the start of the month is not the cash the month before ended with, “Points to check” gives both amounts and the difference."),
             __("The month's questions and earlier versions come last. If you may see the money, the fees it charges (what your fee rules check) and how its books were kept come before them."),
         ],
         'do' => [
             __("Change the month at the top right; only months it has sent can be picked."),
             __("If you may see the money, click “The year so far” for the months added up."),
             __("Open the budget sheet or staff list from the links inside the page, if your role allows."),
+            __("If the month was sent more than once, open an earlier version from the list at the foot. If you may see the money, “What changed” sets two versions side by side."),
             __("Print the month with the print button."),
         ],
         'words' => [
+            __("Received, but not set against any fee") => __("Money the school received that its fee records do not yet count as paid for any fee. Ask what it is for."),
             __("Fees for the year") => __("What the school expects in fees for the school year, what it has collected and what is still owed, by class and by fee. No student is named."),
             __("Bank statement check") => __("The school's books set against its bank statement: the one record the bursar does not write. A difference is worth asking about."),
             __("Entered but never posted") => __("Entries started and left unfinished. A pile of them can hide a month that does not add up."),
@@ -368,11 +376,11 @@ return [
     'body.institutions.annual|schools' => [
         'for' => __("One school's year so far: its monthly income and spending added up by account class. Shown only to people who may see the money."),
         'read' => [
-            __("First, which months arrived. Green means arrived (click to open it), amber is missing, dashed is still to come."),
+            __("First, which months arrived. Green means arrived with income and spending (click to open it). Amber is missing, or came without income and spending. Dashed is still to come."),
             __("If a month is missing, the totals leave it out. The real totals for the year are then higher than shown."),
             __("Three figures: income so far, spending so far, and income less spending so far."),
             __("Each table shows, per account class, the chosen month, the earlier months and the year so far."),
-            __("The year starts in the month set for the school; if none is set, when its budget year starts; failing that, when your body's year starts."),
+            __("The year starts in the month set for the school; if none is set, when its budget year starts; failing that, when your body's year starts. A note says so when the month set and the budget year differ."),
         ],
         'do' => [
             __("Change the month at the top right to see the year up to another month."),

@@ -276,6 +276,33 @@ class MoneyPagesTest extends TestCase
             ->assertSee('<details data-print-open', false)->assertSee('beforeprint', false);
     }
 
+    /** Asking for another deanery in the address changes nothing for a deanery's own person. */
+    public function test_a_deanerys_bursar_sees_only_its_own_schools_on_every_money_page(): void
+    {
+        $mine = Body::create(['name' => 'Njinikom Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id]);
+        $other = Body::create(['name' => 'Kumbo Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id]);
+        $with = ['capabilities' => ['ledger', 'receivables'], 'receivables_total' => '5000.00', 'receivables_0_30' => '5000.00'];
+        $this->report($this->school('St Mine', $mine), '2026-11', ['70' => '100000.00'], [], $with);
+        $theirs = $this->school('St Theirs', $other);
+        $this->report($theirs, '2026-11', ['70' => '777777.00'], [], $with);
+
+        $this->as('bursary_head');
+        auth()->user()->forceFill(['body_id' => $mine->id])->save();
+        BodyContext::flush();
+
+        foreach (['body.consolidation', 'body.owed', 'body.budgets.compare', 'body.daybook.compare'] as $page) {
+            foreach ([[], ['part' => $other->id]] as $asked) {
+                $this->get(route($page, ['period' => '2026-11'] + $asked))->assertOk()->assertDontSee('St Theirs')->assertDontSee('777 777');
+            }
+        }
+        foreach (['body.consolidation.xlsx', 'body.owed.xlsx', 'body.budgets.compare.xlsx', 'body.daybook.compare.xlsx'] as $file) {
+            $book = json_encode($this->workbook($this->get(route($file, ['period' => '2026-11', 'part' => $other->id]))->assertOk()->streamedContent()));
+            $this->assertStringContainsString('St Mine', $book, $file);
+            $this->assertStringNotContainsString('St Theirs', $book, $file);
+        }
+        $this->get(route('body.institutions.versions', [$theirs, '2026-11']))->assertNotFound();
+    }
+
     public function test_what_is_owed_is_money_and_not_a_health_page(): void
     {
         $role = Role::create(['name' => 'no_money', 'display_name' => 'No money', 'body_id' => $this->body->id]);

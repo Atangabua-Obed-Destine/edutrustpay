@@ -55,8 +55,8 @@
                                     : __('A person') }}
                             </td>
                             <td data-label="{{ __('Applies to') }}" class="px-4 py-2">{{ \App\Support\InstitutionType::plurals()[$regulation->applies_to] ?? __('All :many', ['many' => institution_words()['many']]) }}</td>
-                            <td data-label="{{ __('From') }}" class="px-4 py-2">{{ $regulation->effective_from->toFormattedDateString() }}</td>
-                            <td data-label="{{ __('Until') }}" class="px-4 py-2">{{ $regulation->effective_to?->toFormattedDateString() ?? __('no end date') }}</td>
+                            <td data-label="{{ __('From') }}" class="px-4 py-2">{{ $regulation->effective_from->translatedFormat('j F Y') }}</td>
+                            <td data-label="{{ __('Until') }}" class="px-4 py-2">{{ $regulation->effective_to?->translatedFormat('j F Y') ?? __('no end date') }}</td>
                             <td data-label="{{ __('Status') }}" @class(['px-4 py-2', 'text-emerald-700' => $standing === \App\Models\Regulation::IN_FORCE, 'text-amber-700' => $standing === \App\Models\Regulation::UPCOMING])>{{ $regulation->standingText() }}</td>
                             <td class="px-4 py-2">
                                 @can('compliance.manage')

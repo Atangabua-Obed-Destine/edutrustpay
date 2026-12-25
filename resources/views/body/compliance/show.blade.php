@@ -149,8 +149,8 @@
                         <p class="mt-1 text-xs text-ink-muted">
                             {{ __(':name, :date. Valid until :until.', [
                                 'name' => $result->attestation->attester?->name ?? __('someone'),
-                                'date' => $result->attestation->created_at->toFormattedDateString(),
-                                'until' => $result->attestation->valid_until->toFormattedDateString(),
+                                'date' => local_time($result->attestation->created_at, 'j F Y'),
+                                'until' => $result->attestation->valid_until->translatedFormat('j F Y'),
                             ]) }}
                         </p>
                     @else
@@ -262,7 +262,7 @@
                 @if ($result->waiver)
                     <p class="text-sm text-ink">{{ $result->waiver->reason }}</p>
                     <p class="mt-1 text-xs text-ink-muted">
-                        {{ __('Granted by :name, until :date.', ['name' => $result->waiver->grantor?->name ?? __('someone'), 'date' => $result->waiver->expires_on->toFormattedDateString()]) }}
+                        {{ __('Granted by :name, until :date.', ['name' => $result->waiver->grantor?->name ?? __('someone'), 'date' => $result->waiver->expires_on->translatedFormat('j F Y')]) }}
                     </p>
                     @can('compliance.waive')
                         <form method="POST" action="{{ route('body.compliance.waiver.revoke', [$regulation->id, $institution, $result->waiver]) }}" class="mt-3" data-confirm="{{ __('End this waiver now?') }}">

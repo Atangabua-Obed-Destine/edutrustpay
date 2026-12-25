@@ -139,7 +139,7 @@
                                 <td data-label="{{ __('Rule') }}" class="px-4 py-2 text-ink-soft">{{ $case->regulation->title }}</td>
                                 <td data-label="{{ __('Assigned to') }}" class="px-4 py-2 text-ink-soft">{{ $case->assigned_to === auth()->id() ? __('you') : ($case->assignee?->name ?? __('nobody yet')) }}</td>
                                 <td data-label="{{ __('Due') }}" class="px-4 py-2 {{ $case->isOverdue() ? 'font-medium text-rose-700' : 'text-ink-soft' }}">
-                                    {{ $case->due_on?->toFormattedDateString() ?? '—' }}
+                                    {{ $case->due_on?->translatedFormat('j F Y') ?? '—' }}
                                     @if ($case->isOverdue()) · {{ __('overdue') }} @endif
                                 </td>
                             </tr>

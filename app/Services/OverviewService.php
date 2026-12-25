@@ -333,13 +333,13 @@ class OverviewService
     {
         if ($institution->live_from?->isFuture()) {
             return $this->state('not_live', 'muted', __('Being migrated, live from :date', [
-                'date' => $institution->live_from->toFormattedDateString(),
+                'date' => $institution->live_from->translatedFormat('j F Y'),
             ]));
         }
 
         if ($report) {
             return $this->state('received', 'good', __('Received :date', [
-                'date' => $report->received_at->toFormattedDateString(),
+                'date' => local_time($report->received_at, 'j F Y'),
             ]));
         }
 

@@ -112,11 +112,11 @@ class ComplianceService
 
         if ($institution->live_from?->isFuture()) {
             $result->state = self::NOT_LIVE;
-            $result->summary = __('Being migrated. Judged from :date.', ['date' => $institution->live_from->toFormattedDateString()]);
+            $result->summary = __('Being migrated. Judged from :date.', ['date' => $institution->live_from->translatedFormat('j F Y')]);
         } elseif ($waiver) {
             $result->state = self::WAIVED;
             $result->summary = __('Waived until :date: :reason', [
-                'date' => $waiver->expires_on->toFormattedDateString(),
+                'date' => $waiver->expires_on->translatedFormat('j F Y'),
                 'reason' => $waiver->reason,
             ]);
         }
@@ -189,7 +189,7 @@ class ComplianceService
         }
 
         if ($latest->valid_until->lt(today())) {
-            return $this->result(self::UNKNOWN, __('The last confirmation ran out on :date.', ['date' => $latest->valid_until->toFormattedDateString()]), attestation: $latest);
+            return $this->result(self::UNKNOWN, __('The last confirmation ran out on :date.', ['date' => $latest->valid_until->translatedFormat('j F Y')]), attestation: $latest);
         }
 
         $name = $latest->attester?->name ?? __('someone');

@@ -33,6 +33,7 @@
             'budget.exported' => __('downloaded the budget sheet').$of.$for,
             'consolidation.exported' => __('downloaded All :many together', institution_words()).$for,
             'viewed' => $type === 'Institution' ? __('opened the page of :school', institution_words() +  ['school' => $school ?? __(':a_one', institution_words())]) : __('opened :thing', ['thing' => $things[$type] ?? __('a record')]),
+            'finding.asked' => __('asked about an item to look into').$of.$for,
             'credential.issued' => __('issued a connection key').$of,
             'credential.rotated' => __('replaced a connection key').$of,
             'credential.revoked' => __('revoked a connection key').$of,

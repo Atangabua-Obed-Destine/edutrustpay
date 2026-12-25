@@ -5,9 +5,9 @@
 
 @section('header-actions')
     <x-print-button />
-    <nav class="flex gap-1 text-sm">
-        @foreach ([\App\Models\Finding::OPEN => __('Open'), \App\Models\Finding::EXPLAINED => __('Explained'), \App\Models\Finding::ACCEPTED => __('Accepted'), 'all' => __('All')] as $key => $label)
-            <a href="{{ route('body.findings.index', array_filter(['status' => $key, 'institution' => $school?->uuid])) }}"
+    <nav class="flex flex-wrap gap-1 text-sm">
+        @foreach ([\App\Models\Finding::OPEN => __('Open'), 'waiting' => __('Asked, waiting'), \App\Models\Finding::EXPLAINED => __('Explained'), \App\Models\Finding::ACCEPTED => __('Accepted'), 'all' => __('All')] as $key => $label)
+            <a href="{{ route('body.findings.index', array_filter(['status' => $key, 'institution' => $school?->uuid, 'rule' => $kind]) + $filter->query()) }}"
                @class([
                    'rounded px-2.5 py-1',
                    'bg-accent text-white' => $status === $key,
@@ -21,30 +21,69 @@
 
 @section('content')
 
-    @if ($institutions->count() > 1)
-        <form method="GET" class="mb-4 flex flex-wrap items-center gap-2 text-sm">
+    <x-institution-filter :filter="$filter" />
+
+    @if ($institutions->count() > 1 || $kinds->count() > 1 || $kind)
+        <form method="GET" class="no-print mb-4 flex flex-wrap items-center gap-2 text-sm">
             <input type="hidden" name="status" value="{{ $status }}">
-            <label for="institution" class="text-ink-muted">{{ __(':One', institution_words()) }}</label>
-            <select id="institution" name="institution" onchange="this.form.submit()" class="rounded border-rule-strong bg-surface py-1.5 text-sm">
-                <option value="">{{ __('All :many', institution_words()) }}</option>
-                @foreach ($institutions as $option)
-                    <option value="{{ $option->uuid }}" @selected($school?->uuid === $option->uuid)>{{ $option->name }}</option>
-                @endforeach
-            </select>
+            @foreach ($filter->query() as $name => $value)
+                <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+            @endforeach
+            @if ($institutions->count() > 1)
+                <label for="institution" class="text-ink-muted">{{ __(':One', institution_words()) }}</label>
+                <select id="institution" name="institution" onchange="this.form.submit()" class="max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                    <option value="">{{ __('All :many', institution_words()) }}</option>
+                    @foreach ($institutions as $option)
+                        <option value="{{ $option->uuid }}" @selected($school?->uuid === $option->uuid)>{{ $option->name }}</option>
+                    @endforeach
+                </select>
+            @endif
+            @if ($kinds->count() > 1 || $kind)
+                <label for="rule" class="text-ink-muted">{{ __('About') }}</label>
+                <select id="rule" name="rule" onchange="this.form.submit()" class="max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm">
+                    <option value="">{{ __('Every kind of question') }}</option>
+                    @foreach ($kinds as $code => $label)
+                        <option value="{{ $code }}" @selected($kind === $code)>{{ $label }}</option>
+                    @endforeach
+                </select>
+            @endif
         </form>
+    @endif
+
+    @if ($hidden > 0)
+        @include('body.partials.finding-hidden', ['hidden' => $hidden])
     @endif
 
     @if ($findings->isEmpty())
         <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink-muted">
-            {{ __('Nothing here.') }}
+            {{ match (true) {
+                $hidden > 0 => __('Nothing else is open.'),
+                $status === 'waiting' => __('No question is waiting for a reply. When you have asked somebody about one, record it on its own page and it is listed here.'),
+                default => __('Nothing here.'),
+            } }}
         </p>
     @else
+        @php
+            // Already put to somebody: still open, but listed apart from what nobody has raised yet.
+            [$asked, $fresh] = $status === \App\Models\Finding::OPEN ? $groups->partition(fn ($group) => $group->waiting)->all() : [collect(), $groups];
+            $asked = $asked->sortBy(fn ($group) => $group->findings->min('reply_by'));
+            $fresh = $status === 'waiting' ? $fresh->sortBy(fn ($group) => $group->findings->min('reply_by')) : $fresh;
+        @endphp
         <p class="mb-3 text-sm text-ink-muted">{{ __('These are questions to ask, not proof of anything. Open one to read it, and answer it once you know what happened. Each one is :a_one and a kind of question; it may cover several months.', institution_words()) }}</p>
         <div class="space-y-2">
-            @foreach ($groups as $group)
+            @foreach ($fresh as $group)
                 @include('body.partials.finding-compact', ['group' => $group])
             @endforeach
         </div>
+
+        @if ($asked->isNotEmpty())
+            <h2 class="mb-2 mt-6 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('Asked, waiting for the reply (:count)', ['count' => $asked->count()]) }}</h2>
+            <div class="space-y-2">
+                @foreach ($asked as $group)
+                    @include('body.partials.finding-compact', ['group' => $group])
+                @endforeach
+            </div>
+        @endif
 
         <div class="mt-5">{{ $findings->links() }}</div>
     @endif

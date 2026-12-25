@@ -39,6 +39,9 @@ class InstallTasksScriptTest extends TestCase
         $guide = $this->file('docs/operations.md');
         $this->assertMatchesRegularExpression('/\*\*edutrustshsm:\*\*.*Test connection.*Send reports now/s', $guide);
         $this->assertMatchesRegularExpression('/\*\*paxhitestbed:\*\* `php artisan edutrustpay:doctor`/', $guide);
+        // Which of them can send the month in progress.
+        $this->assertMatchesRegularExpression('/^edutrustshsm has it\. paxhitestbed has it from its next version on/m', $guide);
+        $this->assertStringNotContainsString('Only edutrustshsm has it', $guide);
     }
 
     /**

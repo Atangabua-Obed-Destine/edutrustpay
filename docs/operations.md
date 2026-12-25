@@ -80,8 +80,9 @@ What each run said is in the school's `storage\logs\scheduled-tasks.log`.
 | `edutrustpay:heartbeat` | Daily | Tells the console the school is alive |
 
 `--to-date` adds the month in progress, marked as still open and sent again as it changes.
-Only edutrustshsm has it. On paxhitestbed leave it out: the command would stop with
-"The `--to-date` option does not exist" and send nothing.
+edutrustshsm has it. paxhitestbed has it from its next version on: before that, leave it
+out there, because the command would stop with "The `--to-date` option does not exist"
+and send nothing. `php artisan edutrustpay:report --help` lists it where it exists.
 
 ## Running the tests
 

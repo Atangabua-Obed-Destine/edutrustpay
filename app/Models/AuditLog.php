@@ -14,8 +14,9 @@ class AuditLog extends Model
     // body_id, and entries written outside a request context (the ingest queue,
     // the staleness sweep, seeders) carry a NULL body — which would make them
     // permanently invisible. An audit trail that silently hides entries is worse
-    // than none, so body filtering here is explicit (see scopeVisible) and
-    // always keeps system-level entries.
+    // than none, so body filtering here is explicit (see scopeVisible): an
+    // entry with no body is shown to the people whose school or colleague it is
+    // about, and to the operator.
 
     public $timestamps = false;
 
@@ -44,20 +45,37 @@ class AuditLog extends Model
     }
 
     /**
-     * Entries the current user may see: their body subtree's, plus system-level
-     * entries written without a body context.
+     * Entries the current user may see: those of their body and the bodies
+     * inside it, and of the entries written without a body, the ones made by
+     * their own people or about their own institutions. An entry without a body
+     * that is about neither belongs to somebody else, so only the operator
+     * reads it. A person held to one institution reads that institution's
+     * entries and their own.
      */
     public function scopeVisible(Builder $query): Builder
     {
-        if (! BodyContext::isActive()) {
+        if (! BodyContext::isActive() || BodyContext::isSuperAdmin()) {
             return $query;
         }
 
-        $bodyIds = BodyContext::scopeIds();
+        $bodyIds = BodyContext::scopeIds() ?: [0];
+        $only = auth()->user()?->institution_id;
 
-        return $query->where(function (Builder $q) use ($bodyIds) {
-            $q->whereIn('body_id', $bodyIds ?: [0])->orWhereNull('body_id');
-        });
+        $institutions = $only ? [(int) $only] : Institution::withoutBodyScope()->whereIn('body_id', $bodyIds)->pluck('id')->all();
+        $about = fn (Builder $q) => $q
+            ->where(fn (Builder $m) => $m->where('model_type', Institution::class)->whereIn('model_id', $institutions ?: [0]))
+            ->orWhereIn('new_values->institution_id', $institutions ?: [0]);
+
+        if ($only) {
+            return $query->where(fn (Builder $q) => $q->where('user_id', auth()->id())->orWhere($about));
+        }
+
+        $people = User::query()->whereIn('body_id', $bodyIds)->select('id');
+
+        return $query->where(fn (Builder $q) => $q
+            ->whereIn('body_id', $bodyIds)
+            ->orWhere(fn (Builder $none) => $none->whereNull('body_id')
+                ->where(fn (Builder $w) => $w->whereIn('user_id', $people)->orWhere($about))));
     }
 
     public static function log(string $action, ?string $modelType = null, ?int $modelId = null, ?array $old = null, ?array $new = null, ?int $bodyId = null): self
@@ -89,8 +107,8 @@ class AuditLog extends Model
      * body's people may read, so a guess here both misattributes the action and
      * shows that body's auditor a trail entry that was never theirs.
      *
-     * An entry with a NULL body is a platform-level event and stays visible to
-     * everyone, which is the correct reading of "the operator signed in".
+     * An entry with a NULL body is a platform-level event: the operator reads
+     * it, and a body only when it is about one of its own (see scopeVisible).
      * Callers that know better — the operator acting ON a specific body — pass
      * the id explicitly.
      */

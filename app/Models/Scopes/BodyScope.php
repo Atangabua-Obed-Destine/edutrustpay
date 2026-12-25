@@ -71,7 +71,8 @@ class BodyScope implements Scope
     }
 
     /**
-     * An institution liaison sees exactly one institution (brief §10).
+     * An institution liaison sees exactly one institution (brief §10), and so
+     * does anybody else whose account is held to one, whatever their roles.
      *
      * Body scoping alone is not enough for them: a liaison at one school in a
      * deanery would otherwise see every school in that deanery, which is a
@@ -93,6 +94,13 @@ class BodyScope implements Scope
         $column = method_exists($model, 'getInstitutionColumn')
             ? $model->getInstitutionColumn()
             : null;
+
+        // A move between two shops belongs to both: it says itself which are this one's.
+        if (method_exists($model, 'narrowToInstitution')) {
+            $model->narrowToInstitution($builder, (int) $institutionId);
+
+            return;
+        }
 
         // A body-owned model with no institution of its own is left alone.
         if ($column === null) {

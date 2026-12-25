@@ -45,13 +45,7 @@
             @include('admin.users.partials.role-picker')
         </x-card>
 
-        <x-card :title="__('Only for an Institution Liaison')"
-                :subtitle="__('A liaison sees one institution and nothing else. Choose it here; leave this empty for everyone else.')">
-            <x-field name="institution_id" :label="__('Institution')">
-                <x-select name="institution_id" :selected="$user->institution_id" :placeholder="__('— not a liaison —')"
-                          :options="$institutions->mapWithKeys(fn ($i) => [$i->id => $oneBody ? $i->name : $i->name . ' (' . $i->body->name . ')'])->all()" />
-            </x-field>
-        </x-card>
+        @include('admin.users.partials.one-institution', ['oneBody' => $oneBody])
 
         {{-- How they get in: a first password set here (the usual way), or a link they open to set their own. --}}
         @php $how = old('how', 'password'); @endphp

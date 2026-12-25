@@ -55,7 +55,7 @@ class UserController extends Controller
             'bodies' => $this->availableBodies(),
             'roles' => $this->assignableRoles($request),
             'selectedRoles' => [],
-            'institutions' => Institution::query()->with('body')->orderBy('name')->get(),
+            'institutions' => $this->institutionChoices(),
         ]);
     }
 
@@ -85,13 +85,13 @@ class UserController extends Controller
                 'email' => $user->email,
                 'body_id' => $user->body_id,
                 'role' => $user->role,
-            ]);
+            ] + $this->heldTo($user));
 
             return redirect()
                 ->to(manage_route('users.index', ['body' => $user->body_id]))
-                ->with('success', $user->must_change_password
+                ->with('success', trim(($user->must_change_password
                     ? __(':name can sign in now with :email and the password you set. They will choose their own the first time.', ['name' => $user->name, 'email' => $user->email])
-                    : __(':name can sign in now with :email and the password you set.', ['name' => $user->name, 'email' => $user->email]));
+                    : __(':name can sign in now with :email and the password you set.', ['name' => $user->name, 'email' => $user->email])).' '.$this->sees($user)));
         }
 
         $user = User::create([
@@ -114,7 +114,7 @@ class UserController extends Controller
             'email' => $user->email,
             'body_id' => $user->body_id,
             'role' => $user->role,
-        ]);
+        ] + $this->heldTo($user));
 
         return redirect()
             ->to(manage_route('users.index', ['body' => $user->body_id]))
@@ -123,7 +123,7 @@ class UserController extends Controller
                 'url' => route('invite.show', $user->invite_token),
                 'expires' => now()->addDays(self::INVITE_DAYS)->toFormattedDateString(),
             ])
-            ->with('success', __(':name invited.', ['name' => $user->name]));
+            ->with('success', trim(__(':name invited.', ['name' => $user->name]).' '.$this->sees($user)));
     }
 
     /**
@@ -214,7 +214,7 @@ class UserController extends Controller
             'user' => $user->load('roles', 'body'),
             'roles' => $this->assignableRoles($request, $user->body),
             'selectedRoles' => $user->roles->pluck('id')->all(),
-            'institutions' => Institution::query()->with('body')->orderBy('name')->get(),
+            'institutions' => $this->institutionChoices($user),
         ]);
     }
 
@@ -230,18 +230,47 @@ class UserController extends Controller
 
         $data = $this->validated($request, $user);
 
-        $before = $user->roles()->pluck('name')->all();
+        $before = ['roles' => $user->roles()->pluck('name')->all()] + $this->heldTo($user);
 
         $user->forceFill(['role' => $data['role'], 'institution_id' => $data['institution_id']])->save();
         $user->roles()->sync($data['role_ids']);
         $user->forgetPermissions();
+        $user->unsetRelation('institution');
 
-        AuditLog::log('user.roles_changed', User::class, $user->id, ['roles' => $before], [
+        AuditLog::log('user.roles_changed', User::class, $user->id, $before, [
             'roles' => $user->roles()->pluck('name')->all(),
-        ], $user->body_id);
+        ] + $this->heldTo($user), $user->body_id);
 
         return redirect()->to(manage_route('users.index'))
-            ->with('success', __(':name updated.', ['name' => $user->name]));
+            ->with('success', trim(__(':name updated.', ['name' => $user->name]).' '.$this->sees($user)));
+    }
+
+    /**
+     * The institutions a person can be held to: those in view, and the one they
+     * are held to already. That one may be in the other panel, and a form that
+     * did not list it would lift the limit when it was saved.
+     */
+    private function institutionChoices(?User $user = null)
+    {
+        $choices = Institution::query()->with('body')->orderBy('name')->get();
+
+        if ($user?->institution_id && ! $choices->contains('id', $user->institution_id) && $user->institution) {
+            $choices->push($user->institution->loadMissing('body'));
+        }
+
+        return $choices;
+    }
+
+    /** For the record of who did what: the one institution an account is held to, when it is. */
+    private function heldTo(User $user): array
+    {
+        return $user->institution_id ? ['institution_id' => (int) $user->institution_id] : [];
+    }
+
+    /** What a person held to one institution sees, for the message after saving. */
+    private function sees(User $user): string
+    {
+        return $user->institution ? __('They see :name and nothing else.', ['name' => $user->institution->name]) : '';
     }
 
     private function availableBodies()
@@ -340,13 +369,15 @@ class UserController extends Controller
         }
 
         /*
-         * The institution must belong to the body the account is being created
-         * in, or the liaison is scoped to something their body cannot see.
+         * Anybody can be held to one institution, whatever their roles: a
+         * school's own bursar, say. It must be in the body the account is being
+         * created in or in a part of it, or the person would be held to
+         * something their body cannot see, and so see nothing.
          */
-        if ($role->name === 'institution_liaison') {
+        if ($data['institution_id'] !== null) {
             $belongs = Institution::withoutBodyScope()
                 ->where('id', $data['institution_id'])
-                ->where('body_id', $data['body_id'])
+                ->whereIn('body_id', BodyContext::subtreeIds((int) $data['body_id']))
                 ->exists();
 
             if (! $belongs) {
@@ -354,10 +385,6 @@ class UserController extends Controller
                     'institution_id' => __('That institution does not belong to the chosen body.'),
                 ]);
             }
-        }
-
-        if ($role->name !== 'institution_liaison') {
-            $data['institution_id'] = null;
         }
 
         return $data;

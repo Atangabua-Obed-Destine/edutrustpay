@@ -64,7 +64,8 @@ final class BodyAssistant
     /** The body's figures for the model, as this person may see them; kept a quarter of an hour. */
     public function brief(User $user): array
     {
-        $key = 'etp_ai_brief:'.BodyContext::current().':'.Sector::panel().':'.md5(json_encode($user->permissionNames()))
+        // A person held to one school never shares a brief with one who sees them all.
+        $key = 'etp_ai_brief:'.BodyContext::current().':'.Sector::panel().':'.md5(json_encode([$user->permissionNames(), $user->institution_id]))
             .':'.app()->getLocale().':'.today()->format('Y-m-d');
 
         return Cache::remember($key, now()->addMinutes(self::BRIEF_MINUTES), fn () => $this->buildBrief($user));
@@ -95,6 +96,10 @@ final class BodyAssistant
             'last_complete_month' => $period,
             'person_may_see_money' => $money,
         ]];
+
+        if ($user->seesOneInstitution()) {
+            $b['body']['person_sees_only'] = $user->institution?->name;
+        }
 
         $consolidation = app(ConsolidationService::class);
 

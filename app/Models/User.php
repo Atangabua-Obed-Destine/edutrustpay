@@ -36,6 +36,21 @@ class User extends Authenticatable
     protected $hidden = ['password', 'remember_token', 'invite_token'];
 
     /**
+     * What a person held to one institution cannot do, whatever their roles say:
+     * these change something for every institution of the body, or reach the
+     * people who oversee them. Without this, an administrator held to one school
+     * could make a second account that is not held to it.
+     */
+    public const FOR_THE_WHOLE_BODY = [
+        'body.create', 'body.update', 'body.delete',
+        'institution.create', 'institution.delete',
+        'user.view', 'user.invite', 'user.update', 'user.deactivate',
+        'role.view', 'role.manage',
+        'compliance.manage', 'indicator.manage',
+        'settings.view', 'settings.update',
+    ];
+
+    /**
      * Memoized permission names for this request.
      *
      * @var array<int, string>|null
@@ -65,10 +80,16 @@ class User extends Authenticatable
         return $this->belongsTo(Body::class);
     }
 
-    /** Set only for an institution liaison, who sees exactly one institution. */
+    /**
+     * The one institution this person is held to, whatever their roles: they
+     * see its pages and figures only. Null for everybody who sees the whole of
+     * their body. Read without the body scope, because it is shown to people
+     * who may be looking at another part or panel at the time, and a limit that
+     * could not be read there would look like no limit.
+     */
     public function institution()
     {
-        return $this->belongsTo(Institution::class);
+        return $this->belongsTo(Institution::class)->withoutGlobalScope(Scopes\BodyScope::class);
     }
 
     public function roles()
@@ -94,8 +115,15 @@ class User extends Authenticatable
         return in_array($permission, $this->permissionNames(), true);
     }
 
+    /** Is this person held to one institution, seeing nothing of the others? */
+    public function seesOneInstitution(): bool
+    {
+        return ! $this->isSuperAdmin() && $this->institution_id !== null;
+    }
+
     /**
-     * Every permission name this user holds, through their roles.
+     * Every permission name this user holds, through their roles, less what a
+     * person held to one institution cannot do (FOR_THE_WHOLE_BODY).
      *
      * Memoized per request: this is consulted by the Gate bridge on every @can
      * in every Blade template, and the sidebar alone asks a dozen times.
@@ -111,6 +139,7 @@ class User extends Authenticatable
             ->flatten()
             ->pluck('name')
             ->unique()
+            ->when($this->seesOneInstitution(), fn ($names) => $names->diff(self::FOR_THE_WHOLE_BODY))
             ->values()
             ->all();
     }
@@ -134,7 +163,8 @@ class User extends Authenticatable
     // ---------------------------------------------------------------
 
     /**
-     * Users the current viewer may see.
+     * Users the current viewer may see. A person held to one institution sees
+     * themselves and whoever else is held to it.
      */
     public function scopeAccessible(Builder $query): Builder
     {
@@ -144,7 +174,10 @@ class User extends Authenticatable
 
         $ids = \App\Support\BodyContext::scopeIds();
 
-        return $query->whereIn('body_id', $ids ?: [0]);
+        $only = auth()->user()?->institution_id;
+
+        return $query->whereIn('body_id', $ids ?: [0])
+            ->when($only, fn (Builder $q) => $q->where(fn (Builder $w) => $w->where('institution_id', $only)->orWhere('id', auth()->id())));
     }
 
     public function scopeActive(Builder $query): Builder

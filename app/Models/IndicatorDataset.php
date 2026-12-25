@@ -80,7 +80,7 @@ class IndicatorDataset extends Model
 
     /**
      * Every active institution this dataset is assigned to, directly or through
-     * a body above it.
+     * a body above it. For a person held to one institution, that one alone.
      *
      * @return \Illuminate\Support\Collection<int, Institution>
      */
@@ -97,6 +97,7 @@ class IndicatorDataset extends Model
         return Institution::withoutBodyScope()
             ->where('is_active', true)
             ->where(fn ($q) => $q->whereIn('body_id', $subtree ?: [0])->orWhereIn('id', $institutionIds ?: [0]))
+            ->when(auth()->user()?->institution_id, fn ($q, $only) => $q->whereKey($only))
             ->orderBy('name')
             ->get();
     }

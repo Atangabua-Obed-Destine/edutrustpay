@@ -38,6 +38,7 @@ class ActivityController extends Controller
         $school = $institutions->firstWhere('uuid', $filters['school']);
 
         $entries = AuditLog::query()
+            ->visible()
             ->with('user')
             ->when(! $filters['system'], fn ($q) => $q->whereNotNull('user_id'))
             ->when($filters['who'] !== '', fn ($q) => $q->where('user_id', (int) $filters['who']))

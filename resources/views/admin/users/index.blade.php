@@ -68,7 +68,7 @@
                             <td class="px-4 py-2 text-ink-muted">
                                 {{ $user->roles->pluck('display_name')->implode(', ') ?: $user->role }}
                                 @if ($user->institution)
-                                    <span class="block text-xs">{{ __('for :name only', ['name' => $user->institution->name]) }}</span>
+                                    <span class="block text-xs font-medium text-ink-soft">{{ __('sees :name only', ['name' => $user->institution->name]) }}</span>
                                 @endif
                             </td>
                             <td class="px-4 py-2">

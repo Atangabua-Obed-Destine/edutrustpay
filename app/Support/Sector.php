@@ -114,6 +114,11 @@ final class Sector
 
         $sector = self::ofBody($body);
 
+        // A person held to one institution has one panel, the one it is in.
+        if ($sector === self::BOTH && ($only = auth()->user()?->institution_id)) {
+            $sector = DB::table('institutions')->where('id', $only)->value('type') === InstitutionType::HEALTH ? self::HEALTH : self::SCHOOLS;
+        }
+
         if (! app()->runningInConsole()) {
             app()->instance($key, $sector);
         }

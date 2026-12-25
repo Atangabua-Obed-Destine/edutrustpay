@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToBody;
+use App\Models\Scopes\BodyScope;
 use EdutrustPay\Contract\Move;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -37,14 +39,23 @@ class BranchMove extends Model
         return null;
     }
 
+    /** For a person held to one shop: the moves that shop is one end of. */
+    public function narrowToInstitution(Builder $builder, int $institutionId): void
+    {
+        $builder->where(fn (Builder $q) => $q
+            ->where($this->qualifyColumn('from_institution_id'), $institutionId)
+            ->orWhere($this->qualifyColumn('to_institution_id'), $institutionId));
+    }
+
+    /** Without the body scope: whoever may read the move may read the name at its other end. */
     public function from()
     {
-        return $this->belongsTo(Institution::class, 'from_institution_id');
+        return $this->belongsTo(Institution::class, 'from_institution_id')->withoutGlobalScope(BodyScope::class);
     }
 
     public function to()
     {
-        return $this->belongsTo(Institution::class, 'to_institution_id');
+        return $this->belongsTo(Institution::class, 'to_institution_id')->withoutGlobalScope(BodyScope::class);
     }
 
     public function isOpen(): bool

@@ -126,6 +126,12 @@ class Finding extends Model
     /** A question just raised has not been put to anybody. */
     protected $attributes = ['awaiting_reply' => false];
 
+    /**
+     * The same for one that comes back with other figures: whoever was asked
+     * was asked about the earlier ones. The record of who did what keeps it.
+     */
+    public const NOBODY_ASKED = ['awaiting_reply' => false, 'asked_who' => null, 'asked_note' => null, 'asked_at' => null, 'asked_by' => null, 'reply_by' => null];
+
     protected function casts(): array
     {
         return [
@@ -314,6 +320,8 @@ class Finding extends Model
         $money = fn ($v) => money_text($v);
         $percent = fn ($v) => round((float) $v * ((float) $v <= 1 ? 100 : 1)).'%';
         $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
+        // Questions stored before days were counted whole hold "5.0486111111111".
+        $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
 
         $known = [
             'period' => [__('Month'), fn ($v) => period_text((string) $v)],
@@ -329,7 +337,15 @@ class Finding extends Model
             'closing_before' => [__('Cash at the end of the month before'), $money],
             'opening' => [__('Cash at the start of this month'), $money],
             'gap' => [__('Difference between the two'), $money],
-            'days_between' => [__('Days between the two'), $plain],
+            'days_between' => [__('Days between the two'), $days],
+            'collected_before' => [__('Fees collected so far, before'), $money],
+            'collected_after' => [__('Fees collected so far, after'), $money],
+            'enrolment_before' => [__('Students, before'), $plain],
+            'enrolment_after' => [__('Students, after'), $plain],
+            'staff_cost_before' => [__('Staff pay, before'), $money],
+            'staff_cost_after' => [__('Staff pay, after'), $money],
+            'budget_actual_before' => [__('Spending against the budget, before'), $money],
+            'budget_actual_after' => [__('Spending against the budget, after'), $money],
             'cash_share' => [__('Taken as physical cash, of all fees collected so far'), $percent],
             'threshold' => [__('Raised above'), $percent],
             'rise_from_earlier' => [__('Rise on earlier months'), $percent],
@@ -340,8 +356,8 @@ class Finding extends Model
             'collection_rate' => [__('Collected, as a share of fees billed'), $percent],
             'minimum_rate' => [__('Raised below'), $percent],
             'difference' => [__('Out of balance by'), $money],
-            'days_silent' => [__('Days without a report'), $plain],
-            'threshold_days' => [__('Asked after so many days'), $plain],
+            'days_silent' => [__('Days without a report'), $days],
+            'threshold_days' => [__('Asked after so many days'), $days],
             'last_period_received' => [__('Latest month received'), fn ($v) => period_text((string) $v)],
             'last_report_at' => [__('Last report arrived'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],
             'last_heartbeat_at' => [__('Its computer was last in touch'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],

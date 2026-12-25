@@ -2,6 +2,7 @@
 
 namespace App\Findings;
 
+use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use Illuminate\Support\Collection;
@@ -29,6 +30,11 @@ class RuleContext
         public ?PeriodReport $report,
         public Collection $history,
         public array $config = [],
+        // The version a changed month is compared with, when that is not simply
+        // the one before it: see App\Findings\ChangedMonth.
+        public ?PeriodReport $since = null,
+        // The question about it as it stands, if there is one.
+        public ?Finding $asked = null,
     ) {
     }
 

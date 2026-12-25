@@ -6,7 +6,8 @@ use Illuminate\Database\Migrations\Migration;
 /**
  * A month changed again after its question was answered used to leave the
  * answer standing for figures nobody had seen. Those already in that state are
- * asked again once here, each with its earlier answer kept beside it.
+ * asked again once here, each with its earlier answer kept beside it. One still
+ * open tells the whole change from now on, not only the last step of it.
  */
 return new class extends Migration
 {

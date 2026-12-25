@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Findings\ChangedMonth;
 use App\Findings\FindingDraft;
 use App\Findings\Rule;
 use App\Findings\RuleContext;
@@ -40,14 +41,8 @@ use Illuminate\Support\Collection;
  */
 class FindingEngine
 {
-    /**
-     * How an answered question about a month tells that its facts changed.
-     *
-     * A closed month refiled is answered for the figures of one version, so any
-     * other result or ledger is a new fact.
-     */
+    /** How an answered question about a month tells that its facts changed. */
     private const FACTS = [
-        'final_restated' => ['new_surplus', 'new_ledger_hash'],
         // The answer explains the difference. Both months can move and leave it as it was.
         'opening_cash_gap' => ['gap'],
     ];
@@ -121,6 +116,12 @@ class FindingEngine
      */
     public function evaluateReport(PeriodReport $report, ?array $rules = null): Collection
     {
+        // An older version that came late: the figures that stand are those of a
+        // later one, and the questions are about those.
+        if (! $report->is_current) {
+            return collect();
+        }
+
         $institution = $report->institution
             ?? Institution::withoutBodyScope()->find($report->institution_id);
 
@@ -171,36 +172,29 @@ class FindingEngine
     }
 
     /**
-     * Ask again about closed or old months that were changed after the answer,
-     * before the console did so by itself. For the migration that brought this
-     * in: from then on a changed month is asked about as it arrives.
+     * Look at every question about a changed month again, against the version
+     * that stands now. For the migration that brought this in: one answered for
+     * figures that changed since is asked again, and one still open tells the
+     * whole change, not the last step of it. From then on both happen as a month
+     * arrives. Doing it twice changes nothing.
+     *
+     * @return int  how many answered questions were asked again
      */
     public function askAgainWhereChangedSinceTheAnswer(): int
     {
         $asked = 0;
 
-        $answered = Finding::withoutBodyScope()
-            ->where('rule', 'final_restated')
-            ->whereNotNull('resolved_at')
-            ->whereNotNull('period')
-            ->whereColumn('last_seen_at', '>', 'resolved_at')
-            ->get();
+        foreach (Finding::withoutBodyScope()->where('rule', 'final_restated')->whereNotNull('period')->orderBy('id')->pluck('id') as $id) {
+            $finding = Finding::withoutBodyScope()->find($id);
+            $answered = ! $finding->isOpen();
 
-        foreach ($answered as $finding) {
-            $institution = Institution::withoutBodyScope()->find($finding->institution_id);
+            $report = PeriodReport::withoutBodyScope()->with('institution')
+                ->where('institution_id', $finding->institution_id)->where('period', $finding->period)->where('is_current', true)->first();
 
-            $later = PeriodReport::withoutBodyScope()
-                ->where('institution_id', $finding->institution_id)
-                ->where('period', $finding->period)
-                ->where('received_at', '>', $finding->resolved_at)
-                ->orderBy('sequence')
-                ->get();
-
-            foreach ($institution ? $later : [] as $report) {
-                $this->run([\App\Findings\Rules\FinalRestatedRule::class], $institution, $report, collect());
+            if ($report?->institution) {
+                $this->run([\App\Findings\Rules\FinalRestatedRule::class], $report->institution, $report, collect());
+                $asked += $answered && $finding->refresh()->isOpen() ? 1 : 0;
             }
-
-            $asked += $finding->refresh()->isOpen() ? 1 : 0;
         }
 
         return $asked;
@@ -227,7 +221,19 @@ class FindingEngine
                 continue;
             }
 
-            $draft = $rule->evaluate(new RuleContext($institution, $report, $history, $config));
+            $context = new RuleContext($institution, $report, $history, $config);
+
+            // What a changed month is compared with depends on what was asked and answered before.
+            if ($report && $rule instanceof \App\Findings\Rules\FinalRestatedRule) {
+                $context->asked = $this->existing($institution, $rule->code(), $report->period);
+                $context->since = ChangedMonth::since($context->asked, $report);
+
+                if ($context->since === null || ChangedMonth::isTold($context->asked, $context->since, $report)) {
+                    continue;
+                }
+            }
+
+            $draft = $rule->evaluate($context);
 
             if ($draft === null) {
                 continue;
@@ -240,28 +246,35 @@ class FindingEngine
     }
 
     /**
-     * @param  array<string, mixed>  $config
+     * The question already on record about this month (or, without one, about this silence).
+     *
+     * Matched with an explicit whereNull for a period-less rule.
+     *
+     * MySQL treats NULLs as distinct in a unique index, so the database
+     * constraint does NOT stop duplicate `not_reporting` rows — this is the
+     * code that has to. Without it the nightly sweep would create a new
+     * finding every night for every silent institution.
      */
-    private function record(Institution $institution, FindingDraft $draft, ?PeriodReport $report, array $config): Finding
+    private function existing(Institution $institution, string $rule, ?string $period): ?Finding
     {
-        /*
-         * Matched with an explicit whereNull for a period-less rule.
-         *
-         * MySQL treats NULLs as distinct in a unique index, so the database
-         * constraint does NOT stop duplicate `not_reporting` rows — this is the
-         * code that has to. Without it the nightly sweep would create a new
-         * finding every night for every silent institution.
-         */
-        $existing = Finding::withoutBodyScope()
+        return Finding::withoutBodyScope()
             ->where('institution_id', $institution->id)
-            ->where('rule', $draft->rule)
-            ->when($draft->period === null,
+            ->where('rule', $rule)
+            ->when($period === null,
                 fn ($q) => $q->whereNull('period'),
-                fn ($q) => $q->where('period', $draft->period)
+                fn ($q) => $q->where('period', $period)
             )
             // A second silence is a question of its own, so there can be several.
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $config
+     */
+    private function record(Institution $institution, FindingDraft $draft, ?PeriodReport $report, array $config): Finding
+    {
+        $existing = $this->existing($institution, $draft->rule, $draft->period);
 
         // Answered, and it has sent a report since: this is another silence.
         if ($existing && $draft->rule === 'not_reporting' && ! $existing->isOpen() && $this->isAnotherSilence($existing, $draft)) {
@@ -332,6 +345,12 @@ class FindingEngine
             return false;
         }
 
+        // Compared with the very version that was answered for (ChangedMonth), so
+        // the rule speaks only when the month really differs from it.
+        if ($draft->rule === 'final_restated') {
+            return true;
+        }
+
         $before = (array) $answered->figures;
         $after = $draft->figures;
 
@@ -386,15 +405,9 @@ class FindingEngine
             'resolved_by' => null,
             'resolved_at' => null,
             'resolution_note' => null,
-            // Nobody at the school has been asked about the new figures yet.
-            'awaiting_reply' => false,
-            'asked_who' => null,
-            'asked_note' => null,
-            'asked_at' => null,
-            'asked_by' => null,
-            'reply_by' => null,
             'earlier_answers' => array_merge((array) $finding->earlier_answers, [$answer]),
-        ])->saveQuietly();
+            // Nobody at the school has been asked about the new figures yet.
+        ] + Finding::NOBODY_ASKED)->saveQuietly();
 
         AuditLog::log('finding.asked_again', Finding::class, $finding->id, ['status' => $answer['status'], 'note' => $answer['note']], [
             'rule' => $finding->rule,

@@ -91,7 +91,162 @@ class MoneyPagesTest extends TestCase
         $this->assertSame('97% of collections are physical cash', $finding->fresh()->title);
     }
 
+    // ------------------------------------------- the year up to a month
+
+    public function test_the_year_so_far_adds_up_the_months_sent_and_names_the_missing_ones(): void
+    {
+        $full = $this->school('St Full');
+        $gappy = $this->school('St Gap');
+        $quiet = $this->school('St Quiet');
+        foreach (['2026-09' => '100000.00', '2026-10' => '200000.00', '2026-11' => '300000.00'] as $month => $amount) {
+            $this->report($full, $month, ['70' => $amount], ['60' => '50000.00'], ['cash_closing' => $amount]);
+        }
+        $this->report($gappy, '2026-09', ['70' => '10000.00'], ['60' => '4000.00'], ['cash_closing' => '6000.00']);
+        // October came without income and spending: it is not a month of the year here either.
+        $this->report($gappy, '2026-10', [], [], ['capabilities' => ['enrolment']]);
+        // Before the year: never in it.
+        $this->report($full, '2026-08', ['70' => '9999999.00'], []);
+
+        $position = app(ConsolidationService::class)->statement(Institution::withoutBodyScope()->orderBy('name')->get(), ['2026-09', '2026-10', '2026-11']);
+        $this->assertSame('610000.00', $position['income']->total()->value());
+        $this->assertSame('154000.00', $position['expenditure']->total()->value());
+        $this->assertSame('456000.00', $position['surplus']->total()->value());
+        $this->assertSame('300000.00', $position['cash_closing']->total()->value(), 'Cash is the last month alone, never a sum.');
+        $this->assertSame('610000.00', $position['groups']['income']['70']->total()->value());
+        $this->assertSame(['St Quiet'], collect($position['income']->missing())->pluck('name')->all());
+
+        $url = route('body.consolidation', ['period' => '2026-11', 'from' => '2026-09']);
+        $this->as('bursary_head')->get($url)->assertOk()
+            ->assertSee('September 2026 – November 2026')
+            ->assertSee('610 000')
+            ->assertSee('One school in the totals did not send every month.')
+            ->assertSeeInOrder(['St Gap:', 'October 2026, November 2026'], false)
+            ->assertSeeInOrder(['St Gap', '1 of 3'], false)
+            ->assertSee('Cash at the end of November 2026');
+
+        // The body's year is offered; a start that is not in the year before is not taken.
+        $this->get(route('body.consolidation', ['period' => '2026-11']))->assertSee('the year of 3 schools and of Archdiocese of Bamenda')->assertDontSee('610 000');
+        $this->get(route('body.consolidation', ['period' => '2026-11', 'from' => '2020-01']))->assertOk()->assertDontSee('did not send every month');
+    }
+
+    public function test_each_left_out_school_is_named_once_and_folded_away(): void
+    {
+        $this->report($this->school('St Sent'), '2026-11', ['70' => '100000.00'], []);
+        $this->school('St Never')->forceFill(['created_at' => now()->subDays(200)])->save();
+        $this->report($this->school('St Other'), '2026-11', [], [], ['capabilities' => ['enrolment']]);
+
+        $html = $this->as('bursary_head')->get(route('body.consolidation', ['period' => '2026-11']))->assertOk()
+            ->assertSee('Added up from 1 of 3 schools: 1 does not send this, 1 sent no report.')
+            ->assertSee('No report (1):')->assertSee('St Never (has never sent anything)')
+            ->assertDontSee('Gone quiet')
+            ->getContent();
+
+        // Once in the list by reason, once in its own row of the table.
+        $this->assertSame(2, substr_count(strip_tags($this->main($html)), 'St Never'));
+    }
+
+    public function test_the_pdf_puts_the_names_at_the_end_and_says_what_it_covers(): void
+    {
+        $deanery = Body::create(['name' => 'Njinikom Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id, 'fiscal_year_start_month' => 9]);
+        $this->report($this->school('St Here', $deanery), '2026-10', ['70' => '100000.00'], []);
+        $this->school('St Missing', $deanery)->forceFill(['created_at' => now()->subDays(200)])->save();
+        $this->school('St Elsewhere');
+        $this->as('bursary_head');
+
+        $html = null;
+        \Illuminate\Support\Facades\View::composer('body.consolidation-pdf', function ($view) use (&$html) {
+            $html = $view;
+        });
+        $this->get(route('body.consolidation.export', ['period' => '2026-11', 'from' => '2026-09', 'part' => $deanery->id]))->assertOk();
+        $text = view('body.consolidation-pdf', $html->getData())->render();
+
+        $this->assertStringContainsString('Only Njinikom Deanery', $text);
+        $this->assertStringContainsString('September 2026 – November 2026', $text);
+        $this->assertStringNotContainsString('St Elsewhere', $text);
+        $this->assertGreaterThan(strpos($text, '100 000'), strpos($text, 'St Missing (has never sent anything)'), 'The names come after the figures.');
+        $this->assertStringContainsString('September 2026, November 2026', $text);
+        $this->assertStringNotContainsString("\u{2014}", $text);
+    }
+
+    public function test_the_consolidated_page_filters_and_downloads_the_same_for_excel(): void
+    {
+        $deanery = Body::create(['name' => 'Njinikom Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id, 'fiscal_year_start_month' => 9]);
+        $this->report($this->school('St Here', $deanery), '2026-11', ['70' => '222000.00'], ['60' => '22000.00'], ['cash_closing' => '5000.00']);
+        $this->report($this->school('St Elsewhere'), '2026-11', ['70' => '111000.00'], []);
+        $only = ['period' => '2026-11', 'part' => $deanery->id];
+
+        $this->as('bursary_head')->get(route('body.consolidation', $only))->assertOk()
+            ->assertSee('Only Njinikom Deanery')->assertSee('222 000')->assertDontSee('111 000')
+            ->assertSee(e(route('body.consolidation.xlsx', $only)), false);
+
+        $book = $this->workbook($this->get(route('body.consolidation.xlsx', $only))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['About this file'], ['Only', 'Njinikom Deanery']);
+        $this->assertWorkbookRow($book['By account class'], ['Class 70', 222000, 1]);
+        $this->assertWorkbookRow($book['By school'], ['St Here', 222000, 22000, 200000, 5000, 1]);
+        $this->assertStringNotContainsString('St Elsewhere', json_encode($book));
+        $this->assertSame(1, \App\Models\AuditLog::where('action', 'consolidation.exported')->count());
+    }
+
+    public function test_budgets_compared_filters_and_downloads(): void
+    {
+        $this->school('St Elsewhere');
+        $primary = $this->school('St Small', null, 'school_primary');
+
+        $page = $this->as('bursary_head')->get(route('body.budgets.compare', ['period' => '2026-11', 'kind' => 'school_primary']))->assertOk()
+            ->assertSee('from 1 of 1 schools');
+        $this->assertStringNotContainsString('St Elsewhere', $this->main($page->getContent()));
+        $book = $this->workbook($this->get(route('body.budgets.compare.xlsx', ['period' => '2026-11', 'kind' => 'school_primary']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['Budgets'], [$primary->name, 'no budget sheet for this month']);
+        $this->assertStringNotContainsString('St Elsewhere', json_encode($book));
+    }
+
+    // ---------------------------------------------------- what is owed
+
+    public function test_what_is_owed_has_a_row_for_each_school_and_a_total_that_says_what_it_covers(): void
+    {
+        $first = $this->school('St First');
+        $second = $this->school('St Second');
+        $this->school('St Quiet');
+        $this->report($first, '2026-11', [], [], ['capabilities' => ['receivables', 'payables', 'payroll'], 'receivables_total' => '900000.00', 'receivables_0_30' => '100000.00', 'receivables_31_60' => '0.00', 'receivables_61_90' => '0.00', 'receivables_90_plus' => '800000.00', 'payables_total' => '70000.00', 'payables_90_plus' => '0.00', 'staff_cost' => '450000.00', 'statutory_liabilities' => '61000.00']);
+        $this->report($second, '2026-11', [], [], ['capabilities' => ['receivables'], 'receivables_total' => '11000.00', 'receivables_0_30' => '11000.00', 'receivables_31_60' => '0.00', 'receivables_61_90' => '0.00', 'receivables_90_plus' => '0.00']);
+
+        $this->as('bursary_head')->get(route('body.owed', ['period' => '2026-11']))->assertOk()
+            ->assertSeeInOrder(['St First', '900 000', '100 000', '800 000', '70 000', '450 000', '61 000'], false)
+            ->assertSeeInOrder(['St Second', '11 000', "doesn't send this"])
+            ->assertSeeInOrder(['Total', '911 000', 'from 2 of 3', '450 000', 'from 1 of 3'], false)
+            ->assertSee('1 of 3 schools sent none of these figures for November 2026.')
+            ->assertSeeInOrder(['No report (1):', 'St Quiet'], false);
+
+        $book = $this->workbook($this->get(route('body.owed.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertWorkbookRow($book['What is owed'], ['St First', 900000, 100000, 0, 0, 800000, 70000]);
+        $this->assertWorkbookRow($book['What is owed'], ['St Quiet', 'no report']);
+        $this->assertWorkbookRow($book['What is owed'], ['How many it covers', '2 of 3']);
+        $this->assertSame(1, \App\Models\AuditLog::where('action', 'owed.exported')->count());
+
+        $this->get(route('body.owed', ['period' => '2026-08']))->assertOk()->assertSee('No school sent any of these figures for August 2026.');
+    }
+
+    public function test_what_is_owed_is_money_and_not_a_health_page(): void
+    {
+        $role = Role::create(['name' => 'no_money', 'display_name' => 'No money', 'body_id' => $this->body->id]);
+        $role->permissions()->sync(\App\Models\Permission::whereIn('name', ['body.view', 'institution.view', 'consolidation.view'])->pluck('id'));
+        $this->as('no_money')->get(route('body.owed'))->assertForbidden();
+        $this->get(route('body.dashboard'))->assertDontSee(route('body.owed'));
+
+        $this->as('bursary_head')->get(route('body.dashboard'))->assertOk()->assertSee(route('body.owed'))->assertSee('What is owed');
+
+        $this->body->update(['sector' => 'health']);
+        $this->as('bursary_head')->get(route('body.owed'))->assertNotFound();
+        $this->get(route('body.dashboard'))->assertDontSee(route('body.owed'));
+    }
+
     // -------------------------------------------------------------- helpers
+
+    /** The page itself: the bell in the title bar lists schools too. */
+    private function main(string $html): string
+    {
+        return (string) preg_replace('~^.*?<main|</main>.*$~s', '', $html);
+    }
 
     private function school(string $name, ?Body $body = null, string $type = 'school_secondary'): Institution
     {

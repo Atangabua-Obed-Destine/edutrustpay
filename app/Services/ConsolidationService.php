@@ -160,6 +160,151 @@ class ConsolidationService
     }
 
     /**
+     * The same position over several months: each school's income and spending
+     * added up for the months it sent, and its cash as it stood at the end.
+     *
+     * A school that sent some of the months is in the totals with those, and
+     * its missing months are named, because a sum over nine months and one
+     * over twelve look alike on paper.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @param  list<string>  $months  oldest first
+     * @return array{
+     *     period: string, months: list<string>,
+     *     income: FigureAggregate, expenditure: FigureAggregate,
+     *     surplus: FigureAggregate, cash_closing: FigureAggregate,
+     *     groups: array{income: array<string, FigureAggregate>, expenditure: array<string, FigureAggregate>},
+     *     rows: array<int, object>
+     * }
+     */
+    public function statement(Collection $institutions, array $months): array
+    {
+        $last = end($months);
+
+        // Without the payload: twelve months of forty schools would fill the memory.
+        $reports = PeriodReport::query()
+            ->with('lines')
+            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'status', 'is_current', 'currency', 'capabilities', 'group_names', 'generated_at', 'received_at', 'surplus_deficit', 'cash_closing'])
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->whereIn('period', $months)
+            ->where('is_current', true)
+            ->get()
+            ->groupBy('institution_id');
+
+        $figures = ['income' => [], 'expenditure' => [], 'surplus' => [], 'cash_closing' => []];
+        $groups = ['income' => [], 'expenditure' => []];
+        $rows = [];
+
+        foreach ($institutions as $institution) {
+            $id = $institution->id;
+            $own = $reports->get($id, collect())->keyBy('period');
+            $sent = $own->filter(fn (PeriodReport $report) => $report->declares(Capability::LEDGER));
+
+            $none = match (true) {
+                $sent->isNotEmpty() => null,
+                $own->isEmpty() => Figure::notReported(__(':name has not reported this period.', ['name' => $institution->name])),
+                default => Figure::notCapable(__(':name does not report a ledger yet.', ['name' => $institution->name])),
+            };
+
+            foreach (['income', 'expenditure'] as $section) {
+                $sum = Money::zero();
+                $byGroup = [];
+
+                foreach ($sent as $report) {
+                    foreach ($report->groupTotals($section) as $group => $money) {
+                        $sum = $sum->add($money);
+                        $byGroup[$group] = isset($byGroup[$group]) ? $byGroup[$group]->add($money) : $money;
+                    }
+                }
+
+                $figures[$section][$id] = $none ?? Figure::reported($sum, $sent->last()->generated_at);
+
+                foreach ($byGroup as $group => $money) {
+                    $groups[$section][$group][$id] = Figure::reported($money, $sent->last()->generated_at);
+                }
+            }
+
+            $figures['surplus'][$id] = $none ?? Figure::reported(
+                $figures['income'][$id]->money()->subtract($figures['expenditure'][$id]->money()),
+                $sent->last()->generated_at
+            );
+            $figures['cash_closing'][$id] = $this->figure($institution, $own->get($last), 'cash_closing', Capability::LEDGER);
+
+            $rows[] = (object) [
+                'institution' => $institution,
+                'report' => $own->get($last),
+                'income' => $figures['income'][$id],
+                'expenditure' => $figures['expenditure'][$id],
+                'surplus' => $figures['surplus'][$id],
+                'cash_closing' => $figures['cash_closing'][$id],
+                'balanced' => null,
+                'months_sent' => $sent->count(),
+                // Only of a school that is in the totals: the others are named as left out.
+                'missing_months' => $sent->isEmpty() ? [] : array_values(array_filter($months, fn (string $month) => ! $sent->has($month))),
+            ];
+        }
+
+        $names = $this->names($institutions);
+        $sum = fn (array $set) => Figure::sum($set, $names);
+        array_walk($groups, fn (array &$set) => ksort($set));
+
+        return [
+            'period' => $last,
+            'months' => $months,
+            ...array_map($sum, $figures),
+            'groups' => array_map(fn (array $set) => array_map($sum, $set), $groups),
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * What is owed, one row for each school: to it by age, by it, what its
+     * staff were paid in the month, and the tax and social insurance it had
+     * not yet paid over. Each total carries its own coverage, because a school
+     * may send one of these and not another.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @return array{rows: array<int, object>, totals: array<string, FigureAggregate>}
+     */
+    public function owed(Collection $institutions, string $period): array
+    {
+        $columns = [];
+        foreach (['receivables' => Capability::RECEIVABLES, 'payables' => Capability::PAYABLES] as $prefix => $capability) {
+            foreach (['total', '0_30', '31_60', '61_90', '90_plus'] as $part) {
+                $columns[$prefix.'_'.$part] = $capability;
+            }
+        }
+        $columns += ['staff_cost' => Capability::PAYROLL, 'statutory_liabilities' => Capability::PAYROLL];
+
+        $reports = PeriodReport::query()
+            ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'capabilities', 'generated_at', ...array_keys($columns)])
+            ->whereIn('institution_id', $institutions->pluck('id'))
+            ->where('period', $period)
+            ->where('is_current', true)
+            ->get()
+            ->keyBy('institution_id');
+
+        $figures = array_fill_keys(array_keys($columns), []);
+        $rows = [];
+
+        foreach ($institutions as $institution) {
+            $row = ['institution' => $institution, 'sends' => false];
+
+            foreach ($columns as $column => $capability) {
+                $figure = $figures[$column][$institution->id] = $this->figure($institution, $reports->get($institution->id), $column, $capability);
+                $row[$column] = $figure;
+                $row['sends'] = $row['sends'] || $figure->hasValue();
+            }
+
+            $rows[] = (object) $row;
+        }
+
+        $names = $this->names($institutions);
+
+        return ['rows' => $rows, 'totals' => array_map(fn (array $set) => Figure::sum($set, $names), $figures)];
+    }
+
+    /**
      * Collection performance and arrears ageing across the body.
      *
      * @param  Collection<int, Institution>  $institutions

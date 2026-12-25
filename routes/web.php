@@ -281,6 +281,14 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('budgets', [\App\Http\Controllers\Body\BudgetCompareController::class, 'index'])->name('budgets.compare');
         Route::get('consolidation/export', [ConsolidationController::class, 'export'])
             ->middleware('permission:consolidation.export')->name('consolidation.export');
+        Route::get('consolidation.xlsx', [ConsolidationController::class, 'excel'])
+            ->middleware('permission:consolidation.export')->name('consolidation.xlsx');
+        Route::get('budgets.xlsx', [\App\Http\Controllers\Body\BudgetCompareController::class, 'export'])
+            ->middleware('permission:consolidation.export')->name('budgets.compare.xlsx');
+        // One row for each school: owed to it, owed by it, staff pay, taxes still to pay over.
+        Route::get('owed', [\App\Http\Controllers\Body\OwedController::class, 'index'])->name('owed');
+        Route::get('owed.xlsx', [\App\Http\Controllers\Body\OwedController::class, 'export'])
+            ->middleware('permission:consolidation.export')->name('owed.xlsx');
     });
 
     // Statistics: indicators the body defines and its institutions report (contract 1.6).

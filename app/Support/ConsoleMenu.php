@@ -91,6 +91,10 @@ final class ConsoleMenu
             }
             if ($user->can('consolidation.view')) {
                 $money[] = $item(__('Budgets compared'), 'body.budgets.compare', 'body.budgets.*', 'file-analytics');
+                // A school's debts and taxes. A health facility's are on its own pages.
+                if (! $health) {
+                    $money[] = $item(__('What is owed'), 'body.owed', 'body.owed', 'cash');
+                }
             }
             if ($money) {
                 $groups[] = ['label' => __('Finances'), 'icon' => 'building-bank', 'items' => $money];

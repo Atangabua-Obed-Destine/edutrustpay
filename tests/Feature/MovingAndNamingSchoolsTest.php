@@ -109,7 +109,7 @@ class MovingAndNamingSchoolsTest extends TestCase
 
         // Both parts have it in their record of who did what.
         $this->assertSame([$this->north->id], AuditLog::where('action', 'institution.moved')->pluck('body_id')->all());
-        $this->get(route('body.activity'))->assertOk()->assertSee('moved a school to another part');
+        $this->get(route('body.activity'))->assertOk()->assertSee('moved a school from North Deanery to another part');
         $this->assertSame([$this->south->id], AuditLog::where('action', 'updated')->where('model_type', Institution::class)->pluck('body_id')->all());
     }
 

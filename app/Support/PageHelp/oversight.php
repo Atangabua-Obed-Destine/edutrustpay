@@ -130,7 +130,8 @@ return [
         'for' => __("One question the system raised about a facility or school: what it saw, the figures behind it, and what was done about it."),
         'read' => [
             __("The box at the top says what was noticed, how serious it is, where, for which month, and in how many reports it was seen."),
-            __("“The figures behind it” are kept as they stood when it was noticed, even if the facility or school sends the month again later."),
+            __("“The figures behind it” follow what the facility or school sends while the question is open. Once it is answered they are kept as they stood then, so that the answer can always be read with them."),
+            __("If the figures change again after the answer, it is asked again. The earlier answer stays on the page, with what it was given for."),
             __("On the right: the answer form while it is open and you may answer; once answered, the outcome, the explanation, who answered and when."),
             __("It is a question to ask, not proof of anything."),
         ],
@@ -495,6 +496,7 @@ return [
         'read' => [
             __("Each line says when, who, and what they did, in plain words."),
             __("Opening a daybook, a staff list or a facility's or school's page is recorded, with the month opened."),
+            __("A line about several at once says which: all of them, those of one part, or one alone. Lines from before this was recorded do not say it."),
             __("Nothing can be removed from this record. It covers your body and the parts inside it."),
             __("Only what people did is shown, unless you ask for what the console did by itself too."),
         ],

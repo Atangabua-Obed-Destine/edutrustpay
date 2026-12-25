@@ -8,23 +8,30 @@
 @endsection
 
 @php
-    $things = [
-        'Institution' => __(':a_one', institution_words()), 'Finding' => __('an item to look into'), 'PeriodReport' => __('a monthly report'),
-        'InstitutionCapability' => __('what :a_one sends', institution_words()), 'RegulationMapping' => __('a fee matching'), 'InstitutionCredential' => __('a connection key'),
+    // Called by what the entry is about: a record reads the same in either panel.
+    $things = fn (array $words) => [
+        'Institution' => $words['a_one'], 'Finding' => __('an item to look into'), 'PeriodReport' => __('a monthly report'),
+        'InstitutionCapability' => __('what :a_one sends', $words), 'RegulationMapping' => __('a fee matching'), 'InstitutionCredential' => __('a connection key'),
         'User' => __('a person'), 'Body' => __('an organisation'), 'Role' => __('a role'), 'Regulation' => __('a rule'),
         'ComplianceCase' => __('a follow-up'), 'RegulationWaiver' => __('a waiver'), 'RegulationAttestation' => __('a rule confirmation'),
-        'OnboardingStep' => __('a getting-started step'), 'InstitutionNote' => __('a note on :a_one', institution_words()), 'BudgetSheet' => __('a budget sheet'),
+        'OnboardingStep' => __('a getting-started step'), 'InstitutionNote' => __('a note on :a_one', $words), 'BudgetSheet' => __('a budget sheet'),
         'IndicatorDataset' => __('a statistics form'), 'Indicator' => __('a line of a statistics form'), 'IndicatorDatasetAssignment' => __('who fills a statistics form'),
         'IndicatorValidationRule' => __('a check on a statistics form'), 'ComputedIndicator' => __('a rate worked out from a statistics form'), 'AccountMapping' => __('an account matching'),
     ];
 
     /** The entry as one plain sentence, after the person's name. */
-    $describe = function ($entry) use ($things, $schoolNames) {
+    $describe = function ($entry) use ($things, $about) {
         $type = class_basename((string) $entry->model_type);
-        $school = $type === 'Institution' ? ($schoolNames[$entry->model_id] ?? null) : ($schoolNames[$entry->new_values['institution_id'] ?? 0] ?? null);
+        $school = $about->institutionName($entry);
+        $words = $about->words($entry);
+        // For an institution itself its name says it: "changed the details of St Jerome".
+        $thing = $type === 'Institution' && $school ? $school : ($things($words)[$type] ?? __('a record'));
         $month = isset($entry->new_values['period']) && is_string($entry->new_values['period']) ? period_text($entry->new_values['period']) : null;
-        $of = $school ? ' '.__('of :school', institution_words() +  ['school' => $school]) : '';
+        $of = $school && ($type !== 'Institution' || str_contains($entry->action, '.')) ? ' '.__('of :school', ['school' => $school]) : '';
         $for = $month ? ' '.__('for :month', ['month' => $month]) : '';
+        // What a page or a file about several of them covered. An older entry does not say, and then nothing is claimed.
+        $which = $about->which($entry);
+        $covered = $for.($which ? ': '.$which : '');
 
         return match ($entry->action) {
             'auth.login' => __('signed in'),
@@ -34,22 +41,22 @@
             'staff.viewed' => __('opened the staff list').$of.$for,
             'daybook.exported' => __('downloaded the daybook').$of.$for,
             'staff.exported' => __('downloaded the staff list').$of.$for,
-            'all_staff.viewed' => __('opened the staff lists of :which', ['which' => $entry->new_values['only'] ?? __('all :many', institution_words())]).$for,
-            'all_staff.exported' => __('downloaded the staff lists of :which', ['which' => $entry->new_values['only'] ?? __('all :many', institution_words())]).$for,
-            'people.exported' => __('downloaded Pupils and staff').$for,
+            'all_staff.viewed' => ($which ? __('opened the staff lists of :which', ['which' => $which]) : __('opened the page of staff lists')).$for,
+            'all_staff.exported' => ($which ? __('downloaded the staff lists of :which', ['which' => $which]) : __('downloaded staff lists')).$for,
+            'people.exported' => __('downloaded Pupils and staff').$covered,
             'budget.exported' => __('downloaded the budget sheet').$of.$for,
             'indicator.entered' => __('typed in statistics').$of.$for,
-            'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported' => __('downloaded statistics').$for,
+            'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported' => __('downloaded statistics').$covered,
             'indicator.assigned' => __('changed who fills a statistics form'),
             'indicator.starter_loaded' => __('loaded a ready-made statistics form'),
             'indicator.starter_updated' => __('brought a ready-made statistics form up to date'),
             'indicator.rule_added' => __('added a check to a statistics form'),
             'indicator.rule_removed' => __('removed a check from a statistics form'),
-            'consolidation.exported' => __('downloaded All :many together', institution_words()).$for,
-            'daybook_comparison.exported' => __('downloaded Compare :many', institution_words()),
-            'budgets_compared.exported' => __('downloaded Budgets compared').$for,
-            'owed.exported' => __('downloaded What is owed').$for,
-            'viewed' => $type === 'Institution' ? __('opened the page of :school', institution_words() +  ['school' => $school ?? __(':a_one', institution_words())]) : __('opened :thing', ['thing' => $things[$type] ?? __('a record')]),
+            'consolidation.exported' => __('downloaded All :many together', $words).$covered,
+            'daybook_comparison.exported' => __('downloaded Compare :many', $words).$covered,
+            'budgets_compared.exported' => __('downloaded Budgets compared').$covered,
+            'owed.exported' => __('downloaded What is owed').$covered,
+            'viewed' => $type === 'Institution' ? __('opened the page of :school', ['school' => $thing]) : __('opened :thing', ['thing' => $thing]).$of.$for,
             'finding.asked' => __('asked about an item to look into').$of.$for,
             'credential.issued' => __('issued a connection key').$of,
             'credential.rotated' => __('replaced a connection key').$of,
@@ -62,11 +69,15 @@
             'user.invite_accepted' => __('accepted their invitation'),
             'role.permissions_changed' => __('changed what a role may do'),
             'platform.installed' => __('installed the console'),
-            'institution.moved' => __('moved :school to another part', ['school' => $school ?? institution_words()['a_one']]),
+            'institution.moved' => $about->moved($entry),
             'finding.asked_again' => __('asked again about figures that changed after the answer').$of.$for,
-            'created' => __('added :thing', ['thing' => $things[$type] ?? __('a record')]).$of,
-            'updated' => ($type === 'Finding' ? __('answered an item to look into') : __('changed :thing', ['thing' => $things[$type] ?? __('a record')])).$of,
-            'deleted' => __('removed :thing', ['thing' => $things[$type] ?? __('a record')]).$of,
+            'created' => __('added :thing', ['thing' => $thing]).$of,
+            'updated' => match (true) {
+                $type === 'Finding' => __('answered an item to look into'),
+                $type === 'Institution' && $school !== null => __('changed the details of :school', ['school' => $school]),
+                default => __('changed :thing', ['thing' => $thing]),
+            }.$of,
+            'deleted' => __('removed :thing', ['thing' => $thing]).$of,
             // An answer to a finding is recorded by what was answered: finding.explained, finding.resolved.
             default => str_starts_with($entry->action, 'finding.') ? __('answered an item to look into').$of : str_replace(['.', '_'], ' ', $entry->action).$of,
         };

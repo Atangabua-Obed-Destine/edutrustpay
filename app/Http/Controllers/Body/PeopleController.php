@@ -186,7 +186,7 @@ class PeopleController extends Controller
 
         $sent = $this->sentStaff($period, $institutions);
 
-        AuditLog::log('all_staff.viewed', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label()]));
+        AuditLog::log('all_staff.viewed', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label(), 'institution_id' => $filters['school']?->id]));
 
         return view('body.people.staff', [
             'period' => $period,
@@ -219,7 +219,7 @@ class PeopleController extends Controller
         $words = institution_words();
         $One = \Illuminate\Support\Str::ucfirst($words['one']);
 
-        AuditLog::log('all_staff.exported', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label()]));
+        AuditLog::log('all_staff.exported', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label(), 'institution_id' => $filters['school']?->id]));
 
         // Plain rows, not models: a month can hold thousands of people.
         $list = $people->staff($ids, $period, $names->keys(), $filters)->toBase()->get(['id', 'institution_id', 'number', 'name', 'department', 'designation', 'name_key', 'number_key'])

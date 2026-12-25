@@ -178,7 +178,7 @@ class FindingController extends Controller
 
     public function show(Finding $finding)
     {
-        AuditLog::viewed(Finding::class, $finding->id, ['rule' => $finding->rule]);
+        AuditLog::viewed(Finding::class, $finding->id, array_filter(['rule' => $finding->rule, 'institution_id' => $finding->institution_id, 'period' => $finding->period]));
 
         return view('body.findings.show', [
             'finding' => $finding->load('institution', 'periodReport', 'resolver', 'asker'),

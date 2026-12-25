@@ -17,7 +17,6 @@ use App\Support\FormPeriods;
 use App\Support\MonthRange;
 use App\Support\Term;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Finder\Finder;

@@ -90,7 +90,10 @@ class DaybookController extends Controller
      * on. Whole month, whatever filter is on. Schools only: a health facility's
      * report counts its cash another way.
      *
-     * @return object{state: string, daybook?: float, report?: float, difference?: float}|null
+     * Which was sent first is given too: what was booked between the two is in
+     * the later one only, and then the older one is what to ask for again.
+     *
+     * @return object{state: string, daybook?: float, report?: float, difference?: float, report_sent?: \DateTimeInterface, daybook_sent?: \DateTimeInterface, older?: ?string}|null
      */
     private function againstReport(Institution $institution, DaybookFiling $filing): ?object
     {
@@ -111,6 +114,9 @@ class DaybookController extends Controller
 
         $daybook = (float) $filing->money_in - (float) $filing->money_out;
         $difference = (float) $report->cash_movement - $daybook;
+        // The day each was made, which every page calls "sent". A system sends both within minutes: neither is then the older.
+        [$reportSent, $daybookSent] = [$report->generated_at, $filing->generated_at];
+        $apart = abs($reportSent->diffInMinutes($daybookSent)) >= 60;
 
         return (object) [
             // Under one franc is rounding, not money.
@@ -118,6 +124,9 @@ class DaybookController extends Controller
             'daybook' => $daybook,
             'report' => (float) $report->cash_movement,
             'difference' => $difference,
+            'report_sent' => $reportSent,
+            'daybook_sent' => $daybookSent,
+            'older' => ! $apart ? null : ($reportSent->lessThan($daybookSent) ? 'report' : 'daybook'),
         ];
     }
 
@@ -206,7 +215,10 @@ class DaybookController extends Controller
             ]);
         }
         if ($totals = $comparison['totals']) {
-            $s->row([__('Total'), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            $s->row([$totals->complete ? __('Total, every :one', $words) : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', '', $num($totals->money_in), $num($totals->money_out), $num($totals->difference), $num($totals->fees), '', '', $num($totals->other_spending)], 'total');
+            if (! $totals->complete) {
+                $s->row([__('Sent every month: :n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of])], 'note');
+            }
         }
         $s->widths([36, 9, 6, 16, 16, 16, 16, 16, 16, 16, 12, 12, 12]);
         $s->finish(1);
@@ -271,7 +283,8 @@ class DaybookController extends Controller
 
         // Only a heading that is in these daybooks, never one typed into the address.
         $heading = $request->query('heading');
-        $heading = is_string($heading) && $comparison['headings']->has($heading) ? $analysis->heading($institutions, $from, $to, $heading) : null;
+        $heading = is_string($heading) ? $analysis::named($comparison['headings'], $heading) : null;
+        $heading = $heading !== null ? $analysis->heading($institutions, $from, $to, $heading) : null;
 
         return [
             'from' => $from,

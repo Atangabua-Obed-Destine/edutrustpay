@@ -62,7 +62,23 @@
                             </div>
                         @endforeach
                     </dl>
-                    <p class="mt-2 text-ink-soft">{{ __('The daybook does not list everything that moved cash in :month. What is often missing from it: money put in or taken out by the owner, loans, taxes and social insurance paid over, and entries made straight into the accounts. A supplier\'s bill can also be listed when it was approved and paid in another month. Ask :name what makes up the difference.', ['name' => $institution->name, 'month' => period_text($period)]) }}</p>
+                    @php $about = ['name' => $institution->name, 'month' => period_text($period), 'report' => local_time($againstReport->report_sent), 'daybook' => local_time($againstReport->daybook_sent)]; @endphp
+                    <p class="mt-2 text-ink-soft">
+                        @if ($againstReport->difference < 0 && $againstReport->older === 'report')
+                            {{ __('The daybook lists money the monthly report does not have. The report was sent on :report and the daybook later, on :daybook: what was booked in between is not in the report. Ask :name to send its monthly report for :month again.', $about) }}
+                            {{ __('If they still differ after that, ask about money paid out that a daybook often leaves out: taxes and social insurance paid over, loans paid back, and money taken out by the owner.') }}
+                        @elseif ($againstReport->difference < 0)
+                            {{ __('More cash is left by the daybook than by the monthly report. The report was sent on :report, the daybook on :daybook.', $about) }}
+                            {{ __('Most often money was paid out that the daybook does not list: taxes and social insurance paid over, loans paid back, money taken out by the owner, or entries made straight into the accounts. Ask :name what makes up the difference.', $about) }}
+                        @else
+                            {{ __('The daybook does not list everything that moved cash in :month. The report was sent on :report, the daybook on :daybook.', $about) }}
+                            @if ($againstReport->older === 'daybook')
+                                {{ __('What was booked in between is not in the daybook: ask :name to send its daybook for :month again.', $about) }}
+                            @endif
+                            {{ __('What is often missing from it: money put in by the owner, loans received, and entries made straight into the accounts. A supplier\'s bill can also be listed when it was approved and paid in another month.') }}
+                            {{ $againstReport->older === 'daybook' ? __('If they still differ after that, ask what makes up the difference.') : __('Ask :name what makes up the difference.', $about) }}
+                        @endif
+                    </p>
                 @endif
                 <p class="mt-2 text-xs text-ink-muted">{{ __('Do not compare the daybook with the income of the monthly report: a :one\'s books usually count a fee as income when it is billed, and the daybook counts it when it is paid.', institution_words_for($institution->type)) }}</p>
             </section>

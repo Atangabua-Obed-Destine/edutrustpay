@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Body;
 use App\Http\Controllers\Controller;
 use App\Models\BudgetSheet;
 use App\Models\Institution;
+use App\Services\BudgetDaybookCheck;
 use Illuminate\Http\Request;
 
 /**
@@ -12,7 +13,7 @@ use Illuminate\Http\Request;
  */
 class BudgetSheetController extends Controller
 {
-    public function show(Request $request, Institution $institution)
+    public function show(Request $request, Institution $institution, BudgetDaybookCheck $check)
     {
         $sheets = BudgetSheet::query()
             ->where('institution_id', $institution->id)
@@ -35,6 +36,7 @@ class BudgetSheetController extends Controller
             'period' => $period,
             'sheet' => $sheet,
             'document' => $sheet?->document(),
+            'daybook' => $sheet ? $check->one($institution, $sheet) : null,
         ]);
     }
 }

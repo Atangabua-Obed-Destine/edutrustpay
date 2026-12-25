@@ -262,10 +262,15 @@ class ConsolidationService
     }
 
     /**
-     * What is owed, one row for each school: to it by age, by it, what its
-     * staff were paid in the month, and the tax and social insurance it had
-     * not yet paid over. Each total carries its own coverage, because a school
-     * may send one of these and not another.
+     * What is owed, one row for each school: to it in all and by age, the
+     * unpaid fees of the school year, by it, what its staff were paid in the
+     * month, and the tax and social insurance it had not yet paid over. Each
+     * total carries its own coverage, because a school may send one of these
+     * and not another.
+     *
+     * What is owed in all comes from the books, the fees of the year from the
+     * fee records, and the Overview adds up the second: both stand here side
+     * by side so that neither is quoted for the other.
      *
      * @param  Collection<int, Institution>  $institutions
      * @return array{rows: array<int, object>, totals: array<string, FigureAggregate>}
@@ -278,7 +283,7 @@ class ConsolidationService
                 $columns[$prefix.'_'.$part] = $capability;
             }
         }
-        $columns += ['staff_cost' => Capability::PAYROLL, 'statutory_liabilities' => Capability::PAYROLL];
+        $columns += ['fees_owed' => Capability::FEES, 'staff_cost' => Capability::PAYROLL, 'statutory_liabilities' => Capability::PAYROLL];
 
         $reports = PeriodReport::query()
             ->select(['id', 'institution_id', 'body_id', 'period', 'sequence', 'capabilities', 'generated_at', ...array_keys($columns)])

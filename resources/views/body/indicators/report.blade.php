@@ -53,6 +53,8 @@
             @else
                 {{ __('Reporting rate :reported of :expected (:rate%).', ['reported' => $reported, 'expected' => $expected, 'rate' => $expected ? round($reported / $expected * 100) : 0]) }}
             @endif
+            {{-- 5 reports of 27 can all come from two of nine: said for a school. --}}
+            @if (count($months) > 1 && $gave && ! $dhis2) {{ __('They come from :gave of :asked :many.', $w + ['gave' => $gave, 'asked' => $asked]) }} @endif
             @if ($onTime !== null) {{ __('On time :ontime.', ['ontime' => $onTime]) }} @endif
             {{ __('Figures added up from the :many that reported; one that did not is left out, never counted as zero.', $w) }}
             {{ \App\Support\FormCalendar::rule($range->frequency) }}
@@ -104,6 +106,8 @@
                                 @if ($dhis2 && $ind->dhis2_code)<span class="ml-1 font-mono text-[11px] text-ink-muted">{{ $ind->dhis2_code }}</span>@endif
                                 @if (! collect($months)->contains(fn ($m) => $ind->isDue($m)))<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 ? __(':often: not due in these months', ['often' => \App\Support\FormCalendar::word($ind->frequency)]) : __($dataset->frequency() === 'monthly' ? ':often: not due this month' : ':often: not asked for then', ['often' => \App\Support\FormCalendar::word($ind->frequency)]) }}</span>@elseif (($ind->frequency ?? 'monthly') !== 'monthly')<span class="ml-1 text-xs text-ink-muted">· {{ count($months) > 1 && $ind->overTime() === 'sum' ? __('for each :one, added up', ['one' => \App\Support\FormCalendar::one($ind->frequency)]) : __('for the :one', ['one' => \App\Support\FormCalendar::one($ind->frequency)]) }}</span>@endif
                                 @if (count($months) > 1 && in_array($t['over'] ?? null, ['first', 'last', 'average'], true))<span class="ml-1 text-xs text-ink-muted">· {{ ['first' => __('at the start'), 'last' => $dhis2 ? __('at the end') : __('the last one given, not added up'), 'average' => __('monthly average')][$t['over']] }}</span>@endif
+                                {{-- Said only where fewer gave this line than gave the form. --}}
+                                @if (! $dhis2 && $t && $t['reported'] < $gave)<span class="ml-1 text-xs text-ink-muted">· {{ __('from :n of :all :many', ['n' => $t['reported'], 'all' => $asked] + $w) }}@if ($t['not_applicable']), {{ __('does not apply to :n', ['n' => $t['not_applicable']]) }}@endif</span>@endif
                             </p>
                             <p class="font-semibold tabular-nums">
                                 @if ($ind->value_type === 'option')

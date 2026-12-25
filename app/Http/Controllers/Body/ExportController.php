@@ -9,6 +9,7 @@ use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Institution;
 use App\Models\PeriodReport;
+use App\Services\BudgetDaybookCheck;
 use App\Support\Excel\Workbook;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
@@ -125,7 +126,7 @@ class ExportController extends Controller
         return $book->download($this->filename($institution, 'staff', $period));
     }
 
-    public function budget(Request $request, Institution $institution): StreamedResponse
+    public function budget(Request $request, Institution $institution, BudgetDaybookCheck $check): StreamedResponse
     {
         $period = $this->month($request);
         $sheet = BudgetSheet::query()->where('institution_id', $institution->id)->where('period', $period)->where('is_current', true)->firstOrFail();
@@ -134,6 +135,10 @@ class ExportController extends Controller
 
         $sections = ['income' => __('Income'), 'expenditure' => __('Expenditure'), 'capital' => __('Capital')];
         $document = $sheet->document();
+        $daybook = $check->one($institution, $sheet);
+        // Under the total it belongs to: the sheet adds up its lines, and money booked to none of them is not in it.
+        $sectionsSent = collect($document['lines'] ?? [])->pluck('section')->unique();
+        $under = ['income' => 'income', $sectionsSent->last(fn ($section) => $section !== 'income') ?? 'none' => 'spending'];
 
         $book = new Workbook(__(':name budget sheet', ['name' => $institution->name]).' · '.period_text($period), __('Budget sheet'));
         $book->about(
@@ -153,6 +158,8 @@ class ExportController extends Controller
                 __('"Left" is the budget less what was spent so far. A negative figure, in red, is spending over budget; "spent with no budget" marks spending on a line that had nothing allocated.'),
                 __('For income, "Left" is what is still to come, and "Used" is the share of the budgeted income received.'),
                 __('A heading (in bold) adds up the lines under it: do not add headings and their lines together.'),
+                ...($daybook?->state === BudgetDaybookCheck::UNKNOWN && $daybook->months_sent < $daybook->months
+                    ? [__('This sheet cannot be checked against the daybook: the daybook arrived for :sent of the :months months since the budget year began.', ['sent' => $daybook->months_sent, 'months' => $daybook->months])] : []),
             ],
             [__('Budget') => __('Each part (income, expenditure, capital) with its lines and total.')],
         );
@@ -185,6 +192,10 @@ class ExportController extends Controller
                     (float) $t['budget'] > 0 ? ['v' => (float) $t['to_date'] / (float) $t['budget'], 'fmt' => '0%'] : null,
                     '',
                 ], 'total');
+            }
+            $side = isset($under[$section]) ? $daybook?->{$under[$section]} : null;
+            if ($side?->differs) {
+                $s->row(['', BudgetDaybookCheck::sentence($side, $institution->name)], 'note');
             }
             $s->gap();
         }

@@ -52,7 +52,7 @@ return [
         'for' => __('The totals of one form for one month, term or school year, added up over the schools that answered.'),
         'read' => [
             __('An amber note at the top says which schools are left out of the totals because they have not answered. They are never counted as zero.'),
-            __('Each line shows its total, how many schools gave it, and in amber how many marked it "not recorded". Open "by sex" for boys and girls.'),
+            __('Each line shows its total, how many schools gave it, and in amber how many marked it "not recorded". A school that said the line does not apply to it is counted apart: it has answered. Open "by sex" for boys and girls.'),
             __('A number with decimals, such as an average, shows "per school" instead of a total, because averages cannot be added. Open By school to see each one.'),
             __('The small curve shows that line over the past months, terms or years. Where nothing was sent it leaves a gap.'),
             __('"By level", when shown, gives the totals of each deanery.'),
@@ -73,7 +73,7 @@ return [
     'body.indicators.report|schools' => [
         'for' => __('One form with every line on it, for all your schools, one deanery or one school, over the months, terms or years you choose. Made to be printed.'),
         'read' => [
-            __('The box at the top says how many answers were expected and how many came.'),
+            __('The box at the top says how many answers were expected and how many came, and over several months from how many schools. A line fewer of them gave says so beside its name.'),
             __('Over several months each line is read as it counts. What happened, such as days taught, is added up. A head count, such as pupils or teachers, is the last one each school gave, because they are the same people again each month.'),
             __('A small note beside a line says when it is "the last one given, not added up".'),
             __('A blank is a figure nobody sent. It is never zero.'),
@@ -154,7 +154,7 @@ return [
         'for' => __('Change a form\'s names, how often it is filled, its due day, or stop using it.'),
         'read' => [
             __('The code is greyed out once figures are in, so that they still match.'),
-            __('How often cannot change once a figure is in for a month that is not the end of a term or year. Make a new form then.'),
+            __('How often cannot change once a figure is in, because the figure would then stand for another length of time. Make a new form then.'),
         ],
         'do' => [
             __('Change what you need and press Save; Cancel returns without changing anything.'),

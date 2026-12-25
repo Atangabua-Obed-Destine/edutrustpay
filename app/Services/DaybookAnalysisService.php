@@ -10,6 +10,7 @@ use App\Support\InstitutionType;
 use EdutrustPay\Contract\Money;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Compares schools using their daybooks. Totals only: no line and no name leaves
@@ -36,15 +37,19 @@ class DaybookAnalysisService
 
         $amounts = DaybookLine::query()
             ->whereIn('daybook_filing_id', $filings->pluck('id'))
-            ->selectRaw('institution_id, kind, direction, method, heading, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->selectRaw('institution_id, kind, direction, method, heading, '.DaybookReading::SOURCE.' as source, SUM(amount) as total, COUNT(*) as lines_count')
             ->groupBy('institution_id', 'kind', 'direction', 'method', 'heading', 'source')
             ->toBase()
-            ->get()
-            ->groupBy('institution_id');
+            ->get();
 
+        // "REGISTRATION FEES" and "Registration Fees" are one heading, and stand under the spelling most lines use.
+        $spelling = $this->spellings($amounts);
+        $amounts = $amounts->each(fn ($line) => $line->heading = $spelling[self::headingKey($line->heading)])->groupBy('institution_id');
+
+        $perSchool = $filings->groupBy('institution_id');
         $rows = $institutions->map(fn (Institution $institution) => $this->row(
             $institution,
-            $filings->where('institution_id', $institution->id),
+            $perSchool->get($institution->id, collect()),
             $this->read($amounts->get($institution->id, collect()), $institution),
             count($months)
         ))->values()->all();
@@ -64,7 +69,7 @@ class DaybookAnalysisService
 
     /**
      * One heading, as the schools name it, by school and month: what came in
-     * and what went out under it. A month a school did not send is null, and a
+     * and what went out under it, whatever capitals and spaces each uses. A month a school did not send is null, and a
      * month it sent with nothing under the heading is zero. Schools that never
      * use the heading are counted, not listed: another name is not a nought.
      *
@@ -77,9 +82,12 @@ class DaybookAnalysisService
         $filings = $this->filings($institutions, $from, $to);
         $sent = $filings->groupBy('institution_id');
 
+        $asWritten = DaybookLine::query()->whereIn('daybook_filing_id', $filings->pluck('id'))->distinct()->toBase()->pluck('heading')
+            ->filter(fn ($name) => self::headingKey($name) === self::headingKey($heading));
+
         $found = DaybookLine::query()
             ->whereIn('daybook_filing_id', $filings->pluck('id'))
-            ->where('heading', $heading)
+            ->whereIn('heading', $asWritten)
             ->selectRaw('institution_id, daybook_filing_id, kind, direction, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
             ->groupBy('institution_id', 'daybook_filing_id', 'kind', 'direction', 'source')
             ->toBase()
@@ -124,6 +132,93 @@ class DaybookAnalysisService
             'without' => $institutions->filter(fn (Institution $i) => $sent->has($i->id) && ! $found->has($i->id))->count(),
             'incomplete' => $rows->contains(fn ($row) => $row->months_sent < count($months)),
         ];
+    }
+
+    /**
+     * Two spellings of a heading that differ only in capitals, spaces or
+     * accents are one heading. MySQL compares that way and sqlite does not, so
+     * it is settled here: left to the database, the list offered both and each
+     * gave the total of the two.
+     */
+    public static function headingKey(?string $heading): string
+    {
+        $heading = Str::squish((string) $heading);
+
+        return mb_strtolower(Str::ascii($heading)) ?: mb_strtolower($heading);
+    }
+
+    /**
+     * The heading of these daybooks that someone asked for, as the page names it.
+     *
+     * @param  Collection<string, int>  $headings  what compare() gives
+     */
+    public static function named(Collection $headings, string $asked): ?string
+    {
+        $name = $headings->keys()->first(fn ($name) => self::headingKey((string) $name) === self::headingKey($asked));
+
+        return $name === null || self::headingKey($asked) === '' ? null : (string) $name;
+    }
+
+    /**
+     * How each heading is written most often.
+     *
+     * @param  Collection<int, object>  $amounts  with a heading and how many lines it stands for
+     * @return array<string, string>  by headingKey()
+     */
+    private function spellings(Collection $amounts): array
+    {
+        $uses = [];
+        foreach ($amounts as $line) {
+            $name = Str::squish((string) $line->heading);
+            $key = self::headingKey($name);
+            $uses[$key][$name] = ($uses[$key][$name] ?? 0) + (int) $line->lines_count;
+        }
+
+        return array_map(function (array $names) {
+            // As many lines each way: the one in small letters, as "Tuition" reads better than "TUITION".
+            krsort($names, SORT_STRING);
+            arsort($names);
+
+            return (string) array_key_first($names);
+        }, $uses);
+    }
+
+    /**
+     * What came in and went out of each school from a month of its own to one
+     * month for all, read as Compare schools reads it: to set beside a budget,
+     * whose year opens in another month at another school.
+     *
+     * @param  Collection<int, Institution>  $institutions
+     * @param  array<int, string>  $from  institution id => its first month
+     * @return array<int, object{in: Money, out: Money, months_sent: int, months_total: int}>  by institution id
+     */
+    public function since(Collection $institutions, array $from, string $to): array
+    {
+        if ($from === []) {
+            return [];
+        }
+
+        $filings = $this->filings($institutions, min($from), $to)->filter(fn (DaybookFiling $f) => $f->period >= $from[$f->institution_id]);
+        $sent = $filings->countBy('institution_id');
+
+        $amounts = DaybookLine::query()
+            ->whereIn('daybook_filing_id', $filings->pluck('id'))
+            ->selectRaw('institution_id, kind, direction, '.DaybookReading::SOURCE.' as source, SUM(amount) as total')
+            ->groupBy('institution_id', 'kind', 'direction', 'source')
+            ->toBase()
+            ->get()
+            ->groupBy('institution_id');
+
+        return $institutions->mapWithKeys(function (Institution $institution) use ($amounts, $sent, $from, $to) {
+            $lines = $this->read($amounts->get($institution->id, collect()), $institution);
+
+            return [$institution->id => (object) [
+                'in' => $this->sum($lines->where('side', DaybookReading::IN)),
+                'out' => $this->sum($lines->where('side', DaybookReading::OUT)),
+                'months_sent' => (int) $sent->get($institution->id, 0),
+                'months_total' => count($this->months($from[$institution->id], $to)),
+            ]];
+        })->all();
     }
 
     private function filings(Collection $institutions, string $from, string $to): Collection
@@ -244,19 +339,32 @@ class DaybookAnalysisService
     }
 
     /**
-     * A total for all schools only when every school sent every month.
+     * What was sent, added up, and whose it is: how many schools are in it and
+     * how many of them sent every month. With forty schools one month is nearly
+     * always missing, and no total at all left the sum to be done by hand. One
+     * still being set up is not waited for, until it has sent something.
      *
      * @param  array<int, object>  $rows
      */
     private function totals(array $rows, int $monthCount): ?object
     {
-        if (count($rows) < 2 || collect($rows)->contains(fn ($row) => $row->months_sent < $monthCount)) {
+        $listed = count($rows);
+        $of = count(array_filter($rows, fn ($row) => $row->has_data || $row->institution->isLive()));
+        $rows = array_values(array_filter($rows, fn ($row) => $row->has_data));
+
+        if ($listed < 2 || $rows === []) {
             return null;
         }
 
         $total = fn (string $key) => Money::sum(array_map(fn ($row) => $row->{$key}, $rows));
 
+        $every = count(array_filter($rows, fn ($row) => $row->months_sent >= $monthCount));
+
         return (object) [
+            'covered' => count($rows),
+            'of' => $of,
+            'sent_every_month' => $every,
+            'complete' => $every === $listed,
             'knows_staff_pay' => collect($rows)->every(fn ($row) => $row->knows_staff_pay || $row->money_out->isZero()),
             'money_in' => $total('money_in'),
             'money_out' => $total('money_out'),
@@ -284,8 +392,10 @@ class DaybookAnalysisService
             ->get()
             ->groupBy('daybook_filing_id');
 
-        return $institutions->map(function (Institution $institution) use ($months, $filings, $amounts) {
-            $own = $filings->where('institution_id', $institution->id)->keyBy('period');
+        $perSchool = $filings->groupBy('institution_id');
+
+        return $institutions->map(function (Institution $institution) use ($months, $perSchool, $amounts) {
+            $own = $perSchool->get($institution->id, collect())->keyBy('period');
             $cells = [];
 
             foreach ($months as $month) {

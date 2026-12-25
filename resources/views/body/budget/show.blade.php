@@ -54,6 +54,19 @@
             </p>
         @endif
 
+        {{-- The sheet adds up its lines, so money booked to none of them is not in it. The daybook of the same months has it. --}}
+        @if ($daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
+            <div class="mb-6 max-w-4xl rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                @foreach ([$daybook->income, $daybook->spending] as $side)
+                    @if ($side->differs)
+                        <p class="{{ $loop->first ? '' : 'mt-1' }}">{{ \App\Services\BudgetDaybookCheck::sentence($side, $institution->name) }}</p>
+                    @endif
+                @endforeach
+            </div>
+        @elseif ($daybook?->state === \App\Services\BudgetDaybookCheck::UNKNOWN && $daybook->months_sent < $daybook->months)
+            <p class="mb-6 max-w-4xl text-sm text-ink-muted">{{ __('This sheet cannot be checked against the daybook: the daybook arrived for :sent of the :months months since the budget year began.', ['sent' => $daybook->months_sent, 'months' => $daybook->months]) }}</p>
+        @endif
+
         @foreach (collect($document['lines'])->groupBy('section') as $section => $lines)
             <section class="mb-6">
                 <h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $sectionNames[$section] ?? ucfirst($section) }}</h2>

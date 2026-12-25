@@ -170,6 +170,63 @@ class DaybookComparisonTest extends TestCase
         $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => 'Made up'])->assertDontSee('Each school names its own headings');
     }
 
+    /** Two spellings of one heading were offered as two, each with the total of both. */
+    public function test_a_heading_in_capitals_is_the_same_heading(): void
+    {
+        $paul = $this->school('St Paul');
+        $jude = $this->school('St Jude');
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 100000, 'Registration Fees', 'fee:1'], ['fee', 'in', 1000, 'Registration Fees', 'fee:2'], ['fee', 'in', 500, 'Scolarité', 'fee:3']]);
+        $this->daybook($paul, '2026-11', [['fee', 'in', 20000, 'REGISTRATION FEES', 'fee:1'], ['fee', 'in', 700, 'Scolarite', 'fee:2']]);
+        $this->daybook($jude, '2026-11', [['fee', 'in', 3000, ' Registration  fees ', 'fee:1'], ['expense', 'out', 40, 'REGISTRATION FEES', 'expense:1'], ['expense', 'out', 60, 'Registration Fees', 'expense:2']]);
+        $schools = Institution::withoutBodyScope()->orderBy('name')->get();
+        $service = app(DaybookAnalysisService::class);
+
+        $comparison = $service->compare($schools, '2026-11', '2026-11');
+        $this->assertSame(['Registration Fees' => 3, 'Scolarité' => 2], $comparison['headings']->all());
+        $this->assertSame(['Registration Fees'], array_column(collect($comparison['rows'])->firstWhere('institution.name', 'St Jude')->top_spending, 'heading'), 'One line for both spellings.');
+
+        // However it is asked for, an old link included, it is one table with one total.
+        foreach (['Registration Fees', 'REGISTRATION FEES', 'registration fees'] as $asked) {
+            $this->assertSame('124000.00', $service->heading($schools, '2026-11', '2026-11', $asked)->totals->in->value());
+            $html = $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => $asked])->assertSee('124 000')->getContent();
+            $this->assertSame(1, preg_match_all('~<option[^>]*>registration\s+fees~i', $html));
+            $this->assertMatchesRegularExpression('~<option value="Registration Fees" selected~', preg_replace('/\s+/', ' ', $html));
+        }
+        $this->page(['from' => '2026-11', 'to' => '2026-11', 'heading' => ' '])->assertDontSee('Each school names its own headings');
+    }
+
+    /** With forty schools one month is nearly always missing: the total is given, and says whose it is. */
+    public function test_the_total_is_given_with_what_it_covers(): void
+    {
+        $paul = $this->school('St Paul');
+        $this->school('St Quiet');
+        $this->daybook($this->school, '2026-10', [['fee', 'in', 100000, 'Tuition', 'fee:1']]);
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 200000, 'Tuition', 'fee:1'], ['payroll', 'out', 50000, 'Salaries', 'payroll:1']]);
+        $this->daybook($paul, '2026-11', [['fee', 'in', 7000, 'Tuition', 'fee:1']]);
+        $both = ['from' => '2026-10', 'to' => '2026-11'];
+
+        $this->page($both)
+            ->assertSeeInOrder(['Total for 2 of 3 schools', '1 of 3', 'sent every month', '307 000', '50 000', '257 000'])
+            ->assertSee('The total adds up what was sent.')
+            ->assertDontSee('No total is given');
+        $sheet = $this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->assertOk()->streamedContent())['Side by side'];
+        $this->assertWorkbookRow($sheet, ['Total for 2 of 3 schools', 307000, 50000, 257000, 307000]);
+        $this->assertWorkbookRow($sheet, ['Sent every month: 1 of 3']);
+
+        // One still being set up is not waited for, until it has sent something.
+        $quiet = Institution::withoutBodyScope()->where('name', 'St Quiet')->sole();
+        $quiet->update(['live_from' => now()->addYear()]);
+        $this->page($both)->assertSeeInOrder(['Total for 2 of 2 schools', '1 of 2', 'sent every month', '307 000']);
+        $this->assertWorkbookRow($this->workbook($this->get(route('body.daybook.compare.xlsx', $both))->assertOk()->streamedContent())['Side by side'], ['Sent every month: 1 of 2']);
+
+        // Everyone sent everything: a plain total.
+        Institution::withoutBodyScope()->where('name', 'St Quiet')->delete();
+        $this->page(['from' => '2026-11', 'to' => '2026-11'])->assertSeeInOrder(['Total, every school', '207 000'])->assertDontSee('The total adds up what was sent.');
+
+        // Nobody sent anything: no total, never a nought.
+        $this->page(['from' => '2026-05', 'to' => '2026-05'])->assertDontSee('Total for')->assertDontSee('Total, every');
+    }
+
     // ---------------------------------------------------- filter and download
 
     public function test_one_deanery_and_the_download_say_the_same(): void
@@ -230,6 +287,42 @@ class DaybookComparisonTest extends TestCase
 
         $report->update(['capabilities' => ['enrolment'], 'cash_movement' => null]);
         $this->get($url)->assertOk()->assertSee('St Mary does not send the change in its cash with the monthly report.');
+    }
+
+    /** Which holds more, and which was sent first, decide what to ask the school for. */
+    public function test_the_daybook_check_gives_the_reason_that_fits_and_both_days(): void
+    {
+        $this->travelTo('2026-12-02 09:17:00');
+        $report = $this->report('2026-11', ['ledger'], '100000.00');
+        $this->travelTo('2026-12-04 13:54:00');
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 700000, 'Tuition', 'fee:1']]);
+        $this->page([]);
+        $url = route('body.institutions.daybook', ['institution' => $this->school, 'period' => '2026-11']);
+
+        // The daybook has more, and the report is the older: it is the report to ask for again.
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['Difference', '-600 000'])
+            ->assertSee('The daybook lists money the monthly report does not have. The report was sent on 2 December 2026, 10:17 and the daybook later, on 4 December 2026, 14:54')
+            ->assertSee('Ask St Mary to send its monthly report for November 2026 again.')
+            ->assertDontSee('does not list everything that moved cash');
+
+        // It has more, but the report is the newer: sending it again would change nothing.
+        $report->update(['generated_at' => '2026-12-06 09:17:00']);
+        $this->get($url)->assertOk()
+            ->assertSee('More cash is left by the daybook than by the monthly report. The report was sent on 6 December 2026, 10:17, the daybook on 4 December 2026, 14:54.')
+            ->assertSee('taxes and social insurance paid over, loans paid back')
+            ->assertDontSee('for November 2026 again');
+
+        // It has less, and is the older: it is the daybook to ask for again.
+        $report->update(['cash_movement' => '900000.00']);
+        $this->get($url)->assertOk()
+            ->assertSee('The daybook does not list everything that moved cash in November 2026. The report was sent on 6 December 2026, 10:17, the daybook on 4 December 2026, 14:54.')
+            ->assertSee('ask St Mary to send its daybook for November 2026 again.')
+            ->assertSee('money put in by the owner, loans received')->assertDontSee('taxes and social insurance paid over');
+
+        // Both sent in one go: neither is the older.
+        $report->update(['generated_at' => '2026-12-04 13:58:00']);
+        $this->get($url)->assertOk()->assertSee('Ask St Mary what makes up the difference.')->assertDontSee('to send its');
     }
 
     public function test_no_page_promises_every_movement_of_money(): void

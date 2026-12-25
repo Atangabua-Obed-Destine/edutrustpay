@@ -584,7 +584,7 @@ class IndicatorService
      *
      * @param  list<string>  $months
      * @param  Collection<int, int>  $institutionIds
-     * @return array<int, array{total: ?string, by: ?array<string, string>, options: ?array<string, int>, reported: int, missing: int, over: string}>  by indicator id
+     * @return array<int, array{total: ?string, by: ?array<string, string>, options: ?array<string, int>, reported: int, missing: int, not_applicable: int, over: string}>  by indicator id
      */
     public function totalsOver(IndicatorDataset $dataset, array $months, Collection $institutionIds): array
     {
@@ -606,7 +606,7 @@ class IndicatorService
             $over = $indicators[$indicatorId]?->overTime() ?? 'sum';
             $byInstitution = $rows->groupBy(fn ($r) => $r->submission->institution_id)->map(fn ($r) => $r->sortBy(fn ($v) => $v->submission->period)->values());
             $answered = $byInstitution->map(fn ($r) => $r->filter(fn ($v) => $v->value !== null || $v->option !== null)->values())->filter(fn ($r) => $r->isNotEmpty());
-            $row = ['total' => null, 'by' => null, 'options' => null, 'reported' => $answered->count(), 'missing' => $byInstitution->count() - $answered->count(), 'over' => $over];
+            $row = ['total' => null, 'by' => null, 'options' => null, 'reported' => $answered->count()] + $this->withoutFigure($byInstitution->diffKeys($answered)) + ['over' => $over];
 
             if ($over === 'rate') {
                 $totals[$indicatorId] = $row;
@@ -646,7 +646,7 @@ class IndicatorService
      * month, with its breakdown added cell by cell and how many sent it.
      *
      * @param  Collection<int, int>  $institutionIds
-     * @return array<int, array{total: ?string, by: ?array<string, string>, reported: int, missing: int}>  by indicator id
+     * @return array<int, array{total: ?string, by: ?array<string, string>, reported: int, missing: int, not_applicable: int}>  by indicator id
      */
     public function totals(IndicatorDataset $dataset, string $period, Collection $institutionIds): array
     {
@@ -666,7 +666,7 @@ class IndicatorService
             $chosen = $rows->whereNotNull('option');
 
             if ($chosen->isNotEmpty()) {
-                $totals[$indicatorId] = ['total' => null, 'by' => null, 'options' => $chosen->countBy('option')->all(), 'reported' => $chosen->count(), 'missing' => $rows->count() - $chosen->count()];
+                $totals[$indicatorId] = ['total' => null, 'by' => null, 'options' => $chosen->countBy('option')->all(), 'reported' => $chosen->count()] + $this->withoutFigure($rows->diffKeys($chosen)->map(fn ($row) => collect([$row])));
 
                 continue;
             }
@@ -681,9 +681,24 @@ class IndicatorService
                 }
             }
 
-            $totals[$indicatorId] = ['total' => $total, 'by' => $by, 'options' => null, 'reported' => $present->count(), 'missing' => $rows->count() - $present->count()];
+            $totals[$indicatorId] = ['total' => $total, 'by' => $by, 'options' => null, 'reported' => $present->count()] + $this->withoutFigure($rows->diffKeys($present)->map(fn ($row) => collect([$row])));
         }
 
         return $totals;
+    }
+
+    /**
+     * Those that answered the form but gave no figure for a line, told apart:
+     * the ones that left it empty, and the ones it does not apply to, who have
+     * answered and need no call.
+     *
+     * @param  Collection<int, Collection<int, IndicatorValue>>  $entries  one institution's entries for the line, none with a figure
+     * @return array{missing: int, not_applicable: int}
+     */
+    private function withoutFigure(Collection $entries): array
+    {
+        $applies = $entries->filter(fn ($own) => $own->contains(fn ($entry) => $entry->reason !== 'not_applicable'))->count();
+
+        return ['missing' => $applies, 'not_applicable' => $entries->count() - $applies];
     }
 }

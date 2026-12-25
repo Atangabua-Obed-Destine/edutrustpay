@@ -176,6 +176,18 @@
         font-size: 9px;
     }
 
+    /* A list that is read rather than added up, in a meeting for one, fits the
+       turned page in letters of 8 to 9 points. Put beside "print-wide"; only
+       the widest money tables stay without it. */
+    .print-read table,
+    .print-read table .text-sm {
+        font-size: 12px;
+    }
+
+    .print-read table .text-xs {
+        font-size: 11px;
+    }
+
     /* A heading stays with what is under it. */
     h2,
     h3 {

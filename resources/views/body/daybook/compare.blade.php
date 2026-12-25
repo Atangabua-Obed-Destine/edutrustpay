@@ -94,8 +94,8 @@
                 @if ($totals = $comparison['totals'])
                     <tfoot class="border-t border-rule-strong bg-surface-sunk font-medium">
                         <tr>
-                            <td class="px-4 py-2 text-ink">{{ __('Total, every :one', institution_words()) }}</td>
-                            <td class="stack-skip px-4 py-2"></td>
+                            <td class="px-4 py-2 text-ink">{{ $totals->complete ? __('Total, every :one', institution_words()) : __('Total for :covered of :total :many', institution_words() + ['covered' => $totals->covered, 'total' => $totals->of]) }}</td>
+                            <td @if (! $totals->complete) data-label="{{ __('Sent every month') }}" @endif class="{{ $totals->complete ? 'stack-skip' : '' }} px-4 py-2 text-xs font-normal text-amber-700">@unless ($totals->complete){{ __(':n of :total', ['n' => $totals->sent_every_month, 'total' => $totals->of]) }}<span class="max-sm:hidden">{{ ' '.__('sent every month') }}</span>@endunless</td>
                             <td data-label="{{ __('Money in') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_in->value()) }}</td>
                             <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($totals->money_out->value()) }}</td>
                             <td data-label="{{ __('In less out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums {{ $totals->difference->isNegative() ? 'text-rose-700' : '' }}">{{ money_text($totals->difference->value()) }}</td>
@@ -114,8 +114,8 @@
         </div>
         <p class="mt-2 max-w-4xl text-xs text-ink-muted">
             {{ __('Amounts are in :currency.', ['currency' => config('platform.currency')]) }}
-            @if (! $comparison['totals'] && $sent->isNotEmpty() && $rows->count() > 1)
-                {{ __('No total is given, because not every :one sent every month.', institution_words()) }}
+            @if ($comparison['totals'] && ! $comparison['totals']->complete)
+                {{ __('The total adds up what was sent. A month that did not arrive is not in it, so the real total is likely to be higher.') }}
             @endif
             @if ($sent->contains(fn ($row) => ! $row->taken_off->isZero()))
                 {{ __('A payment that was reversed, or a receipt that was cancelled, is taken off what it corrected instead of being counted as money the other way. So these totals can be lower than the ones on a daybook page, which lists every line as it was sent.') }}

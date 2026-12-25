@@ -32,6 +32,15 @@
 
 @section('content')
 
+    @php
+        $difference = fn (string $part, float $by) => __(match (true) {
+            $part === 'income' && $by > 0 => ':amount more received',
+            $part === 'income' => ':amount less received',
+            $by > 0 => ':amount more spent',
+            default => ':amount less spent',
+        }, ['amount' => money_text(abs($by))]);
+    @endphp
+
     <p class="mb-6 max-w-3xl text-sm text-ink-soft">
         {{ __('Each :one keeps its own budget for the year in its own system. Here they are set side by side on their totals: what each planned to receive and spend, and how far it has got. For :a_one\'s lines, open its budget sheet.', institution_words()) }}
     </p>
@@ -103,6 +112,9 @@
                                 <p class="font-semibold tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink' }}">{{ $row->so_far < 0 ? __('deficit') : __('surplus') }} {{ money_text(abs($row->so_far)) }}</p>
                             </div>
                         </div>
+                        @if ($row->daybook?->state === \App\Services\BudgetDaybookCheck::DIFFER)
+                            <p class="mt-3 text-xs text-amber-800">{{ __('Its daybook for the same months shows :what than its budget lines.', ['what' => collect([$row->daybook->income, $row->daybook->spending])->filter(fn ($side) => $side->differs)->map(fn ($side) => $difference($side->part, $side->difference))->implode(__(' and '))]) }}</p>
+                        @endif
                 </div>
             @endforeach
         </section>
@@ -177,6 +189,54 @@
                 @endif
             </p>
         </section>
+
+        {{-- 3. WHAT THE BUDGETS LEAVE OUT. "So far" adds up the lines of a budget; money booked to none of them is only in the daybook. --}}
+        @if ($daybooks->differ->isNotEmpty() || $daybooks->unknown !== [])
+            <section class="mt-8 rounded border border-rule bg-surface px-4 py-3">
+                <h2 class="text-sm font-semibold text-ink">{{ __('Do the budget sheets agree with the daybooks?') }}</h2>
+                @if ($daybooks->differ->isNotEmpty())
+                    <p class="mt-1 max-w-4xl text-sm text-ink-soft">
+                        {{ __('At :count of :total :many the daybook of the same months shows other amounts than the lines of the budget add up to.', institution_words() + ['count' => $daybooks->differ->count(), 'total' => $daybooks->checked]) }}
+                        {{ __('In all: :what.', ['what' => collect(['income' => $daybooks->income, 'spending' => $daybooks->spending])->filter(fn ($by) => abs($by) >= 1)->map(fn ($by, $part) => $difference($part, $by))->implode(__(' and ')) ?: __('the differences cancel out')]) }}
+                        {{ __('"So far" on this page counts the lines of each budget only. Money booked to no line is not in it, and that is most often the reason.') }}
+                    </p>
+                    <details data-print-open class="mt-2 text-xs text-ink-muted">
+                        <summary class="cursor-pointer underline-offset-2 hover:underline">{{ __('Show each of them') }}</summary>
+                        <div class="print-wide mt-2 overflow-x-auto rounded border border-rule">
+                            <table class="stack min-w-full divide-y divide-rule text-sm">
+                                <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
+                                    <tr>
+                                        <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
+                                        @foreach ([__('Income by the budget lines'), __('Received by the daybook'), __('Spending and capital by the budget lines'), __('Spent by the daybook')] as $heading)
+                                            <th class="px-4 py-2 text-right font-semibold">{{ $heading }}</th>
+                                        @endforeach
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-rule bg-surface">
+                                    @foreach ($daybooks->differ as $row)
+                                        <tr>
+                                            <td class="px-4 py-2 font-medium text-ink"><a href="{{ route('body.institutions.budget', ['institution' => $row->institution, 'period' => $period]) }}" class="hover:underline">{{ $row->institution->name }}</a></td>
+                                            @foreach ([[$row->daybook->income, __('Income by the budget lines'), __('Received by the daybook')], [$row->daybook->spending, __('Spending and capital by the budget lines'), __('Spent by the daybook')]] as [$side, $byLines, $byDaybook])
+                                                <td data-label="{{ $byLines }}" class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ money_text($side->lines) }}</td>
+                                                <td data-label="{{ $byDaybook }}" class="px-4 py-2 text-right tabular-nums {{ $side->differs ? 'text-ink' : 'text-ink-soft' }}">
+                                                    <div>{{ money_text($side->daybook) }}
+                                                    @if ($side->differs)<span class="block text-xs font-medium text-amber-800">{{ $side->difference > 0 ? __(':amount more', ['amount' => money_text($side->difference)]) : __(':amount less', ['amount' => money_text(-$side->difference)]) }}</span>@endif</div>
+                                                </td>
+                                            @endforeach
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                    <x-print-open />
+                @endif
+                @if ($daybooks->unknown !== [])
+                    <p class="mt-2 max-w-4xl text-sm text-ink-soft">{{ __('For :count of :total :many it cannot be told, because the daybook did not arrive for every month since the budget year began.', institution_words() + ['count' => count($daybooks->unknown), 'total' => $daybooks->checked]) }}</p>
+                    <x-names-fold :groups="[__('Daybook not complete') => $daybooks->unknown]" />
+                @endif
+            </section>
+        @endif
     @endif
 
 @endsection

@@ -146,13 +146,19 @@ final class StatisticsWorkbook
         if ($ind->value_type === 'option') {
             return $t['options']
                 ? implode(' · ', array_map(fn ($code, $n) => $ind->optionName((string) $code).' '.$n, array_keys($t['options']), $t['options']))
-                : ['v' => __('not recorded'), 'muted' => true];
+                : $this->noFigure($t);
         }
         if (($t['over'] ?? null) === 'rate') {
             return ['v' => __('see By :one', statistics_words()), 'muted' => true];
         }
 
-        return Workbook::num($t['total']) ?? ['v' => __('not recorded'), 'muted' => true];
+        return Workbook::num($t['total']) ?? $this->noFigure($t);
+    }
+
+    /** Nobody gave a figure: left empty, or not part of the work of any that answered. */
+    private function noFigure(array $t): array
+    {
+        return ['v' => $t['missing'] || ! $t['not_applicable'] ? __('not recorded') : __('does not apply'), 'muted' => true];
     }
 
     private function howCounted(Indicator $ind, ?array $t, FormPeriods $range): string

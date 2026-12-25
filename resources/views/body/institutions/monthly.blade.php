@@ -192,6 +192,19 @@
                             <span class="ml-1 text-xs text-ink-muted">{{ $report->currency }}</span>
                         </p>
 
+                        @php $yearOwed = $prefix === 'receivables' && ! $isHealth ? $report->figure('fees_owed', Capability::FEES) : null; @endphp
+                        @if ($yearOwed?->hasValue() && $report->receivables_total !== null)
+                            <p class="mb-3 text-sm text-ink-soft">
+                                {{ __('Of which fees for this school year:') }} <span class="whitespace-nowrap font-medium tabular-nums text-ink">{{ $yearOwed->formatted() }}</span>
+                                <span class="mt-1 block text-xs text-ink-muted">
+                                    {{ __('What is owed in all comes from the books of :a_one, and can hold fees of earlier years and other debts. The fees for this school year come from its fee records, so the two can differ. When the difference is large, ask the :one what makes it up.', institution_words_for($institution->type ?? null)) }}
+                                    @if ((float) $yearOwed->money()->value() - (float) $report->receivables_total >= 1)
+                                        {{ __('Here the fees for this school year are more than all that is owed in the books, which cannot both be right.') }}
+                                    @endif
+                                </span>
+                            </p>
+                        @endif
+
                         <x-bucket-bar :buckets="[
                             ['label' => __('up to 30 days'), 'value' => $report->{$prefix.'_0_30'}],
                             ['label' => __('31 to 60'), 'value' => $report->{$prefix.'_31_60'}],

@@ -54,7 +54,7 @@ return [
         'for' => __('The month\'s figures for one data set, added up across the facilities that sent it, with a year\'s trend for each line. Use it to read the service\'s month.'),
         'read' => [
             __('An amber note at the top names the facilities left out of the totals because they have not sent. They are never counted as zero.'),
-            __('Each line shows its total, how many facilities sent it, and in amber how many marked it "not recorded". Open "by sex and age" for the breakdown.'),
+            __('Each line shows its total, how many facilities sent it, and in amber how many marked it "not recorded". Those that said it does not apply to them are counted apart: they have answered. Open "by sex and age" for the breakdown.'),
             __('A rate line, such as bed occupancy, shows "per facility" instead of a total, because facilities\' rates cannot be added. Open By facility to see each one.'),
             __('The small curve shows the last 12 months of that line. A month with nothing sent leaves a gap.'),
             __('"By level", when shown, gives the counts for each part of the service beneath yours.'),

@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Models\Concerns\Auditable;
 use App\Support\FormCalendar;
+use App\Support\Sector;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 /**
  * One indicator in a dataset: "New consultations, by sex and age". Its code is
@@ -174,6 +176,46 @@ class Indicator extends Model
     public const EVENTS = '\b(absen\w*|dismiss\w*|suspen\w*|expel\w*|admitted|registered for|sat|pass\w*|fail\w*|train\w*|vaccinat\w*|treated|tested|seen|visit\w*|died|deaths?|left|joined|new|days?|hours?|jours?|heures?|renvoy\w*|exclu\w*|admis\w*|nouveaux?|nouvelles?|form[ée]\w*|partis?|reçus?|échec\w*)\b';
 
     /**
+     * More of a school's own head counts, written without accents (see
+     * nameWords). A hospital keeps its reading: "Children with malaria" there
+     * is so many cases, new ones each month.
+     */
+    private const SCHOOL_HEAD_COUNTS = '\b(boys?|girls?|child|children|candidates?|scholars?|sisters?|brothers?|priests?|toilets?|latrines?|computers?|laptops?|benches|garcons?|filles?|enfants?|candidats?|externes?|soeurs?|freres?|pretres?|toilettes?|ordinateurs?|bancs?)\b';
+
+    /** What was done to them or for them after all: "computers bought", "meals given to girls". Without accents too. */
+    private const SCHOOL_EVENTS = '\b(given|bought|purchased|received|donated|sold|lost|stolen|repaired|built|punish\w*|transfer\w*|bapti[sz]\w*|bapteme\w*|confirmed|communions?|meals?|mass|masses|lessons?|meetings?|cases?|sick|accidents?|achete\w*|recue?s?|vendue?s?|perdue?s?|voles?|repare\w*|construit\w*|distribu\w*|puni\w*|donnee?s?|repas|messes?|reunions?|cas|malades?)\b';
+
+    /** "Day pupils" are pupils, not days, and candidates registered for an examination stay registered. */
+    private const SCHOOL_STANDING = '\bday[ -](?=(pupils?|students?|scholars?|boys?|girls?|child|children|care|nursery|schools?)\b)|\bcandidates? registered for\b';
+
+    /**
+     * The words "Over several months" is suggested from, for this panel: what
+     * is there, what happened, and what only looks as if it happened. The form
+     * reads the name as it is typed with the same ones.
+     *
+     * @return array{there: string, happened: string, standing: ?string}  "standing" only for a school, whose names are read without accents
+     */
+    public static function nameWords(): array
+    {
+        return Sector::isSchools() ? [
+            'there' => Str::ascii(self::HEAD_COUNTS).'|'.self::SCHOOL_HEAD_COUNTS,
+            'happened' => Str::ascii(self::EVENTS).'|'.self::SCHOOL_EVENTS,
+            'standing' => self::SCHOOL_STANDING,
+        ] : ['there' => self::HEAD_COUNTS, 'happened' => self::EVENTS, 'standing' => null];
+    }
+
+    /** Whether the name says it counts what is there, and is there again next month. */
+    private static function namesHeadCount(string $name): bool
+    {
+        $words = self::nameWords();
+        if ($words['standing'] !== null) {
+            $name = preg_replace('/'.$words['standing'].'/iu', 'pupils ', Str::ascii($name));
+        }
+
+        return preg_match('/'.$words['there'].'/iu', $name) && ! preg_match('/'.$words['happened'].'/iu', $name);
+    }
+
+    /**
      * What "Over several months" is suggested as, from what the line counts: a
      * head count (pupils, teachers, desks) is the same people again each month,
      * so the last month is taken; what happens in a month is added up.
@@ -186,7 +228,7 @@ class Indicator extends Model
             $kind === 'beds_available' => 'last',
             $kind === 'staff' => in_array($rule['measure'] ?? null, ['in_post', 'paid_state', 'paid_local'], true) ? 'last' : 'sum',
             $kind !== 'none' => 'sum',
-            default => preg_match('/'.self::HEAD_COUNTS.'/iu', (string) $name) && ! preg_match('/'.self::EVENTS.'/iu', (string) $name) ? 'last' : 'sum',
+            default => self::namesHeadCount((string) $name) ? 'last' : 'sum',
         };
     }
 

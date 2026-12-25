@@ -302,6 +302,96 @@ class SchoolStatisticsTest extends TestCase
         $this->assertSame([null, 'sum'], [$old->fresh()->over_months, $old->fresh()->overTime()]);
     }
 
+    public function test_what_a_school_counts_again_each_month_is_suggested_as_the_last_one(): void
+    {
+        $school = ['Girls' => 'last', 'Boys in Form 1' => 'last', 'Toilets' => 'last', 'Computers' => 'last', 'Sisters' => 'last', 'Children with disability' => 'last', 'Candidates registered' => 'last',
+            'Candidates registered for the GCE' => 'last', 'Day pupils' => 'last', 'Day students' => 'last', 'Children in day care' => 'last', 'Garçons' => 'last', 'Filles' => 'last', 'Élèves' => 'last', 'Enfants handicapés' => 'last',
+            'Candidats inscrits' => 'last', 'Sœurs' => 'last', 'Toilettes' => 'last', 'Ordinateurs' => 'last', 'Externes' => 'last', 'Enseignants' => 'last',
+            // What happened to them in the month is still added up.
+            'Girls absent' => 'sum', 'Day pupils dismissed' => 'sum', 'Days taught' => 'sum', 'Days lost' => 'sum', 'Candidates who passed' => 'sum', 'Computers bought' => 'sum', 'Meals given to girls' => 'sum', 'Children baptised' => 'sum',
+            'Masses for children' => 'sum', 'Élèves renvoyés' => 'sum', 'Filles reçues' => 'sum', 'Garçons exclus' => 'sum', 'Ordinateurs achetés' => 'sum', 'Nouveaux élèves' => 'sum', 'Repas servis aux enfants' => 'sum', 'Boys trained' => 'sum', 'Sick children' => 'sum', 'Élèves malades' => 'sum'];
+        // A hospital's names are read as before.
+        $hospital = ['Children with malaria' => 'sum', 'Girls under 15 seen' => 'sum', 'Toilets' => 'sum', 'Sisters' => 'sum', 'Day cases' => 'sum', 'Beds' => 'last', 'Lits' => 'last', 'Staff in post' => 'last', 'Nurses trained' => 'sum', 'Deaths' => 'sum', 'Bed days' => 'sum'];
+
+        foreach (['schools' => $school, 'health' => $hospital] as $panel => $names) {
+            $this->as('education_secretary', panel: $panel);
+            BodyContext::flush();
+            foreach ($names as $name => $over) {
+                $this->assertSame($over, Indicator::suggestOverMonths($name), $panel.': '.$name);
+            }
+        }
+
+        // Saved without choosing, a line gets it; and the page suggests with the same words.
+        $this->as('education_secretary');
+        $form = $this->form();
+        $this->post(route('body.indicators.indicators.store', $form), $this->newLine(['code' => 'GIRLS', 'name_en' => 'Girls']))->assertSessionHasNoErrors();
+        $this->assertSame('last', $this->lineOf($form, 'GIRLS')->over_months);
+        $this->get(route('body.indicators.indicators.create', $form))->assertOk()->assertSee('|garcons?|', false);
+    }
+
+    // ── How many schools a figure comes from ────────────────────────────
+
+    public function test_the_report_over_several_months_says_from_how_many_schools_it_comes(): void
+    {
+        $monica = Institution::withoutBodyScope()->create(['body_id' => $this->east->id, 'name' => 'St Monica', 'type' => 'school_primary', 'system' => 'none']);
+        $form = $this->form(lines: [['code' => 'ROLL', 'name_en' => 'Pupils on roll', 'over_months' => 'last'], ['code' => 'DESKS', 'name_en' => 'Desks', 'over_months' => 'last']], givenTo: $this->body);
+        foreach (['2026-09', '2026-10', '2026-11'] as $month) {
+            $this->sent($form, $this->jerome, $month, ['ROLL' => 300, 'DESKS' => 100]);
+        }
+        $this->sent($form, $monica, '2026-11', ['ROLL' => 50]);
+        $this->as('education_secretary');
+
+        // St Agnes gave nothing at all: four reports of nine do not say that.
+        $page = $this->get(route('body.indicators.report', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-09', 'to' => '2026-11']))->assertOk()
+            ->assertSee('4 of the 9 monthly reports expected (44%).')->assertSee('They come from 2 of 3 schools.')->assertSee('350');
+        // A line fewer schools gave says so itself; one they all gave does not say it again.
+        $this->assertSame(1, substr_count($page->getContent(), 'from 1 of 3 schools'));
+        $this->assertSame(1, substr_count($page->getContent(), 'from 2 of 3 schools'), 'Said once, in the heading.');
+
+        // One month: the rate is of schools already, and the line still says when it is fewer.
+        $this->get(route('body.indicators.report', ['dataset' => $form, 'period' => '2026-11']))->assertOk()
+            ->assertSee('Reporting rate 2 of 3 (67%).')->assertSee('from 1 of 3 schools')->assertDontSee('from 2 of 3 schools');
+
+        // A form filled once a term says it too.
+        $term = $this->form(['code' => 'TERM', 'period_type' => 'termly'], givenTo: $this->body);
+        $this->travelTo('2027-09-10 10:00:00');
+        $this->sent($term, $this->jerome, '2026-12', ['ROLL' => 300]);
+        $this->sent($term, $this->jerome, '2027-03', ['ROLL' => 310]);
+        $this->get(route('body.indicators.report', ['dataset' => $term, 'period' => 'last3']))->assertOk()
+            ->assertSee('2 of the 9 expected (22%).')->assertSee('They come from 1 of 3 schools.');
+    }
+
+    public function test_a_line_that_does_not_apply_to_a_school_is_not_one_it_left_empty(): void
+    {
+        $form = $this->form(lines: [['code' => 'BOARD', 'name_en' => 'Boarders', 'over_months' => 'last'], ['code' => 'ROLL', 'name_en' => 'Pupils on roll', 'over_months' => 'last'], ['code' => 'WATER', 'name_en' => 'Water', 'value_type' => 'option', 'options' => [['code' => 'YES', 'en' => 'Yes', 'fr' => 'Oui']]]], givenTo: $this->body);
+        $none = fn (string $reason) => ['value' => null, 'by' => null, 'reason' => $reason, 'source' => 'manual'];
+        $service = app(IndicatorService::class);
+        foreach (['2026-10', '2026-11'] as $month) {
+            $service->record($this->jerome, $form->fresh(), $month, ['BOARD' => $none('not_applicable'), 'ROLL' => $none('not_recorded'), 'WATER' => $none('not_applicable')], 'console');
+            $service->record($this->agnes, $form->fresh(), $month, ['BOARD' => $none('not_applicable'), 'ROLL' => $none('not_applicable'), 'WATER' => $none('not_applicable')], 'console');
+        }
+        $ids = collect([$this->jerome->id, $this->agnes->id]);
+        foreach ([$service->totals($form, '2026-11', $ids), $service->totalsOver($form, ['2026-10', '2026-11'], $ids)] as $totals) {
+            $this->assertSame([[0, 2], [1, 1], [0, 2]], array_map(fn ($code) => [$totals[$this->lineOf($form, $code)->id]['missing'], $totals[$this->lineOf($form, $code)->id]['not_applicable']], ['BOARD', 'ROLL', 'WATER']));
+        }
+
+        $this->as('education_secretary');
+        $this->get(route('body.indicators.results', ['dataset' => $form, 'period' => '2026-11']))->assertOk()
+            ->assertSee('1 not recorded')->assertDontSee('2 not recorded')->assertSee('does not apply to 2')->assertSee('does not apply to 1');
+        $rows = collect($this->workbook($this->get(route('body.indicators.export', ['dataset' => $form, 'range' => 'custom', 'from' => '2026-10', 'to' => '2026-11']))->assertOk()->streamedContent())['Report']);
+        $line = fn (string $name) => array_values(array_filter($rows->first(fn ($row) => ($row[0] ?? null) === $name || trim((string) ($row[0] ?? '')) === $name), fn ($cell) => $cell !== null));
+        $this->assertSame('does not apply', $line('Boarders')[1]);
+        $this->assertSame('does not apply', $line('Water')[1]);
+        $this->assertSame('not recorded', $line('Pupils on roll')[1]);
+        $this->assertNotContains(2, $line('Boarders'));
+        $this->assertContains(1, $line('Pupils on roll'));
+
+        // A school that recorded it in one month and said "does not apply" in the other is counted once, by its figure.
+        $service->record($this->jerome, $form->fresh(), '2026-11', ['BOARD' => ['value' => 12, 'by' => null, 'reason' => null, 'source' => 'manual']], 'console');
+        $over = $service->totalsOver($form, ['2026-10', '2026-11'], $ids)[$this->lineOf($form, 'BOARD')->id];
+        $this->assertSame([1, 0, 1], [$over['reported'], $over['missing'], $over['not_applicable']]);
+    }
+
     // ── Once a term, once a year ────────────────────────────────────────
 
     public function test_the_calendar_of_terms_and_years_can_be_stated(): void
@@ -374,7 +464,28 @@ class SchoolStatisticsTest extends TestCase
 
         $save('termly')->assertSessionHasErrors('period_type');
         $this->assertSame('monthly', $form->fresh()->period_type);
+        // December also ends a term and a quarter: the month alone must still not become the whole of either.
         IndicatorSubmission::withoutGlobalScopes()->update(['period' => '2026-12']);
+        foreach (['termly', 'quarterly', 'yearly', 'weekly'] as $often) {
+            $save($often)->assertSessionHasErrors('period_type');
+        }
+        $this->assertSame('monthly', $form->fresh()->period_type);
+        // Nor a term or a year become one month of it, on whatever day it is tried.
+        foreach (['termly' => 'April to August 2027', 'yearly' => 'September 2026 to August 2027'] as $was => $when) {
+            IndicatorSubmission::withoutGlobalScopes()->update(['period' => '2027-08']);
+            $form->update(['period_type' => $was]);
+            foreach (['2027-09-01', '2027-09-05', '2027-09-06', '2027-10-31'] as $day) {
+                $this->travelTo($day.' 10:00:00');
+                foreach (array_diff(['monthly', 'quarterly', 'termly', 'yearly'], [$was]) as $often) {
+                    $save($often)->assertSessionHasErrors(['period_type' => 'Figures are already in for '.$when.', so this cannot change any more. Make a new form for the other calendar.']);
+                }
+            }
+            $save($was)->assertSessionHasNoErrors();
+        }
+        // The rest of the form can still be put right, and a form with nothing in may still change.
+        $this->put(route('body.indicators.update', $form), ['code' => 'PUPILS', 'name_en' => 'Our pupils', 'name_fr' => 'Nos élèves', 'period_type' => 'yearly', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['Our pupils', 'yearly'], [$form->fresh()->name_en, $form->fresh()->period_type]);
+        IndicatorSubmission::withoutGlobalScopes()->delete();
         $save('termly')->assertSessionHasNoErrors();
         $this->assertSame('termly', $form->fresh()->period_type);
         $save('weekly')->assertSessionHasErrors('period_type');

@@ -97,7 +97,7 @@ return [
         'for' => __("The money in and out one school recorded in a month, line by line. Shown only to roles that may read daybooks and see the money."),
         'read' => [
             __("Four figures at the top: money in, money out, in less out (red if more went out), and the number of entries. They follow your search and filters, so they add up only the lines shown."),
-            __("“Does the daybook agree with the monthly report?” sets money in less money out against the change in cash the school reported for the month. When they differ it gives the difference and what a daybook often leaves out."),
+            __("“Does the daybook agree with the monthly report?” sets money in less money out against the change in cash the school reported for the month. When they differ it gives the difference, the day each was sent, and what to ask the school: to send the older one again, or what is missing from the daybook."),
             __("Each line gives the date, reference, description, budget line, how it was paid, and the amount in or out."),
             __("A payment that was reversed is a line of its own the other way. Compare schools takes it off what it reversed."),
             __("This page names people, so every opening is recorded in Activity."),

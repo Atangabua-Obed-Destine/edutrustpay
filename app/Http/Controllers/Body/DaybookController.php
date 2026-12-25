@@ -90,7 +90,10 @@ class DaybookController extends Controller
      * on. Whole month, whatever filter is on. Schools only: a health facility's
      * report counts its cash another way.
      *
-     * @return object{state: string, daybook?: float, report?: float, difference?: float}|null
+     * Which was sent first is given too: what was booked between the two is in
+     * the later one only, and then the older one is what to ask for again.
+     *
+     * @return object{state: string, daybook?: float, report?: float, difference?: float, report_sent?: \DateTimeInterface, daybook_sent?: \DateTimeInterface, older?: ?string}|null
      */
     private function againstReport(Institution $institution, DaybookFiling $filing): ?object
     {
@@ -111,6 +114,9 @@ class DaybookController extends Controller
 
         $daybook = (float) $filing->money_in - (float) $filing->money_out;
         $difference = (float) $report->cash_movement - $daybook;
+        // The day each was made, which every page calls "sent". A system sends both within minutes: neither is then the older.
+        [$reportSent, $daybookSent] = [$report->generated_at, $filing->generated_at];
+        $apart = abs($reportSent->diffInMinutes($daybookSent)) >= 60;
 
         return (object) [
             // Under one franc is rounding, not money.
@@ -118,6 +124,9 @@ class DaybookController extends Controller
             'daybook' => $daybook,
             'report' => (float) $report->cash_movement,
             'difference' => $difference,
+            'report_sent' => $reportSent,
+            'daybook_sent' => $daybookSent,
+            'older' => ! $apart ? null : ($reportSent->lessThan($daybookSent) ? 'report' : 'daybook'),
         ];
     }
 

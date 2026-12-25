@@ -232,6 +232,42 @@ class DaybookComparisonTest extends TestCase
         $this->get($url)->assertOk()->assertSee('St Mary does not send the change in its cash with the monthly report.');
     }
 
+    /** Which holds more, and which was sent first, decide what to ask the school for. */
+    public function test_the_daybook_check_gives_the_reason_that_fits_and_both_days(): void
+    {
+        $this->travelTo('2026-12-02 09:17:00');
+        $report = $this->report('2026-11', ['ledger'], '100000.00');
+        $this->travelTo('2026-12-04 13:54:00');
+        $this->daybook($this->school, '2026-11', [['fee', 'in', 700000, 'Tuition', 'fee:1']]);
+        $this->page([]);
+        $url = route('body.institutions.daybook', ['institution' => $this->school, 'period' => '2026-11']);
+
+        // The daybook has more, and the report is the older: it is the report to ask for again.
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['Difference', '-600 000'])
+            ->assertSee('The daybook lists money the monthly report does not have. The report was sent on 2 December 2026, 10:17 and the daybook later, on 4 December 2026, 14:54')
+            ->assertSee('Ask St Mary to send its monthly report for November 2026 again.')
+            ->assertDontSee('does not list everything that moved cash');
+
+        // It has more, but the report is the newer: sending it again would change nothing.
+        $report->update(['generated_at' => '2026-12-06 09:17:00']);
+        $this->get($url)->assertOk()
+            ->assertSee('More cash is left by the daybook than by the monthly report. The report was sent on 6 December 2026, 10:17, the daybook on 4 December 2026, 14:54.')
+            ->assertSee('taxes and social insurance paid over, loans paid back')
+            ->assertDontSee('for November 2026 again');
+
+        // It has less, and is the older: it is the daybook to ask for again.
+        $report->update(['cash_movement' => '900000.00']);
+        $this->get($url)->assertOk()
+            ->assertSee('The daybook does not list everything that moved cash in November 2026. The report was sent on 6 December 2026, 10:17, the daybook on 4 December 2026, 14:54.')
+            ->assertSee('ask St Mary to send its daybook for November 2026 again.')
+            ->assertSee('money put in by the owner, loans received')->assertDontSee('taxes and social insurance paid over');
+
+        // Both sent in one go: neither is the older.
+        $report->update(['generated_at' => '2026-12-04 13:58:00']);
+        $this->get($url)->assertOk()->assertSee('Ask St Mary what makes up the difference.')->assertDontSee('to send its');
+    }
+
     public function test_no_page_promises_every_movement_of_money(): void
     {
         $this->page([]);

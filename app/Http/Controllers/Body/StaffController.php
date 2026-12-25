@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\PeriodReport;
+use App\Services\PeopleService;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
 
 /**
- * One institution's staff list for a month: number, name, department and post.
+ * One institution's staff list for a month: number, name, department and post,
+ * with who is new and who is gone since the list before it.
  *
  * The one place the console shows people by name outside the daybook, approved
  * so a body can check postings person by person. It sits behind its own
@@ -41,8 +43,15 @@ class StaffController extends Controller
             'designation' => (string) $request->query('designation', ''),
         ];
 
-        $people = collect($staff['people'] ?? []);
+        // Who came and who went: against the list before this one, which may be
+        // older than last month if the school missed some.
+        $previous = $staff ? $reports->first(fn (PeriodReport $report) => $report->period < $period) : null;
+        $before = $previous ? (PeriodReport::find($previous->id)?->decodedPayload()['operational']['staff']['people'] ?? []) : [];
+        $changes = $previous ? PeopleService::changes($staff['people'] ?? [], $before) : null;
+
+        $people = collect($staff['people'] ?? [])->map(fn ($p, $place) => $p + ['new' => $changes && in_array($place, $changes->new, true)]);
         $shown = $people
+            ->when($request->query('only') === 'new', fn ($c) => $c->where('new', true))
             ->when($filters['department'] !== '', fn ($c) => $c->filter(fn ($p) => ($p['department'] ?? '') === $filters['department']))
             ->when($filters['designation'] !== '', fn ($c) => $c->filter(fn ($p) => ($p['designation'] ?? '') === $filters['designation']))
             ->when($filters['q'] !== '', fn ($c) => $c->filter(fn ($p) => str_contains(mb_strtolower(implode(' ', array_filter([$p['name'] ?? '', $p['number'] ?? '']))), mb_strtolower($filters['q']))))
@@ -62,6 +71,9 @@ class StaffController extends Controller
             'departments' => $people->pluck('department')->unique()->sort(SORT_NATURAL)->values(),
             'designations' => $people->pluck('designation')->unique()->sort(SORT_NATURAL)->values(),
             'filters' => $filters,
+            'onlyNew' => $request->query('only') === 'new',
+            'changes' => $changes,
+            'comparedWith' => $previous?->period,
         ]);
     }
 }

@@ -433,12 +433,14 @@ return [
         'for' => __("Who was on one facility's or school's books at the end of a month: staff number, name, department and post. Never pay. Shown only to roles that may see the staff list."),
         'read' => [
             __("The counts at the top: how many staff, departments and posts."),
+            __("“Since” and a month: who is new and who is gone since the list before this one. People are matched by staff number, or by name, so someone whose name was corrected can look new."),
             __("“not recorded” means the facility or school has not filled that in on its own system."),
             __("Every opening of this list is recorded in Activity."),
             __("If no list was sent, that does not mean it has no staff; its system may not send one yet."),
         ],
         'do' => [
             __("Search for a name or staff number, or choose a department or post, then click Show. Clear removes them."),
+            __("Click how many people are new to see only those."),
             __("Change the month at the top right; only months with a staff list can be picked."),
             __("Click “Download for Excel” for a workbook: everyone in post with number, department and post, and a count by department."),
         ],

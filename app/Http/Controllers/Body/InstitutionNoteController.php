@@ -12,20 +12,33 @@ class InstitutionNoteController extends Controller
 {
     public function store(Request $request, Institution $institution)
     {
-        $data = $request->validate([
-            'kind' => ['required', Rule::in(array_keys(InstitutionNote::KINDS))],
-            'noted_on' => ['required', 'date', 'before_or_equal:today'],
-            'body' => ['required', 'string', 'min:3', 'max:5000'],
-        ]);
-
-        InstitutionNote::create($data + [
-            'body_id' => $institution->body_id,
-            'institution_id' => $institution->id,
-            'user_id' => $request->user()->id,
-        ]);
+        self::write($request, $institution, $request->validate(self::rules()));
 
         return redirect()
             ->to(route('body.institutions.show', $institution).'#notes')
             ->with('success', __('Note saved.'));
+    }
+
+    /** What a note must carry, wherever it is written from. */
+    public static function rules(): array
+    {
+        return [
+            'kind' => ['required', Rule::in(array_keys(InstitutionNote::KINDS))],
+            'noted_on' => ['required', 'date', 'before_or_equal:today'],
+            'body' => ['required', 'string', 'min:3', 'max:5000'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $data  as validated by rules() */
+    public static function write(Request $request, Institution $institution, array $data): InstitutionNote
+    {
+        return InstitutionNote::create([
+            'kind' => $data['kind'],
+            'noted_on' => $data['noted_on'],
+            'body' => $data['body'],
+            'body_id' => $institution->body_id,
+            'institution_id' => $institution->id,
+            'user_id' => $request->user()->id,
+        ]);
     }
 }

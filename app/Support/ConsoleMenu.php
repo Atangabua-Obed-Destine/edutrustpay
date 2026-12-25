@@ -65,6 +65,15 @@ final class ConsoleMenu
             $units[] = $item(__('All :many', ['many' => $words['many']]), 'body.institutions.index', 'body.institutions.*', $health ? 'building-hospital' : 'school')
                 + ['active' => request()->routeIs('body.institutions.*') || request()->routeIs('body.manage.institutions.*')];
         }
+        if (! $health && $user->can('institution.view') && $user->can('report.view')) {
+            $units[] = $item(__('Pupils and staff'), 'body.people.index', 'body.people.index', 'users');
+        }
+        if ($user->can('institution.view') && $user->can('staff.view')) {
+            $units[] = $item(__('All staff'), 'body.people.staff', 'body.people.staff', 'user-search');
+        }
+        if ($user->can('institution.view')) {
+            $units[] = $item(__('Visits and calls'), 'body.visits.index', 'body.visits.index', 'phone');
+        }
         if ($user->can('indicator.view')) {
             $units[] = $item($health ? __('Statistics (RMA, CHS)') : __('Statistics'), 'body.indicators.index', 'body.indicators.*', 'chart-bar');
         }

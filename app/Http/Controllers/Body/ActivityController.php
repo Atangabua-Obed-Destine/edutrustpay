@@ -19,8 +19,8 @@ class ActivityController extends Controller
     /** The kinds of activity a reader filters by, each a set of recorded actions. */
     private const KINDS = [
         'signins' => ['auth.login'],
-        'opened' => ['viewed', 'daybook.viewed', 'staff.viewed'],
-        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported'],
+        'opened' => ['viewed', 'daybook.viewed', 'staff.viewed', 'all_staff.viewed'],
+        'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'people.exported', 'all_staff.exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
         'people' => ['user.invited', 'user.invite_accepted', 'role.permissions_changed'],
     ];

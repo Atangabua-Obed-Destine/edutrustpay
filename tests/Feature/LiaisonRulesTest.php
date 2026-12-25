@@ -24,6 +24,9 @@ class LiaisonRulesTest extends TestCase
 {
     use BuildsSchools, RefreshDatabase;
 
+    /** What the neighbour charges, 654 321, however it is written. "654" alone also turns up in a reference. */
+    private const NEIGHBOURS_FEE = '/654(\s|\x{00a0}|\x{202f}|\\\\u00a0|\\\\u202f|[,.])?321/u';
+
     private Body $body;
 
     private Institution $school;
@@ -66,9 +69,10 @@ class LiaisonRulesTest extends TestCase
             ->assertDontSee('For primary schools')->assertDontSee('Given up')->assertDontSee('Copy for next year')->assertDontSee('Retire');
         $this->assertSame(['Fees of next year', 'Fees of the diocese'], $rules->viewData('regulations')->pluck('title')->sort()->values()->all());
 
-        $this->get(route('body.compliance.show', [$this->rule->id, $this->school]))->assertOk()
+        $page = $this->get(route('body.compliance.show', [$this->rule->id, $this->school]))->assertOk()
             ->assertSee('What the rule allows: 1 fee')->assertSee('above schedule')
-            ->assertDontSee('Save matching')->assertDontSee('Open follow-up')->assertDontSee('654');
+            ->assertDontSee('Save matching')->assertDontSee('Open follow-up');
+        $this->assertDoesNotMatchRegularExpression(self::NEIGHBOURS_FEE, $page->getContent());
 
         // His Overview says how his school stands on them.
         $this->get(route('body.dashboard'))->assertOk()->assertSee('Following the rules')->assertDontSee('Neighbour College');
@@ -113,7 +117,7 @@ class LiaisonRulesTest extends TestCase
         $said = json_encode([app(ActivityService::class)->for($this->liaison), app(BodyAssistant::class)->brief($this->liaison)], JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('St Mary', $said);
         $this->assertStringNotContainsString('eighbour', $said);
-        $this->assertStringNotContainsString('654', $said);
+        $this->assertDoesNotMatchRegularExpression(self::NEIGHBOURS_FEE, $said);
 
         foreach (['body.dashboard', 'body.findings.index', 'body.compliance.index', 'body.compliance.regulations.index', 'body.guide'] as $page) {
             $this->get(route($page))->assertOk()->assertDontSee('eighbour');

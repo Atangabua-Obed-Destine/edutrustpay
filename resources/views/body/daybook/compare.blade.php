@@ -67,7 +67,10 @@
                                 <td data-label="{{ __('Money out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->money_out->value()) }}</td>
                                 <td data-label="{{ __('In less out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums {{ $row->difference->isNegative() ? 'text-rose-700' : '' }}">{{ money_text($row->difference->value()) }}</td>
                                 <td data-label="{{ __('Fees') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->fees->value()) }}</td>
-                                @if ($row->knows_staff_pay || $row->money_out->isZero())
+                                @if (! $row->knows_staff_pay && $row->money_out->isZero())
+                                    <td data-label="{{ __('Staff pay') }}" class="px-4 py-2 text-right text-xs italic text-ink-muted">{{ __('none shown') }}</td>
+                                    <td data-label="{{ __('Other spending') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ money_text($row->other_spending->value()) }}</td>
+                                @elseif ($row->knows_staff_pay)
                                     <td data-label="{{ __('Staff pay') }}" class="px-4 py-2 text-right tabular-nums"><div>
                                         <span class="whitespace-nowrap">{{ money_text($row->staff_pay->value()) }}</span>
                                         @if ($partOutside($row))

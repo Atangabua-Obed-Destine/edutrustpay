@@ -73,7 +73,7 @@
                 <td class="num">{{ $aggregate->coveredCount() }}</td>
             </tr>
         @empty
-            <tr><td colspan="3" class="muted">{{ __('None recorded by the :many that sent figures.', institution_words()) }}</td></tr>
+            <tr><td colspan="3" class="muted">{{ $position['income']->hasFigures() ? __('None recorded by the :many that sent figures.', institution_words()) : __('No :one sent figures for this month.', institution_words()) }}</td></tr>
         @endforelse
     </tbody>
     <tfoot>
@@ -102,7 +102,7 @@
                 <td class="num">{{ $aggregate->coveredCount() }}</td>
             </tr>
         @empty
-            <tr><td colspan="3" class="muted">{{ __('None recorded by the :many that sent figures.', institution_words()) }}</td></tr>
+            <tr><td colspan="3" class="muted">{{ $position['expenditure']->hasFigures() ? __('None recorded by the :many that sent figures.', institution_words()) : __('No :one sent figures for this month.', institution_words()) }}</td></tr>
         @endforelse
     </tbody>
     <tfoot>
@@ -120,15 +120,18 @@
         <tr>
             <td>{{ __('Income less spending') }}</td>
             <td class="num">{{ $position['surplus']->formatted() }}</td>
+            <td class="num" style="width: 22%">{{ $position['surplus']->coveredCount() }} / {{ $position['surplus']->total_sources() }}</td>
         </tr>
         <tr>
             <td>{{ __('Cash at the end of :month', ['month' => period_text($period)]) }}</td>
             <td class="num">{{ $position['cash_closing']->formatted() }}</td>
+            <td class="num">{{ $position['cash_closing']->coveredCount() }} / {{ $position['cash_closing']->total_sources() }}</td>
         </tr>
     </tbody>
 </table>
 
 <h2>{{ __('By :one', institution_words()) }}</h2>
+@if ($listed->isNotEmpty())
 <table>
     <thead>
         <tr>
@@ -157,6 +160,7 @@
         @endforeach
     </tbody>
 </table>
+@endif
 
 @if ($unlisted)
     <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
@@ -165,9 +169,11 @@
 {{-- Who is missing, once, at the end: on the first page the names of thirty
      schools pushed the figures off it. --}}
 @if ($leftOut)
-    <h2>{{ __('Not in the totals') }}</h2>
     @foreach ($leftOut as $reason => $names)
+        {{-- The heading keeps to the first of them: it was left alone at the foot of a page. --}}
+        @if ($loop->first)<div style="page-break-inside: avoid;"><h2>{{ __('Not in the totals') }}</h2>@endif
         <p style="margin: 4px 0;"><strong>{{ \Illuminate\Support\Str::ucfirst($reason) }} ({{ count($names) }}):</strong> {{ implode(', ', $names) }}</p>
+        @if ($loop->first)</div>@endif
     @endforeach
 @endif
 @if ($gaps->isNotEmpty())

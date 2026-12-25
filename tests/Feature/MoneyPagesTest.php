@@ -185,6 +185,13 @@ class MoneyPagesTest extends TestCase
         $this->assertGreaterThan(strpos($text, '100 000'), strpos($text, 'St Missing (has never sent anything)'), 'The names come after the figures.');
         $this->assertStringContainsString('September 2026, November 2026', $text);
         $this->assertStringNotContainsString("\u{2014}", $text);
+
+        // Every total says what it covers, cash too; nobody sent, nothing "recorded".
+        $this->assertMatchesRegularExpression('~Cash at the end of November 2026</td>\s*<td class="num">no figures yet</td>\s*<td class="num">0 / 2</td>~', $text);
+        $this->get(route('body.consolidation.export', ['period' => '2026-08', 'part' => $deanery->id]))->assertOk();
+        $empty = view('body.consolidation-pdf', $html->getData())->render();
+        $this->assertStringContainsString('No school sent figures for this month.', $empty);
+        $this->assertStringNotContainsString('None recorded by', $empty);
     }
 
     public function test_the_consolidated_page_filters_and_downloads_the_same_for_excel(): void

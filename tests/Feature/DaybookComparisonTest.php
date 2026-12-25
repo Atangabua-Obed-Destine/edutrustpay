@@ -132,7 +132,7 @@ class DaybookComparisonTest extends TestCase
         $this->assertSame(65, $row->staff_share);
 
         $this->page(['from' => '2026-11', 'to' => '2026-11'])
-            ->assertSee('50 000 through payroll, 600 000 recorded outside it')
+            ->assertSee('50 000 through payroll')->assertSee('600 000 outside payroll')
             ->assertSee('part of the salaries is recorded outside payroll')
             ->assertSee('65%');
     }

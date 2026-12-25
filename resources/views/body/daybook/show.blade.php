@@ -137,7 +137,7 @@
                                     @endif
                                 </td>
                                 <td data-label="{{ __('Budget line') }}" class="px-4 py-2 text-ink-soft">{{ $line->heading }}</td>
-                                <td data-label="{{ __('Paid by') }}" class="whitespace-nowrap px-4 py-2 text-ink-soft">{{ $line->method ? __(\App\Models\DaybookLine::METHODS[$line->method]) : '—' }}</td>
+                                <td data-label="{{ __('Paid by') }}" class="{{ $line->method ? '' : 'stack-skip' }} whitespace-nowrap px-4 py-2 text-ink-soft">{{ $line->method ? __(\App\Models\DaybookLine::METHODS[$line->method]) : '—' }}</td>
                                 <td data-label="{{ __('In') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ $line->direction === 'in' ? money_text($line->amount) : '' }}</td>
                                 <td data-label="{{ __('Out') }}" class="whitespace-nowrap px-4 py-2 text-right tabular-nums">{{ $line->direction === 'out' ? money_text($line->amount) : '' }}</td>
                             </tr>
@@ -150,7 +150,7 @@
         @endif
 
         <p class="mt-4 text-xs text-ink-muted">
-            {{ __('Amounts are in :currency. Sent by :name on :date.', ['currency' => $filing->currency, 'name' => $institution->name, 'date' => $filing->received_at->toFormattedDateString()]) }}
+            {{ __('Amounts are in :currency. Sent by :name on :date.', ['currency' => $filing->currency, 'name' => $institution->name, 'date' => local_time($filing->received_at, 'j F Y')]) }}
             @if ($filing->sequence > 1)
                 {{ __('This is version :version: the month was corrected after it was first sent, and the earlier versions are kept.', ['version' => $filing->sequence]) }}
             @endif

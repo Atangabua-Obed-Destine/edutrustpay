@@ -129,11 +129,12 @@
                             @endforeach
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-rule bg-surface">
+                    {{-- On a phone the cards above already give each one's figures: only the totals here. --}}
+                    <tbody class="divide-y divide-rule bg-surface {{ $totals && $rows->count() > 1 ? 'max-sm:hidden!' : '' }}">
                         @php $parts = ['income' => __('Income'), 'spending' => __('Spending'), 'capital' => __('Capital')]; @endphp
                         @foreach ($withSheet as $row)
                             <tr>
-                                <td class="px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
+                                <td class="min-w-44 whitespace-normal! px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
                                     <td data-label="{{ __('Budget year') }}" class="px-4 py-2 text-ink-soft"><div>{{ $row->sheet->budget_title }} <span class="block text-xs text-ink-muted">{{ __(':gone% gone', ['gone' => $row->year_gone]) }}</span></div></td>
                                     @foreach ($parts as $key => $partName)
                                         <td data-label="{{ $partName }}, {{ __('Budgeted') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($row->{$key}['budget']) }}</td>

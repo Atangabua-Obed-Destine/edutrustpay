@@ -237,7 +237,7 @@ return [
         'for' => __("Every facility's or school's income and spending for one month, or from the start of a year up to that month, added up by account class, with cash. Shown only to people who may see the money."),
         'read' => [
             __("Which facilities or schools are in the totals comes first. One whose figure is missing is left out, never counted as zero. Click “Which ones” for the names, by reason, with how long each has been silent."),
-            __("Over several months, “Months sent” is in amber where one or more did not come. Those months are not in the totals, and “Which months are missing” names them."),
+            __("Over several months, “Months counted” is in amber where one or more did not come, or came without income and spending. Those months are not in the totals, and “Which months are missing” names them."),
             __("Income and Spending are by account class, with how many facilities or schools each amount comes from. “Total for 3 of 4” means one is left out."),
             __("Income less spending and Cash at the end of the month follow, saying “From N of M only” when someone is missing. Cash is as it stood at the end of the last month, never a sum."),
             __("By facility or school shows each one's share, so a total can be traced back."),

@@ -134,7 +134,7 @@
         <tr>
             <th>{{ __(':One', institution_words()) }}</th>
             @if ($ranged)
-                <th class="num">{{ __('Months sent') }}</th>
+                <th class="num">{{ __('Months counted') }}</th>
             @endif
             <th class="num">{{ __('Income') }}</th>
             <th class="num">{{ __('Spending') }}</th>
@@ -142,7 +142,7 @@
         </tr>
     </thead>
     <tbody>
-        @foreach ($position['rows'] as $row)
+        @foreach ($listed as $row)
             <tr>
                 <td>{{ $row->institution->name }}</td>
                 @if ($ranged)
@@ -157,6 +157,10 @@
         @endforeach
     </tbody>
 </table>
+
+@if ($unlisted)
+    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
+@endif
 
 {{-- Who is missing, once, at the end: on the first page the names of thirty
      schools pushed the figures off it. --}}

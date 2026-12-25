@@ -98,7 +98,7 @@ class ConsolidationController extends Controller
 
         $s = $book->sheet(__('By :one', $words));
         $s->heading(__('By :one', $words), $subtitle, 7);
-        $s->header([__(':One', $words), __('Income'), __('Spending'), __('Income less spending'), __('Cash at the end'), __('Months sent'), __('Months missing')]);
+        $s->header([__(':One', $words), __('Income'), __('Spending'), __('Income less spending'), __('Cash at the end'), __('Months counted'), __('Months missing')]);
         foreach ($position['rows'] as $row) {
             $s->row([
                 $row->institution->name, $cell($row->income), $cell($row->expenditure), $cell($row->surplus), $cell($row->cash_closing),
@@ -154,6 +154,13 @@ class ConsolidationController extends Controller
         $position = $ranged ? $consolidation->statement($institutions, $months) : $consolidation->position($institutions, $period);
         $quiet = collect($consolidation->notReporting($institutions))->keyBy(fn ($row) => $row->institution->id);
 
+        // Those with nothing to add are named once, with the coverage. More
+        // than a handful of rows saying only "doesn't send this" hide the rest.
+        [$listed, $unlisted] = collect($position['rows'])->partition(fn ($row) => $row->income->hasValue() || $row->expenditure->hasValue());
+        if ($unlisted->count() <= 5) {
+            [$listed, $unlisted] = [collect($position['rows']), collect()];
+        }
+
         return [
             'body' => BodyContext::currentBody(),
             'period' => $period,
@@ -166,6 +173,8 @@ class ConsolidationController extends Controller
             'generatedAt' => now(),
             'institutions' => $institutions,
             'position' => $position,
+            'listed' => $listed,
+            'unlisted' => $unlisted->count(),
             'income' => $ranged ? $position['groups']['income'] : $consolidation->byOhadaGroup($institutions, $period, 'income'),
             'expenditure' => $ranged ? $position['groups']['expenditure'] : $consolidation->byOhadaGroup($institutions, $period, 'expenditure'),
             'leftOut' => $this->leftOut($position['income'], $quiet),

@@ -64,7 +64,7 @@
                             @foreach ($groups as $heading => $columns)
                                 @foreach ($columns as $column => $label)
                                     @php $figure = $row->{$column}; $old = str_ends_with($column, '90_plus') || $column === 'statutory_liabilities'; @endphp
-                                    <td data-label="{{ $column === 'statutory_liabilities' ? $label : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums {{ $figure->hasValue() ? 'whitespace-nowrap' : '' }} {{ $old && $figure->hasValue() && ! $figure->money()->isZero() ? 'font-semibold text-amber-800' : '' }}">
+                                    <td data-label="{{ $column === 'statutory_liabilities' ? __('Tax and insurance to pay over') : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums {{ $figure->hasValue() ? 'whitespace-nowrap' : '' }} {{ $old && $figure->hasValue() && ! $figure->money()->isZero() ? 'font-semibold text-amber-800' : '' }}">
                                         @if ($figure->hasValue())
                                             {{ $figure->formatted() }}
                                         @else
@@ -82,7 +82,7 @@
                             <td class="px-3 py-2 text-ink">{{ __('Total') }}</td>
                             @foreach ($groups as $heading => $columns)
                                 @foreach ($columns as $column => $label)
-                                    <td data-label="{{ $column === 'statutory_liabilities' ? $label : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums">
+                                    <td data-label="{{ $column === 'statutory_liabilities' ? __('Tax and insurance to pay over') : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums">
                                         <div><span class="whitespace-nowrap">{{ $totals[$column]->hasFigures() ? $totals[$column]->formatted() : '—' }}</span>
                                         <span class="block text-xs font-normal text-ink-muted">{{ __('from :n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $rows->count()]) }}</span></div>
                                     </td>

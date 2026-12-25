@@ -145,6 +145,25 @@ class MoneyPagesTest extends TestCase
         $this->assertSame(2, substr_count(strip_tags($this->main($html)), 'St Never'));
     }
 
+    /** Thirty rows of "no report" hid the two schools whose figures were there. */
+    public function test_many_schools_with_no_figures_are_counted_under_the_table_and_not_listed(): void
+    {
+        $this->report($this->school('St Sent'), '2026-11', ['70' => '100000.00'], []);
+        foreach (range(1, 6) as $n) {
+            $this->school('St Silent '.$n);
+        }
+
+        $html = $this->as('bursary_head')->get(route('body.consolidation', ['period' => '2026-11']))->assertOk()
+            ->assertSee('Not listed here, because they sent no income or spending: 6 of 7 schools.')
+            ->getContent();
+        $text = strip_tags($this->main($html));
+        $this->assertSame(1, substr_count($text, 'St Silent 3'), 'Named once, with the coverage.');
+        $this->assertStringContainsString('St Sent', $text);
+
+        $sheet = $this->workbook($this->get(route('body.consolidation.xlsx', ['period' => '2026-11']))->assertOk()->streamedContent());
+        $this->assertStringContainsString('St Silent 3', json_encode($sheet), 'The workbook keeps a row for each.');
+    }
+
     public function test_the_pdf_puts_the_names_at_the_end_and_says_what_it_covers(): void
     {
         $deanery = Body::create(['name' => 'Njinikom Deanery', 'type' => 'deanery', 'parent_body_id' => $this->body->id, 'fiscal_year_start_month' => 9]);

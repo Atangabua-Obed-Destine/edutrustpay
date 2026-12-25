@@ -30,7 +30,7 @@
             <div class="rounded border border-rule bg-surface p-4">
                 <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Budget year') }}</p>
                 <p class="mt-1 text-lg font-semibold text-ink">{{ $sheet->budget_title }}</p>
-                <p class="text-xs text-ink-muted">{{ $sheet->budget_starts->toFormattedDateString() }} – {{ $sheet->budget_ends->toFormattedDateString() }}</p>
+                <p class="text-xs text-ink-muted">{{ $sheet->budget_starts->translatedFormat('j F Y') }} – {{ $sheet->budget_ends->translatedFormat('j F Y') }}</p>
             </div>
             <div class="rounded border border-rule bg-surface p-4">
                 <p class="text-xs uppercase tracking-wide text-ink-muted">{{ __('Year gone') }}</p>
@@ -77,18 +77,22 @@
                                     $used = $budget > 0 ? (int) round($soFar / $budget * 100) : null;
                                     $over = $section !== 'income' && $budget > 0 && $soFar > $budget;
                                     $unplanned = $section !== 'income' && $budget == 0.0 && $soFar > 0;
+                                    // On a phone a line with neither budget nor money says so once, not five times.
+                                    $empty = $budget == 0.0 && $soFar == 0.0 && (float) $line['month'] == 0.0;
+                                    $skip = $empty ? 'stack-skip' : '';
                                 @endphp
                                 <tr @class(['bg-surface-sunk font-semibold' => $line['heading'], 'bg-rose-50' => ! $line['heading'] && ($over || $unplanned)])>
                                     <td class="px-4 py-2 {{ $line['heading'] ? 'text-ink' : 'text-ink-soft sm:pl-8' }}">
                                         @if ($line['code'])<span class="mr-2 text-xs text-ink-muted">{{ $line['code'] }}</span>@endif{{ $line['name'] }}
                                         @if ($over)<span class="ml-2 text-xs font-medium text-rose-700">{{ __('over budget') }}</span>@endif
                                         @if ($unplanned)<span class="ml-2 text-xs font-medium text-rose-700">{{ __('spent with no budget') }}</span>@endif
+                                        @if ($empty)<span class="block text-xs font-normal text-ink-muted sm:hidden print:hidden">{{ __('Nothing budgeted, nothing recorded') }}</span>@endif
                                     </td>
-                                    <td data-label="{{ __('Budget') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['budget']) }}</td>
-                                    <td data-label="{{ __('This month') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['month']) }}</td>
-                                    <td data-label="{{ __('So far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($line['to_date']) }}</td>
-                                    <td data-label="{{ $section === 'income' ? __('Still to come') : __('Left') }}" class="px-4 py-2 text-right tabular-nums {{ $budget - $soFar < 0 && $section !== 'income' ? 'text-rose-700' : '' }}">@if ($budget > 0 && $section === 'income' && $soFar > $budget)<span class="text-emerald-700">{{ __(':amount more than budgeted', ['amount' => money_text($soFar - $budget)]) }}</span>@else{{ $budget > 0 ? money_text($budget - $soFar) : '—' }}@endif</td>
-                                    <td data-label="{{ $section === 'income' ? __('Received') : __('Used') }}" class="px-4 py-2 text-right tabular-nums text-ink-muted">{{ $used !== null ? $used.'%' : '—' }}</td>
+                                    <td data-label="{{ __('Budget') }}" class="{{ $skip }} px-4 py-2 text-right tabular-nums">{{ money_text($line['budget']) }}</td>
+                                    <td data-label="{{ __('This month') }}" class="{{ $skip }} px-4 py-2 text-right tabular-nums">{{ money_text($line['month']) }}</td>
+                                    <td data-label="{{ __('So far') }}" class="{{ $skip }} px-4 py-2 text-right tabular-nums">{{ money_text($line['to_date']) }}</td>
+                                    <td data-label="{{ $section === 'income' ? __('Still to come') : __('Left') }}" class="{{ $budget > 0 ? '' : 'stack-skip' }} px-4 py-2 text-right tabular-nums {{ $budget - $soFar < 0 && $section !== 'income' ? 'text-rose-700' : '' }}">@if ($budget > 0 && $section === 'income' && $soFar > $budget)<span class="text-emerald-700">{{ __(':amount more than budgeted', ['amount' => money_text($soFar - $budget)]) }}</span>@else{{ $budget > 0 ? money_text($budget - $soFar) : '—' }}@endif</td>
+                                    <td data-label="{{ $section === 'income' ? __('Received') : __('Used') }}" class="{{ $used !== null ? '' : 'stack-skip' }} px-4 py-2 text-right tabular-nums text-ink-muted">{{ $used !== null ? $used.'%' : '—' }}</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -110,7 +114,7 @@
         @endforeach
 
         <p class="text-xs text-ink-muted">
-            {{ __('Amounts are in :currency. This is :name\'s own budget sheet, sent on :date. A heading\'s figures include the lines under it.', ['currency' => $sheet->currency, 'name' => $institution->name, 'date' => $sheet->received_at->toFormattedDateString()]) }}
+            {{ __('Amounts are in :currency. This is :name\'s own budget sheet, sent on :date. A heading\'s figures include the lines under it.', ['currency' => $sheet->currency, 'name' => $institution->name, 'date' => local_time($sheet->received_at, 'j F Y')]) }}
         </p>
     @endif
 

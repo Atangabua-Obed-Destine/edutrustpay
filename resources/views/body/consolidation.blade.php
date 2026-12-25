@@ -24,7 +24,7 @@
 @section('content')
 
     <p class="mb-4 max-w-3xl text-sm text-ink-soft">
-        {{ __('Every :one\'s income and spending, added up by account class. :A_one whose figure is missing is left out of the total and named under it, never counted as zero.', institution_words()) }}
+        {{ __('Every :one\'s income and spending, added up by account class. :A_one whose figure is missing is left out of the totals, never counted as zero.', institution_words()) }}
     </p>
 
     <x-institution-filter :filter="$filter" />
@@ -131,7 +131,7 @@
                     <tr>
                         <th class="px-4 py-2 font-semibold">{{ __(':One', institution_words()) }}</th>
                         @if ($ranged)
-                            <th class="px-4 py-2 font-semibold">{{ __('Months sent') }}</th>
+                            <th class="px-4 py-2 font-semibold">{{ __('Months counted') }}</th>
                         @endif
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Income') }}</th>
                         <th class="px-4 py-2 text-right font-semibold">{{ __('Spending') }}</th>
@@ -139,13 +139,16 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-rule bg-surface">
-                    @foreach ($position['rows'] as $row)
+                    @if ($listed->isEmpty())
+                        <tr><td colspan="{{ $ranged ? 5 : 4 }}" class="px-4 py-3 text-sm italic text-ink-muted">{{ __('No :one sent income or spending.', institution_words()) }}</td></tr>
+                    @endif
+                    @foreach ($listed as $row)
                         <tr>
                             <td class="px-4 py-2">
                                 <a href="{{ route('body.institutions.monthly', [$row->institution, $period]) }}" class="font-medium text-ink hover:underline">{{ $row->institution->name }}</a>
                             </td>
                             @if ($ranged)
-                                <td data-label="{{ __('Months sent') }}" class="whitespace-nowrap px-4 py-2 {{ $row->missing_months ? 'font-medium text-amber-700' : 'text-ink-soft' }}">{{ __(':sent of :total', ['sent' => $row->months_sent, 'total' => count($months)]) }}</td>
+                                <td data-label="{{ __('Months counted') }}" class="whitespace-nowrap px-4 py-2 {{ $row->missing_months ? 'font-medium text-amber-700' : 'text-ink-soft' }}">{{ __(':sent of :total', ['sent' => $row->months_sent, 'total' => count($months)]) }}</td>
                             @endif
                             @foreach (['income' => __('Income'), 'expenditure' => __('Spending'), 'surplus' => __('Income less spending')] as $col => $label)
                                 <td data-label="{{ $label }}" class="px-4 py-2 text-right">
@@ -157,6 +160,9 @@
                 </tbody>
             </table>
         </div>
+        @if ($unlisted)
+            <p class="mt-2 text-sm text-ink-muted">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. Their names are at the top of the page, under "Which ones".', institution_words() + ['count' => $unlisted, 'total' => count($position['rows'])]) }}</p>
+        @endif
     </section>
 
     <p class="mt-8 border-t border-rule pt-4 text-xs text-ink-muted">

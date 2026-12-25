@@ -71,7 +71,8 @@
                                     <td data-label="{{ __('Staff pay') }}" class="px-4 py-2 text-right tabular-nums"><div>
                                         <span class="whitespace-nowrap">{{ money_text($row->staff_pay->value()) }}</span>
                                         @if ($partOutside($row))
-                                            <span class="block text-xs font-normal text-ink-muted">{{ __(':payroll through payroll, :outside recorded outside it', ['payroll' => money_text($row->payroll->value()), 'outside' => money_text($row->outside_payroll->value())]) }}</span>
+                                            <span class="block text-xs font-normal text-ink-muted">{{ __(':payroll through payroll', ['payroll' => money_text($row->payroll->value())]) }}</span>
+                                            <span class="block text-xs font-normal text-ink-muted">{{ __(':outside outside payroll', ['outside' => money_text($row->outside_payroll->value())]) }}</span>
                                         @elseif (! $row->outside_payroll->isZero())
                                             <span class="block text-xs font-normal text-ink-muted">{{ __('all recorded outside payroll') }}</span>
                                         @endif
@@ -316,23 +317,26 @@
     @if ($sent->isNotEmpty())
         <section class="mb-8">
             <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('What each :one spends most on', institution_words()) }}</h2>
+            @php [$spending, $noSpending] = $sent->partition(fn ($row) => count($row->top_spending) > 0); @endphp
             <div class="grid gap-4 lg:grid-cols-2">
-                @foreach ($sent as $row)
+                @foreach ($spending as $row)
                     <div class="min-w-0 rounded border border-rule bg-surface p-4">
                         <p class="mb-2 text-sm font-medium text-ink">{{ $row->institution->name }}</p>
-                        @forelse ($row->top_spending as $item)
+                        @foreach ($row->top_spending as $item)
                             <div class="flex items-baseline justify-between gap-3 border-t border-rule py-1.5 text-sm">
                                 <span class="min-w-0 text-ink-soft">{{ $item->heading }}</span>
                                 <span class="shrink-0 tabular-nums text-ink">{{ money_text($item->amount) }}
                                     @if ($item->share !== null)<span class="ml-1 text-xs text-ink-muted">{{ $item->share }}%</span>@endif
                                 </span>
                             </div>
-                        @empty
-                            <p class="text-sm text-ink-muted">{{ __('No spending in the daybooks it sent for these months.') }}</p>
-                        @endforelse
+                        @endforeach
                     </div>
                 @endforeach
             </div>
+            @if ($noSpending->isNotEmpty())
+                <p class="mt-2 text-sm text-ink-muted">{{ __('No spending in the daybooks :count of :total :many sent for these months.', institution_words() + ['count' => $noSpending->count(), 'total' => $sent->count()]) }}</p>
+                <x-names-fold :groups="[__('No spending in the daybooks sent') => $noSpending->map(fn ($row) => $row->institution->name)->all()]" />
+            @endif
             <p class="mt-2 text-xs text-ink-muted">{{ __('Under each :one\'s own headings, so the names can differ between :many.', institution_words()) }}</p>
         </section>
 

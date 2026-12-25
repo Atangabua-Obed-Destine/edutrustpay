@@ -24,6 +24,8 @@
     $known = $rows->filter(fn ($b) => ($b['value'] ?? null) !== null);
     $sum = $known->sum(fn ($b) => (float) $b['value']);
     $missing = $rows->count() - $known->count();
+    // A credit makes a part negative, and "-14%" of a debt says nothing: the amounts then.
+    $credit = $known->contains(fn ($b) => (float) $b['value'] < 0);
 
     $shades = ['bg-emerald-500', 'bg-amber-400', 'bg-orange-500', 'bg-rose-500'];
 @endphp
@@ -49,10 +51,14 @@
             <span class="inline-flex items-center gap-1">
                 <span class="inline-block h-2 w-2 rounded-sm {{ $shades[$i] ?? 'bg-ink-muted' }}"></span>
                 {{ $bucket['label'] }}
-                <span class="tabular-nums text-ink-soft">{{ round((float) $bucket['value'] / $sum * 100) }}%</span>
+                <span class="tabular-nums text-ink-soft">{{ $credit ? money_text($bucket['value']) : round((float) $bucket['value'] / $sum * 100).'%' }}</span>
             </span>
         @endforeach
     </div>
+
+    @if ($credit)
+        <p class="mt-1 text-[11px] text-ink-muted">{{ __('A minus amount: for that age, more was paid or credited than was owed.') }}</p>
+    @endif
 
     @if ($missing > 0)
         <p class="mt-1 text-[11px] italic text-amber-700">

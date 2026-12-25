@@ -52,8 +52,10 @@
     @if ($rows->isEmpty())
         <div class="rounded border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">{{ __('No :many are connected yet.', institution_words()) }}</div>
     @elseif ($withSheet->isNotEmpty())
-        {{-- 1. AT A GLANCE: one card per school. --}}
-        <section class="mb-8 grid gap-4 lg:grid-cols-2">
+        {{-- 1. AT A GLANCE: one card per school. Many of them fill ten sheets of
+             paper with what the table says on two, so only the table prints. --}}
+        @php $cardsOff = $withSheet->count() > 6 ? 'print:hidden' : ''; @endphp
+        <section class="{{ $cardsOff }} mb-8 grid gap-4 lg:grid-cols-2">
             @foreach ($withSheet as $row)
                 <div class="break-inside-avoid rounded border border-rule bg-surface p-5">
                     <div class="flex flex-wrap items-baseline justify-between gap-2">
@@ -104,7 +106,7 @@
                 </div>
             @endforeach
         </section>
-        <p class="-mt-5 mb-8 flex items-center gap-2 text-xs text-ink-muted">
+        <p class="{{ $cardsOff }} -mt-5 mb-8 flex items-center gap-2 text-xs text-ink-muted">
             <span class="inline-block h-3 w-0.5 rounded bg-ink" aria-hidden="true"></span>
             {{ __('The mark on each bar is how much of that :one\'s budget year has gone. Spending well past it is shown in red and said in words.', institution_words()) }}
         </p>
@@ -137,14 +139,14 @@
                                 <td class="min-w-44 whitespace-normal! px-4 py-2 font-medium text-ink">{{ $row->institution->name }}</td>
                                     <td data-label="{{ __('Budget year') }}" class="px-4 py-2 text-ink-soft"><div>{{ $row->sheet->budget_title }} <span class="block text-xs text-ink-muted">{{ __(':gone% gone', ['gone' => $row->year_gone]) }}</span></div></td>
                                     @foreach ($parts as $key => $partName)
-                                        <td data-label="{{ $partName }}, {{ __('Budgeted') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($row->{$key}['budget']) }}</td>
-                                        <td data-label="{{ $partName }}, {{ __('So far') }}" class="px-4 py-2 text-right tabular-nums {{ $key === 'spending' && $row->spending_ahead ? 'font-semibold text-rose-700' : 'text-ink-soft' }}">
+                                        <td data-label="{{ $partName }}, {{ mb_strtolower(__('Budgeted')) }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($row->{$key}['budget']) }}</td>
+                                        <td data-label="{{ $partName }}, {{ mb_strtolower(__('So far')) }}" class="px-4 py-2 text-right tabular-nums {{ $key === 'spending' && $row->spending_ahead ? 'font-semibold text-rose-700' : 'text-ink-soft' }}">
                                             <div>{{ money_text($row->{$key}['to_date']) }}
                                             @if ($row->{$key}['share'] !== null)<span class="block text-xs text-ink-muted">{{ $row->{$key}['share'] }}%</span>@endif</div>
                                         </td>
                                     @endforeach
-                                    <td data-label="{{ __('Planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l {{ $row->planned < 0 ? 'text-rose-700' : '' }}">{{ money_text($row->planned) }}</td>
-                                    <td data-label="{{ __('So far') }}" class="px-4 py-2 text-right tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink-soft' }}">{{ money_text($row->so_far) }}</td>
+                                    <td data-label="{{ __('In less out, planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l {{ $row->planned < 0 ? 'text-rose-700' : '' }}">{{ money_text($row->planned) }}</td>
+                                    <td data-label="{{ __('In less out, so far') }}" class="px-4 py-2 text-right tabular-nums {{ $row->so_far < 0 ? 'text-rose-700' : 'text-ink-soft' }}">{{ money_text($row->so_far) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -155,11 +157,11 @@
                                     {{ $totals->covered === $totals->of ? __('All :count :many', institution_words() +  ['count' => $totals->of]) : __('Total for :covered of :total :many', institution_words() +  ['covered' => $totals->covered, 'total' => $totals->of]) }}
                                 </td>
                                 @foreach ($parts as $key => $partName)
-                                    <td data-label="{{ $partName }}, {{ __('Budgeted') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->{$key}['budget']) }}</td>
-                                    <td data-label="{{ $partName }}, {{ __('So far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['to_date']) }}</td>
+                                    <td data-label="{{ $partName }}, {{ mb_strtolower(__('Budgeted')) }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->{$key}['budget']) }}</td>
+                                    <td data-label="{{ $partName }}, {{ mb_strtolower(__('So far')) }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->{$key}['to_date']) }}</td>
                                 @endforeach
-                                <td data-label="{{ __('Planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->planned) }}</td>
-                                <td data-label="{{ __('So far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->so_far) }}</td>
+                                <td data-label="{{ __('In less out, planned') }}" class="border-rule px-4 py-2 text-right tabular-nums sm:border-l">{{ money_text($totals->planned) }}</td>
+                                <td data-label="{{ __('In less out, so far') }}" class="px-4 py-2 text-right tabular-nums">{{ money_text($totals->so_far) }}</td>
                             </tr>
                         </tfoot>
                     @endif

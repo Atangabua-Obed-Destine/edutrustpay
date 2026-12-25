@@ -243,8 +243,8 @@
 
                 {{-- Students, not fees: a student with three fees counts once. --}}
                 @php $s = $fees->students; @endphp
-                <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ __('Students') }}</p>
-                <dl class="mb-2 grid grid-cols-2 gap-px overflow-hidden rounded border border-rule bg-rule text-sm sm:grid-cols-4">
+                <p class="mb-1 break-after-avoid text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ __('Students') }}</p>
+                <dl class="mb-2 grid break-inside-avoid grid-cols-2 gap-px overflow-hidden rounded border border-rule bg-rule text-sm sm:grid-cols-4">
                     @foreach ([
                         ['paid', __('Paid everything'), 'text-ink'],
                         ['part_paid', __('Paid part'), 'text-ink'],
@@ -272,7 +272,7 @@
                         @foreach ([[__('By class'), __('Class'), $fees->byClass()], [__('By fee'), __('Fee'), $fees->byFee()]] as [$heading, $column, $groups])
                             <div>
                                 <p class="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">{{ $heading }}</p>
-                                <div class="print-wide overflow-x-auto rounded border border-rule">
+                                <div class="overflow-x-auto rounded border border-rule">
                                     <table class="stack min-w-full divide-y divide-rule text-sm">
                                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                                             <tr>
@@ -557,10 +557,10 @@
                     {{ $notSent(__('the fees it charges')) }}
                 </p>
             @else
-                <p class="mb-3 text-xs text-ink-muted">
+                <p class="mb-3 break-after-avoid text-xs text-ink-muted">
                     {{ __('What the :one is charging for the :session year, per student, and how many students each fee was charged to. These are what your fee rules are checked against.', institution_words_for($institution->type ?? null) +  ['session' => $feesCharged['session']]) }}
                 </p>
-                <div class="print-wide overflow-x-auto rounded border border-rule bg-surface">
+                <div class="overflow-x-auto rounded border border-rule bg-surface">
                     <table class="stack min-w-full divide-y divide-rule text-sm">
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>

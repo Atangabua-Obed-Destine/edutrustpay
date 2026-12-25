@@ -13,7 +13,7 @@
     a zero for a missing month than any other surface can.
 --}}
 
-<div class="rounded border border-rule bg-surface px-4 py-3">
+<div class="break-inside-avoid rounded border border-rule bg-surface px-4 py-3">
     <p class="text-[11px] uppercase tracking-wider text-ink-muted">{{ $label }}</p>
 
     <p class="mt-1 font-serif text-2xl leading-tight text-ink">

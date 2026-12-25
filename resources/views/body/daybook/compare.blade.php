@@ -318,7 +318,7 @@
         <section class="mb-8">
             <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __('What each :one spends most on', institution_words()) }}</h2>
             @php [$spending, $noSpending] = $sent->partition(fn ($row) => count($row->top_spending) > 0); @endphp
-            <div class="grid gap-4 lg:grid-cols-2">
+            <div class="grid gap-4 lg:grid-cols-2 print:grid-cols-2">
                 @foreach ($spending as $row)
                     <div class="min-w-0 rounded border border-rule bg-surface p-4">
                         <p class="mb-2 text-sm font-medium text-ink">{{ $row->institution->name }}</p>

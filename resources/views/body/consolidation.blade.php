@@ -52,7 +52,8 @@
         <x-coverage :aggregate="$position['income']" :names="$leftOut" />
         @if ($gaps->isNotEmpty())
             <p class="mt-2 text-sm font-medium text-amber-700">{{ trans_choice('{1}One :one in the totals did not send every month. The months it did not send are not counted.|[2,*]:count :many in the totals did not send every month. The months they did not send are not counted.', $gaps->count(), institution_words() + ['count' => $gaps->count()]) }}</p>
-            <details class="mt-1 text-xs text-ink-muted">
+            <x-print-open />
+            <details data-print-open class="mt-1 text-xs text-ink-muted">
                 <summary class="cursor-pointer underline-offset-2 hover:underline">{{ __('Which months are missing') }}</summary>
                 <ul class="mt-1 space-y-1">
                     @foreach ($gaps as $row)
@@ -69,7 +70,7 @@
             : __('Total for :n of :total :many', institution_words() +  ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
     @endphp
 
-    <div class="grid gap-6 lg:grid-cols-2">
+    <div class="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
         @foreach ([['income', __('Income')], ['expenditure', __('Spending')]] as [$section, $heading])
             <section>
                 <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ $heading }}</h2>

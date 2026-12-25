@@ -68,7 +68,8 @@
             </section>
         @endif
 
-        <form method="GET" class="mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
+        {{-- On paper only when it narrows the list: it then says which lines these are. --}}
+        <form method="GET" class="{{ array_filter($filters) ? '' : 'no-print' }} mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
             <input type="hidden" name="period" value="{{ $period }}">
             <div class="min-w-48 flex-1">
                 <label for="q" class="block text-xs font-medium text-ink-muted">{{ __('Search') }}</label>

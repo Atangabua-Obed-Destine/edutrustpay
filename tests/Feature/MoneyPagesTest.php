@@ -245,6 +245,30 @@ class MoneyPagesTest extends TestCase
         $this->get(route('body.owed', ['period' => '2026-08']))->assertOk()->assertSee('No school sent any of these figures for August 2026.');
     }
 
+    /** "61 to 90 days: -14%" is no share of anything. */
+    public function test_a_credit_shows_amounts_by_age_instead_of_a_minus_share(): void
+    {
+        $school = $this->school('St Credit');
+        $ages = ['capabilities' => ['receivables'], 'receivables_total' => '500000.00', 'receivables_0_30' => '600000.00', 'receivables_31_60' => '0.00', 'receivables_90_plus' => '0.00'];
+        $this->report($school, '2026-10', [], [], $ages + ['receivables_61_90' => '-100000.00']);
+        $this->report($school, '2026-11', [], [], $ages + ['receivables_61_90' => '-0.00']);
+
+        $this->as('bursary_head')->get(route('body.institutions.monthly', [$school, '2026-10']))->assertOk()
+            ->assertSee('-100 000')->assertSee('more was paid or credited than was owed')->assertDontSee('-20%');
+        $this->get(route('body.institutions.monthly', [$school, '2026-11']))->assertOk()
+            ->assertSee('100%')->assertDontSee('more was paid or credited than was owed');
+    }
+
+    /** Paper cannot be clicked: the names folded on the screen are printed. */
+    public function test_folded_names_are_opened_for_printing(): void
+    {
+        $this->report($this->school('St Sent'), '2026-11', ['70' => '100000.00'], []);
+        $this->school('St Silent');
+
+        $this->as('bursary_head')->get(route('body.consolidation', ['period' => '2026-11']))->assertOk()
+            ->assertSee('<details data-print-open', false)->assertSee('beforeprint', false);
+    }
+
     public function test_what_is_owed_is_money_and_not_a_health_page(): void
     {
         $role = Role::create(['name' => 'no_money', 'display_name' => 'No money', 'body_id' => $this->body->id]);

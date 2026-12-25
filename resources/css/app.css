@@ -152,7 +152,9 @@
 
     /* A page whose table has many columns prints on its side, in smaller type,
        so no column is lost off the right edge. Put on the page's wrapper. */
-    .print-wide {
+    /* The whole page turns, not the wrapper alone: two kinds of page in one
+       document would leave the heading by itself on the first sheet. */
+    body:has(.print-wide) {
         page: wide;
     }
 
@@ -163,6 +165,21 @@
     .print-wide th,
     .print-wide td {
         padding: 3px 5px !important;
+    }
+
+    /* A note in a cell is never larger than the figure it goes with. */
+    .print-wide table .text-xs {
+        font-size: 8px;
+    }
+
+    .print-wide table .text-sm {
+        font-size: 9px;
+    }
+
+    /* A heading stays with what is under it. */
+    h2,
+    h3 {
+        break-after: avoid;
     }
 
     .overflow-x-auto {

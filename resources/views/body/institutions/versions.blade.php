@@ -54,7 +54,7 @@
         </div>
 
         @if ($sections)
-            <div class="print-wide overflow-x-auto rounded border border-rule">
+            <div class="overflow-x-auto rounded border border-rule">
                 <table class="stack min-w-full divide-y divide-rule text-sm">
                     <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                         <tr>

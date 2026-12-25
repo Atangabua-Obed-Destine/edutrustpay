@@ -83,7 +83,7 @@
                             @foreach ($groups as $heading => $columns)
                                 @foreach ($columns as $column => $label)
                                     <td data-label="{{ $column === 'statutory_liabilities' ? __('Tax and insurance to pay over') : $heading.', '.mb_strtolower($label) }}" class="{{ $loop->first ? 'border-rule sm:border-l' : '' }} px-3 py-2 text-right tabular-nums">
-                                        <div><span class="whitespace-nowrap">{{ $totals[$column]->hasFigures() ? $totals[$column]->formatted() : '—' }}</span>
+                                        <div><span class="whitespace-nowrap">{{ $totals[$column]->hasFigures() ? $totals[$column]->formatted() : __('not sent') }}</span>
                                         <span class="block text-xs font-normal text-ink-muted">{{ __('from :n of :total', ['n' => $totals[$column]->coveredCount(), 'total' => $rows->count()]) }}</span></div>
                                     </td>
                                 @endforeach

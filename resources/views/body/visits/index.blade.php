@@ -18,7 +18,7 @@
 @section('header-actions')
     <x-print-button />
     <nav class="flex gap-1 text-sm">
-        @foreach (['notes' => __('What was written'), 'schools' => __('Last contact, :one by :one', $words)] as $key => $label)
+        @foreach (['notes' => __('What was written'), 'schools' => __('Last contact with each :one', $words)] as $key => $label)
             <a href="{{ route('body.visits.index', $keep + ($key === 'notes' ? [] : ['view' => $key])) }}" @if ($view === $key) aria-current="page" @endif
                @class(['rounded px-2.5 py-1', 'bg-accent text-white' => $view === $key, 'text-ink-soft hover:bg-surface-sunk' => $view !== $key])>{{ $label }}</a>
         @endforeach
@@ -39,8 +39,9 @@
             <p class="text-ink">
                 <span class="font-semibold">{{ $none === 0
                     ? trans_choice('{1}The :one was visited, called or met :term.|[2,*]All :count :many were visited, called or met :term.', $of, $words + ['count' => $of, 'term' => $term->name])
-                    : trans_choice('{1}:Term, 1 of :of :many has no visit, call or meeting written here.|[2,*]:Term, :count of :of :many have no visit, call or meeting written here.', $none, $words + ['count' => $none, 'of' => $of, 'term' => $term->name]) }}</span>
-                @if ($none > 0 && $view === 'notes')
+                    : ($of === 1 ? __(':Term, no visit, call or meeting with this :one is written here.', $words + ['term' => $term->name])
+                    : trans_choice('{1}:Term, 1 of :of :many has no visit, call or meeting written here.|[2,*]:Term, :count of :of :many have no visit, call or meeting written here.', $none, $words + ['count' => $none, 'of' => $of, 'term' => $term->name])) }}</span>
+                @if ($none > 0 && $of > 1 && $view === 'notes')
                     <a href="{{ route('body.visits.index', $keep + ['view' => 'schools']) }}" class="no-print ml-1 font-medium text-accent underline-offset-2 hover:underline">{{ __('See which') }} →</a>
                 @endif
             </p>
@@ -132,7 +133,7 @@
     @else
 
         {{-- 3b. WHAT WAS WRITTEN, newest first. --}}
-        <form method="GET" class="no-print mb-4 flex flex-wrap items-end gap-3 text-sm">
+        <form method="GET" class="{{ $asked ? '' : 'no-print ' }}mb-4 flex flex-wrap items-end gap-3 text-sm">
             @foreach ($keep as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
             @if ($institutions->count() > 1)
                 <div class="max-w-full">
@@ -170,7 +171,7 @@
         </form>
 
         @if ($notes->isEmpty())
-            <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">{{ $asked || $keep ? __('Nothing was written that matches.') : __('No notes yet. Write one after each visit or call, so everyone sees what was already asked.') }}</p>
+            <p class="rounded border border-dashed border-rule-strong bg-surface px-4 py-6 text-center text-sm italic text-ink-muted">{{ $asked || $keep ? __('Nothing was written that matches.') : ($mayWrite ? __('No notes yet. Write one after each visit or call, so everyone sees what was already asked.') : __('No notes yet.')) }}</p>
         @else
             <ul class="divide-y divide-rule rounded border border-rule bg-surface">
                 @foreach ($notes as $note)

@@ -40,7 +40,7 @@
         </div>
     @else
         <p class="mb-3 text-sm text-ink">
-            <span class="font-semibold tabular-nums">{{ trans_choice('{0}Nobody|{1}1 person|[2,*]:n people', $total, ['n' => count_text($total)]) }}</span>
+            <span class="font-semibold tabular-nums">{{ trans_choice('{0}No name|{1}1 name|[2,*]:n names', $total, ['n' => count_text($total)]) }}</span>
             {{ $sent === $institutions->count()
                 ? trans_choice('{1}on the list of the one :one here.|[2,*]on the lists of all :count :many.', $sent, $words + ['count' => $sent])
                 : __('on the lists of :from of :of :many.', $words + ['from' => $sent, 'of' => $institutions->count()]) }}
@@ -57,7 +57,8 @@
             </details>
         @endif
 
-        <form method="GET" class="no-print mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
+        {{-- Printed only when it narrows the list, so the paper says what was searched for. --}}
+        <form method="GET" class="{{ $filtered ? '' : 'no-print ' }}mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
             @foreach ($keep as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
             <div class="min-w-52 flex-1">
                 <label for="q" class="block text-xs font-medium text-ink-muted">{{ __('Search') }}</label>
@@ -145,7 +146,7 @@
         </div>
         <div class="mt-3 text-sm">
             @if ($list->hasPages()){{ $list->links() }}
-            @elseif ($filtered && $list->total() > 0)<p class="text-xs text-ink-muted">{{ trans_choice('{1}1 person found.|[2,*]:n people found.', $list->total(), ['n' => count_text($list->total())]) }}</p>@endif
+            @elseif ($filtered && $list->total() > 0)<p class="text-xs text-ink-muted">{{ trans_choice('{1}1 name found.|[2,*]:n names found.', $list->total(), ['n' => count_text($list->total())]) }}</p>@endif
         </div>
     @endif
 </div>

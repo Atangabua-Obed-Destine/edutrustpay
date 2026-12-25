@@ -153,6 +153,31 @@ final class Sheet
     }
 
     /**
+     * Many plain rows at once (text, number or null), looking as row() makes
+     * them. For a list of thousands: styling each row by itself takes minutes.
+     *
+     * @param  iterable<list<string|int|float|null>>  $rows
+     */
+    public function rows(iterable $rows): self
+    {
+        $first = $this->row;
+        foreach ($rows as $cells) {
+            foreach (array_values($cells) as $i => $value) {
+                $this->put($i + 1, $this->row, $value);
+            }
+            $this->row++;
+        }
+        if ($this->row > $first) {
+            $this->ws->getStyle([1, $first, $this->cols, $this->row - 1])->applyFromArray([
+                'alignment' => ['vertical' => Alignment::VERTICAL_TOP],
+                'borders' => ['bottom' => ['borderStyle' => Border::BORDER_HAIR, 'color' => ['rgb' => self::RULE]]],
+            ], false);
+        }
+
+        return $this;
+    }
+
+    /**
      * Columns folded away under the one before them, with a + above to open
      * them: a breakdown that is there when wanted, out of the way otherwise.
      */

@@ -37,7 +37,8 @@ class HeadcountService
             // The number sent beside the fees is the same count, from before
             // the report carried its classes.
             'pupils' => $students['total'] ?? ($report->declares(Capability::ENROLMENT) ? ($operational['enrolment'] ?? null) : null),
-            'session' => isset($students['session']) ? mb_substr((string) $students['session'], 0, 120) : null,
+            // Reports from before the classes name the school year beside the fees.
+            'session' => ($session = $students['session'] ?? $fees['session'] ?? null) === null ? null : mb_substr((string) $session, 0, 120),
             'classes' => $students === null ? null : array_map(fn ($c) => ['name' => (string) $c['level'], 'pupils' => (int) $c['students']], $students['by_class'] ?? []),
             'never_charged' => $fees['students']['not_charged'] ?? null,
             'staff' => $staff['total'] ?? null,

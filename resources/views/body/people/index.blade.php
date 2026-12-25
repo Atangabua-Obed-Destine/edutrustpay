@@ -18,7 +18,9 @@
         default => __('From :from of :of :many.', $words + ['from' => $total->from, 'of' => $total->of]),
     };
     $signed = fn (int $n) => $n === 0 ? '0' : ($n > 0 ? '+' : '−').count_text(abs($n));
-    $changeNote = fn (object $total) => trans_choice('{1}since :month, in the 1 :one that sent both months|[2,*]since :month, in the :count :many that sent both months', $total->from, $words + ['count' => $total->from, 'month' => $beforeText]);
+    // Somebody with one school is not told of "the same schools".
+    $alone = $o->rows->count() === 1;
+    $changeNote = fn (object $total) => $alone ? __('since :month', ['month' => $beforeText]) : trans_choice('{1}since :month, in the 1 :one that sent both months|[2,*]since :month, in the :count :many that sent both months', $total->from, $words + ['count' => $total->from, 'month' => $beforeText]);
     $classWord = fn (int $n) => trans_choice('{1}1 class|[2,*]:count classes', $n, ['count' => $n]);
     $departmentWord = fn (int $n) => trans_choice('{1}1 department|[2,*]:count departments', $n, ['count' => $n]);
     $columns = $money ? 8 : 7;
@@ -104,18 +106,18 @@
                         <thead class="bg-surface-sunk text-left text-xs uppercase tracking-wide text-ink-muted">
                             <tr>
                                 <th class="px-3 py-2 font-semibold">{{ __('Month') }}</th>
-                                <th class="px-3 py-2 text-right font-semibold">{{ __('The same :count', ['count' => $trend->same]) }}</th>
-                                <th class="px-3 py-2 text-right font-semibold">{{ __('All that sent') }}</th>
-                                <th class="px-3 py-2 text-right font-semibold">{{ __(':Many that sent', $words) }}</th>
+                                @if ($trend->same > 0 && ! $alone)<th class="px-3 py-2 text-right font-semibold">{{ __('The same :count', ['count' => $trend->same]) }}</th>@endif
+                                <th class="px-3 py-2 text-right font-semibold">{{ $alone ? __('Pupils') : __('All that sent') }}</th>
+                                @unless ($alone)<th class="px-3 py-2 text-right font-semibold">{{ __(':Many that sent', $words) }}</th>@endunless
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-rule bg-surface">
                             @foreach ($trend->months->reverse() as $m)
                                 <tr>
                                     <td class="whitespace-nowrap px-3 py-1.5 text-ink">{{ period_text($m->period) }}</td>
-                                    <td class="px-3 py-1.5 text-right tabular-nums {{ $m->same === null ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ $m->same === null ? '—' : count_text($m->same) }}</td>
+                                    @if ($trend->same > 0 && ! $alone)<td class="px-3 py-1.5 text-right tabular-nums {{ $m->same === null ? 'text-ink-muted' : 'font-medium text-ink' }}">{{ $m->same === null ? '—' : count_text($m->same) }}</td>@endif
                                     <td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ count_text($m->pupils) }}</td>
-                                    <td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ __(':from of :of', ['from' => $m->schools, 'of' => $o->rows->count()]) }}</td>
+                                    @unless ($alone)<td class="px-3 py-1.5 text-right tabular-nums text-ink-soft">{{ __(':from of :of', ['from' => $m->schools, 'of' => $o->rows->count()]) }}</td>@endunless
                                 </tr>
                             @endforeach
                         </tbody>
@@ -133,7 +135,7 @@
                 <form method="GET" class="no-print flex items-center gap-2 text-sm">
                     @foreach (['period' => $period] + $filter->query() as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
                     <label for="order" class="whitespace-nowrap text-ink-muted">{{ __('In order') }}</label>
-                    <select id="order" name="order" onchange="this.form.submit()" class="max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm text-ink">
+                    <select id="order" name="order" onchange="this.form.submit()" class="min-w-0 max-w-full rounded border border-rule-strong bg-surface px-2 py-1.5 text-sm text-ink">
                         @foreach ($orders as $key => $label)
                             <option value="{{ $key }}" @selected($order === $key)>{{ $label }}</option>
                         @endforeach
@@ -180,13 +182,13 @@
                                 <td data-label="{{ __('Since the school year began') }}" class="px-4 py-2 text-right tabular-nums text-ink-soft">
                                     @if ($row->year_change !== null)<span title="{{ __('Counted from :month, the first month it sent for this school year.', ['month' => period_text($row->year_from)]) }}">{{ $signed($row->year_change) }}</span>
                                         @unless ($o->year_from)<span class="block text-xs text-ink-muted">{{ __('from :month', ['month' => period_text($row->year_from)]) }}</span>@endunless
-                                    @elseif ($row->session !== null)<span class="text-xs italic text-ink-muted">{{ __('first month sent') }}</span>
+                                    @elseif ($row->session !== null)<span class="text-xs italic text-ink-muted" title="{{ __('It needs an earlier month of the same school year.') }}">{{ __('not known yet') }}</span>
                                     @else<span class="text-xs italic text-ink-muted">{{ $row->pupils === null ? '—' : __('year not sent') }}</span>@endif
                                 </td>
                                 @if ($money)
                                     <td data-label="{{ __('Never charged') }}" class="px-4 py-2 text-right tabular-nums {{ $row->never_charged ? 'font-medium text-ink' : 'text-ink-soft' }}">{!! $row->never_charged === null ? $notSent : e(count_text($row->never_charged)) !!}</td>
                                 @endif
-                                <td data-label="{{ __('Staff') }}" class="px-4 py-2 text-right tabular-nums text-ink">{!! $row->staff === null ? $notSent : e(count_text($row->staff)) !!}@if ($row->staff_change)<span class="ml-1 text-xs text-ink-muted" title="{{ __('Since :month', ['month' => $beforeText]) }}">({{ $signed($row->staff_change) }})</span>@endif</td>
+                                <td data-label="{{ __('Staff') }}" class="px-4 py-2 text-right tabular-nums text-ink"><span>{!! $row->staff === null ? $notSent : e(count_text($row->staff)) !!}@if ($row->staff_change)<span class="ml-1 text-xs text-ink-muted" title="{{ __('Since :month', ['month' => $beforeText]) }}">({{ $signed($row->staff_change) }})</span>@endif</span></td>
                                 <td data-label="{{ __('Pupils for each member of staff') }}" class="px-4 py-2 text-right tabular-nums text-ink-soft">{{ $row->per_staff === null ? '—' : number_format($row->per_staff, $row->per_staff < 10 ? 1 : 0, '.', ' ') }}</td>
                                 <td class="no-print px-4 py-2 text-right">
                                     @if ($opens)

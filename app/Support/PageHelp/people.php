@@ -30,7 +30,7 @@ return [
     'body.people.staff' => [
         'for' => __("One list of everybody on the staff of every facility or school for a month: name, staff number, post, department and where. Use it to find where a person is posted. Never pay. Shown only to roles that may see staff lists."),
         'read' => [
-            __("The line at the top says how many people and from how many lists. Those that sent no list are named; their people cannot be found here."),
+            __("The line at the top says how many names and from how many lists; someone on two lists is counted twice. Those that sent no list are named; their people cannot be found here."),
             __("“Worth checking” marks a name or a staff number that is also on another facility's or school's list for the same month. It is a question to ask, not an accusation: a person can rightly work at two places."),
             __("The same name alone proves little, because two people can share a name. The same number alone can come from two systems that number their staff the same way. Both together say more."),
             __("Names are compared without capitals, accents, titles or the order of the words, because two systems rarely write a person the same way."),

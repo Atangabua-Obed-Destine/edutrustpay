@@ -221,8 +221,9 @@ class PeopleController extends Controller
 
         AuditLog::log('all_staff.exported', null, null, null, array_filter(['period' => $period, 'search' => $filters['q'] ?: null, 'only' => $filters['school']?->name ?? $filter->label()]));
 
-        $list = $people->staff($ids, $period, $names->keys(), $filters)->get(['id', 'institution_id', 'number', 'name', 'department', 'designation', 'name_key', 'number_key'])
-            ->sortBy([fn ($a, $b) => strnatcasecmp($names[$a->institution_id], $names[$b->institution_id]) ?: strnatcasecmp($a->name, $b->name)])->values();
+        // Plain rows, not models: a month can hold thousands of people.
+        $list = $people->staff($ids, $period, $names->keys(), $filters)->toBase()->get(['id', 'institution_id', 'number', 'name', 'department', 'designation', 'name_key', 'number_key'])
+            ->sortBy(fn ($p) => $names[$p->institution_id]."\t".$p->name, SORT_NATURAL | SORT_FLAG_CASE)->values();
         $marks = $people->marks($list, $period, $names);
         $chosen = $filters['school'] ? collect([$filters['school']]) : $institutions;
         $perSchool = $list->groupBy('institution_id')->map->count();
@@ -237,7 +238,7 @@ class PeopleController extends Controller
                 __('Which :many', $words) => $filters['school']?->name ?? $filter->label() ?? __('all'),
                 __('Searched for') => $filters['q'] ?: null,
                 __('Only') => $filters['mark'] ? $this->marksOffered()[$filters['mark']] : null,
-                __('People in this file') => (string) $list->count(),
+                __('Names in this file') => (string) $list->count(),
                 __('Lists') => __(':from of :of :many sent a list', $words + ['from' => $sent->count(), 'of' => $chosen->count()]),
             ],
             [
@@ -252,9 +253,7 @@ class PeopleController extends Controller
         $s = $book->sheet(__('Staff'));
         $s->heading(__('All staff').' · '.$month, $filters['school']?->name ?? $filter->label(), 6);
         $s->header([$One, __('Name'), __('Staff number'), __('Post'), __('Department'), __('Worth checking')]);
-        foreach ($list as $p) {
-            $s->row([$names[$p->institution_id], $p->name, $p->number, $p->designation, $p->department, collect($marks[$p->id] ?? [])->map(fn ($m) => self::markText($m, 8))->implode(' ')]);
-        }
+        $s->rows($list->map(fn ($p) => [$names[$p->institution_id], $p->name, $p->number, $p->designation, $p->department, collect($marks[$p->id] ?? [])->map(fn ($m) => self::markText($m, 8))->implode(' ')]));
         $s->widths([36, 34, 16, 28, 26, 60]);
         $s->finish(2);
 

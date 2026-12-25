@@ -79,7 +79,8 @@
             <p class="mb-6 text-sm text-ink-muted">{{ __('This is the first staff list it sent, so there is nothing to say who is new or gone.') }}</p>
         @endif
 
-        <form method="GET" class="mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
+        @php $filtered = $onlyNew || $filters['q'] !== '' || $filters['department'] !== '' || $filters['designation'] !== ''; @endphp
+        <form method="GET" class="{{ $filtered ? '' : 'no-print ' }}mb-4 flex flex-wrap items-end gap-3 rounded border border-rule bg-surface px-4 py-3">
             <input type="hidden" name="period" value="{{ $period }}">
             <div class="min-w-48 flex-1">
                 <label for="q" class="block text-xs font-medium text-ink-muted">{{ __('Search') }}</label>
@@ -98,7 +99,7 @@
                 </div>
             @endforeach
             <button type="submit" class="rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white">{{ __('Show') }}</button>
-            @if ($onlyNew || $filters['q'] !== '' || $filters['department'] !== '' || $filters['designation'] !== '')
+            @if ($filtered)
                 <a href="{{ route('body.institutions.staff', ['institution' => $institution, 'period' => $period]) }}" class="py-1.5 text-sm text-ink-muted hover:underline">{{ __('Clear') }}</a>
             @endif
         </form>
@@ -118,8 +119,8 @@
                         <tr>
                             <td class="px-4 py-2 font-medium text-ink">{{ $person['name'] }}@if ($person['new']) <span class="ml-1 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-semibold text-accent" title="{{ __('Not on the list for :month', ['month' => period_text($comparedWith)]) }}">{{ __('new') }}</span>@endif</td>
                             <td data-label="{{ __('Staff number') }}" class="whitespace-nowrap px-4 py-2 {{ $person['number'] ? 'text-ink-soft' : 'italic text-ink-muted' }}"><span class="{{ $person['number'] ? 'font-mono text-xs' : '' }}">{{ $person['number'] ?? __('none') }}</span></td>
-                            <td data-label="{{ __('Department') }}" class="px-4 py-2 {{ $person['department'] ? 'text-ink-soft' : 'italic text-ink-muted' }}">{{ $person['department'] ?? __('not recorded') }}</td>
-                            <td data-label="{{ __('Post') }}" class="px-4 py-2 {{ $person['designation'] ? 'text-ink-soft' : 'italic text-ink-muted' }}">{{ $person['designation'] ?? __('not recorded') }}</td>
+                            <td data-label="{{ __('Department') }}" class="px-4 py-2 text-ink-soft"><span class="{{ $person['department'] ? '' : 'italic text-ink-muted' }}">{{ $person['department'] ?? __('not recorded') }}</span></td>
+                            <td data-label="{{ __('Post') }}" class="px-4 py-2 text-ink-soft"><span class="{{ $person['designation'] ? '' : 'italic text-ink-muted' }}">{{ $person['designation'] ?? __('not recorded') }}</span></td>
                         </tr>
                     @empty
                         <tr><td colspan="4" class="px-4 py-6 text-center text-sm italic text-ink-muted">{{ __('Nobody matches.') }}</td></tr>

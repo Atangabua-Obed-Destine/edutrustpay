@@ -226,7 +226,7 @@ class PeopleService
      * A question, never a verdict: people do rightly work at two schools, and
      * two people do share a name.
      *
-     * @param  Collection<int, StaffMember>  $people
+     * @param  Collection<int, StaffMember|\stdClass>  $people
      * @param  Collection<int, string>  $names  institution id => name, all the reader may see
      * @return array<int, list<object{kind: string, schools: Collection, name: ?string}>>  by StaffMember id
      */
@@ -239,9 +239,14 @@ class PeopleService
         $keys = $people->pluck('name_key')->filter(fn ($k) => StaffMember::comparable($k))->unique()->values();
         $numbers = $people->pluck('number_key')->filter()->unique()->values();
         $columns = ['id', 'institution_id', 'name', 'name_key', 'number_key'];
-        $find = fn (string $column, Collection $values) => $values->chunk(400)->flatMap(fn ($some) => StaffMember::query()
-            ->where('period', $period)->whereIn('institution_id', $names->keys())->whereIn($column, $some->values())
-            ->get($columns)->all())->groupBy($column);
+        $having = fn (string $column, Collection $values) => StaffMember::query()
+            ->where('period', $period)->whereIn('institution_id', $names->keys())->whereIn($column, $values->values());
+        // First which of them are on two lists at all, usually few, then those people.
+        $find = fn (string $column, Collection $values) => $values->chunk(400)->flatMap(function ($some) use ($column, $columns, $having) {
+            $twice = $having($column, $some)->groupBy($column)->havingRaw('count(distinct institution_id) > 1')->pluck($column);
+
+            return $twice->isEmpty() ? [] : $having($column, $twice)->toBase()->get($columns)->all();
+        })->groupBy($column);
 
         $byName = $find('name_key', $keys);
         $byNumber = $find('number_key', $numbers);

@@ -70,7 +70,7 @@ class PeopleAcrossSchoolsTest extends TestCase
      * @param  array<string, int>|null  $classes
      * @param  list<array{0: ?string, 1: string, 2?: ?string, 3?: ?string}>|null  $staff  number, name, department, post
      */
-    private function report(Institution $school, string $period, ?array $classes, ?array $staff = null, ?int $neverCharged = null, string $session = '2026/2027', int $sequence = 1): PeriodReport
+    private function report(Institution $school, string $period, ?array $classes, ?array $staff = null, ?int $neverCharged = null, string $session = '2026/2027', int $sequence = 1, ?int $enrolment = null): PeriodReport
     {
         $builder = PayloadBuilder::for($school->uuid, $period)->status('provisional')->sequence($sequence)
             ->generatedAt(now()->toIso8601String())->currency('XAF');
@@ -80,6 +80,9 @@ class PeopleAcrossSchoolsTest extends TestCase
         }
         if ($staff !== null) {
             $builder->staff(array_map(fn ($p) => ['number' => $p[0], 'name' => $p[1], 'department' => $p[2] ?? null, 'designation' => $p[3] ?? null], $staff));
+        }
+        if ($enrolment !== null) {
+            $builder->enrolment($enrolment, Money::of('1000.00'), Money::of('500.00'), '0.50', '0.00');
         }
         if ($neverCharged !== null) {
             $builder->fees($session, [], ['paid' => 0, 'part_paid' => 0, 'not_paid' => 0, 'not_charged' => $neverCharged]);
@@ -206,6 +209,20 @@ class PeopleAcrossSchoolsTest extends TestCase
         $this->as('education_secretary')->get(route('body.people.index', ['period' => '2026-09']))->assertOk()->assertSee('new school year');
     }
 
+    public function test_a_report_from_before_the_classes_still_counts_and_names_its_school_year(): void
+    {
+        $this->report($this->jerome, '2026-08', null, neverCharged: 0, session: '2025/2026', enrolment: 90);
+        $this->report($this->jerome, '2026-09', null, neverCharged: 0, enrolment: 12);
+        $this->report($this->jerome, '2026-10', ['Form 1' => 15]);
+
+        $row = fn (string $period) => app(PeopleService::class)->overview($this->all(), $period)->rows[0];
+        $this->assertSame([12, null, true, null], [$row('2026-09')->pupils, $row('2026-09')->change, $row('2026-09')->new_year, $row('2026-09')->classes]);
+        $this->assertSame([3, 3, '2026-09'], [$row('2026-10')->change, $row('2026-10')->year_change, $row('2026-10')->year_from]);
+
+        $this->as('education_secretary')->get(route('body.people.index', ['period' => '2026-09']))
+            ->assertOk()->assertSee('not known yet');
+    }
+
     public function test_a_school_that_sent_no_numbers_is_never_shown_as_nought(): void
     {
         // Staff but no pupils, and nought pupils: two different things.
@@ -220,7 +237,7 @@ class PeopleAcrossSchoolsTest extends TestCase
         $this->as('education_secretary')->get(route('body.people.index', ['period' => '2026-11']))
             ->assertOk()->assertSee('Its report came without them.')->assertSee('not sent');
         $this->get(route('body.people.index', ['period' => '2026-10']))
-            ->assertOk()->assertSee('No school sent this for October 2026.');
+            ->assertOk()->assertSee('No school sent this for October 2026.')->assertDontSee('The same 0');
     }
 
     public function test_pupils_never_charged_is_money_and_shown_only_with_the_money(): void
@@ -431,7 +448,8 @@ class PeopleAcrossSchoolsTest extends TestCase
         $this->note($this->jerome, '2026-10-02', body: 'Not for the deanery.');
 
         $this->as('education_secretary', $this->deanery)->get(route('body.visits.index'))->assertOk()
-            ->assertDontSee('Not for the deanery.')->assertDontSee('St Jerome');
+            ->assertDontSee('Not for the deanery.')->assertDontSee('St Jerome')
+            ->assertSee('This term, no visit, call or meeting with this school is written here.');
     }
 
     public function test_the_term_is_by_whole_months_and_the_quarter_for_health(): void

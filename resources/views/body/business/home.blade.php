@@ -80,7 +80,7 @@
                     $fresh = $heard && $heard->gt(now()->subHours(2));
                     $now = $t['now'];
                     $why = \App\Services\BusinessService::todayWords($t['state']);
-                    $margin = $t['sales'] > 0 ? (int) round(100 * $t['profit'] / $t['sales']) : null;
+                    $margin = $t['sales'] > 0 ? share_number($t['profit'] / $t['sales']) : null;
                 @endphp
                 <article class="{{ $card }}" data-branch="{{ $t['name'] }}">
                     <header class="flex flex-wrap items-start justify-between gap-2">

@@ -31,7 +31,7 @@
     $names = array_map(fn ($b) => $b['name'], $byShop);
     $all = ['sales' => 0, 'profit' => 0, 'count' => 0, 'received' => 0, 'on_credit' => 0, 'discounts' => 0, 'returns' => 0, 'expenses' => 0];
     foreach ($byShop as $b) { foreach ($all as $k => $_) { $all[$k] += $b['totals'][$k]; } }
-    $margin = fn ($p, $s) => $s > 0 ? (int) round(100 * $p / $s) : null;
+    $margin = fn ($p, $s) => $s > 0 ? share_number($p / $s) : null;
     // A total of the branches that sent some of these days, and it says so when one did not.
     $sent = count(array_filter($byShop, fn ($b) => $b['sent']));
     $covers = \App\Services\BusinessService::covers($sent, count($byShop));

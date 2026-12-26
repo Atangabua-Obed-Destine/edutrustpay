@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', __('Stock across the branches'))
-@section('subtitle', __('One line per product, one column per branch, and what to do').' · '.__('Amounts in FCFA'))
+@section('subtitle', __('One line per product, one column per branch, and what to do').(auth()->user()->can('finance.view') ? ' · '.__('Amounts in FCFA') : ''))
 
 {{--
     Every branch's last stock list side by side, matched by product code (the

@@ -375,6 +375,8 @@ class BusinessConsoleTest extends TestCase
 
         // The owner reads them, to the letter as before.
         $this->actingAs($this->boss);
+        $this->assertStringContainsString('Amounts in FCFA · Page updated at', $this->readable('/body'));
+        $this->assertStringContainsString('and what to do · Amounts in FCFA', $this->readable(route('body.business.stock')));
         $checks = $this->readable(route('body.business.checks'));
         foreach (['2 tills closed short, 17 000 in all.', '2 sales below what the goods cost (21 000).', '4 sales cancelled, 33 000.', '1 big discount, 55 000.', '1 loss written off, 44 000.',
             '1 530 000 owed for more than 60 days, of 2 950 000 customers owe.', '492 000 against a usual 1 640 000 for that weekday (70% less).'] as $line) {
@@ -394,6 +396,11 @@ class BusinessConsoleTest extends TestCase
         foreach ($pages as $page) {
             $this->assertDoesNotMatchRegularExpression($amount, $read($page), $page);
         }
+        // Nor what the amounts are in, where there is none.
+        foreach (['/body', route('body.business.stock'), route('body.business.moves'), route('body.business.checks')] as $page) {
+            $this->assertStringNotContainsString('FCFA', $this->readable($page), $page);
+        }
+        $this->assertStringContainsString('Page updated at', $this->readable('/body'));
         $this->assertSame($count, [$lines($this->get(route('body.business.checks'))->getContent()), substr_count($this->get(route('body.business.stock'))->getContent(), 'min-w-0 text-sm text-ink')]);
         $checks = $this->readable(route('body.business.checks'));
         foreach (['Till short', '2 tills closed short.', '2 sales below what the goods cost.', '4 sales cancelled.', '1 big discount.', '1 loss written off.', 'Some customers have owed for more than 60 days.', 'A quarter or more below the usual for that weekday.'] as $line) {

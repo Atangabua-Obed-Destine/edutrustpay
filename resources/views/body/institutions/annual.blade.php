@@ -9,7 +9,7 @@
 @endphp
 
 @section('title', __('The year so far'))
-@section('subtitle', $institution->name . ' · ' . ($institution->type === \EdutrustPay\Contract\Capability::HEALTH_TYPE ? __('financial year starting :month', ['month' => $yearStart]) : __('school year starting :month', ['month' => $yearStart])))
+@section('subtitle', $institution->name . ' · ' . (in_array($institution->type, \EdutrustPay\Contract\Capability::WITHOUT_PUPILS, true) ? __('financial year starting :month', ['month' => $yearStart]) : __('school year starting :month', ['month' => $yearStart])))
 
 @section('header-actions')
     <x-month-picker :period="$period" :options="$history" />

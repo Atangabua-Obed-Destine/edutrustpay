@@ -50,9 +50,9 @@ class ExportController extends Controller
             ],
             [
                 __('Money in and money out are in two columns, so each can be added up or filtered on its own.'),
-                __('"Budget line" is the heading of the school\'s budget the line was booked against; empty means none was given.'),
+                __('"Budget line" is the heading of the :one\'s budget the line was booked against; empty means none was given.', institution_words_for($institution->type)),
                 __('Use the filter arrows in the header row to see one budget line, one type, or one way of paying.'),
-                __('This is the latest version the school sent for the month: when a school corrects its daybook, the correction replaces it here.'),
+                __('This is the latest version the :one sent for the month: when :a_one corrects its daybook, the correction replaces it here.', institution_words_for($institution->type)),
             ],
             [__('Daybook') => __('One row for each line, in date order, with the month\'s totals at the foot.')],
         );
@@ -100,7 +100,7 @@ class ExportController extends Controller
             ],
             [
                 __('One row for each person, grouped by department. Use the filter arrows to see one department or one post.'),
-                __('The list is as the school sent it for that month: someone who joined or left later is not shown.'),
+                __('The list is as the :one sent it for that month: someone who joined or left later is not shown.', institution_words_for($institution->type)),
             ],
             [__('Staff') => __('Each person with their staff number, department and post.'), __('By department') => __('How many people each department has.')],
         );
@@ -145,7 +145,7 @@ class ExportController extends Controller
         $book = new Workbook(__(':name budget sheet', ['name' => $institution->name]).' · '.period_text($period), __('Budget sheet'));
         $book->about(
             __(':name budget sheet', ['name' => $institution->name]),
-            __('The school\'s own budget for the year, line by line, against what came in and went out up to the end of :month.', ['month' => period_text($period)]),
+            __('The :one\'s own budget for the year, line by line, against what came in and went out up to the end of :month.', ['month' => period_text($period)] + institution_words_for($institution->type)),
             [
                 __('Budget year') => $sheet->budget_title.' · '.$sheet->budget_starts?->translatedFormat('j F Y').' – '.$sheet->budget_ends?->translatedFormat('j F Y'),
                 __('Up to') => __('the end of :month', ['month' => period_text($period)]),

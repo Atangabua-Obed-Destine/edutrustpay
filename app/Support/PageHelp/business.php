@@ -11,7 +11,7 @@ return [
             __('Under the line: money received today, sold on credit, cash in the tills, what customers owe (in red what is over 60 days), what is owed to suppliers, deposits held, orders open, deliveries and stock held at cost.'),
             __('This month so far is compared with the same days last month, when the branch sent every one of those days. A branch that began later says so and is not compared. The strip under the cards adds the branches up.'),
             __('“nothing sent yet” means the branch has never sent its sales: they are not known, which is not the same as no sale. A total then says how many branches it covers.'),
-            __('“not heard from today” means the branch has sent nothing since the day began: its sales are not known, and no total counts them. The Internet may be down there, or the shop closed. In the morning, before a branch opens, it says “not heard from yet today”.'),
+            __('“not heard from today” means the branch has sent nothing since the day began: its sales are not known, and no total counts them. The Internet may be down there, or the shop closed. In the morning and on a Sunday, a branch that was still in touch the evening before says “not heard from yet today”: it may not be open yet. On a Monday, in touch on Saturday or Sunday is enough.'),
         ],
         'do' => [
             __('The page refreshes itself every minute: a sale rung up at a till shows here within a few minutes.'),

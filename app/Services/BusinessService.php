@@ -147,6 +147,20 @@ class BusinessService
     }
 
     /**
+     * Has a branch that sent nothing today perhaps not opened yet? Only one
+     * that was still heard from the evening before, near its closing hour (on
+     * a Monday: on Saturday or Sunday). One silent for longer is a silent one,
+     * at any hour of any day.
+     */
+    private function notOpenYet(Institution $shop, ?CarbonImmutable $heard): bool
+    {
+        $today = $this->todayOf($shop);
+        $since = $today->dayOfWeek === 1 ? $today->subDays(2) : $today->subDay()->setTime(self::OPEN_TO - 2, 0);
+
+        return $heard !== null && $heard->gte($since) && $this->maybeClosed($shop);
+    }
+
+    /**
      * What to say of the days between two dates that a branch did not send;
      * null when it sent them all. Today is not missing while it may be closed.
      *
@@ -234,7 +248,7 @@ class BusinessService
                 $day !== null => 'sent',
                 ! $sent => 'never',
                 $heard !== null && $heard->gte($today) => 'unsent',
-                default => $this->maybeClosed($shop) ? 'early' : 'quiet',
+                default => $this->notOpenYet($shop, $heard) ? 'early' : 'quiet',
             };
             $between = fn (string $from, string $to) => array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH);
             $sum = fn (string $f, array $rows) => $rows ? array_sum(array_map(fn ($d) => (float) $d->{$f}, $rows)) : null;

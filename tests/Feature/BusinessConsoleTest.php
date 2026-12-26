@@ -566,6 +566,36 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString('Sales today — not heard from yet today', $this->readable('/body', 'Yaoundé', 'All branches'));
     }
 
+    /** Before 10:00 and all Sunday, a branch silent for a week read like one that closed last night. */
+    public function test_a_branch_silent_since_before_the_evening_is_not_said_to_be_closed(): void
+    {
+        $this->actingAs($this->boss);
+        $yet = 'Sales today — not heard from yet today';
+        $not = 'Sales today — not heard from today';
+        // When it was last heard, when the page is read, and what its card then says. 22 December 2026 is a Tuesday.
+        foreach ([
+            ['2026-12-15 19:00', '2026-12-23 06:30', $not],
+            ['2026-12-22 12:00', '2026-12-23 06:30', $not],
+            ['2026-12-22 18:30', '2026-12-23 06:30', $yet],
+            ['2026-12-19 19:00', '2026-12-27 15:00', $not],
+            ['2026-12-25 19:00', '2026-12-27 15:00', $not],
+            ['2026-12-26 18:30', '2026-12-27 15:00', $yet],
+            ['2026-12-25 19:00', '2026-12-28 08:00', $not],
+            ['2026-12-26 13:00', '2026-12-28 08:00', $yet],
+            ['2026-12-27 11:00', '2026-12-28 08:00', $yet],
+            ['2026-12-26 19:00', '2026-12-28 10:30', $not],
+        ] as [$heard, $read, $says]) {
+            $this->at('2026-12-14 09:00');
+            \App\Models\TradeDay::withoutGlobalScopes()->delete();
+            $this->at($heard);
+            $this->traded('yaounde', '2026-12-10');
+            $this->at($read);
+            $this->traded('douala', '2026-12-10');
+            $this->assertStringContainsString($says, $this->readable('/body', 'Yaoundé', 'All branches'), "heard $heard, read $read");
+            $this->get('/body')->{$says === $not ? 'assertSee' : 'assertDontSee'}('rounded-full bg-amber-500', false);
+        }
+    }
+
     /** Heard from today by a check-in only: the sales of today are still not known. */
     public function test_a_check_in_is_not_a_day_without_a_sale(): void
     {

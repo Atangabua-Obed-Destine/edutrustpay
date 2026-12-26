@@ -149,9 +149,7 @@ class CarriedTotalsRule implements Rule
             $cause,
             $updated && ! $explained ? __('Its system was updated between the two versions as well, but that does not explain everything.') : '',
             $this->later > 0 ? trans_choice('{1}The closed month after it changed with it, and is not asked about again.|[2,*]The :count closed months after it changed with it, and are not asked about one by one.', $this->later, ['count' => $this->later]) : '',
-            ...($explained
-                ? [count($steps) > 1 ? __('The change is not the same in all of them.') : '']
-                : $this->further($report->period, $steps, $otherwise, $onlyOtherwise)),
+            ...$this->further($report->period, $steps, $otherwise, $onlyOtherwise, $explained),
             $back,
             $this->settled === null && (! empty($context->asked?->earlier_answers) || ($context->asked && ! $context->asked->isOpen() && ! isset($context->asked->figures['asked_under'])))
                 ? __('The last answer was about version :old; this is about what changed after it.', $words) : '',
@@ -164,22 +162,31 @@ class CarriedTotalsRule implements Rule
     {
         $shift = CarriedTotals::between($since, $report);
 
-        return (object) ['fees' => $shift->fees, 'cash' => $shift->cash, 'paidOtherwise' => $shift->paidOtherwise()];
+        return (object) ['fees' => $shift->fees, 'cash' => $shift->cash, 'paidOtherwise' => CarriedTotals::about($shift->paidOtherwise())];
     }
 
     /**
      * What moved in later months besides, each by its own amount and not by the sum so far.
+     * Where an update can account for it, without saying what somebody did.
      *
      * @param  array<string, object{fees: int, cash: int, paidOtherwise: int}>  $steps
      * @param  array<string, int>  $otherwise
      * @return list<string>
      */
-    private function further(string $period, array $steps, array $otherwise, bool $onlyOtherwise): array
+    private function further(string $period, array $steps, array $otherwise, bool $onlyOtherwise, bool $explained): array
     {
         $after = array_diff_key($steps, [$period => true]);
         $fees = array_filter(array_map(fn ($one) => $one->fees, $after));
         $cash = array_filter(array_map(fn ($one) => $one->cash, $after));
         $otherwise = $onlyOtherwise ? array_diff_key($otherwise, [$period => true]) : $otherwise;
+
+        if ($explained) {
+            return [
+                $fees ? __('The change is not the same in all of them: :list.', ['list' => $this->list($fees)]) : '',
+                $cash ? __('The cash carried into later months changed by another amount as well: :list.', ['list' => $this->list($cash)]) : '',
+                $otherwise ? __('The part that counts as paid in cash changed by more than what came or went: about :list.', ['list' => $this->list($otherwise)]) : '',
+            ];
+        }
 
         return [
             $fees ? __('The change is not the same in all of them: :list. So more than one payment was recorded late or corrected.', ['list' => $this->list($fees)]) : '',

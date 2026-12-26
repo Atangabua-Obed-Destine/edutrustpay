@@ -209,6 +209,7 @@ class CarriedTotalsTest extends TestCase
         $this->assertStringContainsString('The share of fees paid in cash went from 40% to 99.6%.', $question->explanation);
         $this->assertStringContainsString('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.', $question->explanation);
         $this->assertStringNotContainsString('This happens when a payment', $question->explanation);
+        $this->assertStringContainsString('about 59 600 more from February 2026, 59 600 more from March 2026, 59 600 more from April 2026 and others after it.', $question->explanation);
         $this->assertSame(['1.10', '1.11'], [$question->figureLines()['Report format, before'], $question->figureLines()['Report format, after']]);
     }
 

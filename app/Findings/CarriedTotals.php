@@ -76,6 +76,12 @@ final class CarriedTotals
         };
     }
 
+    /** An amount worked out from the share is right to about three figures: 3 000 003 is told as about 3 000 000. */
+    public static function about(int $cents): int
+    {
+        return $cents === 0 ? 0 : (int) round($cents, 2 - (int) floor(log10(abs($cents))));
+    }
+
     /**
      * Where a school does not know how every payment was made, the share is that
      * of the others, and one late payment moves the cash worked out from it by a

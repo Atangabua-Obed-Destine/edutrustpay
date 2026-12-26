@@ -242,7 +242,7 @@ class HiddenChangeTest extends TestCase
         $question = $school->open()->sole();
         $this->assertSame(['carried_totals', '2026-01', 'medium'], $this->summary($question));
         $this->assertSame(['2026-06'], array_keys($question->figures['further_paid_in_cash']));
-        $this->assertMatchesRegularExpression('/The part that counts as paid in cash changed by more than what came or went: about 1 (199|200) \d{3} more from June 2026\. So the way a payment was made was probably changed as well\./', $question->explanation);
+        $this->assertStringContainsString('The part that counts as paid in cash changed by more than what came or went: about 1 200 000 more from June 2026. So the way a payment was made was probably changed as well.', $question->explanation);
         $this->assertStringContainsString('Ask as well which payment was moved to cash or away from it.', $question->explanation);
         $this->assertStringNotContainsString('The change is not the same in all of them', $question->explanation);
 
@@ -254,7 +254,7 @@ class HiddenChangeTest extends TestCase
         $school->send(self::MONTHS);
         $question = $school->open()->sole();
         $this->assertSame(['carried_totals', '2026-06', 'medium'], $this->summary($question));
-        $this->assertMatchesRegularExpression('/^Of what was received in June 2026 or before it, about 1 (199|200) \d{3} less counts as paid in cash than when June 2026 was closed\./', $question->explanation);
+        $this->assertStringStartsWith('Of what was received in June 2026 or before it, about 1 200 000 less counts as paid in cash than when June 2026 was closed.', $question->explanation);
         $this->assertStringContainsString('This happens when the way a payment was made is corrected later.', $question->explanation);
     }
 

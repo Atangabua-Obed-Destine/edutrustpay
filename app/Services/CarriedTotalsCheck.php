@@ -218,7 +218,7 @@ class CarriedTotalsCheck
 
         $draft = (new CarriedTotalsRule(
             steps: $month ? collect([$month->report->period => $month])->union($later)->map(fn ($one) => $one->step === null ? null : (object) [
-                'fees' => $one->step->fees, 'cash' => $one->step->cash, 'paidOtherwise' => $one->step->paidOtherwise($this->allowed($one->shift, $one->report)),
+                'fees' => $one->step->fees, 'cash' => $one->step->cash, 'paidOtherwise' => CarriedTotals::about($one->step->paidOtherwise($this->allowed($one->shift, $one->report))),
             ])->filter()->all() : [],
             later: $later->count(),
             before: $month->before ?? false,

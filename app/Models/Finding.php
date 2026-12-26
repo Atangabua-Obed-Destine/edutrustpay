@@ -451,6 +451,8 @@ class Finding extends Model
         // Questions stored before days were counted whole hold "5.0486111111111".
         $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
 
+        $byMonth = fn ($v) => collect((array) $v)->map(fn ($amount, $month) => period_text((string) $month).': '.$money($amount))->implode(', ');
+
         $known = [
             'period' => [__('Month'), fn ($v) => period_text((string) $v)],
             'backdated_entries' => [__('Entries added after the month ended'), $plain],
@@ -475,7 +477,10 @@ class Finding extends Model
             'cash_opening_before' => [__('Cash at the start of the month, before'), $money],
             'cash_opening_after' => [__('Cash at the start of the month, after'), $money],
             'later_months' => [__('Later closed months that changed with it'), $plain],
-            'further_changes' => [__('The change in later months, where it is another'), fn ($v) => collect((array) $v)->map(fn ($amount, $month) => period_text((string) $month).': '.$money($amount))->implode(', ')],
+            'further_changes' => [__('What changed besides in later months'), $byMonth],
+            'further_cash' => [__('What the cash carried into later months changed besides'), $byMonth],
+            'further_paid_in_cash' => [__('What counts as paid in cash besides, about'), $byMonth],
+            'changed_back' => [__('Changed and changed back'), fn ($v) => implode(', ', array_map(period_text(...), (array) $v))],
             'asked_under' => [__('Asked about under'), fn ($v) => period_text((string) $v)],
             'enrolment_before' => [__('Students, before'), $plain],
             'enrolment_after' => [__('Students, after'), $plain],

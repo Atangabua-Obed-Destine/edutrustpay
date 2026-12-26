@@ -120,7 +120,7 @@
                      poor trade for no safety. --}}
                 @if (request()->routeIs('admin.*'))
                 <x-field name="contract_version" :label="__('Contract version')" required
-                         :hint="__('What this institution reports in. Updated automatically to whatever it actually sends, so during a staged rollout this shows where each one has got to. :n version(s) exist so far.', ['n' => count(\EdutrustPay\Contract\ContractVersion::SUPPORTED)])">
+                         :hint="__('What this institution reports in. Updated automatically to whatever it actually sends, so during a staged rollout this shows where each one has got to.').' '.trans_choice('{1}One version exists so far.|[2,*]:count versions exist so far.', count(\EdutrustPay\Contract\ContractVersion::SUPPORTED))">
                     <x-select name="contract_version"
                               :selected="$institution->contract_version ?? \EdutrustPay\Contract\ContractVersion::CURRENT"
                               :options="collect(\EdutrustPay\Contract\ContractVersion::SUPPORTED)

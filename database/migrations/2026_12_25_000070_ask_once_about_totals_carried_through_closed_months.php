@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\DB;
  * each of them was asked about as a refiled month. Those still open are put
  * together: one question, under the first such month, and the others closed by
  * the console with a note that says where it is asked. Answers stay as they are.
+ * What changed after an answer, or came after it, is asked about from there, also
+ * where every question of a school had been answered.
  *
  * The other open questions about a changed month are told again: they name every
  * figure that changed, and count the days to the version that changed it. So are

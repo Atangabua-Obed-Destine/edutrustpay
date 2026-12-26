@@ -291,6 +291,26 @@ class HealthFacilityTest extends TestCase
         $this->assertArrayNotHasKey('after_hours_files', $raised);
     }
 
+    public function test_a_maternal_death_is_told_as_one_and_two_as_two(): void
+    {
+        $this->push('hospital', $report = $this->hospitalReport());
+
+        $question = fn () => Finding::withoutBodyScope()->where('institution_id', $this->hospital->id)->where('rule', 'maternal_death')->sole();
+        $one = $this->hospital->name.' reported 1 maternal death in October 2026, among 95 deliveries. It calls for a maternal death review: ask for it, and for what the facility found.';
+        $this->assertSame($one, $question()->explanation);
+
+        // One still open in the older words is told again at the update, and only its words change.
+        $question()->forceFill(['explanation' => 'reported 1 maternal death(s)'])->saveQuietly();
+        app(\App\Services\FindingEngine::class)->tellAgain();
+        $this->assertSame($one, $question()->explanation);
+
+        $report['operational']['health_activity']['maternal_deaths'] = 2;
+        [$report['sequence'], $report['generated_at']] = [2, now()->addHour()->toIso8601String()];
+        $question()->delete();
+        $this->push('hospital', $report);
+        $this->assertSame($this->hospital->name.' reported 2 maternal deaths in October 2026, among 95 deliveries. Each one calls for a maternal death review: ask for it, and for what the facility found.', $question()->explanation);
+    }
+
     public function test_the_overview_sets_the_facilities_side_by_side_and_leaves_schools_alone(): void
     {
         $this->push('hospital', $this->hospitalReport());

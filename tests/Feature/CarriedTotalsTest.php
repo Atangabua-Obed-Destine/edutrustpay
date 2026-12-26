@@ -177,10 +177,11 @@ class CarriedTotalsTest extends TestCase
 
         $question = $this->open()->sole();
         $this->assertSame('2026-01', $question->period);
-        $this->assertStringContainsString('The change is not the same in all of them: 100 000 from March 2026. So more than one payment was recorded late or corrected.', $question->explanation);
+        $this->assertStringContainsString('The change is not the same in all of them: 40 000 more from March 2026. So more than one payment was recorded late or corrected.', $question->explanation);
         $this->assertFalse($question->isWaiting(), 'Nobody has asked the school about the second one yet.');
         $this->assertSame(1, AuditLog::withoutGlobalScopes()->where('action', 'finding.changed_since_asked')->count());
-        $this->assertSame('March 2026: 100 000', $question->figureLines()['The change in later months, where it is another']);
+        $this->assertSame('March 2026: 40 000', $question->figureLines()['What changed besides in later months']);
+        $this->assertSame('Payments were recorded later, with older dates', $question->title);
     }
 
     public function test_a_payment_taken_back_before_the_answer_leaves_one_question_that_says_so(): void
@@ -208,6 +209,7 @@ class CarriedTotalsTest extends TestCase
         $this->assertStringContainsString('The share of fees paid in cash went from 40% to 99.6%.', $question->explanation);
         $this->assertStringContainsString('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.', $question->explanation);
         $this->assertStringNotContainsString('This happens when a payment', $question->explanation);
+        $this->assertStringContainsString('about 59 600 more from February 2026, 59 600 more from March 2026, 59 600 more from April 2026 and others after it.', $question->explanation);
         $this->assertSame(['1.10', '1.11'], [$question->figureLines()['Report format, before'], $question->figureLines()['Report format, after']]);
     }
 

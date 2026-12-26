@@ -59,14 +59,14 @@ class UnpostedBacklogRule implements Rule
         return new FindingDraft(
             rule: $this->code(),
             severity: $current >= $threshold * 3 ? 'high' : 'medium',
-            title: __(':count entries are unposted', ['count' => $current]),
+            title: trans_choice('{1}1 entry is unposted|[2,*]:count entries are unposted', $current, ['count' => $current]),
             explanation: __(
-                ':name reported :count unposted journal entries for :period:trend. Unposted entries are '
+                ':name reported :entries for :period:trend. Unposted entries are '
                 .'excluded from every figure in this report, so the institution\'s own books already know '
                 .'about money that the consolidated position does not.',
                 [
                     'name' => $context->institution->name,
-                    'count' => $current,
+                    'entries' => trans_choice('{1}1 unposted journal entry|[2,*]:count unposted journal entries', $current, ['count' => $current]),
                     'period' => period_text($report->period),
                     'trend' => $rising
                         ? __(', up from :previous the month before', ['previous' => $history->first()])

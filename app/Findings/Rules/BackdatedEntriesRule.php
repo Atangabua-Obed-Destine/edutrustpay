@@ -86,11 +86,14 @@ class BackdatedEntriesRule implements Rule
             // of straggling invoices.
             severity: $share !== null && $share > 50 ? 'high' : 'medium',
             title: trans_choice('{1}1 entry was added after the month ended|[2,*]:count entries were added after the month ended', (int) $report->backdated_entries, ['count' => $report->backdated_entries]),
-            explanation: __(
-                ':count of the entries behind :name\'s :period figures were created after :period had '
-                .'ended:share. Some of this is ordinary — invoices arrive late. It matters when a period '
-                .'that has already been reported keeps changing, so read it alongside any restatement of '
-                .'the same month.',
+            explanation: trans_choice(
+                '{1}:name put 1 entry into its books of :period after that month had ended:share. Some of this '
+                .'is ordinary: an invoice can come late. Ask what the entry is for, who made it, and why it '
+                .'came after the month was over.'
+                .'|[2,*]:name put :count entries into its books of :period after that month had ended:share. Some '
+                .'of this is ordinary: an invoice can come late. Ask what the largest of them are for, who made '
+                .'them, and why they came after the month was over.',
+                (int) $report->backdated_entries,
                 [
                     'count' => $report->backdated_entries,
                     'name' => $context->institution->name,

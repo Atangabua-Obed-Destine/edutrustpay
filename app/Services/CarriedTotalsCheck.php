@@ -2,9 +2,11 @@
 
 namespace App\Services;
 
+use App\Findings\CarriedTotals;
 use App\Findings\ChangedMonth;
 use App\Findings\RuleContext;
 use App\Findings\Rules\CarriedTotalsRule;
+use App\Findings\Rules\FinalRestatedRule;
 use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
@@ -17,7 +19,7 @@ use Illuminate\Support\Collection;
  * FinalRestatedRule looks at one month. A payment recorded late, with a date in
  * January, changes what was collected in January and in every month since: that
  * can only be seen over the months together. So whenever a closed month is sent
- * again, all of the school's closed months are looked at:
+ * again, all of the school's closed months are looked at, the first first:
  *
  *   its own books changed as well         asked as a refiled month, as ever
  *   only carried totals changed           asked once, under the first such month
@@ -25,8 +27,13 @@ use Illuminate\Support\Collection;
  *   month before it                       not asked again
  *   the first month arrives after others  the question moves to it
  *
- * What a person answered counts for every month as it stood then: a second late
- * payment is told from there, under the month it starts in.
+ * What moved in a month and not in the one before it is a step of its own, and
+ * every step is told: by the question about that month, or in the one question
+ * about carried totals. So no change is lost behind another one.
+ *
+ * What a person answered counts for every month as it had arrived by then: a
+ * second late payment is told from there, under the month it starts in, and so
+ * is a month that came after the answer.
  */
 class CarriedTotalsCheck
 {
@@ -38,23 +45,27 @@ class CarriedTotalsCheck
 
     public function __construct(private FindingEngine $engine) {}
 
-    /** After a month arrived, or its daybook. */
+    /**
+     * After a month arrived, or its daybook. What a month received itself is told
+     * from the month before it, so one that comes late can say something new
+     * about the closed months after it.
+     */
     public function around(PeriodReport $report): void
     {
-        $closedBefore = $report->is_current && $report->status === 'final' && PeriodReport::withoutBodyScope()
-            ->where('institution_id', $report->institution_id)->where('period', $report->period)
-            ->where('sequence', '<', $report->sequence)->where('status', 'final')->exists();
+        $sentAgain = PeriodReport::withoutBodyScope()
+            ->where('institution_id', $report->institution_id)->where('period', '>=', $report->period)->where('status', 'final')
+            ->select('period')->groupBy('period')->havingRaw('COUNT(*) > 1')->exists();
 
-        if ($closedBefore && $institution = Institution::withoutBodyScope()->find($report->institution_id)) {
+        if ($sentAgain && $institution = Institution::withoutBodyScope()->find($report->institution_id)) {
             $this->look($institution);
         }
     }
 
-    /** Every school with an open question about a changed month. For the migration that brought this in. */
+    /** Every school that was ever asked about a changed month, answered or not. For the migration that brought this in. */
     public function all(): void
     {
         Institution::withoutBodyScope()
-            ->whereIn('id', Finding::withoutBodyScope()->open()->whereIn('rule', [self::CHANGED, self::RULE])->select('institution_id'))
+            ->whereIn('id', Finding::withoutBodyScope()->whereIn('rule', [self::CHANGED, self::RULE])->select('institution_id'))
             ->orderBy('id')->get()
             ->each(fn (Institution $institution) => $this->look($institution));
     }
@@ -69,7 +80,7 @@ class CarriedTotalsCheck
         $months = PeriodReport::withoutBodyScope()
             ->where('institution_id', $institution->id)
             ->orderBy('period')->orderBy('sequence')
-            ->get(['id', 'institution_id', 'body_id', 'period', 'sequence', 'status', 'generated_at', 'received_at', ...self::TOTALS])
+            ->get(['id', 'institution_id', 'body_id', 'period', 'sequence', 'status', 'contract_version', 'ledger_hash', 'generated_at', 'received_at', ...self::TOTALS])
             ->groupBy('period');
         $questions = Finding::withoutBodyScope()->where('institution_id', $institution->id)->whereIn('rule', [self::CHANGED, self::RULE])->get();
         $changed = $questions->where('rule', self::CHANGED)->keyBy('period');
@@ -79,39 +90,69 @@ class CarriedTotalsCheck
         $follow = collect();
         $under = [];
         $answered = [];
+        $last = null; // The closed month before whose totals moved, and the refiled month that tells it.
 
         foreach ($months as $period => $versions) {
             $report = $versions->last();
+            $closed = $report->status === 'final';
 
             // Closed once, or closed with the same totals each time.
-            if ($report->status !== 'final' || $versions->where('status', 'final')->unique(fn ($v) => $this->totals($v))->count() < 2) {
+            if ($closed ? $versions->where('status', 'final')->unique(fn ($v) => $this->totals($v))->count() < 2 : ! $changed->get($period)?->isOpen()) {
                 continue;
             }
 
             [$since, $answer] = $this->since($changed->get($period), $versions, $period, $answers, $months);
 
-            // Still open as a refiled month, though the very change was answered under another.
-            if ($answer !== null && $changed->get($period)?->isOpen() && $this->totals($since) === $this->totals($report)
-                && ChangedMonth::onlyCarried(ChangedMonth::since($changed->get($period), $this->whole($report)), $this->whole($report))) {
-                $answered[$period] = $answer;
-            }
-
-            if ($since === null || $this->totals($since) === $this->totals($report) || ! ChangedMonth::onlyCarried($this->whole($since), $this->whole($report))) {
+            if ($since === null) {
                 continue;
             }
 
-            $shift = $this->shift($since, $report);
-            // Does the question about an older month, whose own books changed, tell this very change?
-            $teller = $changed->filter(fn (Finding $q) => $q->isOpen() && $q->period < $period && ! $follow->has($q->period) && ! isset($under[$q->period]))
-                ->first(fn (Finding $q) => $this->isSameShift($this->told($months, $q->period, (array) $q->figures, last: true), $shift));
+            if ($this->totals($since) === $this->totals($report)) {
+                // Still open, though the very change was answered under another month.
+                if ($answer !== null && $this->isAnswered($changed->get($period), $carried->get($period), $since, $report)) {
+                    $answered[$period] = $answer;
+                }
 
-            $teller ? $under[$period] = $teller->period : $follow->put($period, (object) ['since' => $since, 'report' => $report, 'shift' => $shift]);
+                continue;
+            }
+
+            $shift = CarriedTotals::between($since, $report);
+            $itself = $this->ofItsOwn($months, $period, $since, $report);
+            // What the month before it that moved tells of the same time; what is left is a step.
+            $told = $last === null ? null : $this->toldOf($last, $versions, $months[$last->period], $since, $report);
+            $step = match (true) {
+                $itself !== null && ! $this->isNothing($itself, $shift, $report) => $itself,
+                $told === null => $shift,
+                default => $this->isSame($told, $shift, $report) ? null : $shift->less($told),
+            };
+
+            // Its own books changed, or cannot be known to be the same: a question of its
+            // own, also where that shows only now that the month before it has come.
+            if (! $closed || ! ChangedMonth::onlyCarried($this->whole($since), $this->whole($report))) {
+                if ($closed && ! $changed->get($period)?->isOpen()) {
+                    $changed->put($period, $this->askAsRefiled($institution, $since, $report, $changed->get($period)));
+                }
+
+                $last = (object) ['period' => $period, 'since' => $since, 'toldBy' => $step === null ? $last->toldBy : $period];
+
+                continue;
+            }
+
+            $toldBy = $step === null ? $last->toldBy : null;
+            $toldBy !== null ? $under[$period] = $toldBy : $follow->put($period, (object) [
+                'since' => $since, 'report' => $report, 'shift' => $shift, 'step' => $step,
+                // Nothing came or went in the month itself, so it did in one before it.
+                'before' => $itself !== null && $step !== $itself,
+                'restUnder' => $told && $step && $this->isSame($told, $shift->less($step), $report) ? $last->toldBy : null,
+            ]);
+            $last = (object) ['period' => $period, 'since' => $since, 'toldBy' => $toldBy];
         }
 
         $first = $follow->keys()->first();
         // Asked already, and nobody answered: it stays where it is unless an older month turns out to have changed.
-        $asked = $carried->filter(fn (Finding $q) => $q->isOpen() && ! isset($under[$q->period]) && ! ($changed->get($q->period)?->isOpen() && ! $follow->has($q->period)))->keys()->sort()->first();
-        $at = min(array_filter([$first, $asked])  ?: [null]);
+        $asked = $carried->filter(fn (Finding $q) => $q->isOpen() && ! isset($under[$q->period]) && ! isset($answered[$q->period])
+            && ! ($changed->get($q->period)?->isOpen() && ! $follow->has($q->period)))->keys()->sort()->first();
+        $at = min(array_filter([$first, $asked]) ?: [null]);
 
         if ($at !== null) {
             $this->ask($institution, $at, $follow, $months, $changed, $carried);
@@ -127,25 +168,38 @@ class CarriedTotalsCheck
             match (true) {
                 $question->rule === self::RULE && $question->period === $at => null,
                 $follows => $this->close($question, $under[$question->period] ?? $at),
-                $question->rule === self::CHANGED && isset($answered[$question->period]) => $this->close($question, $answered[$question->period], answered: true),
+                isset($answered[$question->period]) => $this->close($question, $answered[$question->period], 'answered'),
                 // A refiled month is asked about as ever.
                 $question->rule === self::CHANGED => null,
-                (bool) $changed->get($question->period)?->isOpen() => $this->close($question, $question->period, itself: true),
-                default => $this->close($question, $at),
+                (bool) $changed->get($question->period)?->isOpen() => $this->close($question, $question->period, 'itself'),
+                default => $this->close($question, $at, 'back'),
             };
         }
     }
 
+    /** By the rule for one month, as if it had just arrived; from the version found here where the rule alone would let it pass. */
+    private function askAsRefiled(Institution $institution, PeriodReport $since, PeriodReport $report, ?Finding $question): ?Finding
+    {
+        $report = $this->whole($report);
+        $this->engine->evaluateReport($report, [FinalRestatedRule::class]);
+        $asked = fn () => Finding::withoutBodyScope()->where(['institution_id' => $institution->id, 'rule' => self::CHANGED, 'period' => $report->period])->first();
+
+        if (! $asked()?->isOpen() && $draft = (new FinalRestatedRule)->evaluate(new RuleContext($institution, $report, collect(), since: $this->whole($since), asked: $question))) {
+            $this->engine->raise($institution, $draft, $report);
+        }
+
+        return $asked();
+    }
+
     /**
-     * @param  Collection<string, object{since: PeriodReport, report: PeriodReport, shift: array}>  $follow
+     * @param  Collection<string, object{since: PeriodReport, report: PeriodReport, shift: CarriedTotals, step: ?CarriedTotals, before: bool, restUnder: ?string}>  $follow
      */
     private function ask(Institution $institution, string $at, Collection $follow, Collection $months, Collection $changed, Collection $carried): void
     {
         // As it was again, while later months are not: those are told of.
-        $month = $follow->get($at) ?? $follow->first() ?? (object) ['since' => $months[$at]->last(), 'report' => $months[$at]->last(), 'shift' => null];
-        $since = $this->whole($month->since);
-        $report = $since->is($month->report) ? $since : ChangedMonth::firstLike($since, $this->whole($month->report));
-        $later = $follow->filter(fn ($m, $period) => $period > $month->report->period);
+        $month = $follow->get($at) ?? $follow->first();
+        $report = $month->report ?? $months[$at]->last();
+        $later = $follow->filter(fn ($m, $period) => $period > $report->period);
         $question = $carried->get($at);
 
         // Asked as a refiled month before the console could tell: the same question, in other words.
@@ -155,27 +209,38 @@ class CarriedTotalsCheck
         }
 
         // Changed back: told from the version it was asked about.
-        if ($month->shift === null && isset($question->figures['previous_sequence'])) {
-            $since = $this->whole($months[$at]->firstWhere('sequence', $question->figures['previous_sequence']) ?? $month->since);
-        }
+        $since = $this->whole($month->since ?? $months[$at]->firstWhere('sequence', ($question->figures['period'] ?? $at) === $at ? $question->figures['previous_sequence'] ?? 0 : 0) ?? $months[$at]->firstWhere('status', 'final'));
+        $report = $since->is($report) ? $since : ChangedMonth::firstLike($since, $this->whole($report));
 
-        $further = [];
-        $before = $month->shift;
-        foreach ($later as $period => $one) {
-            if ($one->shift['money'] !== $before['money']) {
-                $further[$period] = number_format($one->shift['money'], 2, '.', '');
-            }
-            $before = $one->shift;
-        }
+        // Questions about months that are as they were again, folded into this one: told here, and told for as long as this one is open.
+        $back = $carried->filter(fn (Finding $q) => $q->isOpen() && $q->period !== $at && ! $follow->has($q->period) && $this->totals($months[$q->period]->last()) === $this->totals($months[$q->period]->firstWhere('sequence', $q->figures['previous_sequence'] ?? 0) ?? $months[$q->period]->last()))
+            ->keys()->merge($question?->isOpen() ? $question->figures['changed_back'] ?? [] : [])->unique()->sort()->values()->all();
 
-        $draft = (new CarriedTotalsRule($later->count(), $further, $month->report->period === $at ? null : $at))
-            ->evaluate(new RuleContext($institution, $report, collect(), since: $since, asked: $question));
+        $draft = (new CarriedTotalsRule(
+            steps: $month ? collect([$month->report->period => $month])->union($later)->map(fn ($one) => $one->step === null ? null : (object) [
+                'fees' => $one->step->fees, 'cash' => $one->step->cash, 'paidOtherwise' => $one->step->paidOtherwise($this->allowed($one->shift, $one->report)),
+            ])->filter()->all() : [],
+            later: $later->count(),
+            before: $month->before ?? false,
+            rest: $month?->step ? $month->shift->fees - $month->step->fees : 0,
+            restUnder: $month->restUnder ?? null,
+            settled: $report->period === $at ? null : $at,
+            changedBack: $back,
+            // A way of working out that is new accounts for later months as well, or not.
+            explained: $later->every(fn ($one) => $one->step === null || $this->isExplained($one->since, $one->report)),
+        ))->evaluate(new RuleContext($institution, $report, collect(), since: $since, asked: $question));
 
         $told = $question?->isOpen() ? [$question->title, $question->explanation, $question->figures] : null;
 
         if ($told != [$draft->title, $draft->explanation, $draft->figures]) {
             $this->engine->raise($institution, $draft, $this->whole($months[$at]->last()));
         }
+    }
+
+    /** Can an update of the school's system account for the whole change? */
+    private function isExplained(PeriodReport $since, PeriodReport $report): bool
+    {
+        return ChangedMonth::wasUpdated($since, $report) && ! ChangedMonth::alsoChangedWithoutUpdate($this->whole($since), $this->whole($report));
     }
 
     /**
@@ -194,22 +259,52 @@ class CarriedTotalsCheck
         $under = null;
 
         foreach ($since === null ? [] : $answers as $answer) {
-            $stood = ChangedMonth::standing($versions, $answer->at);
+            // About this very month, whatever kind of question it was then.
+            $told = $answer->period === $period ? $versions->firstWhere('sequence', $answer->figures['new_sequence'] ?? 0) : null;
 
-            if ($stood === null || $stood->sequence <= $since->sequence || $this->totals($stood) === $this->totals($since)) {
-                continue;
+            if ($told !== null && $told->sequence > $since->sequence) {
+                [$since, $under] = [$told, null];
             }
 
-            $covers = $answer->rule === self::RULE
-                || ($answer->period < $period && $this->isSameShift($this->told($months, $answer->period, $answer->figures), $this->shift($since, $stood)));
+            // One about carried totals told of every month that was here by then.
+            $here = $answer->rule === self::RULE ? ChangedMonth::receivedBy($versions, $answer->at) : null;
+            // Another told of this change if it is the very same one, also in a month then still on its way.
+            $made = $answer->period < $period ? $versions->filter(fn (PeriodReport $v) => $v->generated_at->lessThanOrEqualTo($answer->at))->last() : null;
 
-            if ($covers && ChangedMonth::onlyCarried($this->whole($since), $this->whole($stood))) {
-                $since = $stood;
-                $under = $answer->period;
+            foreach (array_filter([$here, $made]) as $stood) {
+                if ($stood->sequence <= $since->sequence || $this->totals($stood) === $this->totals($since)) {
+                    continue;
+                }
+
+                if (($stood === $here || $this->isToldBy($answer, $months, $period, $since, $stood)) && ChangedMonth::onlyCarried($this->whole($since), $this->whole($stood))) {
+                    [$since, $under] = [$stood, $answer->period];
+                }
             }
         }
 
         return [$since, $under];
+    }
+
+    /** Is the change of a month the one that was answered under an older month, and nothing in the month itself? */
+    private function isToldBy(object $answer, Collection $months, string $period, PeriodReport $since, PeriodReport $stood): bool
+    {
+        $versions = $months->get($answer->period, collect());
+        $before = $versions->firstWhere('sequence', $answer->figures['previous_sequence'] ?? 0);
+        $after = $versions->firstWhere('sequence', $answer->figures['new_sequence'] ?? 0);
+        $shift = CarriedTotals::between($since, $stood);
+        $itself = $this->ofItsOwn($months, $period, $since, $stood);
+
+        return $before && $after && $itself !== null && $this->isNothing($itself, $shift, $stood) && $this->isSame(CarriedTotals::between($before, $after), $shift, $stood);
+    }
+
+    /** Was all that an open question tells answered under another month? Not one that was answered, changed again and is as it was then. */
+    private function isAnswered(?Finding $changed, ?Finding $carried, PeriodReport $since, PeriodReport $report): bool
+    {
+        if ($carried?->isOpen()) {
+            return (int) ($carried->figures['previous_sequence'] ?? 0) < $since->sequence;
+        }
+
+        return (bool) $changed?->isOpen() && ChangedMonth::onlyCarried(ChangedMonth::since($changed, $this->whole($report)), $this->whole($report));
     }
 
     /**
@@ -227,36 +322,56 @@ class CarriedTotalsCheck
                 $given->push([$q->resolved_at, $q->figures]);
             }
 
-            return $given->filter(fn ($one) => $one[0] !== null)
-                ->map(fn ($one) => (object) ['period' => $q->period, 'rule' => $q->rule, 'at' => Carbon::parse($one[0]), 'figures' => (array) $one[1]]);
+            return $given->filter(fn ($one) => $one[0] !== null)->map(fn ($one) => (object) [
+                // The month its figures are of: a question can stay under one that is as it was again.
+                'period' => $one[1]['period'] ?? $q->period,
+                // As it was when answered. One about a single month, asked before the console
+                // could tell, may have become one about carried totals since: it covers that month alone.
+                'rule' => isset($one[1]['later_months']) ? self::RULE : self::CHANGED,
+                'at' => Carbon::parse($one[0]),
+                'figures' => (array) $one[1],
+            ]);
         })->sortBy(fn ($answer) => $answer->at->getTimestamp())->values();
     }
 
-    /** The change a question told of, from its two versions; up to the one that stands now if asked. */
-    private function told(Collection $months, string $period, array $figures, bool $last = false): ?array
+    /** What came and went in the month itself from one version to the other. Null when the month before cannot tell. */
+    private function ofItsOwn(Collection $months, string $period, PeriodReport $before, PeriodReport $after): ?CarriedTotals
     {
-        $versions = $months->get($period, collect());
-        $before = $versions->firstWhere('sequence', $figures['previous_sequence'] ?? 0);
-        $after = $last ? $versions->last() : $versions->firstWhere('sequence', $figures['new_sequence'] ?? 0);
+        $earlier = $months->get(ChangedMonth::monthBefore($period), collect());
+        $was = CarriedTotals::ofItsOwn($before, $months[$period], $earlier);
+        $is = CarriedTotals::ofItsOwn($after, $months[$period], $earlier);
 
-        return $before && $after ? $this->shift($before, $after) : null;
+        return $was && $is ? $is->less($was) : null;
     }
 
-    /** @return array{collected: float, cash: float, share: bool, money: float} */
-    private function shift(PeriodReport $before, PeriodReport $after): array
+    /**
+     * How far the last month that moved did so while this one went from one version
+     * to the other, as far as that is not answered: that much is told there.
+     *
+     * @param  object{period: string, since: PeriodReport, toldBy: ?string}  $last
+     */
+    private function toldOf(object $last, Collection $versions, Collection $itsVersions, PeriodReport $since, PeriodReport $report): CarriedTotals
     {
-        $by = fn (string $column) => $before->{$column} === null || $after->{$column} === null ? 0.0 : round((float) $after->{$column} - (float) $before->{$column}, 2);
-        $collected = $by('collected');
-        // What it ends with: the month after it starts with that.
-        $cash = $by('cash_closing');
+        $from = CarriedTotals::standingWith($since, $versions, $itsVersions)[0] ?? $last->since;
+        $to = CarriedTotals::standingWith($report, $versions, $itsVersions)[0] ?? $itsVersions->last();
 
-        return ['collected' => $collected, 'cash' => $cash, 'share' => $before->cash_share !== $after->cash_share, 'money' => $collected ?: $cash];
+        return CarriedTotals::between($from->sequence > $last->since->sequence ? $from : $last->since, $to);
     }
 
-    private function isSameShift(?array $told, array $shift): bool
+    private function isNothing(CarriedTotals $itself, CarriedTotals $shift, PeriodReport $report): bool
     {
-        return $told !== null && $told['collected'] === $shift['collected'] && $told['cash'] === $shift['cash']
-            && ($shift['money'] != 0.0 || ($told['share'] && $shift['share']));
+        return $itself->isNothing($this->allowed($shift, $report));
+    }
+
+    private function isSame(CarriedTotals $one, CarriedTotals $other, PeriodReport $report): bool
+    {
+        return $one->less($other)->isNothing($this->allowed($other, $report));
+    }
+
+    /** Without a ledger the way of paying is all that tells such a change, so it is taken as it stands. */
+    private function allowed(CarriedTotals $shift, PeriodReport $report): int
+    {
+        return $report->ledger_hash === null ? 0 : $shift->waysNotKnown();
     }
 
     /** Written the same way from every database, so two versions can be compared. */
@@ -285,17 +400,23 @@ class CarriedTotalsCheck
         ] + $question->only(array_keys(Finding::NOBODY_ASKED)))->saveQuietly();
     }
 
-    /** Nobody decided this, so nobody is named. */
-    private function close(Finding $question, string $under, bool $itself = false, bool $answered = false): void
+    /**
+     * Nobody decided this, so nobody is named.
+     *
+     * @param  string|null  $under  where it is asked about, or was answered
+     * @param  string  $why  'asked' there, 'answered' there, the month 'itself' changed, or it is 'back' as it was
+     */
+    private function close(Finding $question, ?string $under, string $why = 'asked'): void
     {
-        $words = ['month' => period_text($question->period), 'first' => period_text($under), 'today' => local_time(now(), 'j F Y')];
+        $words = ['month' => period_text($question->period), 'first' => period_text((string) $under), 'today' => local_time(now(), 'j F Y')];
 
-        $question->forceFill(Finding::closedByTheConsole(match (true) {
-            $itself => __('The books of :month itself changed as well, so it is asked about as a changed month. Closed by the console on :today, not by a person.', $words),
-            $answered => __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change was answered under :first. Closed by the console on :today, not by a person.', $words),
+        $question->forceFill(Finding::closedByTheConsole(match ($why) {
+            'itself' => __('The books of :month itself changed as well, so it is asked about as a changed month. Closed by the console on :today, not by a person.', $words),
+            'answered' => __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change was answered under :first. Closed by the console on :today, not by a person.', $words),
+            'back' => __('The totals of :month are as they were again. That is told under :first, where other months are asked about. Closed by the console on :today, not by a person.', $words),
             default => __('Nothing in the books of :month itself changed, only totals that count everything from the beginning. That change is asked about once, under :first. Closed by the console on :today, not by a person.', $words),
         }) + [
-                'figures' => (array) $question->figures + ['asked_under' => $under],
+                'figures' => (array) $question->figures + ['asked_under' => $under ?? $question->period],
             ])->save();
     }
 }

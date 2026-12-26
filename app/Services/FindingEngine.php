@@ -249,22 +249,49 @@ class FindingEngine
             $config = (array) config('findings.rules.'.$rule->code(), []);
 
             foreach ($this->openAbout($rule) as $question) {
-                $report = $question->periodReport()->withoutGlobalScopes()->first();
-                $asked = (array) $question->figures;
-                // The rise it was asked for, whatever arrived of the earlier months since (a hair
-                // more, so that taking it off and working it out again does not lose it).
-                $earlier = isset($asked['rise_from_earlier']) ? collect([(object) ['cash_share' => (float) ($asked['cash_share'] ?? 0) - (float) $asked['rise_from_earlier'] - 0.000001]]) : collect();
-                $institution = Institution::withoutBodyScope()->find($question->institution_id);
-                $draft = $report && $institution ? $rule->evaluate(new RuleContext($institution, $report, $earlier, $config)) : null;
+                $draft = $this->draftOfItsFigures($question, $rule, $config, $figure);
 
                 // Of other figures than it was asked for: left as it is.
-                if ($draft && $this->plain($asked[$figure] ?? null) === $this->plain($draft->figures[$figure] ?? null)) {
+                if ($draft !== null) {
                     $told += $this->word($question, $draft, $config);
                 }
             }
         }
 
         return $told;
+    }
+
+    /**
+     * What the rule says of the very figures a question was asked for.
+     *
+     * An older console brought the figures of an open question up to date when the
+     * month came again, and left its title and its link to the report as they were.
+     * So the figures can be those of the report it is linked to, or of the version
+     * that stands now. Null when they are of neither.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    private function draftOfItsFigures(Finding $question, Rule $rule, array $config, string $figure): ?FindingDraft
+    {
+        $institution = Institution::withoutBodyScope()->find($question->institution_id);
+        $asked = (array) $question->figures;
+        // The rise it was asked for, whatever arrived of the earlier months since (a hair
+        // more, so that taking it off and working it out again does not lose it).
+        $earlier = isset($asked['rise_from_earlier']) ? collect([(object) ['cash_share' => (float) ($asked['cash_share'] ?? 0) - (float) $asked['rise_from_earlier'] - 0.000001]]) : collect();
+        $reports = [
+            $question->periodReport()->withoutGlobalScopes()->first(),
+            PeriodReport::withoutBodyScope()->where('institution_id', $question->institution_id)->where('period', $question->period)->where('is_current', true)->first(),
+        ];
+
+        foreach ($institution ? array_filter($reports) : [] as $report) {
+            $draft = $rule->evaluate(new RuleContext($institution, $report, $earlier, $config));
+
+            if ($draft && $this->plain($asked[$figure] ?? null) === $this->plain($draft->figures[$figure] ?? null)) {
+                return $draft;
+            }
+        }
+
+        return null;
     }
 
     /** @return \Generator<int, Finding> */
@@ -473,8 +500,10 @@ class FindingEngine
         // Still open, and told anew: it is another matter only when the month
         // came with other figures, or another payment, than the school was asked about.
         if ($draft->rule === CarriedTotalsCheck::RULE) {
+            $further = fn (array $figures) => array_map(fn (string $what) => $figures[$what] ?? [], ['further_changes', 'further_cash', 'further_paid_in_cash']);
+
             return ! ChangedMonth::tellsTheSame($answered, $draft)
-                || (isset($answered->figures['later_months']) && ($answered->figures['further_changes'] ?? []) != ($draft->figures['further_changes'] ?? []));
+                || (isset($answered->figures['later_months']) && $further((array) $answered->figures) != $further($draft->figures));
         }
 
         // The same two sets of figures, told in other words.

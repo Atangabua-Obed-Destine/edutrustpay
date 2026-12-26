@@ -346,14 +346,16 @@ class CarriedTotalsCheck
 
     /**
      * How far the last month that moved did so while this one went from one version
-     * to the other, as far as that is not answered: that much is told there.
+     * to the other, as far as that is not answered: that much is told there. Where it
+     * was sent again later and this one was not, this one stood beside it as it is: had
+     * its total been another by then, it would have been sent as well.
      *
      * @param  object{period: string, since: PeriodReport, toldBy: ?string}  $last
      */
     private function toldOf(object $last, Collection $versions, Collection $itsVersions, PeriodReport $since, PeriodReport $report): CarriedTotals
     {
         $from = CarriedTotals::standingWith($since, $versions, $itsVersions)[0] ?? $last->since;
-        $to = CarriedTotals::standingWith($report, $versions, $itsVersions)[0] ?? $itsVersions->last();
+        $to = collect(CarriedTotals::standingWith($report, $versions, $itsVersions))->last() ?? $itsVersions->last();
 
         return CarriedTotals::between($from->sequence > $last->since->sequence ? $from : $last->since, $to);
     }

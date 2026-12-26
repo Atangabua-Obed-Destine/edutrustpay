@@ -316,6 +316,33 @@ class HiddenChangeTest extends TestCase
         $this->assertSame('April 2026: 40 000, June 2026: -1 000 000', $question->figureLines()['What changed besides in later months']);
     }
 
+    public function test_older_months_that_come_a_night_later_do_not_make_two_payments_of_one(): void
+    {
+        $school = $this->books(ledger: true);
+        $this->travelTo('2026-08-02 03:00:00');
+        $school->ordinary(self::MONTHS)->send(self::MONTHS);
+
+        // Only the last three get through the first night.
+        $this->travelTo('2026-12-10 03:00:00');
+        $school->pay('2026-02-20', 60000, booked: '2026-12-09');
+        $school->send(['2026-05', '2026-06', '2026-07']);
+        $this->assertSame([['carried_totals', '2026-05', 'medium']], $school->open()->map($this->summary(...))->all());
+
+        $this->travelTo('2026-12-11 03:00:00');
+        $this->assertSame(['2026-02', '2026-03', '2026-04'], $school->send(self::MONTHS));
+        $question = $school->open()->sole();
+        $this->assertSame(['carried_totals', '2026-02', 'medium'], $this->summary($question));
+        $this->assertSame('A payment was recorded later, with an older date', $question->title);
+        $this->assertStringContainsString('The 5 closed months after it changed with it, and are not asked about one by one. Both versions are kept. Ask which payment it was', $question->explanation);
+        $this->assertArrayNotHasKey('further_changes', $question->figures);
+
+        // A second one is still told, by its own amount.
+        $this->travelTo('2026-12-12 03:00:00');
+        $school->pay('2026-06-20', 40000, booked: '2026-12-11');
+        $school->send(self::MONTHS);
+        $this->assertSame(['2026-06' => '40000.00'], $school->open()->sole()->figures['further_changes']);
+    }
+
     public function test_a_late_payment_behind_a_refiled_month_is_told_without_what_that_month_tells(): void
     {
         $school = $this->books(ledger: true);

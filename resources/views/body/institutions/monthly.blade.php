@@ -9,6 +9,8 @@
     $notSent = fn (string $what) => __(':school doesn\'t send :what. It is missing, not zero.', institution_words_for($institution->type ?? null) +  ['school' => $institution->name, 'what' => $what]);
     // A health facility has patients, a pharmacy and insurers, not pupils and fees.
     $isHealth = $institution->type === Capability::HEALTH_TYPE;
+    // The page that sets two versions side by side is for schools (MonthVersionsController), so only a school's month links to it.
+    $comparesVersions = \App\Support\InstitutionType::isSchool($institution->type) && auth()->user()->can('finance.view');
 @endphp
 
 @section('title', __('Everything sent for :month', ['month' => $month]))
@@ -50,7 +52,7 @@
                 <p class="mt-0.5">{{ __('It came on :date and was replaced by version :current. No total in this console counts it.', ['date' => local_time($report->received_at), 'current' => $inUse->sequence]) }}</p>
                 <p class="no-print mt-1 flex flex-wrap gap-x-4">
                     <a href="{{ route('body.institutions.monthly', [$institution, $period]) }}" class="font-medium underline underline-offset-2">{{ __('Open the version in use') }}</a>
-                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                    @if ($comparesVersions)
                         <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $report->sequence, 'to' => $inUse->sequence]) }}" class="font-medium underline underline-offset-2">{{ __('See what changed since') }}</a>
                     @endif
                 </p>
@@ -673,7 +675,7 @@
             <section>
                 <h2 class="mb-1 text-sm font-semibold uppercase tracking-wide text-ink-muted">{{ __(':month was sent :count times', ['month' => $month, 'count' => $versions->count()]) }}</h2>
                 <p class="mb-3 text-xs text-ink-muted">{{ __('Each time the :one\'s figures for a month change, it sends the month again. Every version is kept, so a change can always be seen.', institution_words_for($institution->type ?? null)) }}
-                    @if (! $isHealth && auth()->user()->can('finance.view'))
+                    @if ($comparesVersions)
                         <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period]) }}" class="no-print font-medium text-accent underline-offset-2 hover:underline">{{ __('See what changed') }}</a>
                     @endif
                 </p>
@@ -706,7 +708,7 @@
                                         @else
                                             <a href="{{ route('body.institutions.monthly', array_filter(['institution' => $institution, 'period' => $period, 'version' => $version->is_current ? null : $version->sequence])) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('Open') }}</a>
                                         @endif
-                                        @if (! $isHealth && ! $loop->last && auth()->user()->can('finance.view'))
+                                        @if ($comparesVersions && ! $loop->last)
                                             <a href="{{ route('body.institutions.versions', ['institution' => $institution, 'period' => $period, 'from' => $versions[$loop->index + 1]->sequence, 'to' => $version->sequence]) }}" class="no-print ml-2 text-accent underline-offset-2 hover:underline">{{ __('What changed') }}</a>
                                         @endif
                                     </td>

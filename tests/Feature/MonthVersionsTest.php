@@ -52,6 +52,26 @@ class MonthVersionsTest extends TestCase
         $this->get($this->month(['version' => 9]))->assertNotFound();
     }
 
+    public function test_a_month_links_to_what_changed_only_where_that_page_opens(): void
+    {
+        foreach (['business' => 'business', 'health' => 'health', 'schools' => 'school_secondary'] as $sector => $type) {
+            $body = Body::create(['name' => 'Body for '.$sector, 'type' => 'Other', 'sector' => $sector]);
+            $this->school = Institution::withoutBodyScope()->create(['body_id' => $body->id, 'name' => 'One of '.$sector, 'type' => $type, 'system' => 'posinnova']);
+            $this->version(1, ['70' => '400000.00'], ['60' => '100000.00']);
+            $this->version(2, ['70' => '450000.00'], ['60' => '100000.00'], current: true);
+
+            foreach ([[], ['version' => 1]] as $query) {
+                $html = $this->as('body_admin', $body)->get($this->month($query))->assertOk()->assertSee('was sent 2 times')->getContent();
+                preg_match_all('#href="([^"]+/versions[^"]*)"#', $html, $links);
+
+                $this->assertSame($type === 'school_secondary', $links[1] !== [], $type);
+                foreach ($links[1] as $link) {
+                    $this->get(html_entity_decode($link))->assertOk();
+                }
+            }
+        }
+    }
+
     public function test_two_versions_are_compared_and_what_changed_is_marked_in_words(): void
     {
         $this->version(1, ['70' => '400000.00', '75' => '20000.00'], ['60' => '100000.00'], ['cash_closing' => '900000.00', 'receivables_total' => '50000.00']);

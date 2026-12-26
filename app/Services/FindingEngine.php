@@ -14,6 +14,7 @@ use App\Models\SyncEvent;
 use App\Support\EventText;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Runs the controls and turns what they say into Findings.
@@ -183,15 +184,6 @@ class FindingEngine
             ->each(fn (Institution $institution) => $this->clearRecoveredSilence($institution));
 
         return $found;
-    }
-
-    /**
-     * Put a question on record that was worked out over several months together
-     * (CarriedTotalsCheck), by the same way as every other.
-     */
-    public function raise(Institution $institution, FindingDraft $draft, PeriodReport $report): Finding
-    {
-        return $this->record($institution, $draft, $report, (array) config('findings.rules.'.$draft->rule, []));
     }
 
     /**
@@ -380,9 +372,10 @@ class FindingEngine
      * code that has to. Without it the nightly sweep would create a new
      * finding every night for every silent institution.
      */
-    private function existing(Institution $institution, string $rule, ?string $period): ?Finding
+    private function existing(Institution $institution, string $rule, ?string $period, bool $hold = false): ?Finding
     {
         return Finding::withoutBodyScope()
+            ->when($hold, fn ($q) => $q->lockForUpdate())
             ->where('institution_id', $institution->id)
             ->where('rule', $rule)
             ->when($period === null,
@@ -399,7 +392,14 @@ class FindingEngine
      */
     private function record(Institution $institution, FindingDraft $draft, ?PeriodReport $report, array $config): Finding
     {
-        $existing = $this->existing($institution, $draft->rule, $draft->period);
+        // Held until it is written: somebody may be answering it at this very moment.
+        return DB::transaction(fn () => $this->recordHeld($institution, $draft, $report, $config), 3);
+    }
+
+    /** @param  array<string, mixed>  $config */
+    private function recordHeld(Institution $institution, FindingDraft $draft, ?PeriodReport $report, array $config): Finding
+    {
+        $existing = $this->existing($institution, $draft->rule, $draft->period, hold: true);
 
         /*
          * A silence is asked about anew when it is another one (a report came
@@ -450,9 +450,6 @@ class FindingEngine
                         'period' => $existing->period,
                     ], $existing->body_id);
                 }
-            } elseif (isset($existing->figures['asked_under'])) {
-                // Closed by the console, asked about under another month: open again, with no answer to keep.
-                $existing->forceFill($seen + $facts + ['status' => Finding::OPEN, 'resolved_at' => null, 'resolution_note' => null] + Finding::NOBODY_ASKED)->saveQuietly();
             } elseif ($this->factsChanged($existing, $draft, $severity)) {
                 $this->askAgain($existing, $seen + $facts);
             } else {
@@ -494,17 +491,8 @@ class FindingEngine
 
         // Compared with the very version that was answered for (ChangedMonth), so
         // the rule speaks only when the month really differs from it.
-        if (in_array($draft->rule, ['final_restated', CarriedTotalsCheck::RULE], true) && ! $stillOpen) {
+        if ($draft->rule === 'final_restated' && ! $stillOpen) {
             return true;
-        }
-
-        // Still open, and told anew: it is another matter only when the month
-        // came with other figures, or another payment, than the school was asked about.
-        if ($draft->rule === CarriedTotalsCheck::RULE) {
-            $further = fn (array $figures) => array_map(fn (string $what) => $figures[$what] ?? [], ['further_changes', 'further_cash', 'further_paid_in_cash']);
-
-            return ! ChangedMonth::tellsTheSame($answered, $draft)
-                || (isset($answered->figures['later_months']) && $further((array) $answered->figures) != $further($draft->figures));
         }
 
         // The same two sets of figures, told in other words.

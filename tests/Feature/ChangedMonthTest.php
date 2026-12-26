@@ -195,6 +195,27 @@ class ChangedMonthTest extends TestCase
         $this->assertStringContainsString('also changed without an update', $this->question()->explanation);
     }
 
+    /** The school sends all it works out in a new way in the days of the update. What comes weeks later is somebody's doing. */
+    public function test_an_update_excuses_nothing_that_changes_weeks_after_it(): void
+    {
+        foreach ([[2, 'high', 'so the figures may be worked out in a new way'], [20, 'critical', 'but that is not when the month changed, so the update alone does not explain it.']] as [$days, $severity, $words]) {
+            Finding::withoutBodyScope()->delete();
+            PeriodReport::withoutBodyScope()->delete();
+            $this->travelTo('2026-12-01 09:00:00');
+            $this->sendFees(1, '1000000.00', format: '1.10');
+
+            // Updated on 3 December: another month comes in the new format, and this one is as it was.
+            $this->travelTo('2026-12-03 09:00:00');
+            $this->client->pushReport(PayloadBuilder::for($this->school->uuid, '2026-11')->status('final')->sequence(1)->generatedAt(now()->toIso8601ZuluString())->currency('XAF')
+                ->enrolment(120, Money::of('2000000.00'), Money::of('1100000.00'), '0.5500', '0.10')->build());
+
+            $this->travel($days)->days();
+            $this->sendFees(2, '700000.00');
+            $this->assertSame($severity, $this->question()->severity, "$days days after the update");
+            $this->assertStringContainsString($words, $this->question()->explanation);
+        }
+    }
+
     public function test_an_old_month_never_closed_sent_by_an_updated_system_is_asked_about_less_strongly_too(): void
     {
         $this->travelTo('2026-11-06 09:00:00');
@@ -452,9 +473,6 @@ class ChangedMonthTest extends TestCase
 
         $this->assertStringContainsString('Each of these months then has a question of its own', $help());
         $this->assertStringNotContainsString('asked about once', $help());
-
-        config(['findings.rules.carried_totals.enabled' => true]);
-        $this->assertStringContainsString('It is asked about once', $help());
     }
 
     // -------------------------------------------------------------- helpers
@@ -491,7 +509,7 @@ class ChangedMonthTest extends TestCase
     {
         $answer = $this->client->pushReport(array_filter(['contract_version' => $format]) + $report->build());
         $this->assertSame(202, $answer['status'], json_encode($answer['body']));
-        $current = PeriodReport::withoutBodyScope()->where('is_current', true)->sole()->sequence;
+        $current = PeriodReport::withoutBodyScope()->where('is_current', true)->where('period', '2026-10')->sole()->sequence;
         $stands ? $this->assertSame($sequence, $current) : $this->assertGreaterThan($sequence, $current);
     }
 }

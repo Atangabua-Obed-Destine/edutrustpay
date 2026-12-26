@@ -134,10 +134,8 @@ return [
             __("The box at the top says what was noticed, how serious it is, where, for which month, and in how many reports it was seen."),
             __("“The figures behind it” follow what the facility or school sends while the question is open. Once it is answered they are kept as they stood then, so that the answer can always be read with them."),
             __("If the figures change again after the answer, it is asked again. The earlier answer stays on the page, with what it was given for."),
-            __("A past month can also change because the system that sent it was updated and works a figure out in a new way. The question then says so and is marked one step less serious. Still ask whether the books were changed as well."),
-            config('findings.rules.carried_totals.enabled')
-                ? __("One payment recorded late, with an older date, changes the total received in every closed month since. It is asked about once, under the first of these months, and the question says how many others changed with it. The books of those months are the same.")
-                : __("One payment recorded late, with an older date, changes the total received in every closed month since. Each of these months then has a question of its own, because something else may have changed in it too. If the reason is the same, one answer can be used for all of them."),
+            __("A past month can also change because the system that sent it was updated and works a figure out in a new way. When it changes in the days of the update, the question says so and is marked one step less serious. Still ask whether the books were changed as well."),
+            __("One payment recorded late, with an older date, changes the total received in every closed month since. Each of these months then has a question of its own, because something else may have changed in it too. If the reason is the same, one answer can be used for all of them."),
             __("On the right: the answer form while it is open and you may answer; once answered, the outcome, the explanation, who answered and when."),
             __("It is a question to ask, not proof of anything."),
         ],
@@ -145,6 +143,7 @@ return [
             __("Click “Open the report this came from” to see the whole month it was found in."),
             __("If your role may answer: choose Explained or Accepted, write what you found out and who you spoke to, then click Record. It is kept with your name."),
             __("If the same question is open for other months, tick “Use this answer for all open months” and every open month gets the same answer. Each month keeps its own record."),
+            __("If new figures come in while you are writing, your answer is not recorded for figures you have not seen: the page says so and asks you to read it again."),
             __("If you have asked and have no answer yet, open “No answer yet? Say whom you asked” and write whom you asked and by when you expect the reply. The question stays open and reads “Asked, waiting”."),
             __("An answered question leaves the Open list but is never deleted; anyone who can see it can read the answer."),
             __("Print it with the print button."),

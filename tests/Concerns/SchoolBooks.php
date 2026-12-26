@@ -199,7 +199,7 @@ class SchoolBooks
     /** @return Collection<int, Finding>  about months that changed, the first month first */
     public function questions(): Collection
     {
-        return Finding::withoutBodyScope()->where('institution_id', $this->school->id)->whereIn('rule', ['final_restated', 'carried_totals'])->orderBy('period')->orderBy('rule')->get();
+        return Finding::withoutBodyScope()->where('institution_id', $this->school->id)->where('rule', 'final_restated')->orderBy('period')->get();
     }
 
     /** @return Collection<int, Finding> */

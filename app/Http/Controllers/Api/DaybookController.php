@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\VerifyInstitutionSignature;
-use App\Jobs\LookAgainAtMonth;
 use App\Models\DaybookFiling;
 use App\Models\Institution;
 use App\Models\SyncEvent;
@@ -123,11 +122,6 @@ class DaybookController extends Controller
             $period,
             EventText::daybook($period, $sequence, count($document['lines']))
         );
-
-        // Other entries than before: was a closed month itself changed, and not only what is carried through it?
-        if ($highest > 0) {
-            LookAgainAtMonth::dispatch($institution->id, $period);
-        }
 
         return response()->json([
             'status' => 'accepted',

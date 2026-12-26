@@ -7,7 +7,6 @@ use App\Models\DaybookLine;
 use App\Models\Finding;
 use App\Models\PeriodReport;
 use Carbon\Carbon;
-use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Fingerprint;
 use Illuminate\Support\Collection;
 
@@ -26,6 +25,9 @@ use Illuminate\Support\Collection;
  */
 final class ChangedMonth
 {
+    /** A school that is switched on in office hours only may need more than one day to send its old months again. */
+    private const DAYS_OF_AN_UPDATE = 3;
+
     /** The version the change is told from, or null when there is none before this one. */
     public static function since(?Finding $question, PeriodReport $report): ?PeriodReport
     {
@@ -34,6 +36,8 @@ final class ChangedMonth
             ->where('institution_id', $report->institution_id)
             ->where('period', $report->period)
             ->where('sequence', '<=', $report->sequence)
+            // One still waiting to be read, or that could not be, has no figures yet to tell a change from.
+            ->where(fn ($q) => $q->whereNotNull('processed_at')->orWhere('id', $report->id))
             ->orderBy('sequence')
             ->get(['id', 'sequence', 'status', 'generated_at', 'received_at']);
 
@@ -53,41 +57,6 @@ final class ChangedMonth
     }
 
     /**
-     * Do the two differ only in totals that are carried through the month?
-     *
-     * What was collected, the share of it in cash and the cash a month opens and
-     * ends with count everything from the beginning. One payment recorded today
-     * with a date in January changes them in January and in every month since,
-     * with nothing in those months touched. The books of the month itself must be
-     * known to be the same, in every version between the two:
-     *
-     *   with a ledger      its entries, by their hash
-     *   without one        what was received in the month, and how much of it in
-     *                      cash: its totals less those of the month before
-     *   where one is sent  the money in its daybook, day by day
-     *
-     * Where that cannot be known, the answer is no, and the month is asked about.
-     */
-    public static function onlyCarried(PeriodReport $before, PeriodReport $after): bool
-    {
-        if ($before->payload === '{}' || self::same($before, $after) || ($before->ledger_hash === null) !== ($after->ledger_hash === null)) {
-            return false;
-        }
-
-        $itself = self::withoutCarried($before);
-
-        foreach (self::between($before, $after) as $version) {
-            if (self::withoutCarried($version) !== $itself) {
-                return false;
-            }
-        }
-
-        return $before->ledger_hash !== null
-            ? ! self::daybookChanged($before, self::firstLike($before, $after))
-            : self::receivedTheSame($before, $after) && ! self::daybookChanged($before, $after);
-    }
-
-    /**
      * The version that brought the figures that stand now. The same figures are
      * often sent again, for a changed list of fees or after an update, and the
      * month did not change on that day.
@@ -98,7 +67,8 @@ final class ChangedMonth
         $first = null;
 
         foreach (self::between($since, $report) as $version) {
-            $first = ($closed ? self::same($version, $report) : $version->ledger_hash === $report->ledger_hash) ? ($first ?? $version) : null;
+            // One that could not be read yet has the figures in its report and none to show.
+            $first = ($closed ? self::same($version, $report) : $version->ledger_hash === $report->ledger_hash) ? ($first ?? ($version->processed_at ? $version : null)) : null;
         }
 
         return $first ?? $report;
@@ -145,70 +115,6 @@ final class ChangedMonth
         return $filings->where('sequence', '>', $held->sequence)->contains(fn (DaybookFiling $filing) => $money($filing) !== $money($held));
     }
 
-    /**
-     * What a report says of the month itself. The cash it opens and ends with is
-     * carried, and what lies between the two is the month's own. So is the bank
-     * balance in the books: no school's system works it out anew, it is the one
-     * noted on the day the bank statement was checked.
-     */
-    private static function withoutCarried(PeriodReport $report): string
-    {
-        $payload = Canonical::decode($report->payload);
-
-        if (isset($payload['financial']['cash'])) {
-            $cash = $payload['financial']['cash'];
-            $payload['financial']['cash'] = ['movement' => $cash['movement'] ?? null, 'moved' => (string) round(((float) ($cash['closing'] ?? 0) - (float) ($cash['opening'] ?? 0)) * 100)];
-        }
-
-        unset($payload['operational']['collected'], $payload['operational']['cash_share']);
-
-        return Fingerprint::of($payload);
-    }
-
-    /**
-     * Was as much received in the month itself, and as much of it in cash, in
-     * every version between the two? Not when the month before is not known: then
-     * the change may well be the month's own.
-     */
-    private static function receivedTheSame(PeriodReport $before, PeriodReport $after): bool
-    {
-        $months = PeriodReport::withoutBodyScope()
-            ->where('institution_id', $after->institution_id)
-            ->whereIn('period', [$after->period, self::monthBefore($after->period)])
-            ->orderBy('sequence')
-            ->get(['id', 'period', 'sequence', 'generated_at', 'collected', 'cash_share', 'cash_closing'])
-            ->groupBy('period');
-        $versions = $months->get($after->period);
-        $was = null;
-
-        foreach ($versions->whereBetween('sequence', [$before->sequence, $after->sequence]) as $version) {
-            $is = $version->collected === null ? null : CarriedTotals::ofItsOwn($version, $versions, $months->get(self::monthBefore($after->period), collect()));
-            $was ??= $is;
-
-            if ($is === null || ! $is->less($was)->isNothing()) {
-                return false;
-            }
-        }
-
-        return $was !== null;
-    }
-
-    public static function monthBefore(string $period): string
-    {
-        return Carbon::createFromFormat('!Y-m', $period)->subMonthNoOverflow()->format('Y-m');
-    }
-
-    /**
-     * The version that was here at a moment, so the one a person who answered
-     * then could know. One made by then and still on its way was known to nobody.
-     *
-     * @param  Collection<int, PeriodReport>  $versions
-     */
-    public static function receivedBy(Collection $versions, \DateTimeInterface $at): ?PeriodReport
-    {
-        return $versions->filter(fn (PeriodReport $v) => ($v->received_at ?? $v->generated_at)->lessThanOrEqualTo($at))->last();
-    }
-
     /** Did a month that had been declared closed change between these two? */
     public static function wasClosed(PeriodReport $since, PeriodReport $report): bool
     {
@@ -236,26 +142,41 @@ final class ChangedMonth
     }
 
     /**
-     * Between these two, did the month also change from one version to the next
-     * with no update of the school's system between them? An update explains the
-     * step it falls on and no other: without this, an update that came after a
-     * closed month was changed would make that change look harmless.
+     * What came with the changes between these two: the update of the school's
+     * system, or something else. An update explains the step it falls on and no
+     * other, and only in the days it was installed: the school sends its old
+     * months again then, all those it works out in a new way. A month that first
+     * changes weeks later was changed by somebody, although the version before it
+     * still came from the older system.
+     *
+     * @return array{update: bool, other: bool}
      */
-    public static function alsoChangedWithoutUpdate(PeriodReport $since, PeriodReport $report): bool
+    public static function changedBy(PeriodReport $since, PeriodReport $report): array
     {
         $closed = self::wasClosed($since, $report);
+        $by = ['update' => false, 'other' => false];
         $before = null;
 
         foreach (self::between($since, $report) as $version) {
-            if ($before && ! self::wasUpdated($before, $version)
-                && ! ($closed ? self::same($before, $version) : $before->ledger_hash === $version->ledger_hash)) {
-                return true;
+            if ($before && ! ($closed ? self::same($before, $version) : $before->ledger_hash === $version->ledger_hash)) {
+                $by[self::wasUpdated($before, $version) && self::cameWithItsUpdate($version) ? 'update' : 'other'] = true;
             }
 
             $before = $version;
         }
 
-        return false;
+        return $by;
+    }
+
+    /** Was it made in the first days the school's system wrote reports of this format? */
+    private static function cameWithItsUpdate(PeriodReport $version): bool
+    {
+        $first = PeriodReport::withoutBodyScope()
+            ->where('institution_id', $version->institution_id)
+            ->where('contract_version', $version->contract_version)
+            ->min('generated_at');
+
+        return $version->generated_at->lessThan(Carbon::parse($first)->addDays(self::DAYS_OF_AN_UPDATE));
     }
 
     /** Did any version between these two, the later one with them, say anything else than the first? */
@@ -334,8 +255,7 @@ final class ChangedMonth
      */
     private static function answered(Finding $question, Collection $versions): ?int
     {
-        // Closed by the console because the change is asked about under another month: nobody answered it.
-        $figures = $question->isOpen() || isset($question->figures['asked_under'])
+        $figures = $question->isOpen()
             ? (collect($question->earlier_answers)->last()['figures'] ?? null)
             : $question->figures;
 

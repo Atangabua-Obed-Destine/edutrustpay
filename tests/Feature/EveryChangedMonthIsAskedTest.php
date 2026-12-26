@@ -6,9 +6,11 @@ use App\Models\Body;
 use App\Models\Finding;
 use App\Models\PeriodReport;
 use App\Models\User;
-use App\Services\CarriedTotalsCheck;
+use App\Services\FindingEngine;
 use EdutrustPay\Contract\Fingerprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 use Tests\Concerns\BuildsSchools;
@@ -16,10 +18,11 @@ use Tests\Concerns\SchoolBooks;
 use Tests\TestCase;
 
 /**
- * As the console is installed, a late payment is not put together into one
- * question: every closed month that is not what it was when it was closed, or
- * last answered for, has a question of its own. Nothing is worked out, so
- * nothing can be left out.
+ * Every closed month that is not what it was when it was closed, or last
+ * answered for, has a question of its own. A late payment changes the totals of
+ * every month since, and is not put together into one question: whatever is
+ * worked out about the other months can be wrong, and then nobody is asked.
+ * The list shows one line for a school, and one answer can be given to all.
  */
 class EveryChangedMonthIsAskedTest extends TestCase
 {
@@ -39,11 +42,6 @@ class EveryChangedMonthIsAskedTest extends TestCase
         $this->bursar = $this->person('Fr Bursar', 'bursary_head', $this->body);
     }
 
-    public function test_asking_once_is_off_unless_it_is_switched_on(): void
-    {
-        $this->assertFalse(config('findings.rules.carried_totals.enabled'));
-    }
-
     public function test_a_late_payment_is_asked_about_in_every_month_it_changes_with_and_without_a_ledger(): void
     {
         foreach ([[true, false], [true, true], [false, false], [false, true]] as [$ledger, $daybook]) {
@@ -58,13 +56,12 @@ class EveryChangedMonthIsAskedTest extends TestCase
 
             // One answered, the others wait for theirs, also when everything is looked at again.
             $school->answer('2026-01', 'final_restated', $this->bursar);
-            app(CarriedTotalsCheck::class)->all();
+            app(FindingEngine::class)->tellAgain();
             $this->assertCount(5, $this->asked($school), $what);
-            $this->assertSame(0, $school->questions()->where('rule', 'carried_totals')->count(), $what);
         }
     }
 
-    public function test_what_asking_once_can_still_leave_out_is_asked_about(): void
+    public function test_a_change_that_hides_behind_a_late_payment_is_asked_about(): void
     {
         foreach ([true, false] as $ledger) {
             // As much taken out of May as came late for February, on another night and after an answer.
@@ -98,6 +95,45 @@ class EveryChangedMonthIsAskedTest extends TestCase
     /** Whatever happens, in whatever order it arrives and is answered. */
     public function test_no_random_history_leaves_a_changed_month_without_its_question(): void
     {
+        $this->randomHistories(waiting: false);
+    }
+
+    /**
+     * As the console is installed: a report is put by as it comes and read up to
+     * a minute later. A whole night waits together, people answer meanwhile, and
+     * now and then one cannot be read at all.
+     */
+    public function test_nor_does_one_whose_reports_wait_to_be_read(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->randomHistories(waiting: true);
+    }
+
+    /** It is here, and its figures are not: the change is told from the next one that could be read. */
+    public function test_a_report_that_could_not_be_read_is_not_told_as_figures_that_are_missing(): void
+    {
+        config(['queue.default' => 'database']);
+        $school = new SchoolBooks($this->makeSchool($this->body, 'School'), ledger: false);
+        $read = fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+
+        $this->travelTo('2026-12-02 03:00:00');
+        $school->ordinary(self::MONTHS)->send(['2026-06']);
+        $read();
+        $this->travelTo('2026-12-04 03:00:00');
+        $school->pay('2026-06-20', 60000);
+        $school->send(['2026-06']);
+        DB::table('jobs')->delete();
+        $this->travelTo('2026-12-05 03:00:00');
+        $school->send(['2026-06'], all: true);
+        $read();
+
+        $question = $school->open()->sole();
+        $this->assertSame([1, 3], [$question->figures['previous_sequence'], $question->figures['new_sequence']]);
+        $this->assertStringContainsString('Fees collected so far went from 900 000 to 960 000.', $question->explanation);
+    }
+
+    private function randomHistories(bool $waiting): void
+    {
         $first = (int) (getenv('HISTORY') ?: 1);
         $changes = 0;
 
@@ -127,13 +163,28 @@ class EveryChangedMonthIsAskedTest extends TestCase
                 // Not all of them get through every night, and in any order.
                 $months = $chance->shuffleArray(self::MONTHS);
                 $school->send($night === 5 ? $months : array_slice($months, 0, $chance->getInt(2, 6)));
-                $changes += $this->assertEachChangeIsAsked($school, "History $seed, night $night");
+                $answerSome = fn () => $school->open()->each(fn (Finding $question) => $chance->getInt(0, 2) === 0
+                    ? $question->refresh()->resolve(Finding::EXPLAINED, $this->bursar, 'Explained.') : null);
 
-                foreach ($school->open()->all() as $question) {
-                    if ($chance->getInt(0, 2) === 0) {
-                        $question->refresh()->resolve(Finding::EXPLAINED, $this->bursar, 'Explained.');
+                if ($waiting) {
+                    $this->assertGreaterThan(0, $night === 0 ? DB::table('jobs')->count() : 1);
+                    $answerSome();
+
+                    // Some nights the next one comes before this one was read, and one report is never read.
+                    if ($night < 5 && $chance->getInt(0, 3) === 0) {
+                        continue;
                     }
+
+                    if ($night < 5 && $chance->getInt(0, 3) === 0 && DB::table('jobs')->exists()) {
+                        DB::table('jobs')->delete($one(DB::table('jobs')->orderBy('id')->pluck('id')->all()));
+                    }
+
+                    Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+                    $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
                 }
+
+                $changes += $this->assertEachChangeIsAsked($school, "History $seed, night $night");
+                $answerSome();
             }
         }
 
@@ -144,13 +195,22 @@ class EveryChangedMonthIsAskedTest extends TestCase
     private function assertEachChangeIsAsked(SchoolBooks $school, string $when): int
     {
         $questions = $school->questions()->keyBy('period');
-        $this->assertSame(0, $questions->where('rule', '!=', 'final_restated')->count());
         $changed = 0;
 
         foreach (PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->orderBy('sequence')->get()->groupBy('period') as $month => $versions) {
             $question = $questions->get($month);
             $answered = $question?->isOpen() ? (collect($question->earlier_answers)->last()['figures'] ?? null) : $question?->figures;
-            $from = $versions->firstWhere('sequence', $answered['new_sequence'] ?? $versions->first()->sequence);
+            $read = $versions->whereNotNull('processed_at');
+            $from = $versions->firstWhere('sequence', $answered['new_sequence'] ?? $read->first()?->sequence);
+
+            // The last one could not be read: nothing is known of the month until the next comes.
+            if ($from === null || $versions->last()->processed_at === null) {
+                continue;
+            }
+
+            // Every report of these schools gives the same figures: none ever stops coming.
+            $this->assertStringNotContainsString('is not sent any more', (string) $question?->explanation, "$when: $month");
+            $this->assertStringNotContainsString('did not give its income', (string) $question?->explanation, "$when: $month");
 
             if (Fingerprint::ofJson($from->payload) !== Fingerprint::ofJson($versions->last()->payload)) {
                 $this->assertSame([true, 'critical'], [$question?->isOpen(), $question?->severity], "$when: $month changed since version $from->sequence and nobody is asked.");
@@ -159,6 +219,28 @@ class EveryChangedMonthIsAskedTest extends TestCase
         }
 
         return $changed;
+    }
+
+    public function test_an_older_question_about_fees_collected_gets_the_title_of_its_own_figures(): void
+    {
+        $school = new SchoolBooks($this->makeSchool($this->body, 'School'), ledger: false);
+        $school->ordinary(['2026-07']);
+        $this->travelTo('2026-08-02 03:00:00');
+        $school->send(['2026-07']);
+        $first = PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->sole();
+        $question = Finding::withoutBodyScope()->where(['institution_id' => $school->school->id, 'rule' => 'collection_gap'])->sole();
+        $title = $question->title;
+
+        $this->travelTo('2026-08-05 03:00:00');
+        $school->pay('2026-07-28', 500000);
+        $school->send(['2026-07']);
+        $right = $question->fresh();
+        $this->assertNotSame($title, $right->title);
+
+        // As the older console left it: the figures of the new version under the title, and the link, of the first.
+        $question->fresh()->forceFill(['title' => $title, 'period_report_id' => $first->id])->saveQuietly();
+        app(FindingEngine::class)->tellAgain();
+        $this->assertSame([$right->title, $right->explanation, $right->figures], [$question->fresh()->title, $question->fresh()->explanation, $question->fresh()->figures]);
     }
 
     private function school(string $name, bool $ledger, bool $daybook = false): SchoolBooks

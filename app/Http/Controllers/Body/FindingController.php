@@ -8,10 +8,12 @@ use App\Models\Finding;
 use App\Models\Institution;
 use App\Support\InstitutionFilter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Findings — the controls that fired, and what was done about them.
@@ -197,7 +199,7 @@ class FindingController extends Controller
     public function ask(Request $request, Finding $finding)
     {
         if (! $finding->isOpen()) {
-            return redirect()->route('body.findings.show', $finding)->with('warning', __('This was answered meanwhile. The answer is below.'));
+            return $this->answeredMeanwhile($finding);
         }
 
         $data = $request->validate([
@@ -210,26 +212,94 @@ class FindingController extends Controller
             'asked_note' => __('note'),
         ]);
 
-        $months = $this->months($request, $finding);
-        $months->each(fn (Finding $f) => $f->ask($request->user(), $data['asked_who'], Carbon::parse($data['reply_by']), $data['asked_note'] ?? null));
+        $recorded = $this->record($request, $finding, fn (Finding $f) => $f->ask($request->user(), $data['asked_who'], Carbon::parse($data['reply_by']), $data['asked_note'] ?? null));
+
+        if ($recorded instanceof RedirectResponse) {
+            return $recorded;
+        }
+
+        [$months, $left] = $recorded;
 
         return redirect()
             ->route('body.findings.show', $finding)
-            ->with('success', trans_choice('{1}Recorded. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count months. They are now under "Asked, waiting" until you answer them.', $months->count(), ['count' => $months->count()]));
+            ->with('success', trans_choice('{1}Recorded. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count months. They are now under "Asked, waiting" until you answer them.', $months->count(), ['count' => $months->count()]))
+            ->with($this->saying($left));
     }
 
     /**
-     * This month alone, or every open month of the same question when the box is ticked.
+     * Do this to the question, and to its other months when the box is ticked.
+     * Held for that moment: a report being read at the same time waits its turn
+     * (FindingEngine), so its figures cannot slip in under the answer.
      *
-     * @return Collection<int, Finding>
+     * @param  \Closure(Finding): void  $do
+     * @return RedirectResponse|array{0: Collection<int, Finding>, 1: int}
      */
-    private function months(Request $request, Finding $finding): Collection
+    private function record(Request $request, Finding $finding, \Closure $do): RedirectResponse|array
     {
-        $all = collect([$finding]);
+        return DB::transaction(function () use ($request, $finding, $do) {
+            $finding = Finding::query()->lockForUpdate()->findOrFail($finding->getKey());
 
-        return $request->boolean('all_months')
-            ? $all->concat(Finding::query()->open()->sameQuestion($finding)->get())
-            : $all;
+            // Two people had it open: the first answer stands, with the name of who gave it.
+            if (! $finding->isOpen()) {
+                return $this->answeredMeanwhile($finding);
+            }
+
+            if ($overtaken = $this->overtaken($request, $finding)) {
+                return $overtaken;
+            }
+
+            [$months, $left] = $this->months($request, $finding);
+            $months->each($do);
+
+            return [$months, $left];
+        }, 3);
+    }
+
+    private function answeredMeanwhile(Finding $finding): RedirectResponse
+    {
+        return redirect()->route('body.findings.show', $finding)->with('warning', __('This was answered meanwhile. The answer is below.'));
+    }
+
+    /**
+     * Did the figures change while this person was reading? Then nothing is
+     * recorded: he would be answering for figures he never saw, and nobody
+     * would be asked about them again.
+     */
+    private function overtaken(Request $request, Finding $finding): ?RedirectResponse
+    {
+        $seen = $this->seen($request);
+
+        return $seen === [] || ($seen[$finding->getKey()] ?? null) === $finding->asSeen() ? null
+            : redirect()->route('body.findings.show', $finding)->withInput()
+                ->with('warning', __('New figures came in while you were reading, so nothing was recorded. Read the question again. What you wrote is still here.'));
+    }
+
+    /** @return array<int, string>  what the page showed of each question: nothing from a page opened before it said so */
+    private function seen(Request $request): array
+    {
+        return array_filter((array) $request->input('seen'), is_string(...));
+    }
+
+    /**
+     * This month alone, or every open month of the same question when the box is
+     * ticked: those the page listed, with the figures they had then. One that
+     * came in or changed since is left open, and counted.
+     *
+     * @return array{0: Collection<int, Finding>, 1: int}
+     */
+    private function months(Request $request, Finding $finding): array
+    {
+        $others = $request->boolean('all_months') ? Finding::query()->open()->sameQuestion($finding)->lockForUpdate()->get() : collect();
+        $seen = $this->seen($request);
+        [$listed, $left] = $others->partition(fn (Finding $f) => $seen === [] || ($seen[$f->getKey()] ?? null) === $f->asSeen());
+
+        return [collect([$finding])->concat($listed), $left->count()];
+    }
+
+    /** @return array<string, string> */
+    private function saying(int $left): array
+    {
+        return $left === 0 ? [] : ['warning' => trans_choice('{1}One more month came in or changed while you were reading. It is still open.|[2,*]:count more months came in or changed while you were reading. They are still open.', $left, ['count' => $left])];
     }
 
     /**
@@ -249,13 +319,19 @@ class FindingController extends Controller
         ]);
 
         // Each month keeps its own record: the same words, under its own figures.
-        $months = $this->months($request, $finding);
-        $months->each(fn (Finding $f) => $f->resolve($data['status'], $request->user(), $data['note']));
+        $recorded = $this->record($request, $finding, fn (Finding $f) => $f->resolve($data['status'], $request->user(), $data['note']));
+
+        if ($recorded instanceof RedirectResponse) {
+            return $recorded;
+        }
+
+        [$months, $left] = $recorded;
 
         return redirect()
             ->route('body.findings.index')
             ->with('success', $months->count() === 1
                 ? __('Finding recorded as :status.', ['status' => __($data['status'])])
-                : __('Answer recorded for :count months as :status.', ['count' => $months->count(), 'status' => __($data['status'])]));
+                : __('Answer recorded for :count months as :status.', ['count' => $months->count(), 'status' => __($data['status'])]))
+            ->with($this->saying($left));
     }
 }

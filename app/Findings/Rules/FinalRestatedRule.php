@@ -9,7 +9,6 @@ use App\Findings\Rule;
 use App\Findings\RuleContext;
 use App\Models\Finding;
 use App\Models\PeriodReport;
-use App\Services\CarriedTotalsCheck;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
 
@@ -70,14 +69,6 @@ class FinalRestatedRule implements Rule
         // must not read as an accusation.
         if (ChangedMonth::same($previous, $report)) {
             return $this->asItWas($context, $previous, __('A closed month was refiled'));
-        }
-
-        // Its own books are the same, and only totals carried through it differ:
-        // a payment recorded late in an older month. Asked once, under the month
-        // it starts in (CarriedTotalsCheck), not as a refiled month in each. Where
-        // that check is switched off nobody else asks, so it is asked here.
-        if (config('findings.rules.'.CarriedTotalsCheck::RULE.'.enabled') && ChangedMonth::onlyCarried($previous, $report)) {
-            return null;
         }
 
         $context = $this->asItChanged($context, $previous);
@@ -236,15 +227,16 @@ class FinalRestatedRule implements Rule
     /** Can an update of the school's system account for the whole change? */
     private function updateExplains(PeriodReport $previous, PeriodReport $report): bool
     {
-        return ChangedMonth::wasUpdated($previous, $report) && ! ChangedMonth::alsoChangedWithoutUpdate($previous, $report);
+        return ChangedMonth::changedBy($previous, $report) === ['update' => true, 'other' => false];
     }
 
     private function updateSentence(PeriodReport $previous, PeriodReport $report, bool $explains): string
     {
         return match (true) {
             $explains => __('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.'),
-            ChangedMonth::wasUpdated($previous, $report) => __('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.'),
-            default => '',
+            ! ChangedMonth::wasUpdated($previous, $report) => '',
+            ChangedMonth::changedBy($previous, $report)['update'] => __('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.'),
+            default => __('Its system was updated between the two versions, but that is not when the month changed, so the update alone does not explain it.'),
         };
     }
 
@@ -276,7 +268,7 @@ class FinalRestatedRule implements Rule
     private function isAfterAnAnswer(RuleContext $context): bool
     {
         return $context->asked !== null
-            && ((! $context->asked->isOpen() && ! isset($context->asked->figures['asked_under'])) || ! empty($context->asked->earlier_answers));
+            && (! $context->asked->isOpen() || ! empty($context->asked->earlier_answers));
     }
 
     /** Sent more than once since: the reader must know that this is not the last step alone. */

@@ -105,6 +105,51 @@ class AskedWaitingTest extends TestCase
         $this->assertFalse($november->fresh()->isOpen());
     }
 
+    /** Reports come at any hour. An answer is for what the page showed, never for figures nobody has read. */
+    public function test_figures_that_come_in_while_somebody_is_answering_are_not_answered_for(): void
+    {
+        [$september, $october, $november] = array_map(fn ($month) => $this->question($this->school, 'final_restated', $month, ['figures' => ['new_sequence' => 2, 'collected_after' => '700000.00']]), ['2026-09', '2026-10', '2026-11']);
+        $page = $this->get(route('body.findings.show', $november))->assertOk()->getContent();
+        preg_match_all('/name="seen\[(\d+)\]" value="(\w+)"/', $page, $found);
+        $seen = array_combine($found[1], $found[2]);
+        $this->assertEqualsCanonicalizing([$september->id, $october->id, $november->id], array_keys($seen));
+        $answer = ['status' => Finding::EXPLAINED, 'note' => 'A parent paid late, seen the receipt.', 'all_months' => '1', 'seen' => $seen];
+
+        // The very question changes: nothing is recorded, for no month, and the words are kept.
+        $november->forceFill(['figures' => ['new_sequence' => 3, 'collected_after' => '450000.00']])->saveQuietly();
+        foreach (['resolve' => $answer, 'ask' => ['asked_who' => 'The bursar', 'reply_by' => '2026-12-20', 'all_months' => '1', 'seen' => $seen]] as $what => $sent) {
+            $this->post(route("body.findings.$what", $november), $sent)->assertRedirect(route('body.findings.show', $november))
+                ->assertSessionHas('warning', 'New figures came in while you were reading, so nothing was recorded. Read the question again. What you wrote is still here.');
+            $this->assertSame([3, 0], [Finding::query()->open()->count(), Finding::query()->waiting()->count()]);
+        }
+        $this->post(route('body.findings.resolve', $november), $answer);
+        $page = $this->get(route('body.findings.show', $november))->assertOk()->assertSee('A parent paid late, seen the receipt.')->getContent();
+
+        // Read again and answered. Meanwhile October changed and August came in: both stay open, and it says so.
+        preg_match_all('/name="seen\[(\d+)\]" value="(\w+)"/', $page, $found);
+        $october->forceFill(['figures' => ['new_sequence' => 3, 'collected_after' => '100000.00']])->saveQuietly();
+        $august = $this->question($this->school, 'final_restated', '2026-08', ['figures' => ['new_sequence' => 2]]);
+        $this->post(route('body.findings.resolve', $november), ['seen' => array_combine($found[1], $found[2])] + $answer)->assertRedirect(route('body.findings.index'))
+            ->assertSessionHas('success', 'Answer recorded for 2 months as explained.')
+            ->assertSessionHas('warning', '2 more months came in or changed while you were reading. They are still open.');
+        $this->assertSame([false, true, false, true], array_map(fn (Finding $f) => $f->fresh()->isOpen(), [$november, $october, $september, $august]));
+
+        // Somebody else answered first: that answer stands.
+        $this->as($this->person('Fr Bursar', 'bursary_head', $this->body));
+        $this->post(route('body.findings.resolve', $november), ['status' => Finding::ACCEPTED, 'note' => 'Another answer altogether.'])->assertSessionHas('warning', 'This was answered meanwhile. The answer is below.');
+        $this->assertSame(['A parent paid late, seen the receipt.', $this->secretary->id], [$november->fresh()->resolution_note, $november->fresh()->resolved_by]);
+    }
+
+    /** A silence grows by a day each morning, and is the same silence. */
+    public function test_one_more_day_of_silence_does_not_stop_an_answer(): void
+    {
+        $silence = $this->question($this->school, 'not_reporting', more: ['period' => null, 'figures' => ['days_silent' => 45]]);
+        $seen = [$silence->id => $silence->asSeen()];
+        $silence->forceFill(['figures' => ['days_silent' => 46]])->saveQuietly();
+        $this->post(route('body.findings.resolve', $silence), ['status' => Finding::EXPLAINED, 'note' => 'Their computer is being repaired.', 'seen' => $seen])->assertSessionMissing('warning');
+        $this->assertFalse($silence->fresh()->isOpen());
+    }
+
     public function test_a_question_asked_and_waiting_is_still_open_and_reads_apart(): void
     {
         $finding = $this->question($this->school, 'cash_share_high', '2026-11', ['severity' => 'high']);

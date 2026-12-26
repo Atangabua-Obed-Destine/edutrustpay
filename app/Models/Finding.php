@@ -69,8 +69,6 @@ class Finding extends Model
         'opening_cash_gap',
         // It says by how much the surplus moved.
         'final_restated',
-        // Fees collected and cash, counted from the beginning.
-        'carried_totals',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -403,7 +401,6 @@ class Finding extends Model
         return match ($this->rule) {
             'not_reporting' => __('No report for a long time'),
             'final_restated' => __('A past month was changed after it was sent'),
-            'carried_totals' => __('Totals carried through closed months changed'),
             'unbalanced_ledger' => __('The books do not balance'),
             'backdated_entries' => __('Entries added after the month ended'),
             'unposted_backlog' => __('Entries waiting to be posted to the books'),
@@ -476,12 +473,6 @@ class Finding extends Model
             'cash_share_after' => [__('Share of fees paid in cash, after'), $share],
             'cash_opening_before' => [__('Cash at the start of the month, before'), $money],
             'cash_opening_after' => [__('Cash at the start of the month, after'), $money],
-            'later_months' => [__('Later closed months that changed with it'), $plain],
-            'further_changes' => [__('What changed besides in later months'), $byMonth],
-            'further_cash' => [__('What the cash carried into later months changed besides'), $byMonth],
-            'further_paid_in_cash' => [__('What counts as paid in cash besides, about'), $byMonth],
-            'changed_back' => [__('Changed and changed back'), fn ($v) => implode(', ', array_map(period_text(...), (array) $v))],
-            'asked_under' => [__('Asked about under'), fn ($v) => period_text((string) $v)],
             'enrolment_before' => [__('Students, before'), $plain],
             'enrolment_after' => [__('Students, after'), $plain],
             'staff_cost_before' => [__('Staff pay, before'), $money],
@@ -540,6 +531,20 @@ class Finding extends Model
         }
 
         return $lines;
+    }
+
+    /**
+     * What a person who reads this question is shown of it, in short. The answer
+     * form gives it back, so that figures which came in while somebody was
+     * writing are never answered for unseen. A silence is about no figures, and
+     * grows by a day each morning: that is no other question.
+     */
+    public function asSeen(): string
+    {
+        $figures = $this->period === null ? [] : (array) $this->figures;
+        ksort($figures); // The database may give them back in another order.
+
+        return substr(hash('sha256', json_encode([$this->period, $figures])), 0, 16);
     }
 
     public function severityRank(): int

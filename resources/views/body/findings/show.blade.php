@@ -43,7 +43,7 @@
                     {{ __('Open the report this came from') }}
                 </a>
             @endif
-            @if (in_array($finding->rule, ['final_restated', 'carried_totals'], true) && isset($finding->figures['previous_sequence'], $finding->figures['new_sequence']) && \App\Support\InstitutionType::isSchool($finding->institution->type) && auth()->user()->can('finance.view'))
+            @if ($finding->rule === 'final_restated' && isset($finding->figures['previous_sequence'], $finding->figures['new_sequence']) && \App\Support\InstitutionType::isSchool($finding->institution->type) && auth()->user()->can('finance.view'))
                 <a href="{{ route('body.institutions.versions', ['institution' => $finding->institution, 'period' => $finding->period, 'from' => $finding->figures['previous_sequence'], 'to' => $finding->figures['new_sequence']]) }}"
                    class="block mt-2 text-sm sm:mt-0 sm:ml-4 sm:inline-block text-ink-soft underline">
                     {{ __('See what changed, figure by figure') }}
@@ -70,6 +70,7 @@
                     <form method="POST" action="{{ route('body.findings.resolve', $finding) }}"
                           class="space-y-3 rounded border border-rule bg-surface p-4">
                         @csrf
+                        @include('body.partials.finding-seen')
 
                         <h2 class="text-sm font-semibold text-ink">{{ $finding->isWaiting() ? __('Record the reply') : __('Answer this') }}</h2>
                         <p class="text-xs text-ink-muted">{{ __('Once you know what happened, record it here. It stays on record with your name.') }}</p>
@@ -81,7 +82,7 @@
                             <select name="status" id="status" required
                                     class="mt-1 w-full rounded border border-rule-strong bg-surface py-1.5 text-sm">
                                 <option value="{{ \App\Models\Finding::EXPLAINED }}">{{ __('Explained: there is a good reason') }}</option>
-                                <option value="{{ \App\Models\Finding::ACCEPTED }}">{{ __('Accepted: noted, no further action needed') }}</option>
+                                <option value="{{ \App\Models\Finding::ACCEPTED }}" @selected(old('status') === \App\Models\Finding::ACCEPTED)>{{ __('Accepted: noted, no further action needed') }}</option>
                             </select>
                         </div>
 
@@ -123,6 +124,7 @@
                         <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-ink">{{ $finding->isWaiting() ? __('Asked again, or somebody else') : __('No answer yet? Say whom you asked') }}</summary>
                         <form method="POST" action="{{ route('body.findings.ask', $finding) }}" class="space-y-3 border-t border-rule p-4">
                             @csrf
+                            @include('body.partials.finding-seen')
                             <p class="text-xs text-ink-muted">{{ __('The question stays open and moves to "Asked, waiting". If no reply is recorded by that day, the console reminds you.') }}</p>
                             <x-field name="asked_who" :label="__('Whom did you ask?')" required>
                                 <x-input name="asked_who" :value="$finding->asked_who ?? $finding->institution->contact_name" required maxlength="191" :placeholder="__('e.g. The bursar, by telephone')" />

@@ -55,22 +55,6 @@ return [
         ],
 
         /*
-         * Totals carried through closed months changed (fees collected so far,
-         * the share of them in cash, the cash a month opens with), and the books
-         * of those months did not: a payment recorded late, with an older date.
-         * Asked once, under the first month it shows in, not once a month.
-         *
-         * Off unless it is switched on: every closed month that changed is then
-         * asked about by itself (final_restated), and nothing is left out. In
-         * rare orders of sending and answering, asking once can still leave out a
-         * month whose own books changed as well. When it is switched on, the
-         * questions already open are put together by CarriedTotalsCheck::all().
-         */
-        'carried_totals' => [
-            'enabled' => (bool) env('ASK_ONCE_ABOUT_LATE_PAYMENTS', false),
-        ],
-
-        /*
          * Debits do not equal credits. Accepted at ingest and raised here — see
          * the contract's Validator for why rejecting it would be a mistake.
          */

@@ -174,7 +174,7 @@
             @foreach (! $seesMoney ? [] : array_merge([
                 ['surplus_deficit', __('Income less spending'), \EdutrustPay\Contract\Capability::LEDGER, null],
                 ['cash_closing', __('Cash at month end'), \EdutrustPay\Contract\Capability::LEDGER, null],
-            ], $isFacility ? [] : $feeTiles) as [$column, $label, $capability, $note])
+            ], in_array($institution->type, \EdutrustPay\Contract\Capability::WITHOUT_PUPILS, true) ? [] : $feeTiles) as [$column, $label, $capability, $note])
                 <div class="rounded border border-rule bg-surface p-4">
                     <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                     <p class="mt-1 text-xl font-semibold">

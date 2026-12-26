@@ -69,7 +69,7 @@
     <section aria-label="{{ __('Today, branch by branch') }}">
         <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('building-store', 'h-5 w-5 text-ink-soft') !!} {{ __('Today, branch by branch') }}</h2>
-            <p class="no-print text-xs text-ink-muted" data-etp-fresh>{{ __('Amounts in FCFA') }} · {{ __('Page updated at :time · it refreshes itself every minute', ['time' => now('Africa/Douala')->format('H:i')]) }}</p>
+            <p class="no-print text-xs text-ink-muted" data-etp-fresh>{{ $money ? __('Amounts in FCFA').' · ' : '' }}{{ __('Page updated at :time · it refreshes itself every minute', ['time' => now('Africa/Douala')->format('H:i')]) }}</p>
         </div>
         <div class="grid gap-4 {{ count($today) > 1 ? 'xl:grid-cols-2' : '' }}">
             @foreach ($today as $t)

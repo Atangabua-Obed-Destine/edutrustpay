@@ -32,6 +32,9 @@ class BusinessService
 
     public const OPEN_TO = 19;
 
+    /** The colours a chart has (components/chart): with more branches than that, the smallest are drawn together. */
+    public const COLOURS = 8;
+
     public const METHODS = ['cash' => 'Cash', 'mobile_money' => 'Mobile money', 'bank' => 'Bank', 'cheque' => 'Cheque', 'card' => 'Card', 'other' => 'Other'];
 
     /** @var Collection<int, Institution>|null */
@@ -144,6 +147,20 @@ class BusinessService
     }
 
     /**
+     * Has a branch that sent nothing today perhaps not opened yet? Only one
+     * that was still heard from the evening before, near its closing hour (on
+     * a Monday: on Saturday or Sunday). One silent for longer is a silent one,
+     * at any hour of any day.
+     */
+    private function notOpenYet(Institution $shop, ?CarbonImmutable $heard): bool
+    {
+        $today = $this->todayOf($shop);
+        $since = $today->dayOfWeek === 1 ? $today->subDays(2) : $today->subDay()->setTime(self::OPEN_TO - 2, 0);
+
+        return $heard !== null && $heard->gte($since) && $this->maybeClosed($shop);
+    }
+
+    /**
      * What to say of the days between two dates that a branch did not send;
      * null when it sent them all. Today is not missing while it may be closed.
      *
@@ -166,7 +183,7 @@ class BusinessService
         return implode(' · ', array_filter([
             $first > $from ? __('first day sent: :day', ['day' => $day($first)]) : null,
             $last < $to ? __('last day sent: :day', ['day' => $day($last)]) : null,
-            $between > 0 ? trans_choice('{1}1 day in between not sent|[2,*]:count days in between not sent', $between, ['count' => $between]) : null,
+            $between > 0 ? trans_choice('{1}1 day in between not sent: ask the branch to click “Send now” in its own system|[2,*]:count days in between not sent: ask the branch to click “Send now” in its own system', $between, ['count' => $between]) : null,
         ])) ?: null;
     }
 
@@ -231,7 +248,7 @@ class BusinessService
                 $day !== null => 'sent',
                 ! $sent => 'never',
                 $heard !== null && $heard->gte($today) => 'unsent',
-                default => $this->maybeClosed($shop) ? 'early' : 'quiet',
+                default => $this->notOpenYet($shop, $heard) ? 'early' : 'quiet',
             };
             $between = fn (string $from, string $to) => array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH);
             $sum = fn (string $f, array $rows) => $rows ? array_sum(array_map(fn ($d) => (float) $d->{$f}, $rows)) : null;
@@ -368,7 +385,49 @@ class BusinessService
         usort($categories, fn ($a, $b) => $b['amount'] <=> $a['amount']);
         usort($sellers, fn ($a, $b) => $b['amount'] <=> $a['amount']);
 
-        return compact('start', 'end', 'dates', 'byShop', 'categories', 'sellers', 'methods', 'months', 'monthly');
+        $drawn = self::drawn(array_map(fn ($b) => $b['name'], $byShop), array_map(fn ($m) => array_sum($m['sales']), $monthly));
+
+        return compact('start', 'end', 'dates', 'byShop', 'categories', 'sellers', 'methods', 'months', 'monthly', 'drawn');
+    }
+
+    /**
+     * The branches as a chart draws them, in the order of the list: each its
+     * own up to eight; of more, the seven that sold most, then the others as
+     * one, so that a bar still adds up to the table beside it. What they sold
+     * is that of the six months, whatever days are looked at: a branch keeps
+     * its colour from one span to the next.
+     *
+     * @param  array<int, string>  $names  by institution id
+     * @param  array<int, float|int>  $sold  by institution id
+     * @return list<array{name: string, ids: list<int>, others: bool}>
+     */
+    public static function drawn(array $names, array $sold): array
+    {
+        $own = array_keys($names);
+        if (count($names) > self::COLOURS) {
+            arsort($sold);
+            $own = array_values(array_intersect($own, array_slice(array_keys($sold), 0, self::COLOURS - 1)));
+        }
+        $out = array_map(fn ($id) => ['name' => $names[$id], 'ids' => [$id], 'others' => false], $own);
+        $rest = array_values(array_diff(array_keys($names), $own));
+
+        return $rest ? [...$out, ['name' => __('Other branches'), 'ids' => $rest, 'others' => true]] : $out;
+    }
+
+    /**
+     * The figures of one line or colour: a branch's own, or those of several
+     * added up place by place. What none of them sent stays null.
+     *
+     * @param  non-empty-list<list<float|int|null>>  $rows
+     * @return list<float|int|null>
+     */
+    public static function together(array $rows): array
+    {
+        return count($rows) === 1 ? $rows[0] : array_map(function (...$at) {
+            $known = array_filter($at, fn ($v) => $v !== null);
+
+            return $known ? array_sum($known) : null;
+        }, ...$rows);
     }
 
     /**

@@ -66,6 +66,11 @@
     $topCats = array_slice($data['categories'], 0, 10);
     $topSellers = array_slice($data['sellers'], 0, 12);
     $sellerTotal = array_sum(array_column($data['sellers'], 'amount'));
+
+    // A chart has eight colours: with more branches, the smallest are drawn as one, and the page says which.
+    $series = fn (callable $of) => array_map(fn ($g) => ['name' => $g['name'], 'values' => \App\Services\BusinessService::together(array_map($of, $g['ids']))], $data['drawn']);
+    $others = collect($data['drawn'])->firstWhere('others', true)['ids'] ?? [];
+    $othersAre = $others ? __('“Other branches” in the chart: :names together.', ['names' => collect($others)->map(fn ($id) => $byShop[$id]['name'])->join(', ', ' '.__('and').' ')]) : '';
 @endphp
 
 @section('content')
@@ -100,7 +105,7 @@
                     @foreach ($byShop as $b)
                         @php $t = $b['totals']; @endphp
                         <tr class="border-b border-rule/60">
-                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
+                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block min-w-44 text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
                             @if (! $b['sent'])
                             <td class="px-4 py-2 text-right text-ink-muted">{{ $nothing($b) }}</td>
                             @for ($n = 0; $n < 7; $n++)<td class="px-4 py-2 text-right text-ink-muted">—</td>@endfor
@@ -125,9 +130,10 @@
     <section data-slide data-slide-title="{{ $weekly ? __('Sales week by week') : __('Sales day by day') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('chart-bar', 'h-5 w-5 text-ink-soft') !!} {{ $weekly ? __('Sales week by week, branch by branch') : __('Sales day by day, branch by branch') }}</h2>
         <div class="mt-4">
-            <x-chart type="line" :width="1100" :height="300" :categories="$labels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => $daily[$id]], array_keys($byShop))" :label="__('Sales by day')" />
+            <x-chart type="line" :width="1100" :height="300" :categories="$labels" :series="$series(fn ($id) => $daily[$id])" :label="__('Sales by day')" />
         </div>
-        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}@if ($gaps) {{ __('A day a branch did not send is left empty.') }} {{ $said(array_map(fn ($b) => $b['missing'], $byShop)) }}@endif</p>
+        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}@if ($gaps) {{ __('A day a branch did not send is left empty.') }} {{ $said(array_map(fn ($b) => $b['missing'], $byShop)) }}@endif
+            @if ($others)<span class="block">{{ $othersAre }} {{ __('The seven that sold most in the last six months each have their own colour.') }}@if (array_filter(array_map(fn ($id) => $byShop[$id]['missing'], $others))) {{ __('On a day one of the others did not send, their line adds up the rest.') }}@endif</span>@endif</p>
     </section>
 
     {{-- 3. SIX MONTHS --}}
@@ -136,14 +142,14 @@
         <div class="mt-4 grid gap-6 xl:grid-cols-2">
             <div>
                 <p class="mb-1 text-sm font-semibold text-ink-soft">{{ __('Sales by month') }}</p>
-                <x-chart type="column" :categories="$monthLabels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_values($data['monthly'][$id]['sales'])], array_keys($byShop))" :label="__('Sales by month')" />
+                <x-chart type="column" :categories="$monthLabels" :series="$series(fn ($id) => array_values($data['monthly'][$id]['sales']))" :label="__('Sales by month')" />
             </div>
             <div>
                 <p class="mb-1 text-sm font-semibold text-ink-soft">{{ __('Profit by month') }}</p>
-                <x-chart type="column" :categories="$monthLabels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_values($data['monthly'][$id]['profit'])], array_keys($byShop))" :label="__('Profit by month')" />
+                <x-chart type="column" :categories="$monthLabels" :series="$series(fn ($id) => array_values($data['monthly'][$id]['profit']))" :label="__('Profit by month')" />
             </div>
         </div>
-        <p class="{{ $note }}">{{ __('This month runs to today.') }} {{ $said(array_map(fn ($m) => $m['missing'], $data['monthly'])) }}</p>
+        <p class="{{ $note }}">{{ __('This month runs to today.') }} {{ $said(array_map(fn ($m) => $m['missing'], $data['monthly'])) }}@if ($others)<span class="block">{{ $othersAre }}</span>@endif</p>
     </section>
 
     {{-- 4. WHAT SELLS --}}
@@ -154,7 +160,8 @@
         @else
             <div class="mt-4 grid gap-6 xl:grid-cols-5">
                 <div class="xl:col-span-2">
-                    <x-chart type="bar" :categories="array_column($topCats, 'name')" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($c) => $c['by'][$id] ?? ($byShop[$id]['sent'] ? 0 : null), $topCats)], array_keys($byShop))" :label="__('Sales by category')" />
+                    <x-chart type="bar" :categories="array_column($topCats, 'name')" :series="$series(fn ($id) => array_map(fn ($c) => $c['by'][$id] ?? ($byShop[$id]['sent'] ? 0 : null), $topCats))" :label="__('Sales by category')" />
+                    @if ($others)<p class="{{ $note }}">{{ $othersAre }}</p>@endif
                 </div>
                 <div class="overflow-x-auto xl:col-span-3">
                     <table class="min-w-full text-sm">
@@ -222,11 +229,15 @@
     {{-- 6. HOW CUSTOMERS PAID --}}
     <section data-slide data-slide-title="{{ __('How customers paid') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('coins', 'h-5 w-5 text-ink-soft') !!} {{ __('How customers paid') }}</h2>
-        <div class="mt-4 grid gap-6 xl:grid-cols-5">
-            <div class="xl:col-span-3">
-                <x-chart type="column" :categories="array_values($methodNames)" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_map(fn ($m) => $data['methods'][$m][$id] ?? ($byShop[$id]['sent'] ? 0 : null), array_keys($methodNames))], array_keys($byShop))" :label="__('Money received by method')" />
+        {{-- A column for each branch: with more than four, the table has the whole width, under the chart. --}}
+        @php $wide = count($byShop) > 4; @endphp
+        <div class="mt-4 grid gap-6 {{ $wide ? '' : 'xl:grid-cols-5' }}">
+            <div class="min-w-0 {{ $wide ? '' : 'xl:col-span-3' }}">
+                <x-chart type="column" :width="$wide ? 1100 : 720" :height="$wide ? 300 : 260" :categories="array_values($methodNames)" :series="$series(fn ($id) => array_map(fn ($m) => $data['methods'][$m][$id] ?? ($byShop[$id]['sent'] ? 0 : null), array_keys($methodNames)))" :label="__('Money received by method')" />
+                @if ($others)<p class="{{ $note }}">{{ $othersAre }}</p>@endif
             </div>
-            <div class="xl:col-span-2">
+            <div class="min-w-0 {{ $wide ? '' : 'xl:col-span-2' }}">
+                <div class="overflow-x-auto">
                 <table class="min-w-full text-sm">
                     <thead><tr class="border-b border-rule text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th class="py-2 pr-4 font-semibold">{{ __('Method') }}</th>
@@ -241,6 +252,7 @@
                         @endforeach
                     </tbody>
                 </table>
+                </div>
                 <p class="{{ $note }}">{{ __('Everything customers handed over, old debts and order deposits included.') }}</p>
             </div>
         </div>

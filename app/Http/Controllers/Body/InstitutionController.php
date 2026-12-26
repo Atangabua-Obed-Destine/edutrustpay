@@ -164,8 +164,9 @@ class InstitutionController extends Controller
             $lines[] = $line('muted', __('Its computer has never been in touch either.'));
         }
 
-        // 4. The rules. One still moving to its system is not checked, and the first line says so.
-        if ($request->user()->can('compliance.view') && $state->key !== ReportingState::NOT_LIVE) {
+        // 4. The rules, which are about schools and hospitals: an owner's console has none.
+        // One still moving to its system is not checked, and the first line says so.
+        if (! Sector::isBusiness() && $request->user()->can('compliance.view') && $state->key !== ReportingState::NOT_LIVE) {
             $lines[] = $this->rulesLine($institution, $line);
         }
 

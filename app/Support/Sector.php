@@ -56,6 +56,26 @@ final class Sector
         };
     }
 
+    /**
+     * The accounting systems offered to a body of this sector, each with what
+     * it is for; every one of them to the operator (null). A shop may stand
+     * under a school body or a health service too.
+     *
+     * @return array<string, string>
+     */
+    public static function systems(?string $sector): array
+    {
+        $schools = ['edutrustshsm' => __('nursery to high school'), 'paxhitestbed' => __('higher education')];
+        $systems = match ($sector) {
+            self::BUSINESS => ['posinnova' => __('shops')],
+            self::HEALTH => ['posinnova' => __('hospitals, pharmacies, shops')],
+            self::SCHOOLS => $schools + ['posinnova' => __('shops')],
+            default => $schools + ['posinnova' => __('hospitals, pharmacies, shops')],
+        };
+
+        return collect($systems)->map(fn (string $for, string $system) => $system.' — '.$for)->all();
+    }
+
     /** The sector a body manages: its own, else the nearest body above it that says, else what it holds. */
     public static function ofBody(?Body $body): string
     {

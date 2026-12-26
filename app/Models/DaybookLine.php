@@ -25,10 +25,14 @@ class DaybookLine extends Model
         'other' => 'Other',
     ];
 
-    /** The kinds in the words of the panel: what a hospital's patients pay is not a fee. */
+    /** The kinds in the words of the panel: what a hospital's patients pay is not a fee, and a shop has sales and no fees. */
     public static function kinds(): array
     {
-        return array_map('__', Sector::isHealth() ? ['fee' => 'Paid by patients'] + self::KINDS : self::KINDS);
+        return array_map('__', match (true) {
+            Sector::isHealth() => ['fee' => 'Paid by patients'] + self::KINDS,
+            Sector::isBusiness() => ['income' => 'Sales and other income'] + array_diff_key(self::KINDS, ['fee' => true]),
+            default => self::KINDS,
+        });
     }
 
     public const METHODS = [

@@ -375,6 +375,8 @@ class BusinessConsoleTest extends TestCase
 
         // The owner reads them, to the letter as before.
         $this->actingAs($this->boss);
+        $this->assertStringContainsString('Amounts in FCFA · Page updated at', $this->readable('/body'));
+        $this->assertStringContainsString('and what to do · Amounts in FCFA', $this->readable(route('body.business.stock')));
         $checks = $this->readable(route('body.business.checks'));
         foreach (['2 tills closed short, 17 000 in all.', '2 sales below what the goods cost (21 000).', '4 sales cancelled, 33 000.', '1 big discount, 55 000.', '1 loss written off, 44 000.',
             '1 530 000 owed for more than 60 days, of 2 950 000 customers owe.', '492 000 against a usual 1 640 000 for that weekday (70% less).'] as $line) {
@@ -394,6 +396,11 @@ class BusinessConsoleTest extends TestCase
         foreach ($pages as $page) {
             $this->assertDoesNotMatchRegularExpression($amount, $read($page), $page);
         }
+        // Nor what the amounts are in, where there is none.
+        foreach (['/body', route('body.business.stock'), route('body.business.moves'), route('body.business.checks')] as $page) {
+            $this->assertStringNotContainsString('FCFA', $this->readable($page), $page);
+        }
+        $this->assertStringContainsString('Page updated at', $this->readable('/body'));
         $this->assertSame($count, [$lines($this->get(route('body.business.checks'))->getContent()), substr_count($this->get(route('body.business.stock'))->getContent(), 'min-w-0 text-sm text-ink')]);
         $checks = $this->readable(route('body.business.checks'));
         foreach (['Till short', '2 tills closed short.', '2 sales below what the goods cost.', '4 sales cancelled.', '1 big discount.', '1 loss written off.', 'Some customers have owed for more than 60 days.', 'A quarter or more below the usual for that weekday.'] as $line) {
@@ -566,6 +573,36 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString('Sales today — not heard from yet today', $this->readable('/body', 'Yaoundé', 'All branches'));
     }
 
+    /** Before 10:00 and all Sunday, a branch silent for a week read like one that closed last night. */
+    public function test_a_branch_silent_since_before_the_evening_is_not_said_to_be_closed(): void
+    {
+        $this->actingAs($this->boss);
+        $yet = 'Sales today — not heard from yet today';
+        $not = 'Sales today — not heard from today';
+        // When it was last heard, when the page is read, and what its card then says. 22 December 2026 is a Tuesday.
+        foreach ([
+            ['2026-12-15 19:00', '2026-12-23 06:30', $not],
+            ['2026-12-22 12:00', '2026-12-23 06:30', $not],
+            ['2026-12-22 18:30', '2026-12-23 06:30', $yet],
+            ['2026-12-19 19:00', '2026-12-27 15:00', $not],
+            ['2026-12-25 19:00', '2026-12-27 15:00', $not],
+            ['2026-12-26 18:30', '2026-12-27 15:00', $yet],
+            ['2026-12-25 19:00', '2026-12-28 08:00', $not],
+            ['2026-12-26 13:00', '2026-12-28 08:00', $yet],
+            ['2026-12-27 11:00', '2026-12-28 08:00', $yet],
+            ['2026-12-26 19:00', '2026-12-28 10:30', $not],
+        ] as [$heard, $read, $says]) {
+            $this->at('2026-12-14 09:00');
+            \App\Models\TradeDay::withoutGlobalScopes()->delete();
+            $this->at($heard);
+            $this->traded('yaounde', '2026-12-10');
+            $this->at($read);
+            $this->traded('douala', '2026-12-10');
+            $this->assertStringContainsString($says, $this->readable('/body', 'Yaoundé', 'All branches'), "heard $heard, read $read");
+            $this->get('/body')->{$says === $not ? 'assertSee' : 'assertDontSee'}('rounded-full bg-amber-500', false);
+        }
+    }
+
     /** Heard from today by a check-in only: the sales of today are still not known. */
     public function test_a_check_in_is_not_a_day_without_a_sale(): void
     {
@@ -640,8 +677,13 @@ class BusinessConsoleTest extends TestCase
         // Three days its system never sent, though it sent before and after them.
         \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['douala']['shop']->id)->whereIn('date', ['2026-12-05', '2026-12-06', '2026-12-07'])->delete();
         BodyContext::flush();
-        $this->assertStringContainsString('3 days in between not sent · not compared with last month', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
-        $this->get(route('body.business.sales'))->assertSee('Sun 6&#10;Douala: not reported', false);
+        $this->assertStringContainsString('3 days in between not sent: ask the branch to click “Send now” in its own system · not compared with last month', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
+        $this->get(route('body.business.sales'))->assertSee('Sun 6&#10;Douala: not reported', false)->assertSee('3 days in between not sent: ask the branch to click “Send now” in its own system');
+        \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['yaounde']['shop']->id)->where('date', '2026-12-08')->delete();
+        BodyContext::flush();
+        $this->assertStringContainsString('1 day in between not sent: ask the branch to click “Send now” in its own system', $this->readable('/body', 'Yaoundé Wednesday', 'All branches'));
+        $help = \App\Support\PageHelp::for('body.dashboard', 'business');
+        $this->assertStringContainsString('opens “Owner\'s console” in the branch\'s own system and clicks “Send now”', implode(' ', $help['read']));
 
         // The next month begins, and nothing of it has come from anybody yet.
         $this->at('2027-01-01 07:00');
@@ -713,6 +755,16 @@ class BusinessConsoleTest extends TestCase
         $this->get($page('yaounde'))->assertOk()->assertDontSee('Nothing can be looked into');
         // Another branch's address says nothing to him: he reads his own.
         $this->assertStringNotContainsString('Douala', $this->readable($list('douala')));
+    }
+
+    /** The rules are written for schools and hospitals: the page of a branch led its owner to them. */
+    public function test_a_branchs_page_does_not_lead_its_owner_to_rules_about_schools(): void
+    {
+        $this->fill();
+        $this->actingAs($this->boss);
+        BodyContext::flush();
+        $this->get(route('body.institutions.show', $this->shops['douala']['shop']))->assertOk()->assertSee('over the last 30 days')
+            ->assertDontSee('your rules')->assertDontSee('Your rule')->assertDontSee(route('body.compliance.index'), false);
     }
 
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void

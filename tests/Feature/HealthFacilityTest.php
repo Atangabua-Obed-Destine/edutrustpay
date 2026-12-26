@@ -5,17 +5,21 @@ namespace Tests\Feature;
 use App\Http\Middleware\VerifyInstitutionSignature as Sig;
 use App\Models\Body;
 use App\Models\Finding;
+use App\Models\IndicatorDataset;
+use App\Models\IndicatorDatasetAssignment;
 use App\Models\Institution;
 use App\Models\InstitutionCredential;
 use App\Models\PeriodReport;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\Ai\BodyAssistant;
 use App\Support\BodyContext;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
 use EdutrustPay\Contract\Signer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
 
 /**
@@ -536,6 +540,61 @@ class HealthFacilityTest extends TestCase
         $this->travelTo('2026-12-10 09:00');
         $brief = app(\App\Support\Ai\BodyAssistant::class)->brief(auth()->user())['health_2026-11'];
         $this->assertSame([null, '0 of 1', null], [$brief['disease_alerts'], $brief['pharmacy_reported'], $brief['medicines_out_of_stock']]);
+    }
+
+    /** A statistics form given to every facility of the body. */
+    private function form(string $code, string $en, string $fr, array $more = []): IndicatorDataset
+    {
+        $form = IndicatorDataset::withoutGlobalScopes()->create($more + ['body_id' => $this->body->id, 'code' => $code, 'sector' => 'health', 'name_en' => $en, 'name_fr' => $fr, 'period_type' => 'monthly', 'due_day' => 5, 'is_active' => true]);
+        IndicatorDatasetAssignment::create(['indicator_dataset_id' => $form->id, 'body_id' => $this->body->id]);
+
+        return $form;
+    }
+
+    public function test_a_statistics_form_does_not_cost_the_assistant_its_health_figures(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->push('hospital', $this->hospitalReport());
+        $this->form('TEST-A', 'Monthly activity', 'Activité du mois');
+        $this->travelTo('2026-11-10 09:00');
+        $this->asRole('health_coordinator');
+        Log::spy();
+
+        $brief = app(BodyAssistant::class)->brief(auth()->user());
+
+        // Every part of the brief was made: a part that fails is left out and only the log says so.
+        Log::shouldNotHaveReceived('warning');
+        $this->assertArrayHasKey('health_2026-10', $brief);
+        $month = $brief['health_2026-10'];
+        $this->assertSame(['outpatients' => 3005, 'admissions' => 312, 'deliveries' => 95, 'deaths' => 9, 'maternal_deaths' => 1], $month['totals']);
+        $this->assertSame([['facility' => 'St Blaise Hospital', 'disease' => 'Measles', 'cases' => 2, 'cases_month_before' => null]], $month['disease_alerts']);
+        $this->assertSame([['facility' => 'St Blaise Hospital', 'medicine' => 'Oxytocin 10 IU injection', 'months_running' => 1]], $month['medicines_out_of_stock']);
+        $this->assertSame(['2026-10', 95, 1], end($brief['health_last_12_months']['deliveries']));
+        $this->assertSame(['Monthly activity', 0, 0, 1], array_map(fn ($k) => $month['statistics_forms'][0][$k], ['form', 'complete', 'partial', 'missing']));
+
+        // In French, by its French name.
+        app()->setLocale('fr');
+        $this->assertSame('Activité du mois', app(BodyAssistant::class)->brief(auth()->user())['health_2026-10']['statistics_forms'][0]['form']);
+    }
+
+    public function test_the_assistant_is_told_which_months_a_form_counts_and_when_it_is_due(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->form('TEST-A', 'Monthly activity', 'Activité du mois');
+        $this->form('TEST-B', 'Quarterly return', 'Relevé du trimestre', ['period_type' => 'quarterly']);
+        $this->form('TEST-C', 'No day agreed', 'Sans date', ['due_day' => null]);
+        $this->travelTo('2026-11-03 09:00');
+        $this->asRole('health_coordinator');
+
+        // A quarter still running, and a month not due yet, are not late: "missing" alone would read so.
+        $forms = app(BodyAssistant::class)->brief(auth()->user())['health_2026-10']['statistics_forms'];
+        $this->assertSame([
+            ['form' => 'Monthly activity', 'for' => 'October 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1, 'due_by' => '2026-11-05'],
+            ['form' => 'Quarterly return', 'for' => 'October to December 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1, 'due_by' => '2027-01-05'],
+            ['form' => 'No day agreed', 'for' => 'October 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1],
+        ], $forms);
     }
 
     public function test_a_month_some_sent_says_from_how_many_and_shows_no_tick(): void

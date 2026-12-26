@@ -28,7 +28,7 @@
         'text' => $aggregate->formatted(),
         'has' => $aggregate->hasFigures(),
         'cover' => ! $aggregate->hasFigures() || $aggregate->isComplete() ? null : __('for :covered of :total :many', [
-            'covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources(), 'many' => $overview->many,
+            'covered' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources(), 'many' => $aggregate->total_sources() === 1 ? $overview->one : $overview->many,
         ]),
     ];
     // Links that leave the page keep the deanery or type chosen here.
@@ -368,7 +368,7 @@
                 'text' => $shareKnown ? share_number($paidOfBoth / (float) $expectedOfBoth->value()).'%' : __('not known'),
                 'has' => $shareKnown,
                 'cover' => $shareKnown && $bothSent->count() < $feesFrom
-                    ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feesFrom, 'many' => $overview->many]) : null,
+                    ? __('for :covered of :total :many', ['covered' => $bothSent->count(), 'total' => $feesFrom, 'many' => $feesFrom === 1 ? $overview->one : $overview->many]) : null,
             ];
             $isLow = fn ($row) => $row->collection_rate !== null && (float) $row->collection_rate < 0.5;
         @endphp
@@ -457,9 +457,12 @@
 
             @php $isAhead = fn ($sheet) => $sheet !== null && $sheet->spentShare() !== null && $sheet->spentShare() > $sheet->yearGoneShare() + 10; @endphp
             @if ($fold)
-                @php $ahead = $institutions->filter(fn ($i) => $isAhead($budgetSheets->get($i->id))); @endphp
+                @php
+                    $ahead = $institutions->filter(fn ($i) => $isAhead($budgetSheets->get($i->id)));
+                    $asked = $institutions->filter(fn ($i) => $i->counts($budgetSheets->has($i->id)))->count();
+                @endphp
                 <p class="rounded border border-rule bg-surface px-4 py-3 text-sm text-ink">
-                    {{ __(':count of :total :many sent a budget sheet for this month.', ['count' => $budgetSheets->count(), 'total' => $institutions->filter(fn ($i) => $i->counts($budgetSheets->has($i->id)))->count(), 'many' => $overview->many]) }}
+                    {{ __(':count of :total :many sent a budget sheet for this month.', ['count' => $budgetSheets->count(), 'total' => $asked, 'many' => $asked === 1 ? $overview->one : $overview->many]) }}
                     @if ($ahead->isEmpty())
                         {{ __('None of them is spending well ahead of its year.') }}
                     @else

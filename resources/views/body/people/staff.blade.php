@@ -43,7 +43,7 @@
             <span class="font-semibold tabular-nums">{{ trans_choice('{0}No name|{1}1 name|[2,*]:n names', $total, ['n' => count_text($total)]) }}</span>
             {{ $sent === $counted && $settingUp->isEmpty()
                 ? trans_choice('{1}on the list of the one :one here.|[2,*]on the lists of all :count :many.', $sent, $words + ['count' => $sent])
-                : __('on the lists of :from of :of :many.', $words + ['from' => $sent, 'of' => $counted]) }}
+                : __('on the lists of :from of :of :many.', institution_words_of($counted, $words) + ['from' => $sent, 'of' => $counted]) }}
             @if ($settingUp->isNotEmpty())<span class="text-ink-soft">{{ \App\Support\FigureAggregate::settingUpText($settingUp->count()) }} {{ __('Not counted here: :names.', ['names' => $settingUp->pluck('name')->implode(', ')]) }}</span>@endif
         </p>
         @if ($missing->isNotEmpty())

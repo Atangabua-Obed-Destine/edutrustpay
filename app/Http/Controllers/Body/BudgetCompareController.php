@@ -50,7 +50,7 @@ class BudgetCompareController extends Controller
         $book->about($title, __('Each :one\'s budget for the year on its totals, against what has come in and gone out so far.', $words), [
             __('Up to') => __('the end of :month', ['month' => period_text($period)]),
             __('Only') => $filter->label(),
-            __('Budget sheets') => __(':count of :total :many sent one for this month.', $words + ['count' => $totals?->covered ?? 0, 'total' => $counted]),
+            __('Budget sheets') => __(':count of :total :many sent one for this month.', institution_words_of($counted, $words) + ['count' => $totals?->covered ?? 0, 'total' => $counted]),
             __('Only in part') => $parts->text(),
         ], [
             __('Compare "used" with "Year gone": 60% used is fine with 70% of the year gone, worrying with 30% gone.'),
@@ -82,7 +82,7 @@ class BudgetCompareController extends Controller
             $s->row([...$cells, Workbook::num($row->planned), Workbook::num($row->so_far)]);
         }
         if ($totals) {
-            $cells = [$totals->covered === $totals->of ? __('Total') : __('Total for :covered of :total :many', $words + ['covered' => $totals->covered, 'total' => $totals->of]), '', ''];
+            $cells = [$totals->covered === $totals->of ? __('Total') : __('Total for :covered of :total :many', institution_words_of($totals->of, $words) + ['covered' => $totals->covered, 'total' => $totals->of]), '', ''];
             foreach (['income', 'spending', 'capital'] as $part) {
                 array_push($cells, Workbook::num($totals->{$part}['budget']), Workbook::num($totals->{$part}['to_date']), null);
             }

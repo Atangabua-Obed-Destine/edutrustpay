@@ -95,7 +95,7 @@ class ActivityService
 
         // A business body: what to look into in its branches, from what they send each day.
         if ($user->can('institution.view') && Sector::isBusiness()) {
-            $urgent = array_values(array_filter(app(BusinessService::class)->checks(7), fn ($c) => $c['level'] === 'high'));
+            $urgent = array_values(array_filter(app(BusinessService::class)->checks(7, $user->can('finance.view')), fn ($c) => $c['level'] === 'high'));
             $needs += count($urgent);
             foreach (array_slice($urgent, 0, self::MAX_PER_GROUP) as $i => $c) {
                 $items[] = [

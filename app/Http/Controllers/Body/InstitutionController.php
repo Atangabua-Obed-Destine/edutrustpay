@@ -11,11 +11,13 @@ use App\Models\AuditLog;
 use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Services\AnnualReturnService;
+use App\Services\BusinessService;
 use App\Services\ConsolidationService;
 use App\Services\DrillThroughService;
 use App\Support\InstitutionFilter;
 use App\Support\ReportingState;
 use App\Support\InstitutionType;
+use App\Support\Sector;
 use EdutrustPay\Contract\Capability;
 use Illuminate\Http\Request;
 
@@ -167,7 +169,11 @@ class InstitutionController extends Controller
             $lines[] = $this->rulesLine($institution, $line);
         }
 
-        // 5. What to ask about.
+        // 5. What to ask about. A shop sends its days, and those are looked at apart.
+        $shop = Sector::isBusiness();
+        if ($shop && ($points = $this->shopLine($request, $institution, $line))) {
+            $lines[] = $points;
+        }
         if ($request->user()->can('finding.view')) {
             $hidden = Finding::hiddenOpenCount($institution->id);
             $urgent = $findingGroups->filter(fn ($group) => in_array($group->severity, ['critical', 'high'], true))->count();
@@ -175,6 +181,8 @@ class InstitutionController extends Controller
             if ($findingGroups->isNotEmpty()) {
                 $lines[] = $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into|[2,*]:count things to look into', $findingGroups->count(), ['count' => $findingGroups->count()])
                     .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'.');
+            } elseif ($shop) {
+                // Said above.
             } elseif ($state->last === null && ! $report) {
                 $lines[] = $line('muted', __('Nothing can be looked into until it has sent a report.'));
             } elseif ($hidden === 0) {
@@ -190,6 +198,28 @@ class InstitutionController extends Controller
         }
 
         return $lines;
+    }
+
+    /** What the shop's own days say needs a look, with its list to open; null for one that is switched off. */
+    private function shopLine(Request $request, Institution $institution, \Closure $line): ?object
+    {
+        $shops = app(BusinessService::class);
+        if (! $shops->shops()->contains('id', $institution->id)) {
+            return null;
+        }
+
+        $checks = $shops->checksOf($institution, 30, $request->user()->can('finance.view'));
+        $urgent = count(array_filter($checks, fn ($c) => $c['level'] === 'high'));
+        $link = route('body.business.checks', ['branch' => $institution->uuid]);
+
+        return match (true) {
+            $checks !== [] => $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into over the last 30 days|[2,*]:count things to look into over the last 30 days', count($checks), ['count' => count($checks)])
+                .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'. '.__('See the list.'), $link),
+            ! $shops->hasSentSales($institution) => $line('muted', __('It has sent no sales yet, so there is nothing to look at.'), $link),
+            // Green is for what was seen to be right: days it did not send were not looked at.
+            empty($shops->days(now()->subDays(30)->toDateString())[$institution->id]) => $line('muted', __('It has sent no sales over the last 30 days, so there is nothing to look at.'), $link),
+            default => $line('good', __('Nothing about it needs looking into over the last 30 days.'), $link),
+        };
     }
 
     private function rulesLine(Institution $institution, \Closure $line): object

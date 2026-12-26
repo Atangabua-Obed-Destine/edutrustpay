@@ -166,7 +166,7 @@
 @endif
 
 @if ($unlisted)
-    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words() + ['count' => $unlisted, 'total' => $counted]) }}</p>
+    <p class="muted" style="margin: 4px 0;">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. They are named under "Not in the totals".', institution_words_of($counted) + ['count' => $unlisted, 'total' => $counted]) }}</p>
 @endif
 
 {{-- Who is missing, once, at the end: on the first page the names of thirty

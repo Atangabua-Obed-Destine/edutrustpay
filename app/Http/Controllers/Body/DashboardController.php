@@ -40,7 +40,7 @@ class DashboardController extends Controller
 
         // A business body: one owner's branches, today, side by side.
         if (\App\Support\Sector::isBusiness()) {
-            return app(\App\Http\Controllers\Body\BusinessController::class)->home();
+            return app(\App\Http\Controllers\Body\BusinessController::class)->home($request);
         }
 
         // A health console has its own overview: reporting, patients, births and

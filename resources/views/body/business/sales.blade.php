@@ -32,11 +32,18 @@
     $all = ['sales' => 0, 'profit' => 0, 'count' => 0, 'received' => 0, 'on_credit' => 0, 'discounts' => 0, 'returns' => 0, 'expenses' => 0];
     foreach ($byShop as $b) { foreach ($all as $k => $_) { $all[$k] += $b['totals'][$k]; } }
     $margin = fn ($p, $s) => $s > 0 ? (int) round(100 * $p / $s) : null;
-    // A total of the branches that sent their sales, and it says so when one never did.
+    // A total of the branches that sent some of these days, and it says so when one did not.
     $sent = count(array_filter($byShop, fn ($b) => $b['sent']));
     $covers = \App\Services\BusinessService::covers($sent, count($byShop));
+    $nothing = fn (array $b) => $b['never'] ? __('nothing sent yet') : __('nothing sent in these days');
+    $noneAtAll = array_filter($byShop, fn ($b) => ! $b['never']) ? __('nothing sent in these days') : __('nothing sent yet');
     $kpi = fn ($v) => $sent === 0 ? null : money_text($v);
-    $sub = fn (string $words) => $sent === 0 ? __('nothing sent yet') : $words.($covers ? ' · '.$covers : '');
+    $sub = fn (string $words) => $sent === 0 ? $noneAtAll : $words.($covers ? ' · '.$covers : '');
+
+    // Days in the span that a branch which does send has not sent: its line stops there.
+    $gaps = array_filter(array_map(fn ($b) => $b['missing'], $byShop)) !== [];
+    // What a chart leaves out, branch by branch: "Douala, first day sent: 25 November."
+    $said = fn (array $missing) => implode(' ', array_map(fn ($id, $words) => $byShop[$id]['name'].', '.$words.'.', array_keys(array_filter($missing)), array_filter($missing)));
 
     // Day by day, or week by week over a long span, so the chart stays readable.
     $dates = $data['dates'];
@@ -48,7 +55,7 @@
         foreach ($dates as $i => $d) { $groups[\Carbon\Carbon::parse($d)->startOfWeek()->toDateString()][] = $i; }
         foreach ($groups as $wk => $idx) {
             $labels[] = \Carbon\Carbon::parse($wk)->translatedFormat('j M');
-            foreach ($byShop as $id => $b) { $daily[$id][] = $b['sent'] ? array_sum(array_map(fn ($i) => $b['daily'][$i], $idx)) : null; }
+            foreach ($byShop as $id => $b) { $known = array_filter(array_map(fn ($i) => $b['daily'][$i], $idx), fn ($v) => $v !== null); $daily[$id][] = $known ? array_sum($known) : null; }
         }
     } else {
         $labels = array_map(fn ($d) => \Carbon\Carbon::parse($d)->translatedFormat(count($dates) > 31 ? 'j M' : 'D j'), $dates);
@@ -93,9 +100,9 @@
                     @foreach ($byShop as $b)
                         @php $t = $b['totals']; @endphp
                         <tr class="border-b border-rule/60">
-                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}</td>
+                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
                             @if (! $b['sent'])
-                            <td class="px-4 py-2 text-right text-ink-muted">{{ __('nothing sent yet') }}</td>
+                            <td class="px-4 py-2 text-right text-ink-muted">{{ $nothing($b) }}</td>
                             @for ($n = 0; $n < 7; $n++)<td class="px-4 py-2 text-right text-ink-muted">—</td>@endfor
                             @else
                             <td class="px-4 py-2 text-right tabular-nums">{{ money_text($t['sales']) }}</td>
@@ -120,7 +127,7 @@
         <div class="mt-4">
             <x-chart type="line" :width="1100" :height="300" :categories="$labels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => $daily[$id]], array_keys($byShop))" :label="__('Sales by day')" />
         </div>
-        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}</p>
+        <p class="{{ $note }}">{{ __('Each branch\'s own line. A day with no sale shows at zero once the branch has sent that day.') }}@if ($gaps) {{ __('A day a branch did not send is left empty.') }} {{ $said(array_map(fn ($b) => $b['missing'], $byShop)) }}@endif</p>
     </section>
 
     {{-- 3. SIX MONTHS --}}
@@ -136,14 +143,14 @@
                 <x-chart type="column" :categories="$monthLabels" :series="array_map(fn ($id) => ['name' => $byShop[$id]['name'], 'values' => array_values($data['monthly'][$id]['profit'])], array_keys($byShop))" :label="__('Profit by month')" />
             </div>
         </div>
-        <p class="{{ $note }}">{{ __('This month runs to today.') }}</p>
+        <p class="{{ $note }}">{{ __('This month runs to today.') }} {{ $said(array_map(fn ($m) => $m['missing'], $data['monthly'])) }}</p>
     </section>
 
     {{-- 4. WHAT SELLS --}}
     <section data-slide data-slide-title="{{ __('What sells') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('package', 'h-5 w-5 text-ink-soft') !!} {{ __('What sells: categories') }}</h2>
         @if (! $topCats)
-            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? __('Nothing sent yet.') : __('No sale in this period.') }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? \Illuminate\Support\Str::ucfirst($noneAtAll).'.' : __('No sale in this period.') }}</p>
         @else
             <div class="mt-4 grid gap-6 xl:grid-cols-5">
                 <div class="xl:col-span-2">
@@ -180,7 +187,7 @@
     <section data-slide data-slide-title="{{ __('Who sells') }}" class="{{ $card }}">
         <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('users', 'h-5 w-5 text-ink-soft') !!} {{ __('Who sells') }}</h2>
         @if (! $topSellers)
-            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? __('Nothing sent yet.') : __('No sales by staff in this period.') }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $sent === 0 ? \Illuminate\Support\Str::ucfirst($noneAtAll).'.' : __('No sales by staff in this period.') }}</p>
         @else
             <div class="mt-4 grid gap-6 xl:grid-cols-5">
                 <div class="xl:col-span-2">
@@ -223,7 +230,7 @@
                 <table class="min-w-full text-sm">
                     <thead><tr class="border-b border-rule text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th class="py-2 pr-4 font-semibold">{{ __('Method') }}</th>
-                        @foreach ($byShop as $b)<th class="py-2 pr-4 text-right font-semibold">{{ $b['name'] }}@if (! $b['sent'])<span class="block font-normal normal-case">{{ __('nothing sent yet') }}</span>@endif</th>@endforeach
+                        @foreach ($byShop as $b)<th class="py-2 pr-4 text-right font-semibold">{{ $b['name'] }}@if (! $b['sent'])<span class="block font-normal normal-case">{{ $nothing($b) }}</span>@endif</th>@endforeach
                     </tr></thead>
                     <tbody>
                         @foreach ($methodNames as $m => $label)

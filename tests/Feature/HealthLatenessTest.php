@@ -223,4 +223,28 @@ class HealthLatenessTest extends TestCase
         // The same as the tile above it.
         $this->assertSame(1, $page->viewData('health')->reporting->received);
     }
+
+    /** The dashboard showed a case of cholera in December and under it "0/1"; Disease alerts showed the same case with "1/1". */
+    public function test_the_dashboard_and_disease_alerts_count_the_same_facilities_for_a_month_sent_in_part(): void
+    {
+        $this->travelTo('2026-12-25 10:00:00');
+        $hospital = $this->sends('St Blaise', ['2026-11' => '2026-12-01 03:00:00', '2026-12' => '2026-12-02 03:00:00']);
+        $this->sends('St Camillus', ['2026-11' => '2026-12-01 03:00:00']);
+        // One still being set up is out of neither.
+        $this->sends('St Luke', [], ['live_from' => '2027-06-01']);
+        $payload = Canonical::encode(['period' => '2026-12', 'operational' => ['health_activity' => ['outpatients_new' => 4, 'outpatients_returning' => 0, 'notifiable' => [['disease' => 'Cholera', 'cases' => 1]]]]]);
+        $hospital->reportFor('2026-12')->forceFill(['payload' => $payload, 'payload_hash' => hash('sha256', $payload)])->saveQuietly();
+
+        $words = fn ($page) => trim(preg_replace('~\s+~', ' ', strip_tags(str_replace('<', ' <', $page->getContent()))));
+        $dashboard = $this->as($this->director)->get(route('body.health.dashboard', ['period' => '2026-12']))->assertOk();
+        $alerts = $this->get(route('body.health.diseases', ['range' => 'custom', 'from' => '2026-01', 'to' => '2026-12']))->assertOk();
+
+        $line = 'Facilities counted 0/2 0/2 0/2 0/2 0/2 0/2 0/2 0/2 0/2 0/2 2/2 1/2';
+        $this->assertStringContainsString('Cholera 1 '.$line, $words($dashboard));
+        $this->assertStringContainsString($line, $words($alerts));
+        $this->assertStringContainsString('a month sent only in part included', $words($dashboard));
+        $this->assertStringContainsString('a month sent only in part included', $words($alerts));
+        // Who reported keeps to whole months.
+        $this->assertSame(0, last($dashboard->viewData('reportedBy')));
+    }
 }

@@ -3,6 +3,7 @@
     'height' => 28,
     'width' => 120,
     'label' => null,
+    'missing' => null,           // what to say of the empty points, when they are not months
 ])
 
 {{--
@@ -78,7 +79,7 @@
 @else
     <svg viewBox="0 0 {{ $width }} {{ $height }}" width="{{ $width }}" height="{{ $height }}"
          role="img" preserveAspectRatio="none"
-         aria-label="{{ $label ?? __('Trend over :n months', ['n' => $points->count()]) }}{{ $gaps ? ', '.__(':n months not reported', ['n' => $gaps]) : '' }}">
+         aria-label="{{ $label ?? __('Trend over :n months', ['n' => $points->count()]) }}{{ $gaps ? ', '.($missing ?? __(':n months not reported', ['n' => $gaps])) : '' }}">
 
         {{-- Zero is drawn whenever the series crosses it: a line that dips below
              zero looks identical to one that does not without it. --}}

@@ -50,7 +50,7 @@
     @else
         {{-- Who sends. --}}
         <section class="mb-5 flex flex-wrap items-center gap-2 text-sm">
-            <span class="font-semibold text-ink">{{ __(':n of :all facilities send their days', ['n' => $d->senders->count(), 'all' => $all]) }}</span>
+            <span class="font-semibold text-ink">{{ trans_choice('{1}:n of :all facility sends its days|[2,*]:n of :all facilities send their days', $all, ['n' => $d->senders->count(), 'all' => $all]) }}</span>
             @foreach ($d->senders as $institution)
                 @php $row = $d->byInstitution[$institution->id]; @endphp
                 <a href="{{ route('body.institutions.show', $institution) }}" class="rounded-full border border-rule bg-surface px-3 py-1 text-xs text-ink-soft hover:bg-surface-sunk" title="{{ __('Last day sent: :day', ['day' => $row->last ? \App\Support\DayRange::text($row->last) : '—']) }}">

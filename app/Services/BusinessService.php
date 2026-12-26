@@ -79,7 +79,7 @@ class BusinessService
     /** "from 1 of 2 branches", for a total that some branches are missing from; null when all are in it. */
     public static function covers(int $sent, int $of): ?string
     {
-        return $sent < $of ? __('from :n of :all branches', ['n' => $sent, 'all' => $of]) : null;
+        return $sent < $of ? trans_choice('{1}from :n of :all branch|[2,*]from :n of :all branches', $of, ['n' => $sent, 'all' => $of]) : null;
     }
 
     public function shortName(Institution $shop): string
@@ -122,6 +122,72 @@ class BusinessService
         return $out;
     }
 
+    /**
+     * Short names of the branches that sent no day over the last $span days: of
+     * them an empty list of things to look into says nothing.
+     *
+     * @return list<string>
+     */
+    public function unseen(int $span, ?Institution $only = null): array
+    {
+        $days = $this->days(CarbonImmutable::now()->subDays($span)->toDateString());
+
+        return ($only ? collect([$only]) : $this->shops())->reject(fn (Institution $s) => isset($days[$s->id]))->map(fn (Institution $s) => $this->shortName($s))->values()->all();
+    }
+
+    /** Before its opening hours, and on a Sunday, a branch that has sent nothing today is not a silent one. */
+    public function maybeClosed(Institution $shop): bool
+    {
+        $local = CarbonImmutable::now($this->timezone($shop));
+
+        return $local->dayOfWeek === 0 || $local->hour < self::OPEN_FROM + 2;
+    }
+
+    /**
+     * What to say of the days between two dates that a branch did not send;
+     * null when it sent them all. Today is not missing while it may be closed.
+     *
+     * @param  list<string>  $dates  the days it sent, oldest first
+     */
+    public function missingDays(Institution $shop, array $dates, string $from, string $to): ?string
+    {
+        if ($dates === []) {
+            return null;
+        }
+        $first = $dates[0];
+        $last = $dates[count($dates) - 1];
+        $today = $this->todayOf($shop);
+        if ($to === $today->toDateString() && $last < $to && $this->maybeClosed($shop)) {
+            $to = $today->subDay()->toDateString();
+        }
+        $day = fn (string $d) => CarbonImmutable::parse($d)->translatedFormat(substr($d, 0, 4) === $today->format('Y') ? 'j F' : 'j F Y');
+        $between = self::daysIn($first, $last) - count($dates);
+
+        return implode(' · ', array_filter([
+            $first > $from ? __('first day sent: :day', ['day' => $day($first)]) : null,
+            $last < $to ? __('last day sent: :day', ['day' => $day($last)]) : null,
+            $between > 0 ? trans_choice('{1}1 day in between not sent|[2,*]:count days in between not sent', $between, ['count' => $between]) : null,
+        ])) ?: null;
+    }
+
+    /** How many days from one date to another, both included. */
+    private static function daysIn(string $from, string $to): int
+    {
+        return (int) round(CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to))) + 1;
+    }
+
+    /** What to say of a branch whose sales of today are not known; null when they are. */
+    public static function todayWords(string $state): ?string
+    {
+        return match ($state) {
+            'never' => __('nothing sent yet'),
+            'early' => __('not heard from yet today'),
+            'quiet' => __('not heard from today'),
+            'unsent' => __('today\'s sales not sent yet'),
+            default => null,
+        };
+    }
+
     /** When the branch was last heard from: its last post of anything signed. */
     public function lastHeard(Institution $shop): ?CarbonImmutable
     {
@@ -138,6 +204,14 @@ class BusinessService
      * the month so far against the same days last month. A branch that never
      * sent its sales has null for each of them, and 'sent' is false.
      *
+     * A day the branch did not send is not known, and never 0: 'state' says why
+     * today is not (never, early, quiet, unsent), and is 'sent' when it is. A
+     * day it sent with no sale in it is a true 0.
+     *
+     * The month adds up the days sent, and 'month_missing' says which are not
+     * in it. It is compared with last month, up to the same day, only when
+     * every day of both was sent: else 'last_month' is null.
+     *
      * @return array<int, array<string, mixed>>
      */
     public function today(): array
@@ -152,7 +226,15 @@ class BusinessService
             $mine = $days[$shop->id] ?? [];
             $day = $mine[$today->toDateString()] ?? null;
             $sent = $this->hasSentSales($shop);
-            $sum = fn (string $f, string $from, string $to) => ! $sent ? null : array_sum(array_map(fn ($d) => (float) $d->{$f}, array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH)));
+            $heard = $this->lastHeard($shop);
+            $state = match (true) {
+                $day !== null => 'sent',
+                ! $sent => 'never',
+                $heard !== null && $heard->gte($today) => 'unsent',
+                default => $this->maybeClosed($shop) ? 'early' : 'quiet',
+            };
+            $between = fn (string $from, string $to) => array_filter($mine, fn ($d, $k) => $k >= $from && $k <= $to, ARRAY_FILTER_USE_BOTH);
+            $sum = fn (string $f, array $rows) => $rows ? array_sum(array_map(fn ($d) => (float) $d->{$f}, $rows)) : null;
 
             $usual = [];
             foreach ([7, 14, 21, 28] as $back) {
@@ -164,7 +246,12 @@ class BusinessService
 
             $monthStart = $today->startOfMonth();
             $lastMonthStart = $monthStart->subMonth();
-            $lastMonthSameDay = $lastMonthStart->addDays(min($today->day, $lastMonthStart->daysInMonth) - 1);
+            $month = $between($monthStart->toDateString(), $today->toDateString());
+            // Up to the last day it sent: a day not known yet is not a day without a sale.
+            $upTo = $month ? CarbonImmutable::parse(array_key_last($month)) : $today;
+            $lastMonthSameDay = $lastMonthStart->addDays(min($upTo->day, $lastMonthStart->daysInMonth) - 1);
+            $lastMonth = $between($lastMonthStart->toDateString(), $lastMonthSameDay->toDateString());
+            $comparable = $month && count($month) === $upTo->day && count($lastMonth) === $lastMonthSameDay->day;
 
             $out[$shop->id] = [
                 'shop' => $shop,
@@ -172,20 +259,22 @@ class BusinessService
                 'date' => $today,
                 'day' => $day,
                 'sent' => $sent,
-                'sales' => $day ? (float) $day->sales_amount : ($sent ? 0.0 : null),
-                'profit' => $day ? (float) $day->profit : ($sent ? 0.0 : null),
-                'count' => $day?->sales_count ?? ($sent ? 0 : null),
-                'received' => $day ? (float) $day->received_total : ($sent ? 0.0 : null),
-                'on_credit' => $day ? (float) $day->on_credit : ($sent ? 0.0 : null),
+                'state' => $state,
+                'sales' => $day ? (float) $day->sales_amount : null,
+                'profit' => $day ? (float) $day->profit : null,
+                'count' => $day?->sales_count,
+                'received' => $day ? (float) $day->received_total : null,
+                'on_credit' => $day ? (float) $day->on_credit : null,
                 'last_week' => isset($mine[$today->subDays(7)->toDateString()]) ? (float) $mine[$today->subDays(7)->toDateString()]->sales_amount : null,
                 'usual' => $usual ? array_sum($usual) / count($usual) : null,
-                'month' => $sum('sales_amount', $monthStart->toDateString(), $today->toDateString()),
-                'month_profit' => $sum('profit', $monthStart->toDateString(), $today->toDateString()),
-                'last_month' => $sum('sales_amount', $lastMonthStart->toDateString(), $lastMonthSameDay->toDateString()),
+                'month' => $sum('sales_amount', $month),
+                'month_profit' => $sum('profit', $month),
+                'month_missing' => $this->missingDays($shop, array_keys($month), $monthStart->toDateString(), $today->toDateString()),
+                'last_month' => $comparable ? $sum('sales_amount', $lastMonth) : null,
                 'position' => $positions[$shop->id] ?? null,
                 'now' => ($positions[$shop->id] ?? null)?->figures ?? [],
-                'heard' => $this->lastHeard($shop),
-                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : ($sent ? 0.0 : null), range(0, 29)),
+                'heard' => $heard,
+                'series' => array_map(fn ($i) => isset($mine[$today->subDays(29 - $i)->toDateString()]) ? (float) $mine[$today->subDays(29 - $i)->toDateString()]->sales_amount : null, range(0, 29)),
             ];
         }
 
@@ -194,8 +283,10 @@ class BusinessService
 
     /**
      * Sales and profit over a range of days, branch by branch, with the
-     * categories, the sellers and the ways customers paid. A branch that never
-     * sent its sales is there with 'sent' false and nothing drawn for it.
+     * categories, the sellers and the ways customers paid. A branch that sent
+     * none of these days is there with 'sent' false and nothing drawn for it
+     * ('never' when it never sent any); a day or a month it did not send is
+     * null, its line stops there, and 'missing' says so in words.
      *
      * @return array<string, mixed>
      */
@@ -247,9 +338,10 @@ class BusinessService
                     $sellers[$k]['name'] = ($s['name'] ?? null) ?: $sellers[$k]['name'];
                 }
             }
-            $sent = $this->hasSentSales($shop);
-            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
-                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : ($sent ? 0.0 : null), $dates)];
+            $sent = $mine !== [];
+            $byShop[$shop->id] = ['shop' => $shop, 'name' => $name, 'sent' => $sent, 'never' => ! $this->hasSentSales($shop),
+                'missing' => $this->missingDays($shop, array_keys($mine), $start->toDateString(), $end->toDateString()), 'totals' => $sent ? $t : array_fill_keys(array_keys($t), null),
+                'daily' => array_map(fn ($date) => isset($mine[$date]) ? (float) $mine[$date]->sales_amount : null, $dates)];
         }
 
         // Six months, month by month: sales and profit per branch.
@@ -262,14 +354,15 @@ class BusinessService
         $monthly = [];
         foreach ($this->shops() as $shop) {
             foreach ($months as $ym) {
-                $monthly[$shop->id]['sales'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
-                $monthly[$shop->id]['profit'][$ym] = $this->hasSentSales($shop) ? 0.0 : null;
+                $monthly[$shop->id]['sales'][$ym] = null;
+                $monthly[$shop->id]['profit'][$ym] = null;
             }
             foreach ($monthDays[$shop->id] ?? [] as $date => $d) {
                 $ym = substr($date, 0, 7);
                 $monthly[$shop->id]['sales'][$ym] += (float) $d->sales_amount;
                 $monthly[$shop->id]['profit'][$ym] += (float) $d->profit;
             }
+            $monthly[$shop->id]['missing'] = $this->missingDays($shop, array_keys($monthDays[$shop->id] ?? []), $monthsFrom->toDateString(), $end->toDateString());
         }
 
         usort($categories, fn ($a, $b) => $b['amount'] <=> $a['amount']);
@@ -279,11 +372,13 @@ class BusinessService
     }
 
     /**
-     * The stock of every branch, one line per product, with the advice.
+     * The stock of every branch, one line per product, with the advice. The
+     * advice names no amount unless it is asked for with $money, which is for
+     * somebody with finance.view only.
      *
      * @return array{rows: list<array<string, mixed>>, lists: array<int, ShopStock>, advice: list<array<string, mixed>>, value: array<int, float>}
      */
-    public function stock(): array
+    public function stock(bool $money = false): array
     {
         $shops = $this->shops();
         $lists = ShopStock::query()->whereIn('institution_id', $shops->pluck('id'))->get()->keyBy('institution_id')->all();
@@ -325,7 +420,7 @@ class BusinessService
                 $at['promised'] = $promised[$id][$k] ?? 0.0;
             }
             unset($at);
-            $row['advice'] = $this->adviceFor($row, $names);
+            $row['advice'] = $this->adviceFor($row, $names, $money);
             foreach ($row['advice'] as $a) {
                 $advice[] = $a + ['sku' => $row['sku'], 'name' => $row['name']];
             }
@@ -345,7 +440,7 @@ class BusinessService
      * @param  array<int, string>  $names
      * @return list<array<string, mixed>>
      */
-    private function adviceFor(array $row, array $names): array
+    private function adviceFor(array $row, array $names, bool $money): array
     {
         $out = [];
         $at = $row['at'];
@@ -410,9 +505,11 @@ class BusinessService
             if ($s['qty'] >= 1 && $s['sold_90'] <= 0 && ! array_filter($out, fn ($a) => $a['kind'] === 'move' && $a['from'] === $id)) {
                 $out[] = [
                     'kind' => 'asleep', 'qty' => $s['qty'], 'from' => $id, 'weight' => $s['qty'] * $s['cost'],
-                    'text' => __(':q :name asleep at :at: nothing sold in 90 days (:value tied up). A lower price, or another branch?', [
-                        'q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?', 'value' => money_text($s['qty'] * $s['cost']),
-                    ]),
+                    'text' => $money
+                        ? __(':q :name asleep at :at: nothing sold in 90 days (:value tied up). A lower price, or another branch?', [
+                            'q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?', 'value' => money_text($s['qty'] * $s['cost']),
+                        ])
+                        : __(':q :name asleep at :at: nothing sold in 90 days. A lower price, or another branch?', ['q' => self::q($s['qty']), 'name' => $row['name'], 'at' => $names[$id] ?? '?']),
                 ];
             }
         }
@@ -421,7 +518,9 @@ class BusinessService
         $prices = array_unique(array_map(fn ($s) => round($s['price'], 2), array_filter($at, fn ($s) => $s['price'] > 0)));
         if (count($prices) > 1) {
             $list = implode(', ', array_map(fn ($id, $s) => ($names[$id] ?? '?').' '.money_text($s['price']), array_keys($at), $at));
-            $out[] = ['kind' => 'price', 'weight' => max($prices) - min($prices), 'text' => __(':name is not sold at the same price: :list.', ['name' => $row['name'], 'list' => $list])];
+            $out[] = ['kind' => 'price', 'weight' => max($prices) - min($prices), 'text' => $money
+                ? __(':name is not sold at the same price: :list.', ['name' => $row['name'], 'list' => $list])
+                : __(':name is not sold at the same price in every branch.', ['name' => $row['name']])];
         }
 
         return $out;
@@ -444,10 +543,12 @@ class BusinessService
 
     /**
      * What to look into, newest first: each a branch, a day, what, how much, how serious.
+     * How much is money: only with $money, for somebody with finance.view. The others
+     * read what it is and how many times. 'ids' are the branches it is about.
      *
-     * @return list<array{shop: string, date: ?string, what: string, detail: string, level: string, amount: ?float}>
+     * @return list<array{shop: string, ids: list<int>, date: ?string, what: string, detail: string, level: string, amount: ?float}>
      */
-    public function checks(int $span = 30): array
+    public function checks(int $span = 30, bool $money = false): array
     {
         $out = [];
         $today = $this->today();
@@ -465,24 +566,34 @@ class BusinessService
                 $c = (array) $d->checks;
                 $sales = (float) $d->sales_amount;
                 if (($c['till_short']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Till short'), 'level' => 'high', 'amount' => (float) $c['till_short']['amount'],
-                        'detail' => trans_choice('{1}1 till closed short by :amount.|[2,*]:count tills closed short, :amount in all.', $c['till_short']['count'], ['amount' => money_text($c['till_short']['amount'])])];
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Till short'), 'level' => 'high', 'amount' => $money ? (float) $c['till_short']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 till closed short by :amount.|[2,*]:count tills closed short, :amount in all.', $c['till_short']['count'], ['amount' => money_text($c['till_short']['amount'])])
+                            : trans_choice('{1}1 till closed short.|[2,*]:count tills closed short.', $c['till_short']['count'])];
                 }
                 if (($c['below_cost']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sold below cost'), 'level' => 'high', 'amount' => (float) $c['below_cost']['amount'],
-                        'detail' => trans_choice('{1}1 sale below what the goods cost (:amount).|[2,*]:count sales below what the goods cost (:amount).', $c['below_cost']['count'], ['amount' => money_text($c['below_cost']['amount'])])];
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Sold below cost'), 'level' => 'high', 'amount' => $money ? (float) $c['below_cost']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 sale below what the goods cost (:amount).|[2,*]:count sales below what the goods cost (:amount).', $c['below_cost']['count'], ['amount' => money_text($c['below_cost']['amount'])])
+                            : trans_choice('{1}1 sale below what the goods cost.|[2,*]:count sales below what the goods cost.', $c['below_cost']['count'])];
                 }
                 if (($c['voided']['count'] ?? 0) >= 3 || (($c['voided']['count'] ?? 0) > 0 && $sales > 0 && (float) $c['voided']['amount'] > 0.1 * $sales)) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Many sales cancelled'), 'level' => 'medium', 'amount' => (float) $c['voided']['amount'],
-                        'detail' => trans_choice('{1}1 sale cancelled, :amount.|[2,*]:count sales cancelled, :amount.', $c['voided']['count'], ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])];
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Many sales cancelled'), 'level' => 'medium', 'amount' => $money ? (float) $c['voided']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 sale cancelled, :amount.|[2,*]:count sales cancelled, :amount.', $c['voided']['count'], ['count' => $c['voided']['count'], 'amount' => money_text($c['voided']['amount'])])
+                            : trans_choice('{1}1 sale cancelled.|[2,*]:count sales cancelled.', $c['voided']['count'])];
                 }
                 if (($c['big_discounts']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Big discounts'), 'level' => 'medium', 'amount' => (float) $c['big_discounts']['amount'],
-                        'detail' => trans_choice('{1}1 big discount, :amount.|[2,*]:count big discounts, :amount in all.', $c['big_discounts']['count'], ['amount' => money_text($c['big_discounts']['amount'])])];
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Big discounts'), 'level' => 'medium', 'amount' => $money ? (float) $c['big_discounts']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 big discount, :amount.|[2,*]:count big discounts, :amount in all.', $c['big_discounts']['count'], ['amount' => money_text($c['big_discounts']['amount'])])
+                            : trans_choice('{1}1 big discount.|[2,*]:count big discounts.', $c['big_discounts']['count'])];
                 }
                 if (($c['stock_losses']['count'] ?? 0) > 0) {
-                    $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Stock lost or damaged'), 'level' => 'medium', 'amount' => (float) $c['stock_losses']['amount'],
-                        'detail' => trans_choice('{1}1 loss written off, :amount.|[2,*]:count losses written off, :amount.', $c['stock_losses']['count'], ['amount' => money_text($c['stock_losses']['amount'])])];
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Stock lost or damaged'), 'level' => 'medium', 'amount' => $money ? (float) $c['stock_losses']['amount'] : null,
+                        'detail' => $money
+                            ? trans_choice('{1}1 loss written off, :amount.|[2,*]:count losses written off, :amount.', $c['stock_losses']['count'], ['amount' => money_text($c['stock_losses']['amount'])])
+                            : trans_choice('{1}1 loss written off.|[2,*]:count losses written off.', $c['stock_losses']['count'])];
                 }
 
                 // Sales a quarter below the usual for that weekday (four weeks before), on a day that has ended.
@@ -491,8 +602,10 @@ class BusinessService
                     if (count($usual) >= 2) {
                         $avg = array_sum($usual) / count($usual);
                         if ($avg > 0 && $sales < 0.75 * $avg) {
-                            $out[] = ['shop' => $name, 'date' => $date, 'what' => __('Sales well below the usual'), 'level' => 'low', 'amount' => $sales,
-                                'detail' => __(':sales against a usual :usual for that weekday (:pct% less).', ['sales' => money_text($sales), 'usual' => money_text($avg), 'pct' => (int) round(100 - 100 * $sales / $avg)])];
+                            $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Sales well below the usual'), 'level' => 'low', 'amount' => $money ? $sales : null,
+                                'detail' => $money
+                                    ? __(':sales against a usual :usual for that weekday (:pct% less).', ['sales' => money_text($sales), 'usual' => money_text($avg), 'pct' => (int) round(100 - 100 * $sales / $avg)])
+                                    : __('A quarter or more below the usual for that weekday.')];
                         }
                     }
                 }
@@ -501,19 +614,21 @@ class BusinessService
             $t = $today[$shop->id];
             $now = $t['now'];
             if (($now['deliveries']['late'] ?? 0) > 0) {
-                $out[] = ['shop' => $name, 'date' => null, 'what' => __('Deliveries late'), 'level' => 'medium', 'amount' => null,
+                $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => null, 'what' => __('Deliveries late'), 'level' => 'medium', 'amount' => null,
                     'detail' => trans_choice('{1}1 delivery is late.|[2,*]:count deliveries are late.', $now['deliveries']['late'])];
             }
             if ((float) ($now['customers_owe_over_60'] ?? 0) > 0) {
-                $out[] = ['shop' => $name, 'date' => null, 'what' => __('Old debts'), 'level' => 'medium', 'amount' => (float) $now['customers_owe_over_60'],
-                    'detail' => __(':old owed for more than 60 days, of :all customers owe.', ['old' => money_text($now['customers_owe_over_60']), 'all' => money_text($now['customers_owe'] ?? 0)])];
+                $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => null, 'what' => __('Old debts'), 'level' => 'medium', 'amount' => $money ? (float) $now['customers_owe_over_60'] : null,
+                    'detail' => $money
+                        ? __(':old owed for more than 60 days, of :all customers owe.', ['old' => money_text($now['customers_owe_over_60']), 'all' => money_text($now['customers_owe'] ?? 0)])
+                        : __('Some customers have owed for more than 60 days.')];
             }
 
             // Silent in opening hours: nothing heard for two hours while the shop should be open.
             $local = CarbonImmutable::now($this->timezone($shop));
             $heard = $t['heard'];
             if ($local->dayOfWeek !== 0 && $local->hour >= self::OPEN_FROM + 2 && $local->hour < self::OPEN_TO && (! $heard || $heard->lt(now()->subHours(2)))) {
-                $out[] = ['shop' => $name, 'date' => $local->toDateString(), 'what' => __('Silent in opening hours'), 'level' => 'high', 'amount' => null,
+                $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $local->toDateString(), 'what' => __('Silent in opening hours'), 'level' => 'high', 'amount' => null,
                     'detail' => $heard ? __('Nothing heard since :when.', ['when' => $heard->setTimezone($this->timezone($shop))->translatedFormat('D j M, H:i')]) : __('Never heard from.')];
             }
         }
@@ -521,14 +636,14 @@ class BusinessService
         foreach ($this->moves() as $m) {
             $route = ShopGroup::shortName($m->from, BodyContext::currentBody()).' → '.ShopGroup::shortName($m->to, BodyContext::currentBody());
             if ($m->state === Move::SENT && $m->sent_at && $m->sent_at->lt(now()->subDays(5))) {
-                $out[] = ['shop' => $route, 'date' => $m->sent_at->toDateString(), 'what' => __('Goods not received'), 'level' => 'high', 'amount' => null,
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->sent_at->toDateString(), 'what' => __('Goods not received'), 'level' => 'high', 'amount' => null,
                     'detail' => __('Sent :days days ago and not yet received.', ['days' => (int) $m->sent_at->diffInDays(now())])];
             } elseif ($m->state === Move::ASKED && $m->asked_at && $m->asked_at->lt(now()->subDays(2))) {
-                $out[] = ['shop' => $route, 'date' => $m->asked_at->toDateString(), 'what' => __('Request unanswered'), 'level' => 'low', 'amount' => null,
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->asked_at->toDateString(), 'what' => __('Request unanswered'), 'level' => 'low', 'amount' => null,
                     'detail' => __('Asked :days days ago, no answer yet.', ['days' => (int) $m->asked_at->diffInDays(now())])];
             }
             if ($m->state === Move::RECEIVED && ($short = $m->shortLines())) {
-                $out[] = ['shop' => $route, 'date' => $m->closed_at?->toDateString(), 'what' => __('Arrived short'), 'level' => 'high', 'amount' => null,
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->closed_at?->toDateString(), 'what' => __('Arrived short'), 'level' => 'high', 'amount' => null,
                     'detail' => implode('; ', array_map(fn ($l) => __(':name: :got of :sent', ['name' => $l['name'], 'got' => $l['received_qty'], 'sent' => $l['qty']]), $short)).($m->note ? ' · “'.$m->note.'”' : '')];
             }
         }
@@ -537,6 +652,16 @@ class BusinessService
         usort($out, fn ($a, $b) => [$b['date'] ?? '9999', $rank[$a['level']]] <=> [$a['date'] ?? '9999', $rank[$b['level']]]);
 
         return $out;
+    }
+
+    /**
+     * What to look into about one branch, goods to and from it included.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function checksOf(Institution $shop, int $span = 30, bool $money = false): array
+    {
+        return array_values(array_filter($this->checks($span, $money), fn ($c) => in_array($shop->id, $c['ids'], true)));
     }
 
     /** A quantity as written: "4", "2.5". */

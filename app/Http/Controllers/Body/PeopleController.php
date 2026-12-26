@@ -80,7 +80,7 @@ class PeopleController extends Controller
 
         $of = fn (object $total) => $total->value === null
             ? __('not sent')
-            : count_text($total->value).' · '.__('from :from of :of :many', ['from' => $total->from, 'of' => $total->of] + institution_words());
+            : count_text($total->value).' · '.__('from :from of :of :many', ['from' => $total->from, 'of' => $total->of] + institution_words_of($total->of));
 
         $book = new Workbook(__('Pupils and staff').' · '.$month, __('Pupils and staff'));
         $book->about(
@@ -130,7 +130,7 @@ class PeopleController extends Controller
         if ($money) {
             $foot[] = $o->never_charged->value;
         }
-        $s->row([...$foot, $o->staff->value, null, __('Pupils from :from of :of :many', ['from' => $o->pupils->from, 'of' => $o->pupils->of] + institution_words())], 'total');
+        $s->row([...$foot, $o->staff->value, null, __('Pupils from :from of :of :many', ['from' => $o->pupils->from, 'of' => $o->pupils->of] + institution_words_of($o->pupils->of))], 'total');
         $s->widths($money ? [38, 24, 11, 14, 14, 18, 13, 10, 16, 44] : [38, 24, 11, 14, 14, 18, 10, 16, 44]);
         $s->finish(1);
 
@@ -244,7 +244,7 @@ class PeopleController extends Controller
                 __('Searched for') => $filters['q'] ?: null,
                 __('Only') => $filters['mark'] ? $this->marksOffered()[$filters['mark']] : null,
                 __('Names in this file') => (string) $list->count(),
-                __('Lists') => __(':from of :of :many sent a list', $words + ['from' => $sent->count(), 'of' => $chosen->count() - $settingUp->count()]),
+                __('Lists') => __(':from of :of :many sent a list', institution_words_of($chosen->count() - $settingUp->count(), $words) + ['from' => $sent->count(), 'of' => $chosen->count() - $settingUp->count()]),
                 __('Still being set up') => $settingUp->pluck('name')->implode(', '),
             ],
             [

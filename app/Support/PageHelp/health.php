@@ -61,7 +61,7 @@ return [
             __('Who reported: a green square is a facility\'s month that arrived; an amber one (½) was sent before the month ended, so its last days are missing; a grey one has not arrived. It is missing, never a zero. The chart beside it counts the green ones only.'),
             __('The twelve months: one chart per figure. A month nobody reported is left empty.'),
             __('Side by side: the facilities for the month, largest first. A facility that has not reported shows a dash.'),
-            __('Diagnoses are added up from each facility\'s ten most common. Notifiable diseases are exact counts; the darker the red, the more cases.'),
+            __('Diagnoses are added up from each facility\'s ten most common. Notifiable diseases are exact counts; the darker the red, the more cases. A month sent only in part is counted there with what it holds.'),
             __('Essential drugs: how many were out at each facility at the end of each month. ✓ means none was out; a dot means the pharmacy part did not arrive.'),
         ],
         'do' => [
@@ -81,7 +81,7 @@ return [
         'read' => [
             __('One row per disease, one column per month. A red number is the exact count of cases that month, all facilities together.'),
             __('A dot (·) means no facility reported that disease that month. It is not proof of no cases: check the line at the foot.'),
-            __('Facilities that reported, at the foot: how many sent their month, out of all. A month a facility did not report is not counted as no cases.'),
+            __('Facilities counted, at the foot: how many sent figures for the month, out of all, a month sent only in part included. A month a facility did not report is not counted as no cases.'),
             __('Where, under the table: each disease of the last month shown, with the facilities that reported it.'),
         ],
         'do' => [

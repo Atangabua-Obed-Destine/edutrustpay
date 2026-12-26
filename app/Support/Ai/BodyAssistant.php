@@ -90,7 +90,7 @@ final class BodyAssistant
         $b = ['body' => [
             'name' => $body?->name,
             'kind' => $health ? 'health facilities (Catholic health services)' : 'schools',
-            'oversees' => $institutions->count().' '.($health ? 'health facilities' : $words['many']),
+            'oversees' => $institutions->count().' '.institution_words_of($institutions->count(), $words)['many'],
             'country' => $body?->country,
             'currency' => 'XAF',
             'today' => local_today()->format('Y-m-d'),
@@ -196,8 +196,10 @@ final class BodyAssistant
     {
         $svc = app(\App\Services\BusinessService::class);
         $money = $user->can('finance.view');
-        // A branch that never sent has null, not 0: it is left out of its line, and the line says why.
+        // What a branch did not send is null, not 0: it is left out of its line, and the line says why.
         $m = fn ($v) => $money && $v !== null ? money_text($v) : null;
+        // How the sales moved is about the money too: the Overview does not show it to the others.
+        $pct = fn ($now, $before) => $money ? \App\Services\BusinessService::pct($now, $before) : null;
         $b = ['body' => [
             'name' => $body?->name,
             'kind' => 'shops: one owner\'s branches, each on its own till system that reports within minutes',
@@ -210,7 +212,12 @@ final class BodyAssistant
         try {
             $b['today_by_branch'] = array_values(array_map(fn ($t) => array_filter([
                 'branch' => $t['name'],
-                'note' => $t['sent'] ? null : 'has sent no sales yet: its sales are not known, they are not zero',
+                'note' => match ($t['state']) {
+                    'sent' => null,
+                    'never' => 'has sent no sales yet: its sales are not known, they are not zero',
+                    'early' => 'has not been heard from yet today, and may still be closed: its sales today are not known, they are not zero',
+                    default => 'has not sent today\'s sales: they are not known, they are not zero',
+                },
                 'figures_as_of' => $t['position']?->as_of?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
                 'last_heard' => $t['heard']?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
                 'day_over' => (bool) ($t['day']?->ended ?? false),
@@ -219,31 +226,33 @@ final class BodyAssistant
                 'profit_today' => $m($t['profit']),
                 'received_today' => $m($t['received']),
                 'sold_on_credit_today' => $m($t['on_credit']),
-                'change_vs_same_day_last_week_pct' => \App\Services\BusinessService::pct($t['sales'], $t['last_week']),
-                'change_vs_usual_for_this_weekday_pct' => \App\Services\BusinessService::pct($t['sales'], $t['usual']),
+                'change_vs_same_day_last_week_pct' => $pct($t['sales'], $t['last_week']),
+                'change_vs_usual_for_this_weekday_pct' => $pct($t['sales'], $t['usual']),
                 'month_so_far' => $m($t['month']),
                 'month_so_far_profit' => $m($t['month_profit']),
-                'change_vs_same_days_last_month_pct' => \App\Services\BusinessService::pct($t['month'], $t['last_month']),
+                'month_so_far_leaves_out' => $t['month_missing'],
+                'change_vs_same_days_last_month_pct' => $pct($t['month'], $t['last_month']),
                 'cash_in_tills' => isset($t['now']['cash_in_tills']) ? $m($t['now']['cash_in_tills']) : null,
                 'tills_open' => $t['now']['tills_open'] ?? null,
                 'customers_owe' => isset($t['now']['customers_owe']) ? $m($t['now']['customers_owe']) : null,
                 'customers_owe_over_60_days' => isset($t['now']['customers_owe_over_60']) ? $m($t['now']['customers_owe_over_60']) : null,
                 'owed_to_suppliers' => isset($t['now']['suppliers_owed']) ? $m($t['now']['suppliers_owed']) : null,
                 'deposits_held' => isset($t['now']['deposits_held']) ? $m($t['now']['deposits_held']) : null,
-                'orders_open' => $t['now']['orders_open'] ?? null,
+                'orders_open' => isset($t['now']['orders_open']) ? ($money ? $t['now']['orders_open'] : ['count' => $t['now']['orders_open']['count']]) : null,
                 'deliveries' => $t['now']['deliveries'] ?? null,
             ], fn ($v) => $v !== null && $v !== []), $svc->today()));
 
             if ($money) {
                 $sales = $svc->sales(30);
-                $b['last_30_days_by_branch'] = array_values(array_map(fn ($x) => ['branch' => $x['name']] + array_map(fn ($v) => is_float($v) ? money_text($v) : $v, $x['totals']), $sales['byShop']));
+                $b['last_30_days_by_branch'] = array_values(array_map(fn ($x) => ['branch' => $x['name']] + ($x['missing'] ? ['leaves_out' => $x['missing']] : []) + array_map(fn ($v) => is_float($v) ? money_text($v) : $v, $x['totals']), $sales['byShop']));
                 $b['last_30_days_categories'] = array_map(fn ($c) => ['category' => $c['name'], 'sales' => money_text($c['amount']), 'profit' => money_text($c['amount'] - $c['cost']), 'units' => \App\Services\BusinessService::q($c['units'])], array_slice($sales['categories'], 0, 12));
                 $b['last_30_days_sellers'] = array_map(fn ($x) => ['seller' => $x['name'] ?: $x['staff_number'], 'branch' => $x['shop'], 'sales' => money_text($x['amount']), 'number' => $x['count']], array_slice($sales['sellers'], 0, 15));
                 $b['last_30_days_paid_by'] = array_map(fn ($byShop) => array_map(fn ($v) => money_text($v), $byShop), $sales['methods']);
+                // A month a branch did not send is null: its sales are not known.
                 $b['six_months_sales_by_branch'] = array_map(fn ($x) => array_map(fn ($v) => $m($v), $x['sales']), $sales['monthly']);
             }
 
-            $stock = $svc->stock();
+            $stock = $svc->stock($money);
             $b['stock_advice'] = array_map(fn ($a) => $a['kind'].': '.$a['text'], array_slice($stock['advice'], 0, 20));
             if ($money) {
                 $b['stock_value_at_cost_by_branch'] = array_map(fn ($v) => money_text($v), $stock['value']);
@@ -253,7 +262,7 @@ final class BodyAssistant
                 'goods' => collect($mv->lines)->map(fn ($l) => $l['qty'].' x '.$l['name'].(isset($l['received_qty']) ? ' ('.$l['received_qty'].' arrived)' : ''))->implode('; '),
                 'waiting_too_long' => $svc->isLate($mv) ?: null, 'note' => $mv->note, 'updated' => $mv->updated_at?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
             ]))->values()->all();
-            $b['to_look_into'] = array_map(fn ($c) => array_filter(['what' => $c['what'], 'where' => $c['shop'], 'day' => $c['date'], 'level' => $c['level'], 'detail' => $c['detail']]), array_slice($svc->checks(30), 0, 25));
+            $b['to_look_into'] = array_map(fn ($c) => array_filter(['what' => $c['what'], 'where' => $c['shop'], 'day' => $c['date'], 'level' => $c['level'], 'detail' => $c['detail']]), array_slice($svc->checks(30, $money), 0, 25));
         } catch (\Throwable $e) {
             Log::warning('AI brief: business failed', ['error' => $e->getMessage()]);
         }

@@ -228,7 +228,7 @@ final class FigureAggregate
             default => trans_choice('{1}1 sent no report|[2,*]:count sent no report', $count, ['count' => $count]),
         })->sortKeys()->implode(', ');
 
-        return __('Added up from :covered of :total :many: :why.', institution_words() + [
+        return __('Added up from :covered of :total :many: :why.', institution_words_of($total) + [
             'covered' => $this->coveredCount(),
             'total' => $total,
             'why' => $why,

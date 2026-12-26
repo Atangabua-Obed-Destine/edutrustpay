@@ -9,7 +9,7 @@
 @endsection
 
 @section('content')
-    <p class="mb-4 max-w-3xl text-sm text-ink-soft">{{ __('Exact counts, as each facility sent them. A month a facility did not report is not counted as no cases: the line below the table says how many reported each month.') }}</p>
+    <p class="mb-4 max-w-3xl text-sm text-ink-soft">{{ __('Exact counts, as each facility sent them. A month a facility did not report is not counted as no cases: the line below the table says how many are counted each month, a month sent only in part included.') }}</p>
 
     @if ($grid === [])
         @php $monthsSent = array_sum($reportedBy); $monthsAll = $facilityCount * count($months); @endphp
@@ -46,7 +46,7 @@
                 </tbody>
                 <tfoot class="bg-surface-sunk text-xs text-ink-muted">
                     <tr>
-                        <td class="px-3 py-2">{{ __('Facilities that reported') }}</td>
+                        <td class="px-3 py-2">{{ __('Facilities counted') }}</td>
                         @foreach ($months as $month)
                             <td class="px-2 py-2 text-right tabular-nums">{{ __(':n/:all', ['n' => $reportedBy[$month] ?? 0, 'all' => $facilityCount]) }}</td>
                         @endforeach

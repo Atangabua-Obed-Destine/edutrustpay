@@ -10,9 +10,9 @@
     $drugPlaces = $health->stockouts->pluck('institution.id')->unique()->count();
     // "No notifiable disease reported, from 1 of 3 facilities.": how much of the service the sentence speaks for.
     $covers = fn (string $sentence, int $sent) => $sent < $health->expected
-        ? __(':what, from :n of :all facilities', ['what' => rtrim($sentence, '.'), 'n' => $sent, 'all' => $health->expected])
+        ? trans_choice('{1}:what, from :n of :all facility|[2,*]:what, from :n of :all facilities', $health->expected, ['what' => rtrim($sentence, '.'), 'n' => $sent, 'all' => $health->expected])
         : $sentence;
-    $none = fn (int $sent) => __('from :n of :all facilities', ['n' => $sent, 'all' => $health->expected]);
+    $none = fn (int $sent) => trans_choice('{1}from :n of :all facility|[2,*]from :n of :all facilities', $health->expected, ['n' => $sent, 'all' => $health->expected]);
     $tone = fn ($rows, int $sent) => $rows->isNotEmpty() ? 'red' : ($sent === $health->expected ? 'green' : 'slate');
 @endphp
 <x-kpi :label="__('Disease alerts')" :value="$health->reported ? (string) $health->alerts->count() : null" icon="bug" :tone="$tone($health->alerts, $health->reported)" :href="$alertsUrl"

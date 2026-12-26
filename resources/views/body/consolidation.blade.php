@@ -68,7 +68,7 @@
     @php
         $totalLabel = fn ($aggregate) => $aggregate->isComplete()
             ? __('Total')
-            : __('Total for :n of :total :many', institution_words() +  ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
+            : __('Total for :n of :total :many', institution_words_of($aggregate->total_sources()) + ['n' => $aggregate->coveredCount(), 'total' => $aggregate->total_sources()]);
     @endphp
 
     <div class="grid gap-6 lg:grid-cols-2 print:grid-cols-2">
@@ -118,7 +118,7 @@
                 <p class="text-xs uppercase tracking-wide text-ink-muted">{{ $label }}</p>
                 <p class="mt-1 text-2xl font-semibold tabular-nums">{{ $position[$key]->formatted() }}</p>
                 @if ($position[$key]->hasFigures() && ! $position[$key]->isComplete())
-                    <p class="mt-1 text-xs text-amber-700">{{ __('From :n of :total :many only.', institution_words() +  ['n' => $position[$key]->coveredCount(), 'total' => $position[$key]->total_sources()]) }}</p>
+                    <p class="mt-1 text-xs text-amber-700">{{ __('From :n of :total :many only.', institution_words_of($position[$key]->total_sources()) + ['n' => $position[$key]->coveredCount(), 'total' => $position[$key]->total_sources()]) }}</p>
                 @endif
             </div>
         @endforeach
@@ -163,7 +163,7 @@
             </table>
         </div>
         @if ($unlisted)
-            <p class="mt-2 text-sm text-ink-muted">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. Their names are at the top of the page, under "Which ones".', institution_words() + ['count' => $unlisted, 'total' => $counted]) }}</p>
+            <p class="mt-2 text-sm text-ink-muted">{{ __('Not listed here, because they sent no income or spending: :count of :total :many. Their names are at the top of the page, under "Which ones".', institution_words_of($counted) + ['count' => $unlisted, 'total' => $counted]) }}</p>
         @endif
     </section>
 

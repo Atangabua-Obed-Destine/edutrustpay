@@ -19,7 +19,7 @@
         <span class="min-w-0">
             <span class="mr-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium {{ $chip }}">{{ \App\Models\Finding::severityLabel($line->severity) }}</span>
             <span class="font-medium text-ink">{{ $line->label }}:</span>
-            <span class="text-ink-soft">{{ __(':count :many', ['count' => $line->groups->count(), 'many' => $overview->many]) }}</span>
+            <span class="text-ink-soft">{{ __(':count :many', ['count' => $line->groups->count(), 'many' => $line->groups->count() === 1 ? $overview->one : $overview->many]) }}</span>
             @if ($asked)<span class="text-xs text-ink-muted">· {{ implode(', ', $asked) }}</span>@endif
         </span>
         <span class="shrink-0 font-medium text-ink underline underline-offset-2">{{ __('See them') }}</span>
@@ -30,7 +30,7 @@
         <summary class="cursor-pointer px-4 py-2.5 text-sm">
             <span class="mr-1.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium {{ $chip }}">{{ \App\Models\Finding::severityLabel($line->severity) }}</span>
             <span class="font-medium text-ink">{{ $line->label }}:</span>
-            <span class="text-ink-soft">{{ __(':count :many', ['count' => $line->groups->count(), 'many' => $overview->many]) }}</span>
+            <span class="text-ink-soft">{{ __(':count :many', ['count' => $line->groups->count(), 'many' => $line->groups->count() === 1 ? $overview->one : $overview->many]) }}</span>
         </summary>
         <p class="border-t border-rule px-4 py-3 text-sm text-ink-soft">{{ $names->implode(', ') }}</p>
     </details>

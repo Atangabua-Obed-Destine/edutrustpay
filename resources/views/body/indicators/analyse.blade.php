@@ -81,7 +81,7 @@
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 class="font-serif text-lg text-ink">
                     {{ $view === 'reporting' ? __('Reporting rate') : $item->name }}
-                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n :many', ['n' => count($counted)] + $w) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
+                    @if ($view === 'reporting')<span class="text-sm text-ink-muted">· {{ __('% of :n :many', ['n' => count($counted)] + institution_words_of(count($counted), $w)) }}</span>@elseif ($item->unit)<span class="text-sm text-ink-muted">· {{ $item->unit }}</span>@endif
                 </h2>
                 @if ($view !== 'reporting')
                     <p class="text-xs text-ink-muted">
@@ -93,7 +93,7 @@
                         @if (! $item->isRate && $range->several() && ($item->over ?? 'sum') === 'last' && $schools)
                             {{ __('A head count: the last :of each :one gave, not all of them added up.', $of + $w) }}
                         @endif
-                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all :many.', $w + ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($counted)]) }}</span>
+                        <span class="font-semibold text-ink">{{ __(':months: :value, from :n of :all :many.', institution_words_of(count($counted), $w) + ['months' => $range->length(), 'value' => $fmt($total['range']['value']), 'n' => $total['range']['from'], 'all' => count($counted)]) }}</span>
                     </p>
                 @endif
             </div>
@@ -186,7 +186,7 @@
                             <tr>
                                 <td class="px-3 py-1.5 text-ink">{{ __('Total') }}</td>
                                 @foreach ($total['months'] as $t)
-                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all :many', ['n' => $t['from'], 'all' => count($counted)] + $w) }}">{{ $fmt($t['value']) }}</td>
+                                    <td class="px-2 py-1.5 text-right tabular-nums" title="{{ __('from :n of :all :many', ['n' => $t['from'], 'all' => count($counted)] + institution_words_of(count($counted), $w)) }}">{{ $fmt($t['value']) }}</td>
                                 @endforeach
                                 <td class="px-3 py-1.5 text-right tabular-nums">{{ $fmt($total['range']['value']) }}</td>
                             </tr>

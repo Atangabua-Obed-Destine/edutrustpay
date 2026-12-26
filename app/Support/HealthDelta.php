@@ -30,7 +30,7 @@ final class HealthDelta
             return null;
         }
         if ($now['from'] !== $before['from']) {
-            return ['pct' => null, 'note' => __('not compared: :a facilities, then :b', ['a' => $before['from'], 'b' => $now['from']]), 'good' => $good];
+            return ['pct' => null, 'note' => trans_choice('{1}not compared: :a facility, then :b|[0,*]not compared: :a facilities, then :b', $before['from'], ['a' => $before['from'], 'b' => $now['from']]), 'good' => $good];
         }
         if ($before['value'] < 20) {
             return ['pct' => null, 'diff' => (int) ($now['value'] - $before['value']), 'note' => $vs, 'good' => $good];

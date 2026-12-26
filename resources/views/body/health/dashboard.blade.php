@@ -23,7 +23,7 @@
     $monthLabels = array_map($label, $months);
     $here = fn (string $m) => route('body.health.dashboard', ['period' => $m]);
     $monthLinks = array_map($here, $months);
-    $from = $health->reported < $health->expected ? __('from :n of :all facilities', ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
+    $from = $health->reported < $health->expected ? trans_choice('{1}from :n of :all facility|[2,*]from :n of :all facilities', $health->expected, ['n' => $health->reported, 'all' => $health->expected]) : __('all facilities');
     $delta = fn (string $key, ?string $good = null) => \App\Support\HealthDelta::of($health->trends[$key], $good);
     $card = 'rounded-2xl border border-rule bg-surface p-5 shadow-[0_1px_2px_rgba(16,24,40,.05)]';
     $h2 = 'flex items-center gap-2 text-[17px] font-bold text-ink';
@@ -63,7 +63,7 @@
         <div class="mt-4 grid gap-6 xl:grid-cols-5">
             <div class="xl:col-span-2">
                 <x-chart type="column" :height="240" :scale-to="$health->expected" :categories="$monthLabels" :series="[['name' => __('Facilities that reported'), 'values' => $reportedBy]]" :links="$monthLinks" :label="__('Facilities that reported')" />
-                <p class="{{ $note }}">{{ __('How many of the :n facilities sent each whole month: one sent only in part is not counted. Click a month to open it.', ['n' => $health->expected]) }}</p>
+                <p class="{{ $note }}">{{ trans_choice('{1}Whether the facility sent each whole month: one sent only in part is not counted. Click a month to open it.|[2,*]How many of the :n facilities sent each whole month: one sent only in part is not counted. Click a month to open it.', $health->expected, ['n' => $health->expected]) }}</p>
             </div>
             <div class="relative overflow-x-auto xl:col-span-3">
                 <table class="min-w-full text-xs">
@@ -164,7 +164,7 @@
                 <a href="{{ route('body.health.diseases') }}" class="text-[13px] font-semibold text-accent hover:underline">{{ __('Disease alerts') }} →</a>
             </div>
             @if ($diseases === [])
-                @php $monthsSent = array_sum($reportedBy); $monthsAll = $health->expected * count($months); @endphp
+                @php $monthsSent = array_sum($diseasesFrom); $monthsAll = $diseasesOf * count($months); @endphp
                 @if ($monthsSent === 0)
                     <p class="mt-4 text-sm text-ink-muted">{{ __('No facility has reported in these twelve months, so it is not known whether there was a notifiable disease.') }}</p>
                 @elseif ($monthsSent < $monthsAll)
@@ -187,17 +187,17 @@
                                                 <a href="{{ route('body.health.diseases', ['range' => 'custom', 'from' => $m, 'to' => $m]) }}" title="{{ $disease }} · {{ $monthLabels[$i] }}: {{ $n }}"
                                                    class="inline-flex h-6 w-full min-w-6 items-center justify-center rounded font-bold {{ $n >= 10 ? 'bg-rose-600 text-white' : 'bg-rose-100 text-rose-800' }} hover:brightness-95">{{ $n }}</a>
                                             @else
-                                                <span class="inline-block h-6 w-full min-w-6 rounded bg-[#f9fafb]" title="{{ $disease }} · {{ $monthLabels[$i] }}: {{ $reportedBy[$i] ? __('none reported') : __('nobody reported') }}"></span>
+                                                <span class="inline-block h-6 w-full min-w-6 rounded bg-[#f9fafb]" title="{{ $disease }} · {{ $monthLabels[$i] }}: {{ $diseasesFrom[$i] ? __('none reported') : __('nobody reported') }}"></span>
                                             @endif
                                         </td>
                                     @endforeach
                                 </tr>
                             @endforeach
-                            <tr class="text-ink-muted"><th class="pt-2 pr-3 text-left font-normal">{{ __('Facilities that reported') }}</th>@foreach ($reportedBy as $n)<td class="pt-2 text-center tabular-nums">{{ $n }}/{{ $health->expected }}</td>@endforeach</tr>
+                            <tr class="text-ink-muted"><th class="pt-2 pr-3 text-left font-normal">{{ __('Facilities counted') }}</th>@foreach ($diseasesFrom as $n)<td class="pt-2 text-center tabular-nums">{{ $n }}/{{ $diseasesOf }}</td>@endforeach</tr>
                         </tbody>
                     </table>
                 </div>
-                <p class="{{ $note }}">{{ __('Exact cases, as the facilities sent them. A month a facility did not report is not counted as no cases: the last line says how many reported.') }}</p>
+                <p class="{{ $note }}">{{ __('Exact cases, as the facilities sent them. A month a facility did not report is not counted as no cases: the last line says how many are counted, a month sent only in part included.') }}</p>
             @endif
         </div>
     </section>

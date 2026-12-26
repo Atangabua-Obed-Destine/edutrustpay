@@ -84,7 +84,7 @@
                                 <td class="py-2 pr-4 text-right tabular-nums">
                                     @if ($s)
                                         <span class="{{ $low ? 'font-bold text-rose-700' : 'font-semibold text-ink' }}">{{ $qty($s['qty']) }}</span> <span class="text-ink-muted">· {{ $qty($s['sold_30']) }}</span>
-                                        @if ($money)<span class="block text-xs text-ink-muted">{{ money_text($s['price']) }}</span>@endif
+                                        @if ($money)<span class="block text-xs text-ink-muted whitespace-nowrap!">{{ money_text($s['price']) }}</span>@endif
                                     @else
                                         <span class="text-ink-muted">—</span>
                                     @endif

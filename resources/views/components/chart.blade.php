@@ -14,12 +14,18 @@
 {{--
     A chart drawn by hand in SVG, like the sparkline: no library, nothing to
     download, readable on a weak connection and printable. The data's table
-    is always shown with it (identity is never colour alone, and three of the
-    four series colours sit under 3:1 against white).
+    is always shown with it (identity is never colour alone, and four of the
+    eight series colours sit under 3:1 against white).
 
-    Colours: the first four slots of the validated categorical palette, in
-    fixed order, so a series keeps its colour (checked for colour-blind
-    separation: worst adjacent ΔE 11.8). Text stays in the console's inks.
+    Colours: the eight slots of the validated categorical palette, in fixed
+    order, so a series keeps its colour (checked for colour-blind separation:
+    worst adjacent ΔE 11.8). Text stays in the console's inks. There is no
+    ninth: a page with more than eight series adds the smallest up itself
+    (BusinessService::drawn), and any still left over are named under the chart.
+
+    With more than four lines, the first three have round markers and the others
+    square ones, in the legend too: blue and violet, or orange and yellow, are
+    too close to be told apart by colour where two lines cross.
 
     A month nobody reported is empty, never drawn at zero: a line breaks
     there and a column is simply absent.
@@ -35,8 +41,10 @@
 --}}
 
 @php
-    $palette = ['#257de0', '#f47230', '#00b894', '#f2a600'];
-    $series = array_slice(array_values($series), 0, 4);
+    $palette = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
+    $notDrawn = array_column(array_slice(array_values($series), count($palette)), 'name');
+    $series = array_slice(array_values($series), 0, count($palette));
+    $shapes = $type === 'line' && count($series) > 4;
     $categories = array_values($categories);
     $n = count($categories);
     $all = collect($series)->flatMap(fn ($s) => $s['values'])->filter(fn ($v) => $v !== null);
@@ -99,7 +107,7 @@
     @if (count($series) > 1)
         <ul class="etp-legend mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-soft">
             @foreach ($series as $k => $s)
-                <li><button type="button" data-s="{{ $k }}" aria-pressed="true" title="{{ __('Show or hide') }}"><span class="inline-block h-2.5 w-2.5 rounded-sm" style="background: {{ $palette[$k] }}"></span>{{ $s['name'] }}</button></li>
+                <li><button type="button" data-s="{{ $k }}" aria-pressed="true" title="{{ __('Show or hide') }}"><span class="inline-block h-2.5 w-2.5 {{ $shapes ? ($k < 3 ? 'rounded-full' : 'rounded-[2px]') : 'rounded-sm' }}" style="background: {{ $palette[$k] }}"></span>{{ $s['name'] }}</button></li>
             @endforeach
         </ul>
     @endif
@@ -189,7 +197,9 @@
                             @endif
                         @endforeach
                         @foreach ($s['values'] as $i => $v)
-                            @if ($v !== null)
+                            @if ($v !== null && $shapes && $k >= 3)
+                                <rect class="etp-dot" x="{{ $padL + $band * ($i + 0.5) - 4 }}" y="{{ $padT + $plotH - $scale($v) * $plotH - 4 }}" width="8" height="8" rx="1" fill="{{ $palette[$k] }}" stroke="#ffffff" stroke-width="2" />
+                            @elseif ($v !== null)
                                 <circle class="etp-dot" cx="{{ $padL + $band * ($i + 0.5) }}" cy="{{ $padT + $plotH - $scale($v) * $plotH }}" r="4" fill="{{ $palette[$k] }}" stroke="#ffffff" stroke-width="2" />
                             @endif
                         @endforeach
@@ -206,5 +216,8 @@
             @endif
         @endif
     </svg>
+    @if ($notDrawn)
+        <p class="mt-1 text-xs text-ink-muted">{{ __('This chart has room for :n. Not drawn: :names.', ['n' => count($palette), 'names' => implode(', ', $notDrawn)]) }}</p>
+    @endif
     </div>
 @endif

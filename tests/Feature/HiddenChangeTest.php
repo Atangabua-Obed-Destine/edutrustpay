@@ -402,14 +402,14 @@ class HiddenChangeTest extends TestCase
         $this->travelTo('2026-12-15 10:00:00');
         $school->answer('2026-01', 'carried_totals', $this->bursar);
 
-        // The older console did not ask again what was answered.
-        config(['findings.rules.carried_totals.enabled' => false]);
+        // As the console before the update left it: every month answered, and nobody asked again.
+        config(['findings.rules.carried_totals.enabled' => false, 'findings.rules.final_restated.enabled' => false]);
         $this->travelTo('2026-12-18 03:00:00');
         $school->pay('2026-04-20', 40000, booked: '2026-12-17');
         $school->send(self::MONTHS);
         $this->assertCount(0, $school->open());
 
-        config(['findings.rules.carried_totals.enabled' => true]);
+        config(['findings.rules.carried_totals.enabled' => true, 'findings.rules.final_restated.enabled' => true]);
         app(CarriedTotalsCheck::class)->all();
         $question = $school->open()->sole();
         $this->assertSame(['carried_totals', '2026-04', 'medium'], $this->summary($question));

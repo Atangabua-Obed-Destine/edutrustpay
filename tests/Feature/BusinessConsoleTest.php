@@ -715,6 +715,16 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringNotContainsString('Douala', $this->readable($list('douala')));
     }
 
+    /** The rules are written for schools and hospitals: the page of a branch led its owner to them. */
+    public function test_a_branchs_page_does_not_lead_its_owner_to_rules_about_schools(): void
+    {
+        $this->fill();
+        $this->actingAs($this->boss);
+        BodyContext::flush();
+        $this->get(route('body.institutions.show', $this->shops['douala']['shop']))->assertOk()->assertSee('over the last 30 days')
+            ->assertDontSee('your rules')->assertDontSee('Your rule')->assertDontSee(route('body.compliance.index'), false);
+    }
+
     public function test_the_owner_may_stop_the_branches_seeing_each_others_stock(): void
     {
         $this->actingAs($this->boss)->post(route('body.business.share-stock'), ['share' => 0])->assertRedirect();

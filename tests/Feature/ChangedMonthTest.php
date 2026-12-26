@@ -110,7 +110,7 @@ class ChangedMonthTest extends TestCase
         $question = $this->question();
         $this->assertTrue($question->isOpen());
         $this->assertSame('medium', $question->severity);
-        $this->assertStringContainsString('has since changed it back', $question->explanation);
+        $this->assertStringContainsString('The figures of October 2026 changed after St Jerome had sent it, and later came back to what they were.', $question->explanation);
         $this->assertStringNotContainsString('moved from', $question->explanation);
 
         // Answered there, and changed once more: told from the version that was answered for.
@@ -403,21 +403,58 @@ class ChangedMonthTest extends TestCase
     /** The updated system sent the same month in another form, and the console of then asked: nothing was changed, so nothing was changed back. */
     public function test_an_open_question_about_a_month_that_did_not_change_says_that_nothing_changed(): void
     {
-        $this->sendFees(1, '1000000.00', format: '1.10');
-        $this->travel(2)->days();
-        $this->sendFees(2, '1000000.00', '1900000.00');
-        $this->assertNull($this->question());
-        Finding::withoutBodyScope()->create([
-            'body_id' => $this->school->body_id, 'institution_id' => $this->school->id, 'period' => '2026-10', 'rule' => 'final_restated', 'severity' => 'critical', 'title' => 'A closed month was refiled',
-            'explanation' => 'x', 'figures' => ['previous_sequence' => 1, 'new_sequence' => 2], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now(),
-        ]);
+        foreach ([
+            '2000000.00' => 'The figures of the month are the same as in version 1, so nothing in it was changed.',
+            // Told by the page of versions as well, one click away.
+            '1900000.00' => 'Only what was billed is not the same as in version 1, for example because of a discount or a fine. What was received, spent and counted in the month is the same.',
+        ] as $billed => $told) {
+            $this->travelTo('2026-12-05 03:00:00');
+            Finding::withoutBodyScope()->delete();
+            PeriodReport::withoutBodyScope()->delete();
+            $this->sendFees(1, '1000000.00', format: '1.10');
+            $this->travel(2)->days();
+            $this->sendFees(2, '1000000.00', (string) $billed);
+            $this->assertNull($this->question());
+            Finding::withoutBodyScope()->create([
+                'body_id' => $this->school->body_id, 'institution_id' => $this->school->id, 'period' => '2026-10', 'rule' => 'final_restated', 'severity' => 'critical', 'title' => 'A closed month was refiled',
+                'explanation' => 'x', 'figures' => ['previous_sequence' => 1, 'new_sequence' => 2], 'status' => 'open', 'first_detected_at' => now(), 'last_seen_at' => now(),
+            ]);
 
-        app(FindingEngine::class)->askAgainWhereChangedSinceTheAnswer();
+            app(FindingEngine::class)->askAgainWhereChangedSinceTheAnswer();
+
+            $question = $this->question();
+            $this->assertSame(['open', 'low'], [$question->status, $question->severity]);
+            $this->assertStringContainsString('St Jerome sent October 2026 again on 7 December 2026, as version 2. '.$told, $question->explanation);
+            $this->assertStringNotContainsString('came back', $question->explanation);
+        }
+    }
+
+    public function test_a_month_is_not_said_to_have_been_closed_on_a_day_when_it_was_open(): void
+    {
+        $this->travelTo('2026-11-10 03:00:00');
+        $this->sendBooks(1, '100000.00', 'provisional');
+        $this->travelTo('2026-12-20 03:00:00');
+        $this->sendBooks(2, '200000.00', 'provisional');
+        $this->assertNotNull($this->question(), 'Changed long after it ended.');
+        $this->travelTo('2026-12-22 03:00:00');
+        $this->sendBooks(3, '200000.00');
+        $this->travelTo('2026-12-28 03:00:00');
+        $this->sendBooks(4, '300000.00');
 
         $question = $this->question();
-        $this->assertSame(['open', 'low'], [$question->status, $question->severity]);
-        $this->assertStringContainsString('St Jerome sent October 2026 again on 7 December 2026, as version 2. The figures of the month are the same as in version 1, so nothing in it was changed.', $question->explanation);
-        $this->assertStringNotContainsString('changed it back', $question->explanation);
+        $this->assertSame(['critical', 1], [$question->severity, $question->figures['previous_sequence']]);
+        $this->assertStringStartsWith('St Jerome sent October 2026 on 10 November 2026, while it was still open, and closed it later. It sent the month again on 28 December 2026, as version 4, and the two are not the same.', $question->explanation);
+    }
+
+    public function test_the_help_beside_a_question_tells_how_a_late_payment_is_asked_about(): void
+    {
+        $help = fn () => implode(' ', (require app_path('Support/PageHelp/oversight.php'))['body.findings.show']['read']);
+
+        $this->assertStringContainsString('Each of these months then has a question of its own', $help());
+        $this->assertStringNotContainsString('asked about once', $help());
+
+        config(['findings.rules.carried_totals.enabled' => true]);
+        $this->assertStringContainsString('It is asked about once', $help());
     }
 
     // -------------------------------------------------------------- helpers

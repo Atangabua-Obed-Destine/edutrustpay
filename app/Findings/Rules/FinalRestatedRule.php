@@ -92,7 +92,9 @@ class FinalRestatedRule implements Rule
             explanation: $this->paragraph([
                 $this->isAfterAnAnswer($context)
                     ? __(':name had closed :period. After the last answer, which was about version :old, it sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))
-                    : __(':name closed :period and sent it on :originally. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous)),
+                    : ($previous->status === 'final'
+                        ? __(':name closed :period and sent it on :originally. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))
+                        : __(':name sent :period on :originally, while it was still open, and closed it later. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))),
                 $movement['sentence'],
                 $previous->ledger_hash === $report->ledger_hash && ChangedMonth::daybookChanged($previous, $report) ? __('The money in its daybook for the month changed as well.') : '',
                 $report->status === 'final' ? '' : __('The month is open again in its system.'),
@@ -210,16 +212,20 @@ class FinalRestatedRule implements Rule
         }
 
         $changed = ChangedMonth::everChanged($previous, $context->report);
+        // Left out when two versions are compared (Fingerprint), and yet shown beside each other on the versions page.
+        $billed = [(float) $previous->expected_fees, (float) $previous->collection_rate] !== [(float) $context->report->expected_fees, (float) $context->report->collection_rate];
 
         return new FindingDraft(
             rule: $this->code(),
             severity: $changed ? 'medium' : 'low',
             title: $title,
             explanation: ! $changed ? $this->paragraph([
-                __(':name sent :period again on :again, as version :new. The figures of the month are the same as in version :old, so nothing in it was changed.', $this->words($context, $previous)),
+                $billed
+                    ? __(':name sent :period again on :again, as version :new. Only what was billed is not the same as in version :old, for example because of a discount or a fine. What was received, spent and counted in the month is the same.', $this->words($context, $previous))
+                    : __(':name sent :period again on :again, as version :new. The figures of the month are the same as in version :old, so nothing in it was changed.', $this->words($context, $previous)),
                 __('This was asked before the console could tell. You can answer it as explained.'),
             ]) : $this->paragraph([
-                __(':name changed :period after it had sent it, and has since changed it back.', $this->words($context, $previous)),
+                __('The figures of :period changed after :name had sent it, and later came back to what they were.', $this->words($context, $previous)),
                 __('Version :new, sent on :again, has the same figures as version :old. Every version is kept. Ask what happened in between.', $this->words($context, $previous)),
             ]),
             figures: $this->figures($previous, $context->report, $this->movement($previous, $context->report)),

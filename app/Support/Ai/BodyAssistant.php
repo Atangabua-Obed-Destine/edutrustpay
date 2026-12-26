@@ -179,7 +179,7 @@ final class BodyAssistant
                     'disease_alerts' => ! $h->reported ? null : $h->alerts->take(15)->map(fn ($a) => ['facility' => $a->institution?->name, 'disease' => $a->disease, 'cases' => $a->cases, 'cases_month_before' => $a->last_month])->all(),
                     'pharmacy_reported' => $h->stock_reported.' of '.$h->expected,
                     'medicines_out_of_stock' => ! $h->stock_reported ? null : $h->stockouts->take(15)->map(fn ($s) => ['facility' => $s->institution?->name, 'medicine' => $s->drug, 'months_running' => $s->months])->all(),
-                    'statistics_forms' => $h->statistics->map(fn ($r) => ['form' => $r->dataset->name, 'complete' => $r->completeness['complete'], 'partial' => $r->completeness['partial'], 'missing' => $r->completeness['missing']])->all(),
+                    'statistics_forms' => $h->statistics->map(fn ($r) => ['form' => $r->dataset->name(), 'complete' => $r->completeness['complete'], 'partial' => $r->completeness['partial'], 'missing' => $r->completeness['missing']])->all(),
                 ];
                 $b['health_last_12_months'] = collect($h->trends)->map(fn ($months) => array_map(fn ($m) => [$m['period'], $m['value'] === null ? null : (int) $m['value'], $m['from']], $months))->all();
                 $b['health_last_12_months_format'] = '[month, total, facilities it comes from]';

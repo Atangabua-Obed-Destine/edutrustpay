@@ -84,16 +84,26 @@ final class PageHelp
             'facility or school' => $one,
             'Facilities or schools' => ucfirst($many),
             'Facility or school' => ucfirst($one),
-        ] + ($sector !== 'business' ? [] : [
+        ] + match ($sector) {
+            // A hospital has insurers and no school fees.
+            'health' => [
+                'cash, ledgers, fees, budgets and insurers' => 'cash, ledgers, budgets and insurers',
+                'cash, fees, budgets and insurers' => 'cash, budgets and insurers',
+                ', such as Deputy Education Secretary,' => ', such as Statistics Officer,',
+                'a deputy education secretary' => 'a statistics officer',
+            ],
             // What the money is to an owner: he has no fees and no insurers.
-            'cash, ledgers, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
-            'cash, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
-            ', such as Deputy Education Secretary,' => ', such as Shop Manager,',
-            'a deputy education secretary' => 'a shop manager',
-            ', such as deaneries,' => '',
-            ', such as its own bursar' => ', such as its own manager',
-            'new finance officer' => 'new shop manager',
-        ]));
+            'business' => [
+                'cash, ledgers, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
+                'cash, fees, budgets and insurers' => 'sales, profit, cash, debts and accounts',
+                ', such as Deputy Education Secretary,' => ', such as Shop Manager,',
+                'a deputy education secretary' => 'a shop manager',
+                ', such as deaneries,' => '',
+                ', such as its own bursar' => ', such as its own manager',
+                'new finance officer' => 'new shop manager',
+            ],
+            default => [],
+        });
 
         $sentences = preg_split('/(?<=[.!?])\s+(?=\S)/u', trim($text)) ?: [];
         $kept = [];

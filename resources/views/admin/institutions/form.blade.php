@@ -12,6 +12,12 @@
     $homeName = $home?->name ?? __('the organisation');
     $homeDays = $home?->notReportingDays() ?? (int) config('findings.rules.not_reporting.days', 35);
     $homeMonth = \Carbon\Carbon::create(null, $home?->fiscal_year_start_month ?? 1, 1)->translatedFormat('F');
+
+    // The systems that fit what the body manages; the one already saved stays, whatever it is.
+    $systems = \App\Support\Sector::systems($forOperator ? null : \App\Support\Sector::ofBody($home));
+    if ($institution->exists && $institution->system) {
+        $systems += [$institution->system => $institution->system];
+    }
 @endphp
 
 @section('content')
@@ -62,11 +68,7 @@
 
                 <x-field name="system" :label="__('Accounting system')" required
                          :hint="__('The software it keeps its books in. That software sends its reports here.')">
-                    <x-select name="system" :selected="$institution->system" :options="$kind === \App\Support\Sector::BUSINESS ? ['posinnova' => 'posinnova — ' . __('shops')] : [
-                        'edutrustshsm' => 'edutrustshsm — ' . __('nursery to high school'),
-                        'paxhitestbed' => 'paxhitestbed — ' . __('higher education'),
-                        'posinnova' => 'posinnova — ' . __('hospitals, pharmacies, shops'),
-                    ]" />
+                    <x-select name="system" :selected="$institution->system" :options="$systems" />
                 </x-field>
 
 @if (request()->routeIs('admin.*'))

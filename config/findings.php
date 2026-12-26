@@ -59,9 +59,13 @@ return [
          * and the accounting entries of its report did not change with it: they
          * are the same as before, or the reports carry none. A change of entries
          * is asked about by final_restated.
+         *
+         * Off, and to be left off: when a daybook comes a few nights later than
+         * its report, it can still say that an honest school changed a closed
+         * month. Not to be switched on before that is put right and tried again.
          */
         'daybook_changed' => [
-            'enabled' => true,
+            'enabled' => false,
             // A month that was not closed: late entries are ordinary for so long.
             'late_after_days' => 30,
         ],

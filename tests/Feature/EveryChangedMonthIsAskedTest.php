@@ -38,6 +38,7 @@ class EveryChangedMonthIsAskedTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['findings.rules.daybook_changed.enabled' => true]); // Off on the console until it accuses no honest school.
         $this->startSchoolsConsole();
         $this->body = $this->makeBody('Archdiocese of Bamenda', null, ['sector' => 'schools']);
         $this->bursar = $this->person('Fr Bursar', 'bursary_head', $this->body);

@@ -9,6 +9,7 @@ use App\Models\PeriodReport;
 use App\Models\User;
 use App\Services\DaybookCheck;
 use App\Services\FindingEngine;
+use App\Services\LeftBehind;
 use App\Support\Ai\BodyAssistant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +33,7 @@ class DaybookChangedTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['findings.rules.daybook_changed.enabled' => true]); // Off on the console until it accuses no honest school.
         $this->startSchoolsConsole();
         $this->body = $this->makeBody('Archdiocese of Bamenda', null, ['sector' => 'schools']);
         $this->bursar = $this->person('Fr Bursar', 'bursary_head', $this->body);
@@ -484,15 +486,25 @@ class DaybookChangedTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/school|pupil|student|fees/i', $question->title.$question->explanation.implode(array_keys($question->figureLines())));
     }
 
-    public function test_it_can_be_switched_off(): void
+    public function test_the_console_as_delivered_asks_nothing_about_a_daybook_and_its_help_says_so(): void
     {
-        config(['findings.rules.daybook_changed.enabled' => false]);
+        $delivered = require config_path('findings.php');
+        $this->assertFalse($delivered['rules']['daybook_changed']['enabled']);
+        config(['findings.rules' => $delivered['rules']]);
+
         $school = $this->school();
         $school->spend('2026-06-21', 5000);
         $this->travelTo('2026-12-10 03:00:00');
         $school->sendDaybook('2026-06');
+        app(LeftBehind::class)->pickUp();
         $this->assertNull(app(DaybookCheck::class)->look($school->school, '2026-06'));
         $this->assertCount(0, $school->daybookQuestions());
+
+        $help = fn () => implode(' ', (require app_path('Support/PageHelp/oversight.php'))['body.findings.show']['read']);
+        $this->assertStringContainsString('no question is asked about it here', $help());
+        $this->assertStringNotContainsString('The daybook is then asked about', $help());
+        config(['findings.rules.daybook_changed.enabled' => true]);
+        $this->assertStringContainsString('The daybook is then asked about', $help());
     }
 
     private function school(string $name = 'School A', bool $ledger = false, ?\Closure $more = null): SchoolBooks

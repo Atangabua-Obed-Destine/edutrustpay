@@ -133,15 +133,17 @@ return [
         'read' => [
             __("The box at the top says what was noticed, how serious it is, where, for which month, and how many times it was noticed."),
             __("“The figures behind it” follow what the facility or school sends while the question is open. Once it is answered they are kept as they stood then, so that the answer can always be read with them."),
-            __("If a changed month or daybook changes again after the answer, it is asked again. Questions about how much or how many come back when the figure has grown by a quarter, or when another disease or drug is named. The earlier answer stays on the page, with what it was given for."),
+            __("If a changed month changes again after the answer, it is asked again. Questions about how much or how many come back when the figure has grown by a quarter, or when another disease or drug is named. The earlier answer stays on the page, with what it was given for."),
             __("A past month can also change because the system that sent it was updated and works a figure out in a new way. When it changes in the days of the update, the question says so and is marked one step less serious. Still ask whether the books were changed as well."),
             __("One payment recorded late, with an older date, changes the total received in every closed month since. Each of these months then has a question of its own, because something else may have changed in it too. If the reason is the same, one answer can be used for all of them."),
-            __("Money can be put into an old month, or taken out of it, without its accounting entries changing. That shows only in its daybook. The daybook is then asked about, and the question names what is new, gone or another amount. A heading that only got another name is not asked about."),
+            config('findings.rules.daybook_changed.enabled')
+                ? __("Money can be put into an old month, or taken out of it, without its accounting entries changing. That shows only in its daybook. The daybook is then asked about, and the question names what is new, gone or another amount. A heading that only got another name is not asked about.")
+                : __("Money can be put into an old month, or taken out of it, without its monthly report changing. That shows only in its daybook, and no question is asked about it here. Open the daybook of the month to see what stands in it now."),
             __("On the right: the answer form while it is open and you may answer; once answered, the outcome, the explanation, who answered and when."),
             __("It is a question to ask, not proof of anything."),
         ],
         'do' => [
-            __("Click “Open the report this came from” to see the whole month it was found in. For a changed daybook, “Open the daybook of this month” shows every line of it."),
+            __("Click “Open the report this came from” to see the whole month it was found in."),
             __("If your role may answer: choose Explained or Accepted, write what you found out and who you spoke to, then click Record. It is kept with your name."),
             __("If the same question is open for other months, tick “Use this answer for all open months” and every open month gets the same answer. Each month keeps its own record."),
             __("If new figures come in while you are writing, your answer is not recorded for figures you have not seen: the page says so and asks you to read it again."),

@@ -8,6 +8,7 @@ use App\Models\Institution;
 use App\Models\InstitutionCredential;
 use App\Models\PeriodReport;
 use App\Models\Role;
+use App\Models\SyncEvent;
 use App\Models\User;
 use App\Services\FindingEngine;
 use App\Simulator\PushClient;
@@ -15,6 +16,8 @@ use App\Support\BodyContext;
 use EdutrustPay\Contract\Money;
 use EdutrustPay\Contract\PayloadBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
@@ -198,7 +201,7 @@ class ChangedMonthTest extends TestCase
     /** The school sends all it works out in a new way in the days of the update. What comes weeks later is somebody's doing. */
     public function test_an_update_excuses_nothing_that_changes_weeks_after_it(): void
     {
-        foreach ([[2, 'high', 'so the figures may be worked out in a new way'], [12, 'high', 'so the figures may be worked out in a new way'], [20, 'critical', 'but the month did not change in the days after the update, so the update may not be the reason.']] as [$days, $severity, $words]) {
+        foreach ([[2, 'high', 'so the figures may be worked out in a new way'], [12, 'high', 'so the figures may be worked out in a new way'], [20, 'critical', 'but the month did not change with it, so the update may not be the reason.']] as [$days, $severity, $words]) {
             Finding::withoutBodyScope()->delete();
             PeriodReport::withoutBodyScope()->delete();
             $this->travelTo('2026-12-01 09:00:00');
@@ -436,6 +439,85 @@ class ChangedMonthTest extends TestCase
 
         $this->send($this->october(3)->healthActivity(array_map(fn ($n) => $n + 1, $counts)), 3);
         $this->assertStringContainsString('Other figures of its patients or its till changed as well.', $this->question()->explanation);
+    }
+
+    /** An advance taken from the cash box is in no result. Beside a small change of the result it would go unnamed. */
+    public function test_cash_that_moved_by_another_amount_than_the_result_is_named(): void
+    {
+        $m = fn (string $v) => Money::of($v);
+        $books = fn (int $sequence, string $spent, string $moved, string $result) => $this->send($this->october($sequence)
+            ->ledger(['70' => $m('900000.00')], ['60' => $m($spent)], $m($result), ['opening' => $m('0.00'), 'movement' => $m($moved), 'closing' => $m($moved)],
+                ['total_debits' => $m('980000.00'), 'total_credits' => $m('980000.00'), 'journal_entry_count' => 50, 'unposted_count' => 0])
+            ->integrity('sha256:'.hash('sha256', $spent.$moved), 1, 0, 0), $sequence);
+        $books(1, '80000.00', '820000.00', '820000.00');
+        $this->travel(3)->days();
+        $books(2, '81000.00', '319000.00', '819000.00');
+        $this->assertStringContainsString('a change of -1 000. The change in cash went from 820 000 to 319 000.', $this->question()->explanation);
+        $this->travel(1)->days();
+        $books(3, '90000.00', '810000.00', '810000.00');
+        $this->assertStringNotContainsString('The change in cash', $this->question()->explanation);
+    }
+
+    /** Its figures were stored, and then the database was away: nobody would have been asked. */
+    public function test_a_report_whose_questions_could_not_be_looked_at_is_taken_up_again_in_the_morning(): void
+    {
+        $this->sendFees(1, '700000.00');
+        config(['queue.default' => 'database']);
+        $this->travel(3)->days();
+        $this->client->pushReport($this->october(2)->enrolment(120, Money::of('2000000.00'), Money::of('640000.00'), '0.3200', '0.10')->build());
+        $working = app(FindingEngine::class);
+        $this->mock(FindingEngine::class)->shouldReceive('evaluateReport')->times(3)->andThrow(new \RuntimeException('The server has gone away.'));
+        $read = fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0, '--backoff' => 0]);
+        foreach (range(1, 3) as $try) {
+            $read();
+            $this->travel(2)->minutes();
+        }
+        $this->assertSame([1, null, 640000.0], [DB::table('failed_jobs')->count(), $this->question(), (float) PeriodReport::withoutBodyScope()->where('sequence', 2)->sole()->collected]);
+        $this->app->instance(FindingEngine::class, $working);
+
+        $this->travel(5)->hours();
+        $this->artisan('edutrustpay:sweep')->assertSuccessful();
+        $read();
+        $this->assertSame('critical', $this->question()->severity);
+        $this->assertSame(1, SyncEvent::where('type', SyncEvent::RESTATED)->count(), 'Said once that the month was sent again.');
+        $this->assertSame(0, PeriodReport::withoutBodyScope()->whereNull('processed_at')->count());
+    }
+
+    public function test_a_long_bank_reference_is_cut_and_not_refused(): void
+    {
+        $this->send($this->october(1)->enrolment(120, Money::of('2000000.00'), Money::of('700000.00'), '0.3500', '0.10')->bankRecon(Money::of('5000.00'), Money::of('5000.00'), str_repeat('STATEMENT ', 40)), 1);
+        $this->assertSame(255, mb_strlen(PeriodReport::withoutBodyScope()->sole()->bank_statement_ref));
+    }
+
+    /** Version 2 was changed by hand and got through after version 3 of an updated system: the update explains only its own step. */
+    public function test_a_version_that_comes_late_puts_the_question_right(): void
+    {
+        $this->sendFees(1, '700000.00', format: '1.10');
+        $this->travel(3)->days();
+        $late = ['contract_version' => '1.10'] + $this->october(2)->enrolment(120, Money::of('2000000.00'), Money::of('640000.00'), '0.3200', '0.10')->build();
+        $this->travel(1)->days();
+        $this->sendFees(3, '650000.00');
+        $this->assertSame('high', $this->question()->severity);
+        $this->assertSame(202, $this->client->pushReport($late)['status']);
+        $this->assertSame('critical', $this->question()->severity);
+        $this->assertStringContainsString('the month also changed at another time', $this->question()->explanation);
+    }
+
+    /** Closed, open again when it was answered for, and closed anew with other figures. */
+    public function test_a_month_closed_before_and_after_the_answer_is_a_closed_month(): void
+    {
+        $this->sendFees(1, '700000.00');
+        $send = fn (int $sequence, string $status, string $fees) => $this->client->pushReport($this->october($sequence, $status)->enrolment(120, Money::of('2000000.00'), Money::of($fees), number_format((float) $fees / 2000000, 4, '.', ''), '0.10')->build());
+        $this->travel(3)->days();
+        $send(2, 'provisional', '710000.00');
+        $this->question()->resolve(Finding::EXPLAINED, $this->bursar, 'Opened to add a receipt.');
+        config(['queue.default' => 'database']);
+        $this->travel(2)->days();
+        $send(3, 'final', '650000.00');
+        DB::table('jobs')->delete();
+        $send(4, 'final', '650000.00');
+        Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+        $this->assertSame([true, 'critical'], [$this->question()->isOpen(), $this->question()->severity]);
     }
 
     public function test_a_version_that_comes_late_changes_no_question(): void

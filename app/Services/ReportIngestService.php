@@ -49,8 +49,6 @@ class ReportIngestService
             $this->observeCapabilities($report, $payload);
             $this->updateLiveness($report);
 
-            $report->forceFill(['processed_at' => now()])->saveQuietly();
-
             return $result;
         });
     }
@@ -116,7 +114,7 @@ class ReportIngestService
             $values['bank_statement_closing'] = $financial['bank_recon']['statement_closing'];
             $values['bank_ledger_closing'] = $financial['bank_recon']['ledger_closing'];
             $values['bank_divergence'] = $financial['bank_recon']['divergence'];
-            $values['bank_statement_ref'] = $financial['bank_recon']['statement_ref'];
+            $values['bank_statement_ref'] = mb_substr((string) $financial['bank_recon']['statement_ref'], 0, 255);
         }
 
         foreach (['enrolment', 'expected_fees', 'collected', 'collection_rate', 'cash_share'] as $key) {
@@ -242,6 +240,11 @@ class ReportIngestService
 
         if ($previous === null || $winner->id !== $report->id) {
             return ['restated' => false, 'superseded_id' => null];
+        }
+
+        // Read once more, after its questions could not be looked at: said already.
+        if ((int) $report->supersedes_id === $previous->id) {
+            return ['restated' => true, 'superseded_id' => $previous->id];
         }
 
         $report->forceFill(['supersedes_id' => $previous->id])->saveQuietly();

@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
+use App\Models\DaybookLine;
 use App\Models\Finding;
 use App\Models\PeriodReport;
 use App\Models\User;
 use App\Services\DaybookCheck;
+use App\Support\Ai\BodyAssistant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Concerns\BuildsSchools;
 use Tests\Concerns\SchoolBooks;
 use Tests\TestCase;
@@ -43,7 +46,7 @@ class DaybookChangedTest extends TestCase
         $question = $school->daybookQuestions()->sole();
         $this->assertSame(['2026-06', 'critical', 'The daybook of a closed month was changed'], [$question->period, $question->severity, $question->title]);
         $this->assertSame('School A sent the daybook of June 2026 again on 10 December 2026, as version 2. The money in it is not the same as in version 1 of 2 December 2026. '
-            .'Its report for the month has no accounting entries, so only the daybook shows this. Money paid out went from 80 000 to 2 080 000. '
+            .'The report of the month did not change with it, so only the daybook shows this. Money paid out went from 80 000 to 2 080 000. '
             .'New: 2 000 000 paid out on 21 June 2026 for Building (cash). A closed month should not change, so ask who changed it and why.', $question->explanation);
         $this->assertSame(['Month', 'Earlier version of the daybook', 'New version of the daybook', 'Money received, before', 'Money received, after', 'Money paid out, before', 'Money paid out, after'], array_keys($question->figureLines()));
 
@@ -86,7 +89,222 @@ class DaybookChangedTest extends TestCase
 
         $june = $school->daybookQuestions()->firstWhere('period', '2026-06');
         $this->assertStringContainsString('Money received went from 150 000 to 100 000. No longer there: 50 000 received on 12 June 2026 for Tuition (bank).', $june->explanation);
-        $this->assertSame(['2026-05', '2026-06'], $school->daybookQuestions()->pluck('period')->all());
+        // The late one alone is what the question about the report of May tells already.
+        $this->assertSame(['2026-06'], $school->daybookQuestions()->pluck('period')->all());
+        $this->assertStringContainsString('Fees collected so far went from 150 000 to 200 000.', $school->open()->firstWhere('period', '2026-05')->explanation);
+    }
+
+    public function test_one_late_receipt_gives_one_question_and_two_that_are_not_the_same_matter_say_so(): void
+    {
+        foreach ([false, true] as $ledger) {
+            $school = $this->school('School '.(int) $ledger, $ledger);
+            $this->travelTo('2026-12-10 03:00:00');
+            $school->pay('2026-05-20', 50000, booked: '2026-12-09');
+            $school->send(['2026-05', '2026-06']);
+            $this->assertSame([[], ['2026-05', '2026-06']], [$school->daybookQuestions()->all(), $school->open()->pluck('period')->all()]);
+
+            // As much taken out of May, with something put into April: the report of May stays, or moves by another amount.
+            $this->travelTo('2026-12-11 03:00:00');
+            collect($school->receipts)->firstWhere('date', '2026-05-05')->amount -= 30000;
+            $school->pay('2026-04-20', 100000, booked: '2026-12-10');
+            $school->send(['2026-05', '2026-06']);
+            $question = $school->daybookQuestions()->sole();
+            $this->assertStringContainsString('The report of the month changed as well, and has a question of its own.', $question->explanation);
+            $this->assertStringContainsString('Received on 5 May 2026 for Tuition (cash): 100 000 before, 70 000 now.', $question->explanation);
+        }
+    }
+
+    /** The daybook does not go again after a last day without money: it still stood when the month was closed. */
+    public function test_a_month_whose_last_days_were_quiet_is_asked_about(): void
+    {
+        foreach (['2026-06-21' => 'critical', '2026-06-29' => 'high'] as $day => $severity) {
+            $school = new SchoolBooks($this->makeSchool($this->body, "School $day"), ledger: false, daybook: true);
+            $school->ordinary(['2026-06']);
+            foreach (['2026-06-25', '2026-06-27', '2026-07-10'] as $night) {
+                $this->travelTo("$night 03:00:00");
+                $report = ['status' => $night > '2026-07' ? 'final' : 'provisional'] + $school->report('2026-06');
+                $school->deliver($report);
+                $school->sendDaybook('2026-06');
+            }
+            $this->travelTo('2026-09-09 03:00:00');
+            $school->spend($day, 2000000, 'Building');
+            $school->send(['2026-06']);
+            $question = $school->daybookQuestions()->sole();
+            $this->assertSame([1, 2, $severity], [$question->figures['previous_daybook'], $question->figures['new_daybook'], $question->severity], $day);
+            // Dated in the days after that daybook, it can also have waited all the time.
+            $this->assertSame($severity === 'high', str_contains($question->explanation, 'Version 1 was made on 25 June 2026, before the month was over, so this can also be money of its last days that was never sent.'), $day);
+        }
+    }
+
+    /** Made that night, and brought days later when the line was back. */
+    public function test_a_daybook_that_was_delivered_late_accuses_nobody(): void
+    {
+        $school = $this->school();
+        $school->ordinary(['2026-08']);
+        $this->travelTo('2026-09-01 03:00:00');
+        $school->sendDaybook('2026-08');
+        $this->travelTo('2026-09-11 03:00:00');
+        $school->spend('2026-08-30', 65000);
+        $school->deliver($school->report('2026-08'));
+        $daybook = $school->daybookOf('2026-08');
+        $this->travelTo('2026-09-12 09:00:00');
+        $school->deliverDaybook($daybook);
+        $this->assertCount(0, $school->daybookQuestions());
+    }
+
+    public function test_closing_an_old_month_hides_nothing_that_was_put_into_it_before(): void
+    {
+        // Changed and closed on the same day: late, but not after it was closed.
+        $school = new SchoolBooks($this->makeSchool($this->body, 'School B'), ledger: false, daybook: true);
+        $provisional = fn () => $school->deliver(['status' => 'provisional'] + $school->report('2026-08'));
+        $school->ordinary(['2026-08']);
+        $this->travelTo('2026-09-02 03:00:00');
+        $provisional();
+        $school->sendDaybook('2026-08');
+        $this->travelTo('2026-11-25 03:00:00');
+        $school->spend('2026-08-20', 2000000);
+        $school->deliver($school->report('2026-08'));
+        $school->sendDaybook('2026-08');
+        $question = $school->daybookQuestions()->sole();
+        $this->assertSame(['high', 'The daybook of an old month was changed'], [$question->severity, $question->title]);
+
+        // More of it after the closing: the first amount is still told, because nobody answered for it.
+        $this->travelTo('2026-11-28 03:00:00');
+        $school->spend('2026-08-21', 5000, 'Chalk');
+        $school->sendDaybook('2026-08');
+        $question = $question->fresh();
+        $this->assertSame(['critical', 1, 3], [$question->severity, $question->figures['previous_daybook'], $question->figures['new_daybook']]);
+        $this->assertStringContainsString('New: 2 000 000 paid out on 20 August 2026 for Repairs (cash). New: 5 000 paid out on 21 August 2026 for Chalk (cash).', $question->explanation);
+    }
+
+    /** The programs send the names of today, so every month changes on the day a heading gets another one. */
+    public function test_another_name_for_a_heading_is_no_change_and_one_payment_moved_to_another_is_a_small_one(): void
+    {
+        $school = $this->school();
+        $this->travelTo('2026-12-10 03:00:00');
+        array_map(fn (object $one) => $one->heading = 'Repairs and maintenance', $school->spent);
+        $school->send(['2026-05', '2026-06']);
+        $this->assertCount(0, $school->daybookQuestions());
+
+        // Beside a real change the new name is said once, and only the change is told.
+        $this->travelTo('2026-12-11 03:00:00');
+        $school->spend('2026-06-03', 40000, 'Fuel');
+        $school->send(['2026-06']);
+        $this->assertStringContainsString('New: 40 000 paid out on 3 June 2026 for Fuel (cash). What was called “Repairs” is called “Repairs and maintenance” now. A closed month', $school->daybookQuestions()->sole()->explanation);
+        $school->daybookQuestions()->sole()->resolve(Finding::EXPLAINED, $this->bursar, 'The invoice came late.');
+
+        $this->travelTo('2026-12-12 03:00:00');
+        $school->spend('2026-06-04', 90000, 'Fuel');
+        $school->send(['2026-06']);
+        $school->daybookQuestions()->sole()->resolve(Finding::EXPLAINED, $this->bursar, 'The invoice came late.');
+        $this->travelTo('2026-12-13 03:00:00');
+        end($school->spent)->heading = 'Travel';
+        $school->send(['2026-06']);
+        $question = $school->daybookQuestions()->sole();
+        $this->assertSame([true, 'medium'], [$question->isOpen(), $question->severity]);
+        $this->assertStringContainsString('The amounts are the same as in version 4 of 12 December 2026, but some of the money stands under another heading.', $question->explanation);
+        $this->assertStringContainsString('No longer there: 90 000 paid out on 4 June 2026 for Fuel (cash). New: 90 000 paid out on 4 June 2026 for Travel (cash). Ask why it was moved.', $question->explanation);
+
+        // The only payment of a heading, moved to one the school had been using: that is no new name.
+        $other = $this->school('School B', more: fn (SchoolBooks $school) => $school->spend('2026-05-03', 30000, 'Travel'));
+        $this->travelTo('2026-12-14 03:00:00');
+        end($other->spent)->heading = 'Travel';
+        $this->assertSame('2026-06-25', end($other->spent)->date);
+        $other->send(['2026-06']);
+        $this->assertStringContainsString('some of the money stands under another heading. The report of the month did not change with it, so only the daybook shows this. No longer there: 80 000 paid out on 25 June 2026 for Repairs (cash).', $other->daybookQuestions()->sole()->explanation);
+    }
+
+    /** Neither the kind of a line nor a part of a franc is anything a reader could see. */
+    public function test_what_would_read_the_same_is_not_asked_about(): void
+    {
+        $school = $this->school();
+        $this->travelTo('2026-12-10 03:00:00');
+        $daybook = $school->daybookOf('2026-06');
+        $daybook['lines'][0]['kind'] = 'income';
+        $daybook['lines'][2]['amount'] = '80000.40';
+        $daybook['money_out'] = '80000.40';
+        $school->deliverDaybook($daybook);
+        $this->assertCount(0, $school->daybookQuestions());
+
+        // Two headings that differ only in capitals are two, whatever the database thinks.
+        $school->spend('2026-06-25', 7000, 'REPAIRS');
+        $this->travelTo('2026-12-11 03:00:00');
+        $school->sendDaybook('2026-06');
+        $this->assertStringContainsString('New: 7 000 paid out on 25 June 2026 for REPAIRS (cash).', $school->daybookQuestions()->sole()->explanation);
+    }
+
+    public function test_money_in_the_daybook_that_the_entries_do_not_tell_is_asked_about_with_a_ledger_too(): void
+    {
+        $school = $this->school(ledger: true);
+        $add = function (SchoolBooks $school, string $day, int $amount) {
+            $this->travelTo("$day 03:00:00");
+            $daybook = $school->daybookOf('2026-06');
+            $daybook['lines'][] = ['date' => '2026-06-21', 'ref' => 'N-9', 'description' => 'Builder', 'party' => null, 'heading' => 'Building', 'kind' => 'expense', 'direction' => 'out', 'amount' => $amount.'.00', 'method' => 'cash', 'source_id' => 'exp:9'];
+            $daybook['money_out'] = $amount.'.00';
+            $school->deliverDaybook($daybook);
+        };
+        $add($school, '2026-12-10', 2000000);
+        $question = $school->daybookQuestions()->sole();
+        $this->assertSame('critical', $question->severity);
+        $this->assertStringContainsString('The report of the month did not change with it, so only the daybook shows this.', $question->explanation);
+
+        // The night the entries change, the report is asked about. What comes into the daybook alone after that is not in it.
+        $other = $this->school('School B', ledger: true);
+        $this->travelTo('2026-12-10 03:00:00');
+        $other->spend('2026-06-21', 100);
+        $other->send(['2026-06']);
+        $add($other, '2026-12-10', 100);
+        $this->assertSame([0, 1], [$other->daybookQuestions()->count(), $other->open()->count()]);
+        $add($other, '2026-12-14', 3000100);
+        $this->assertSame([2, 3], [$other->daybookQuestions()->sole()->figures['previous_daybook'], $other->daybookQuestions()->sole()->figures['new_daybook']]);
+    }
+
+    public function test_a_month_without_a_report_says_that_none_came(): void
+    {
+        $school = new SchoolBooks($this->makeSchool($this->body, 'School C'), ledger: false, daybook: true);
+        $school->ordinary(['2026-08']);
+        $this->travelTo('2026-09-02 03:00:00');
+        $school->sendDaybook('2026-08');
+        $this->travelTo('2026-11-02 03:00:00');
+        $school->spend('2026-08-27', 90000);
+        $school->sendDaybook('2026-08');
+        $this->assertStringContainsString('No report came for the month, so only the daybook shows this.', $school->daybookQuestions()->sole()->explanation);
+    }
+
+    /** Lost with the queue, behind another school's daybook that has nothing to ask. */
+    public function test_the_morning_look_goes_through_all_of_them(): void
+    {
+        $quiet = $this->school('School A');
+        $school = $this->school('School B');
+        config(['queue.default' => 'database']);
+        $this->travelTo('2026-12-10 03:00:00');
+        array_map(fn (object $one) => $one->heading = 'Upkeep', $quiet->spent);
+        $quiet->send(['2026-05', '2026-06']);
+        $school->spend('2026-06-21', 2000000);
+        $school->send(['2026-06']);
+        DB::table('jobs')->delete();
+        $this->artisan('edutrustpay:sweep')->assertSuccessful();
+        $this->assertSame([0, 1], [$quiet->daybookQuestions()->count(), $school->daybookQuestions()->count()]);
+
+        // One that cannot be looked at does not keep the others from it, nor the rest of the morning.
+        $school->daybookQuestions()->sole()->delete();
+        DaybookLine::withoutBodyScope()->where('institution_id', $quiet->school->id)->update(['line_date' => 'no day']);
+        $this->artisan('edutrustpay:sweep')->assertSuccessful();
+        $this->assertSame(1, $school->daybookQuestions()->count());
+    }
+
+    /** The console promises that lines of a daybook never go to the assistant's service. */
+    public function test_the_assistant_gets_the_totals_and_no_line(): void
+    {
+        $school = $this->school('S');
+        $this->travelTo('2026-12-10 03:00:00');
+        $school->spend('2026-06-21', 2000000, 'Building');
+        $school->send(['2026-06']);
+        $this->as($this->bursar);
+        $brief = json_encode(app(BodyAssistant::class)->brief($this->bursar), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Money paid out, after: 2 080 000', $brief);
+        $this->assertStringNotContainsString('21 June', $brief);
+        $this->assertStringNotContainsString('Building', $brief);
     }
 
     public function test_other_words_are_no_change_and_neither_is_anything_a_ledger_tells(): void
@@ -160,7 +378,7 @@ class DaybookChangedTest extends TestCase
             $school->ordinary(['2026-11'])->send(['2026-11']);
 
             $this->travel($days)->days();
-            $school->spent[0]->heading = 'Upkeep of buildings';
+            $school->spent[0]->amount = 81000;
             $school->send(['2026-05', '2026-06']);
             $question = $school->daybookQuestions()->sole();
             $this->assertSame($severity, $question->severity, "$days days after the update");
@@ -194,10 +412,11 @@ class DaybookChangedTest extends TestCase
         $this->assertCount(0, $school->daybookQuestions());
     }
 
-    private function school(string $name = 'School A', bool $ledger = false): SchoolBooks
+    private function school(string $name = 'School A', bool $ledger = false, ?\Closure $more = null): SchoolBooks
     {
         $school = new SchoolBooks($this->makeSchool($this->body, $ledger ? $name.' with a ledger' : $name), $ledger, daybook: true);
         $this->travelTo('2026-12-02 03:00:00');
+        $more && $more($school);
         $school->ordinary(['2026-05', '2026-06'])->send(['2026-05', '2026-06']);
 
         return $school;

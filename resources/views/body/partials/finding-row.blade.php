@@ -28,7 +28,7 @@
                 {{ $finding->institution->name }}
                 @if ($finding->period) · {{ period_text($finding->period) }} @endif
                 @if ($finding->occurrences > 1)
-                    · {{ trans_choice('{1}noticed once|[2,*]noticed in :count reports', $finding->occurrences, ['count' => $finding->occurrences]) }}
+                    · {{ trans_choice('{1}noticed once|[2,*]noticed :count times', $finding->occurrences, ['count' => $finding->occurrences]) }}
                 @endif
             </p>
         </div>

@@ -291,6 +291,33 @@ class HealthFacilityTest extends TestCase
         $this->assertArrayNotHasKey('after_hours_files', $raised);
     }
 
+    /** What was answered about measles says nothing of cholera, however few the cases. The same holds for drugs. */
+    public function test_another_disease_or_drug_after_the_answer_is_asked_about(): void
+    {
+        $this->push('hospital', $report = $this->hospitalReport());
+        $question = fn (string $rule) => Finding::withoutBodyScope()->where('institution_id', $this->hospital->id)->where('rule', $rule)->sole();
+        $director = User::create(['name' => 'Sr Mary', 'email' => 'mary@example.test', 'password' => 'password', 'role' => 'health_coordinator', 'body_id' => $this->hospital->body_id]);
+        $answer = fn (string $rule) => $question($rule)->resolve(Finding::EXPLAINED, $director, 'The district was told.');
+        $this->assertSame('Measles', $question('notifiable_disease')->figureLines()['Which']);
+        $answer('notifiable_disease');
+        $answer('essential_stockout');
+
+        // As many cases, and as many drugs, of something else.
+        $report['operational']['health_activity']['notifiable'] = [['disease' => 'Cholera', 'cases' => 2]];
+        $report['operational']['pharmacy']['out_of_stock'] = ['Amoxicillin 500 mg'];
+        $this->push('hospital', ['sequence' => 2] + $report);
+        $this->assertSame([true, 'Notifiable disease: Cholera'], [$question('notifiable_disease')->isOpen(), $question('notifiable_disease')->title]);
+        $this->assertTrue($question('essential_stockout')->isOpen());
+        $answer('notifiable_disease');
+        $answer('essential_stockout');
+
+        // One asked about before is not news, whatever comes after it.
+        $report['operational']['health_activity']['notifiable'] = [['disease' => 'measles', 'cases' => 1], ['disease' => 'Cholera', 'cases' => 1]];
+        $this->push('hospital', ['sequence' => 3] + $report);
+        $this->assertFalse($question('notifiable_disease')->isOpen());
+        $this->assertFalse($question('essential_stockout')->isOpen());
+    }
+
     public function test_a_maternal_death_is_told_as_one_and_two_as_two(): void
     {
         $this->push('hospital', $report = $this->hospitalReport());

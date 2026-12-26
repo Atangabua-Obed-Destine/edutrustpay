@@ -235,7 +235,7 @@ class FinalRestatedRule implements Rule
             $explains => __('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.'),
             ! ChangedMonth::wasUpdated($previous, $report) => '',
             ChangedMonth::changedBy($previous, $report)['update'] => __('Its system was updated between the two versions, but the month also changed at another time, so the update does not explain everything.'),
-            default => __('Its system was updated between the two versions, but the month did not change in the days after the update, so the update may not be the reason.'),
+            default => __('Its system was updated between the two versions, but the month did not change with it, so the update may not be the reason.'),
         };
     }
 

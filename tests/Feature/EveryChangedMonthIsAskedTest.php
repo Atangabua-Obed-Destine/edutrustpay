@@ -269,28 +269,52 @@ class EveryChangedMonthIsAskedTest extends TestCase
         return $changed;
     }
 
-    /** Without a ledger only the daybook says what was spent, and what was received in one month of it. */
+    /** What the report does not say: what was spent without a ledger, and what was put in behind something taken out. */
     private function assertEachDaybookIsAsked(SchoolBooks $school, string $when): int
     {
         $questions = $school->daybookQuestions()->keyBy('period');
         $changed = 0;
 
-        if ($school->ledger) {
-            $this->assertCount(0, $questions, 'Its entries tell it.');
-
-            return 0;
-        }
-
         foreach (DaybookFiling::withoutBodyScope()->where('institution_id', $school->school->id)->orderBy('sequence')->get()->groupBy('period') as $month => $filings) {
             $question = $questions->get($month);
             $answered = $question?->isOpen() ? (collect($question->earlier_answers)->last()['figures'] ?? null) : $question?->figures;
-            $closed = PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->where('period', $month)->min('received_at');
-            $from = $answered['new_daybook'] ?? $filings->last(fn ($filing) => $filing->received_at->lessThanOrEqualTo(now()->parse($closed)->addHours(6)))?->sequence ?? $filings->first()->sequence;
+            $reports = PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->where('period', $month)->orderBy('sequence')->get();
+            $thatNight = fn (PeriodReport $report) => ($filings->first(fn ($filing) => $filing->received_at->betweenIncluded($report->received_at, $report->received_at->copy()->addHours(3)))
+                ?? $filings->last(fn ($filing) => $filing->received_at->lessThan($report->received_at)))?->sequence;
+            $from = $answered['new_daybook'] ?? $thatNight($reports->first()) ?? $filings->first()->sequence;
+            $truth = fn (PeriodReport $report) => $school->truth[$month][$report->sequence];
 
-            if ($school->money[$month][$from] !== $school->money[$month][$filings->last()->sequence]) {
-                $this->assertSame([true, 'critical'], [$question?->isOpen(), $question?->severity], "$when: the daybook of $month changed since version $from and nobody is asked.");
-                $changed++;
+            // Other entries in its ledger: that night was asked about by the report.
+            if ($school->ledger) {
+                $from = max($from, $thatNight($reports->reverse()->takeUntil(fn ($report) => $truth($report)[3] !== $truth($reports->last())[3])->last()) ?? 0);
             }
+
+            [$was, $is] = [$school->money[$month][$from], $school->money[$month][$filings->last()->sequence]];
+
+            // Two receipts of one day are one amount: which of them was larger is no change of money.
+            $sums = fn (array $money) => collect($money)->groupBy(fn (array $one) => $one['date'].($one['heading'] ?? $one['how']))->map->sum('amount');
+            $by = $sums($is)->keys()->merge($sums($was)->keys())->unique()->map(fn ($key) => $sums($is)->get($key, 0) - $sums($was)->get($key, 0))->filter();
+
+            if ($by->isEmpty()) {
+                continue;
+            }
+
+            if ($question?->isOpen() && $question->severity === 'critical') {
+                $changed++;
+
+                continue;
+            }
+
+            // Not asked: then it must be fees alone, all more or all less, and the report asked about as much.
+            $words = "$when: the daybook of $month changed since version $from and nobody is asked.";
+            $spent = fn (array $money) => array_values(array_filter($money, fn (array $one) => isset($one['heading'])));
+            $told = $school->questions()->firstWhere('period', $month)?->figures;
+            $this->assertSame($spent($was), $spent($is), $words);
+            $this->assertFalse($by->min() < 0 && $by->max() > 0, $words);
+            $this->assertNotNull($told, $words);
+            $this->assertSame($truth($reports->last())[0], $school->truth[$month][$told['new_sequence']][0], $words);
+            $this->assertSame($school->truth[$month][$told['new_sequence']][0] - $school->truth[$month][$told['previous_sequence']][0], $by->sum(), $words);
+            $changed++;
         }
 
         return $changed;

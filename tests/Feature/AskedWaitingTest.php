@@ -150,9 +150,25 @@ class AskedWaitingTest extends TestCase
         $september->forceFill(['explanation' => 'Something else now.'])->saveQuietly();
         $this->post(route('body.findings.resolve', $november), ['status' => Finding::ACCEPTED, 'note' => 'Parents pay at the gate.', 'all_months' => '1', 'seen' => $seen])
             ->assertRedirect(route('body.findings.index'))
-            ->assertSessionHas('success', 'Finding recorded as accepted.')
+            ->assertSessionHas('success', 'Answer recorded for one other month as accepted.')
             ->assertSessionHas('warning', 'The month on that page was answered meanwhile, and that answer stays as it is. One more month came in or changed while you were reading. It is still open.');
         $this->assertSame(['Only November, said first.', 'Parents pay at the gate.', null], array_map(fn (Finding $f) => $f->fresh()->resolution_note, [$november, $october, $september]));
+    }
+
+    public function test_a_colleague_was_first_and_all_the_others_changed_nothing_is_recorded_and_the_words_are_kept(): void
+    {
+        [$september, $october, $november] = array_map(fn ($month) => $this->question($this->school, 'cash_share_high', $month), ['2026-09', '2026-10', '2026-11']);
+        $seen = collect([$september, $october, $november])->mapWithKeys(fn (Finding $f) => [$f->id => $f->fresh()->asSeen()])->all();
+        $november->resolve(Finding::EXPLAINED, $this->person('Fr Bursar', 'bursary_head', $this->body), 'Seen with the principal.');
+        foreach ([$september, $october] as $changed) {
+            $changed->forceFill(['explanation' => 'Something else now.'])->saveQuietly();
+        }
+
+        $this->post(route('body.findings.resolve', $november), ['status' => Finding::ACCEPTED, 'note' => 'Parents pay at the gate.', 'all_months' => '1', 'seen' => $seen])
+            ->assertRedirect(route('body.findings.show', $october))
+            ->assertSessionHas('warning', 'The month you had open was answered meanwhile. New figures came in for the other 2, so nothing was recorded for them. The latest is below: read it again. What you wrote is still here.');
+        $this->get(route('body.findings.show', $october))->assertOk()->assertSee('Parents pay at the gate.');
+        $this->assertSame([true, true, 'Seen with the principal.'], [$september->fresh()->isOpen(), $october->fresh()->isOpen(), $november->fresh()->resolution_note]);
     }
 
     /** Which disease it is stands in the words alone. */

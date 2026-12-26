@@ -469,6 +469,7 @@ class Finding extends Model
         $percent = fn ($v) => share_number((float) $v / ((float) $v <= 1 ? 1 : 100)).'%';
         $share = fn ($v) => share_number($v, share_decimals($this->figures['cash_share_before'] ?? null, $this->figures['cash_share_after'] ?? null)).'%';
         $plain = fn ($v) => is_scalar($v) ? (string) $v : json_encode($v);
+        $names = fn ($v) => implode(', ', (array) $v);
         // Questions stored before days were counted whole hold "5.0486111111111".
         $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
 
@@ -524,12 +525,14 @@ class Finding extends Model
             'last_heartbeat_at' => [__('Its computer was last in touch'), fn ($v) => local_time(\Illuminate\Support\Carbon::parse($v))],
             'enrolled_at' => [__('Added here on'), fn ($v) => \Illuminate\Support\Carbon::parse($v)->translatedFormat('j F Y')],
             'notifiable_cases' => [__('Cases of notifiable diseases'), $plain],
+            'diseases' => [__('Which'), $names],
             'maternal_deaths' => [__('Maternal deaths'), $plain],
             'deliveries' => [__('Deliveries'), $plain],
             'caesareans' => [__('By caesarean'), $plain],
             'shortfall_count' => [__('Cash counts short'), $plain],
             'shortfall_value' => [__('Short by'), $money],
             'drugs_out' => [__('Essential drugs out of stock'), $plain],
+            'drugs' => [__('Which'), $names],
             'expired_value' => [__('Expired, written off'), $money],
             'stock_value' => [__('Stock held'), $money],
             'insurers_owe' => [__('Insurers owe'), $money],

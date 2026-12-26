@@ -105,7 +105,9 @@ final class ChangedMonth
             ->first();
 
         // Closed after the first change, and as it was closed ever since: only the first change is news.
-        return $closed !== null && ($closed->sequence <= $since->sequence || ! self::same($closed, $report));
+        return $closed !== null && ($closed->sequence <= $since->sequence || ! self::same($closed, $report)
+            // Closed before, open again when it was answered for, and closed anew with other figures.
+            || self::versions($report)->where('sequence', '<=', $since->sequence)->where('status', 'final')->exists());
     }
 
     /** Were the two written by different versions of the school's system? */
@@ -171,7 +173,7 @@ final class ChangedMonth
     /** @return \Illuminate\Support\LazyCollection<int, PeriodReport>  one at a time: each carries its whole report */
     private static function between(PeriodReport $since, PeriodReport $report): \Illuminate\Support\LazyCollection
     {
-        return self::versions($report)->whereBetween('sequence', [$since->sequence, $report->sequence])->cursor();
+        return self::versions($report)->whereBetween('sequence', [$since->sequence, $report->sequence])->cursor()->map(fn (PeriodReport $version) => self::withFigures($version));
     }
 
     /** @return \Illuminate\Database\Eloquent\Builder<PeriodReport>  every version of that month, the first first */

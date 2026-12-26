@@ -218,7 +218,9 @@ class FindingController extends Controller
 
         return redirect()
             ->route('body.findings.show', $finding)
-            ->with('success', trans_choice('{1}Recorded. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count months. They are now under "Asked, waiting" until you answer them.', $months->count(), ['count' => $months->count()]))
+            ->with('success', trans_choice($before
+                ? '{1}Recorded for one other month. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count other months. They are now under "Asked, waiting" until you answer them.'
+                : '{1}Recorded. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count months. They are now under "Asked, waiting" until you answer them.', $months->count(), ['count' => $months->count()]))
             ->with($this->saying($left, $before));
     }
 
@@ -241,7 +243,7 @@ class FindingController extends Controller
             // answer stands, with the name of who gave it. The other months get this one.
             if (! $finding->isOpen()) {
                 if ($others->isEmpty()) {
-                    return $this->answeredMeanwhile($finding);
+                    return $left > 0 ? $this->nothingRecorded($finding, $left) : $this->answeredMeanwhile($finding);
                 }
 
                 $others->each($do);
@@ -262,6 +264,13 @@ class FindingController extends Controller
     private function answeredMeanwhile(Finding $finding): RedirectResponse
     {
         return redirect()->route('body.findings.show', $finding)->with('warning', __('This was answered meanwhile. The answer is below.'));
+    }
+
+    /** A colleague was first, and every other month it was meant for has changed: what was written is kept, on one of those still open. */
+    private function nothingRecorded(Finding $finding, int $left): RedirectResponse
+    {
+        return redirect()->route('body.findings.show', Finding::query()->open()->sameQuestion($finding)->orderByDesc('period')->firstOrFail())->withInput()
+            ->with('warning', trans_choice('{1}The month you had open was answered meanwhile. New figures came in for the other one, below, so nothing was recorded for it. Read it again. What you wrote is still here.|[2,*]The month you had open was answered meanwhile. New figures came in for the other :count, so nothing was recorded for them. The latest is below: read it again. What you wrote is still here.', $left, ['count' => $left]));
     }
 
     /**
@@ -338,9 +347,9 @@ class FindingController extends Controller
 
         return redirect()
             ->route('body.findings.index')
-            ->with('success', $months->count() === 1
-                ? __('Finding recorded as :status.', ['status' => __($data['status'])])
-                : __('Answer recorded for :count months as :status.', ['count' => $months->count(), 'status' => __($data['status'])]))
+            ->with('success', trans_choice($before
+                ? '{1}Answer recorded for one other month as :status.|[2,*]Answer recorded for :count other months as :status.'
+                : '{1}Finding recorded as :status.|[2,*]Answer recorded for :count months as :status.', $months->count(), ['count' => $months->count(), 'status' => __($data['status'])]))
             ->with($this->saying($left, $before));
     }
 }

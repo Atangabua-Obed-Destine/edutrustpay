@@ -34,7 +34,7 @@ class EssentialStockoutRule extends HealthRule
             explanation: __(':name had none of these left at the end of :period: :drugs. Ask when they will be restocked and how patients are being served meanwhile.', [
                 'name' => $context->institution->name, 'period' => period_text($context->report->period), 'drugs' => implode(', ', $drugs),
             ]),
-            figures: ['drugs_out' => count($drugs)],
+            figures: ['drugs_out' => count($drugs), 'drugs' => array_values($drugs)],
             period: $context->report->period,
         );
     }

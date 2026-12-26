@@ -7,6 +7,7 @@ use App\Models\Institution;
 use App\Models\User;
 use App\Services\ComplianceService;
 use App\Services\ConsolidationService;
+use App\Services\DaybookCheck;
 use App\Services\HealthOverviewService;
 use App\Services\OverviewService;
 use App\Support\BodyContext;
@@ -138,7 +139,10 @@ final class BodyAssistant
                 'institution' => $g->latest->institution?->name,
                 'months_seen' => $g->findings->count(),
                 'latest_month' => $g->latest->period,
-                'why' => Str::limit(strip_tags((string) $g->latest->explanation), 280),
+                // That of a daybook names lines of it, which are never sent: its totals only.
+                'why' => $g->latest->rule === DaybookCheck::RULE
+                    ? collect($g->latest->figureLines())->map(fn (string $value, string $what) => $what.': '.$value)->implode('; ')
+                    : Str::limit(strip_tags((string) $g->latest->explanation), 280),
             ])->values()->all();
 
             if ($money && ! $health) {

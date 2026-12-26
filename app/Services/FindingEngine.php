@@ -75,6 +75,12 @@ class FindingEngine
     ];
 
     /**
+     * Of those, the ones about something with a name. What was answered about
+     * cholera says nothing of measles, however few the cases.
+     */
+    private const ASK_AGAIN_FOR_ANOTHER = ['notifiable_disease' => 'diseases', 'essential_stockout' => 'drugs'];
+
+    /**
      * Questions worded from the figures of one month alone: [rule => the figure it
      * was asked for]. Those already open can be told in new words from the very
      * version they were asked about (tellAgain()).
@@ -149,9 +155,9 @@ class FindingEngine
         if (! $report->is_current) {
             $read = PeriodReport::withoutBodyScope()
                 ->where('institution_id', $report->institution_id)->where('period', $report->period)
-                ->whereNotNull('processed_at')->orderByDesc('sequence')->first();
+                ->where(fn ($q) => $q->whereNotNull('processed_at')->orWhere('id', $report->id))->orderByDesc('sequence')->first();
 
-            return $read ? $this->run(array_intersect([\App\Findings\Rules\FinalRestatedRule::class], $rules ?? self::REPORT_RULES), $institution, $read, collect()) : collect();
+            return $read ? $this->run(array_intersect([\App\Findings\Rules\FinalRestatedRule::class], $rules ?? self::REPORT_RULES), $institution, $read, collect(), again: true) : collect();
         }
 
         $history = PeriodReport::withoutBodyScope()
@@ -200,6 +206,18 @@ class FindingEngine
     public function raise(Institution $institution, FindingDraft $draft, ?PeriodReport $report): Finding
     {
         return $this->record($institution, $draft, $report, (array) config('findings.rules.'.$draft->rule, []));
+    }
+
+    /**
+     * The same open question, in the words of today: what else came since can
+     * make one of its sentences untrue. Not noticed once more, and left alone
+     * when somebody is answering it at this very moment.
+     */
+    public function reword(Finding $question, FindingDraft $draft): void
+    {
+        if ($question->title !== $draft->title || $question->explanation !== $draft->explanation) {
+            $question->whileOpen(fn (Finding $held) => $this->word($held, $draft, (array) config('findings.rules.'.$draft->rule, [])));
+        }
     }
 
     /**
@@ -336,9 +354,10 @@ class FindingEngine
     /**
      * @param  array<int, class-string<Rule>>  $rules
      * @param  Collection<int, PeriodReport>  $history
+     * @param  bool  $again  an earlier version came late: the same question can read otherwise now
      * @return Collection<int, Finding>
      */
-    private function run(array $rules, Institution $institution, ?PeriodReport $report, Collection $history): Collection
+    private function run(array $rules, Institution $institution, ?PeriodReport $report, Collection $history, bool $again = false): Collection
     {
         $raised = collect();
 
@@ -361,7 +380,7 @@ class FindingEngine
                 $context->asked = $this->existing($institution, $rule->code(), $report->period);
                 $context->since = ChangedMonth::since($context->asked, $report);
 
-                if ($context->since === null || ChangedMonth::isTold($context->asked, $context->since, $report)) {
+                if ($context->since === null || (! $again && ChangedMonth::isTold($context->asked, $context->since, $report))) {
                     continue;
                 }
             }
@@ -537,7 +556,7 @@ class FindingEngine
             $was = abs((float) ($before[$figure] ?? 0));
             $is = abs((float) ($after[$figure] ?? 0));
 
-            return $is > $was && $is >= $was * $times;
+            return ($is > $was && $is >= $was * $times) || $this->namesAnother($answered, $draft);
         }
 
         $facts = self::FACTS[$draft->rule]
@@ -550,6 +569,22 @@ class FindingEngine
         }
 
         return false;
+    }
+
+    /** Is there a disease, or a drug, that no answer about this month was about? */
+    private function namesAnother(Finding $answered, FindingDraft $draft): bool
+    {
+        $names = self::ASK_AGAIN_FOR_ANOTHER[$draft->rule] ?? null;
+
+        // Asked before the names were kept: nobody can tell.
+        if ($names === null || ! isset($answered->figures[$names])) {
+            return false;
+        }
+
+        $known = collect((array) $answered->earlier_answers)->flatMap(fn (array $earlier) => $earlier['figures'][$names] ?? [])
+            ->merge($answered->figures[$names])->map(fn ($name) => mb_strtolower(trim((string) $name)));
+
+        return collect($draft->figures[$names] ?? [])->contains(fn ($name) => ! $known->contains(mb_strtolower(trim((string) $name))));
     }
 
     /** "637080.00", 637080 and "637 080" are one amount. */

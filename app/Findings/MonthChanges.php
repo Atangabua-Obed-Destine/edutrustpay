@@ -77,7 +77,7 @@ final class MonthChanges
 
         // The result moved, or only one of the two gives it: that is told by itself.
         if (! $only && (string) $before->surplus_deficit !== (string) $after->surplus_deficit) {
-            $figures = array_diff_key($figures, array_flip(self::MOVE_WITH_THE_RESULT));
+            $figures = array_diff_key($figures, array_flip(self::cashMovedByItself($before, $after) ? array_diff(self::MOVE_WITH_THE_RESULT, ['cash_movement']) : self::MOVE_WITH_THE_RESULT));
         }
 
         $changes = [];
@@ -89,6 +89,18 @@ final class MonthChanges
         }
 
         return $only ? $changes : $changes + self::patients($before, $after);
+    }
+
+    /** An advance taken out of the cash box is in no result: an amount of its own beside it is named. */
+    private static function cashMovedByItself(PeriodReport $before, PeriodReport $after): bool
+    {
+        if (in_array(null, [$before->cash_movement, $after->cash_movement, $before->surplus_deficit, $after->surplus_deficit], true)) {
+            return false;
+        }
+
+        $by = fn (string $figure) => round((float) $after->{$figure} - (float) $before->{$figure}, 2);
+
+        return ! in_array($by('cash_movement'), [0.0, $by('surplus_deficit')], true);
     }
 
     /** @return object{text: string, before: ?string, after: ?string}|null */

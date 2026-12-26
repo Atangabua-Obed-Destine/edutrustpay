@@ -56,9 +56,9 @@ return [
 
         /*
          * The daybook of a month that is over came again with other money in it,
-         * at an institution whose reports carry no ledger. Its report then shows
-         * nothing: what was spent is only in the daybook. Where a ledger is sent,
-         * its entries tell it, and final_restated asks.
+         * and the accounting entries of its report did not change with it: they
+         * are the same as before, or the reports carry none. A change of entries
+         * is asked about by final_restated.
          */
         'daybook_changed' => [
             'enabled' => true,

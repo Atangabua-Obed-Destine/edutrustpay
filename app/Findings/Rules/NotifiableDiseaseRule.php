@@ -35,7 +35,7 @@ class NotifiableDiseaseRule extends HealthRule
             explanation: __(':name reported :list in :period. Check that the district health service has been notified and that the facility has what it needs to respond.', [
                 'name' => $context->institution->name, 'list' => $list, 'period' => period_text($context->report->period),
             ]),
-            figures: ['notifiable_cases' => array_sum(array_column($month->notifiable(), 'cases'))],
+            figures: ['notifiable_cases' => array_sum(array_column($month->notifiable(), 'cases')), 'diseases' => array_values(array_unique(array_column($month->notifiable(), 'disease')))],
             period: $context->report->period,
         );
     }

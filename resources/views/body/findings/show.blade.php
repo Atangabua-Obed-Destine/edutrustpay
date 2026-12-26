@@ -27,7 +27,8 @@
                     </h2>
                     <dl class="grid gap-2 sm:grid-cols-2">
                         @foreach ($finding->figureLines() as $label => $value)
-                            <div class="min-w-0 rounded border border-rule px-3 py-2">
+                            {{-- The month by itself, so that each "before" stands beside its "after". --}}
+                            <div @class(['min-w-0 rounded border border-rule px-3 py-2', 'sm:col-span-2' => $finding->rule === 'daybook_changed' && $loop->first])>
                                 <dt class="text-xs text-ink-muted">{{ $label }}</dt>
                                 <dd class="min-w-0 break-words font-medium tabular-nums">{{ $value }}</dd>
                             </div>
@@ -40,7 +41,7 @@
             @if ($finding->periodReport)
                 <a href="{{ $finding->period ? route('body.institutions.monthly', [$finding->institution, $finding->period]) : route('body.institutions.show', $finding->institution) }}"
                    class="inline-block text-sm text-ink-soft underline">
-                    {{ __('Open the report this came from') }}
+                    {{ $finding->rule === 'daybook_changed' ? __('Open the report of this month') : __('Open the report this came from') }}
                 </a>
             @endif
             @if ($finding->rule === 'daybook_changed' && auth()->user()->can('daybook.view') && auth()->user()->can('finance.view'))

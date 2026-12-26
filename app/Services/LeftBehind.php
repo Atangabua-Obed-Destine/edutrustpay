@@ -7,8 +7,8 @@ use App\Models\DaybookFiling;
 use App\Models\PeriodReport;
 
 /**
- * What arrived and was not looked at: a job that failed three times while the
- * database was away, or was lost with the queue. The school was told that it
+ * What arrived and was not looked at to the end: a job that failed three times
+ * while the database was away, or was lost with the queue. The school was told that it
  * was received and does not send it again, so nobody would notice. Looked for
  * once a day. Doing it twice changes nothing.
  */
@@ -33,7 +33,12 @@ class LeftBehind
             ->where('is_current', true)->where('sequence', '>', 1)
             ->where('received_at', '>=', now()->subDays(self::DAYS))
             ->orderBy('id')->get()
-            ->each(fn (DaybookFiling $filing) => $filing->institution && $this->daybooks->look($filing->institution, $filing->period));
+            // One that cannot be looked at must not keep the others, or the rest of the morning, from it.
+            ->each(function (DaybookFiling $filing): void {
+                if ($filing->institution) {
+                    rescue(fn () => $this->daybooks->look($filing->institution, $filing->period));
+                }
+            });
 
         return $reports->count();
     }

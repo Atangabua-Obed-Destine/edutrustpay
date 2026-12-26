@@ -302,6 +302,17 @@ class HealthFacilityTest extends TestCase
         $answer('notifiable_disease');
         $answer('essential_stockout');
 
+        // Asked before the names were kept: the update gives an open one its names, with the words as they were.
+        foreach (['notifiable_disease' => 'diseases', 'essential_stockout' => 'drugs'] as $rule => $names) {
+            $was = $question($rule);
+            $was->forceFill(['status' => Finding::OPEN, 'figures' => collect($was->figures)->except($names)->all()])->saveQuietly();
+        }
+        $words = $question('notifiable_disease')->explanation;
+        $this->assertSame(2, app(\App\Services\FindingEngine::class)->tellAgain());
+        $this->assertSame([$words, ['Measles']], [$question('notifiable_disease')->explanation, $question('notifiable_disease')->figures['diseases']]);
+        $answer('notifiable_disease');
+        $answer('essential_stockout');
+
         // As many cases, and as many drugs, of something else.
         $report['operational']['health_activity']['notifiable'] = [['disease' => 'Cholera', 'cases' => 2]];
         $report['operational']['pharmacy']['out_of_stock'] = ['Amoxicillin 500 mg'];

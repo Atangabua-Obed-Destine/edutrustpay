@@ -92,6 +92,9 @@ class FindingEngine
         \App\Findings\Rules\VoidedReceiptsRule::class => 'voided_value',
         \App\Findings\Rules\CaesareanRateRule::class => 'caesareans',
         \App\Findings\Rules\MaternalDeathRule::class => 'maternal_deaths',
+        // Their words stay; the names of the diseases and the drugs come into the figures.
+        \App\Findings\Rules\NotifiableDiseaseRule::class => 'notifiable_cases',
+        \App\Findings\Rules\EssentialStockoutRule::class => 'drugs_out',
     ];
 
     /** Which version or limit, not what the month says: a change here is no change of fact. */

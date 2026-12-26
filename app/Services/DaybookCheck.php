@@ -41,7 +41,7 @@ class DaybookCheck
     /** @var array<int, Collection<string, int>>  filing => its money */
     private array $read = [];
 
-    /** @var array<string, string>  school, direction and heading => when a daybook first had it */
+    /** @var array<int, array<string, string>>  school => direction and heading => when a daybook first had it */
     private array $firstUse = [];
 
     public function __construct(private FindingEngine $engine) {}
@@ -51,7 +51,7 @@ class DaybookCheck
         $config = (array) config('findings.rules.'.self::RULE, []);
         $of = fn ($query) => $query->where('institution_id', $institution->id)->where('period', $period);
         $filings = $of(DaybookFiling::withoutBodyScope())->orderBy('sequence')->get();
-        $this->read = $this->firstUse = [];
+        $this->read = [];
 
         if (($config['enabled'] ?? true) === false || $filings->count() < 2) {
             return null;
@@ -65,7 +65,8 @@ class DaybookCheck
         // Changed long after it ended and closed the same night: it was changed late all the same.
         $settled = $closed !== null && $this->at($closed)->lessThan($late) ? $closed : null;
         $now = $filings->last();
-        $since = $this->entriesTell($filings, $reports, $this->answered($question, $filings) ?? $this->first($filings, $reports, $period, $settled, $late));
+        $start = $this->answered($question, $filings) ?? $this->withTheClosing($filings, $reports, $settled, $this->first($filings, $reports, $period, $settled, $late));
+        $since = $this->toldAlready($filings, $reports, $this->entriesTell($filings, $reports, $start));
 
         // Asked about and not answered: whatever happened since, that change is part of it.
         if ($question?->isOpen() && ($asked = $filings->firstWhere('sequence', $question->figures['previous_daybook'] ?? 0))) {
@@ -86,11 +87,7 @@ class DaybookCheck
         }
 
         [$stood, $report] = $this->reportsThenAndNow($reports, $filings, $since, $settled === null ? $late : $this->at($settled));
-
-        // One late receipt, or one taken out: the report shows as much, and is asked about already.
-        if (! $question?->isOpen() && $this->isAskedOfTheReport($stood, $report, $was, $is)) {
-            return null;
-        }
+        $waited = $settled !== null && $this->mayHaveWaitedSinceTheClosing($filings, $settled, $since, $now);
 
         $draft = $this->draft($institution, $period, $since, $now, $was, $is, (object) [
             'back' => $back,
@@ -98,8 +95,10 @@ class DaybookCheck
             'moved' => $moved,
             'closed' => $closed !== null && $this->changedSince($closed, $filings, $since, $now),
             'updated' => $this->explainedByUpdate($institution, $filings->whereBetween('sequence', [$since->sequence, $now->sequence])),
-            'unsent' => ! $moved && $this->mayBeTheRestOfTheMonth($since, $period, $was, $is),
-            'report' => $this->whatTheReportSays($stood, $report),
+            'waited' => $waited,
+            'unsent' => ! $moved && ! $waited && $this->mayBeTheRestOfTheMonth($since, $period, $was, $is),
+            // What it says since the closing: this may be from before that.
+            'report' => $waited ? '' : $this->whatTheReportSays($stood, $report),
         ]);
 
         // Asked already, about these two: told in the words of today, and not counted again.
@@ -153,7 +152,7 @@ class DaybookCheck
      */
     private function entriesTell(Collection $filings, Collection $reports, DaybookFiling $since): DaybookFiling
     {
-        $entries = fn (PeriodReport $report) => $report->processed_at !== null ? $report->ledger_hash : ChangedMonth::withFigures(PeriodReport::withoutBodyScope()->find($report->id))->ledger_hash;
+        $entries = fn (PeriodReport $report) => $report->processed_at !== null ? $report->ledger_hash : $this->whole($report)->ledger_hash;
         $now = $reports->isEmpty() ? null : $entries($reports->last());
 
         if ($now === null) {
@@ -178,6 +177,133 @@ class DaybookCheck
         $next = $after->first();
 
         return $next !== null && $this->at($next)->lessThanOrEqualTo($this->at($report)->addHours(self::SAME_NIGHT)) ? $next : $before->last();
+    }
+
+    /**
+     * Did this daybook go with that report? The same night, or later as the first
+     * thing heard from the school since: one that did not get through is made
+     * anew every night until it does.
+     */
+    private function wentWith(DaybookFiling $filing, PeriodReport $report): bool
+    {
+        if ($this->at($filing)->lessThan($this->at($report))) {
+            return false;
+        }
+
+        $received = fn (DaybookFiling|PeriodReport $sent) => ($sent->received_at ?? $sent->generated_at)->copy();
+        $quiet = [$received($report)->addHours(self::SAME_NIGHT), $received($filing)->subHours(self::SAME_NIGHT)];
+        $heard = fn ($query) => $query->where('institution_id', $filing->institution_id)->where('received_at', '>', $quiet[0])->where('received_at', '<', $quiet[1])->exists();
+
+        return $this->at($filing)->lessThanOrEqualTo($this->at($report)->addHours(self::SAME_NIGHT))
+            || $quiet[0]->greaterThanOrEqualTo($quiet[1])
+            || (! $heard(PeriodReport::withoutBodyScope()) && ! $heard(DaybookFiling::withoutBodyScope()));
+    }
+
+    /**
+     * No daybook came with the closing, and the next one brings what the report
+     * of the closing had already: it was in the books by then.
+     *
+     * @param  Collection<int, DaybookFiling>  $filings
+     * @param  Collection<int, PeriodReport>  $reports
+     */
+    private function withTheClosing(Collection $filings, Collection $reports, ?PeriodReport $closed, DaybookFiling $since): DaybookFiling
+    {
+        $next = $filings->firstWhere('sequence', '>', $since->sequence);
+        $beside = $closed === null ? null : $reports->filter(fn (PeriodReport $report) => $report->sequence < $closed->sequence && $this->at($report)->lessThanOrEqualTo($this->at($since)->addHours(self::SAME_NIGHT)))->last();
+
+        if ($next === null || $beside === null || $this->at($since)->greaterThanOrEqualTo($this->at($closed))) {
+            return $since;
+        }
+
+        [$before, $after] = [$this->whole($beside), $this->whole($closed)];
+        $by = fn (string $figure) => $before->{$figure} === null || $after->{$figure} === null ? 0 : (int) round((float) $after->{$figure} - (float) $before->{$figure});
+
+        return $this->isPartOf($since, $next, $by('collected'), $by('surplus_deficit')) && $this->wentWith($next, $closed) ? $next : $since;
+    }
+
+    /**
+     * Goes on over what is not to be asked about here: the same money sent again,
+     * and what the question about the report told, now or when it was answered.
+     *
+     * @param  Collection<int, DaybookFiling>  $filings
+     * @param  Collection<int, PeriodReport>  $reports
+     */
+    private function toldAlready(Collection $filings, Collection $reports, DaybookFiling $since): DaybookFiling
+    {
+        $asked = $filings->last()->sequence <= $since->sequence ? null
+            : Finding::withoutBodyScope()->where('institution_id', $since->institution_id)->where('period', $since->period)->where('rule', 'final_restated')->first();
+        $since = $this->overTheSame($filings, $since);
+
+        foreach ($asked === null ? [] : [...array_column((array) $asked->earlier_answers, 'figures'), (array) $asked->figures] as $told) {
+            $by = fn (string $before, string $after) => isset($told[$before], $told[$after]) ? (int) round((float) $told[$after] - (float) $told[$before]) : 0;
+            [$fees, $result] = [$by('collected_before', 'collected_after'), $by('previous_surplus', 'new_surplus')];
+
+            if ($fees === 0 && $result === 0) {
+                continue;
+            }
+
+            $of = $reports->whereBetween('sequence', [($told['previous_sequence'] ?? 0) + 1, $told['new_sequence'] ?? 0]);
+            $last = $filings->where('sequence', '>', $since->sequence)->last(fn (DaybookFiling $filing) => $this->isPartOf($since, $filing, $fees, $result)
+                && $of->contains(fn (PeriodReport $report) => $this->wentWith($filing, $report)));
+            $since = $this->overTheSame($filings, $last ?? $since);
+        }
+
+        return $since;
+    }
+
+    /** @param  Collection<int, DaybookFiling>  $filings */
+    private function overTheSame(Collection $filings, DaybookFiling $since): DaybookFiling
+    {
+        foreach ($filings->where('sequence', '>', $since->sequence) as $next) {
+            if (! $this->same($since, $next)) {
+                break;
+            }
+
+            $since = $next;
+        }
+
+        return $since;
+    }
+
+    /**
+     * Receipts alone or payments alone, all of them more or all of them less, and
+     * by no more than the fees or the result of the report changed the same way.
+     * What was taken out behind something put in, in this month or an earlier
+     * one, is not told there.
+     */
+    private function isPartOf(DaybookFiling $before, DaybookFiling $after, int $fees, int $result): bool
+    {
+        [$was, $is] = $this->compare($before, $after);
+        $changes = $this->changes($was, $is);
+        $by = $changes->map(fn (object $line) => ($line->after ?? 0) - ($line->before ?? 0));
+
+        if ($changes->isEmpty() || ($by->min() < 0 && $by->max() > 0) || $changes->map(fn (object $line) => json_decode($line->key)[1])->unique()->count() > 1) {
+            return false;
+        }
+
+        $received = json_decode($changes->first()->key)[1] === 'in';
+        $sum = $received ? $by->sum() : -$by->sum();
+        $within = fn (int $told) => $told !== 0 && ($told <=> 0) === ($sum <=> 0) && abs($sum) <= abs($told);
+
+        return $within($result) || ($received && $within($fees));
+    }
+
+    /**
+     * No daybook was made on the night of the closing, and this is the first thing
+     * heard from the school since: nobody can tell whether it was entered before.
+     *
+     * @param  Collection<int, DaybookFiling>  $filings
+     */
+    private function mayHaveWaitedSinceTheClosing(Collection $filings, PeriodReport $closed, DaybookFiling $since, DaybookFiling $now): bool
+    {
+        $next = $filings->firstWhere('sequence', '>', $since->sequence);
+
+        return $this->at($since)->lessThan($this->at($closed)) && $this->same($next, $now) && $this->wentWith($next, $closed);
+    }
+
+    private function whole(?PeriodReport $report): ?PeriodReport
+    {
+        return $report === null ? null : ChangedMonth::withFigures(PeriodReport::withoutBodyScope()->find($report->id));
     }
 
     /**
@@ -253,14 +379,17 @@ class DaybookCheck
     /** Did any daybook of the school, made by then, have money under this very heading? */
     private function wasInUse(DaybookFiling $then, string $direction, string $heading): bool
     {
-        // By its bytes: to the server "repairs" and "Repairs" are one.
-        $first = $this->firstUse[$then->institution_id.$direction.$heading] ??= (string) DaybookLine::withoutBodyScope()->toBase()
+        // All of a school at once: a new name comes into every month of it, and each is looked at.
+        // By their bytes: to the server "repairs" and "Repairs" are one.
+        $this->firstUse[$then->institution_id] ??= DaybookLine::withoutBodyScope()->toBase()
             ->join('daybook_filings', 'daybook_filings.id', '=', 'daybook_lines.daybook_filing_id')
-            ->where('daybook_lines.institution_id', $then->institution_id)->where('daybook_lines.direction', $direction)
-            ->where('daybook_lines.heading', $heading)->whereRaw('HEX(daybook_lines.heading) = ?', [strtoupper(bin2hex($heading))])
-            ->min('daybook_filings.generated_at');
+            ->where('daybook_lines.institution_id', $then->institution_id)
+            ->selectRaw('daybook_lines.direction, HEX(daybook_lines.heading) AS name, MIN(daybook_filings.generated_at) AS first')
+            ->groupByRaw('daybook_lines.direction, HEX(daybook_lines.heading)')->get()
+            ->mapWithKeys(fn (object $use) => [$use->direction.$use->name => $use->first])->all();
+        $first = $this->firstUse[$then->institution_id][$direction.strtoupper(bin2hex($heading))] ?? null;
 
-        return $first !== '' && $this->at($then)->greaterThanOrEqualTo(Carbon::parse($first));
+        return $first !== null && $this->at($then)->greaterThanOrEqualTo(Carbon::parse($first));
     }
 
     /** @return array<string, int>  the same money whatever it is called: by day, direction and way of payment */
@@ -344,36 +473,8 @@ class DaybookCheck
     {
         $next = $this->at($filings->firstWhere('sequence', '>', $since->sequence))->subHour();
         $until = $this->at($since)->max($settled->max($this->at($since)->addHours(self::SAME_NIGHT))->min($next));
-        $whole = fn (?PeriodReport $report) => $report === null ? null : ChangedMonth::withFigures(PeriodReport::withoutBodyScope()->find($report->id));
 
-        return [$whole($reports->filter(fn (PeriodReport $report) => $this->at($report)->lessThanOrEqualTo($until))->last()), $whole($reports->last())];
-    }
-
-    /**
-     * Fees alone, all of them more or all of them less, by as much as the fees of
-     * the report changed, and the question about the report tells that very amount.
-     * Something taken out behind something put in, in this month or an earlier
-     * one, is not told there.
-     */
-    private function isAskedOfTheReport(?PeriodReport $stood, ?PeriodReport $now, Collection $was, Collection $is): bool
-    {
-        if ($stood?->collected === null || $now?->collected === null) {
-            return false;
-        }
-
-        $changes = $this->changes($was, $is);
-        $by = $changes->map(fn (object $line) => ($line->after ?? 0) - ($line->before ?? 0));
-
-        if ($changes->contains(fn (object $line) => json_decode($line->key)[1] !== 'in') || ($by->min() < 0 && $by->max() > 0)
-            || $by->sum() !== (int) round((float) $now->collected - (float) $stood->collected)) {
-            return false;
-        }
-
-        $asked = Finding::withoutBodyScope()->where('institution_id', $now->institution_id)->where('period', $now->period)->where('rule', 'final_restated')->first()?->figures;
-
-        return isset($asked['collected_before'], $asked['collected_after'])
-            && (int) round((float) $asked['collected_after'] - (float) $asked['collected_before']) === $by->sum()
-            && (float) $asked['collected_after'] === (float) $now->collected;
+        return [$this->whole($reports->filter(fn (PeriodReport $report) => $this->at($report)->lessThanOrEqualTo($until))->last()), $this->whole($reports->last())];
     }
 
     /** Whether the reader can find it in the report as well, and is asked there. */
@@ -400,7 +501,7 @@ class DaybookCheck
     /**
      * @param  Collection<string, int>  $was
      * @param  Collection<string, int>  $is
-     * @param  object{back: bool, renamed: array<string, string>, moved: bool, closed: bool, updated: bool, unsent: bool, report: string}  $seen
+     * @param  object{back: bool, renamed: array<string, string>, moved: bool, closed: bool, updated: bool, waited: bool, unsent: bool, report: string}  $seen
      */
     private function draft(Institution $institution, string $period, DaybookFiling $since, DaybookFiling $now, Collection $was, Collection $is, object $seen): FindingDraft
     {
@@ -419,7 +520,7 @@ class DaybookCheck
                 $seen->back => 'medium',
                 // The same money under another heading.
                 $seen->moved => $seen->updated ? 'low' : 'medium',
-                $seen->closed => $seen->updated || $seen->unsent ? 'high' : 'critical',
+                $seen->closed => $seen->updated || $seen->waited || $seen->unsent ? 'high' : 'critical',
                 default => $seen->updated || $seen->unsent ? 'medium' : 'high',
             },
             title: $seen->closed ? __('The daybook of a closed month was changed') : __('The daybook of an old month was changed'),
@@ -435,11 +536,13 @@ class DaybookCheck
                 $this->total(__('Money paid out'), (string) $since->money_out, (string) $now->money_out),
                 ...$this->lines($was, $is),
                 ...collect($seen->renamed)->take(3)->map(fn (string $new, string $old) => __('What was called “:old” is called “:new” now.', ['old' => $old, 'new' => $new]))->values(),
+                $seen->waited ? __('No daybook came on the night the month was closed, and nothing else before the next one, so this can also be money that was entered by then.') : '',
                 $seen->unsent ? __('Version :old was made on :before, before the month was over, so this can also be money of its last days that was never sent.', $words) : '',
                 $seen->updated ? __('Its system was updated in the days before, so some of it may only be written in a new way.') : '',
                 match (true) {
                     $seen->updated => __('Ask the :one whether the money was changed as well.', institution_words_for($institution->type)),
                     $seen->moved => __('Ask why it was moved.'),
+                    $seen->waited, $seen->unsent => __('Ask when it was entered, and by whom.'),
                     $seen->closed => __('A closed month should not change, so ask who changed it and why.'),
                     default => __('Late entries can be honest catching up, so ask what was added and why.'),
                 },

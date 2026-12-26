@@ -166,7 +166,7 @@ class AskedWaitingTest extends TestCase
 
         $this->post(route('body.findings.resolve', $november), ['status' => Finding::ACCEPTED, 'note' => 'Parents pay at the gate.', 'all_months' => '1', 'seen' => $seen])
             ->assertRedirect(route('body.findings.show', $october))
-            ->assertSessionHas('warning', 'The month you had open was answered meanwhile. New figures came in for the other 2, so nothing was recorded for them. The latest is below: read it again. What you wrote is still here.');
+            ->assertSessionHas('warning', 'The month you had open was answered meanwhile. 2 other months of this question are open, with figures you have not seen. The latest is below, and nothing was recorded for any of them. Read it first. What you wrote is still here.');
         $this->get(route('body.findings.show', $october))->assertOk()->assertSee('Parents pay at the gate.');
         $this->assertSame([true, true, 'Seen with the principal.'], [$september->fresh()->isOpen(), $october->fresh()->isOpen(), $november->fresh()->resolution_note]);
     }

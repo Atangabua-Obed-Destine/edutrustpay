@@ -4,7 +4,6 @@ namespace App\Jobs;
 
 use App\Models\PeriodReport;
 use App\Models\SyncEvent;
-use App\Services\DaybookCheck;
 use App\Services\FindingEngine;
 use App\Services\OpeningCashCheck;
 use App\Services\ReportIngestService;
@@ -59,12 +58,6 @@ class ProcessPeriodReport implements ShouldQueue
         // This month's closing cash is the next month's opening cash, so a month
         // sent again can raise or answer the question about the month after it.
         app(OpeningCashCheck::class)->around($report);
-
-        // Whether the daybook of the month is asked about by itself depends on what
-        // the question about its report tells, and that can be another amount now.
-        if ($report->institution) {
-            app(DaybookCheck::class)->look($report->institution, $report->period);
-        }
 
         // Only now: one whose figures are stored and whose questions were never
         // looked at is taken up again in the morning (LeftBehind).

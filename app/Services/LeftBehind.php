@@ -31,7 +31,11 @@ class LeftBehind
 
         DaybookFiling::withoutBodyScope()->with(['institution' => fn ($q) => $q->withoutGlobalScopes()])
             ->where('is_current', true)->where('sequence', '>', 1)
-            ->where('received_at', '>=', now()->subDays(self::DAYS))
+            // Also when only the report came: what its question tells of the daybook can be another amount now.
+            ->where(fn ($q) => $q->where('received_at', '>=', now()->subDays(self::DAYS))
+                ->orWhereExists(fn ($report) => $report->selectRaw('1')->from('period_reports')
+                    ->whereColumn('period_reports.institution_id', 'daybook_filings.institution_id')->whereColumn('period_reports.period', 'daybook_filings.period')
+                    ->where('period_reports.received_at', '>=', now()->subDays(self::DAYS))))
             ->orderBy('id')->get()
             // One that cannot be looked at must not keep the others, or the rest of the morning, from it.
             ->each(function (DaybookFiling $filing): void {

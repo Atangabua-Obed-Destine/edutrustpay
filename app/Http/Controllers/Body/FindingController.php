@@ -270,7 +270,7 @@ class FindingController extends Controller
     private function nothingRecorded(Finding $finding, int $left): RedirectResponse
     {
         return redirect()->route('body.findings.show', Finding::query()->open()->sameQuestion($finding)->orderByDesc('period')->firstOrFail())->withInput()
-            ->with('warning', trans_choice('{1}The month you had open was answered meanwhile. New figures came in for the other one, below, so nothing was recorded for it. Read it again. What you wrote is still here.|[2,*]The month you had open was answered meanwhile. New figures came in for the other :count, so nothing was recorded for them. The latest is below: read it again. What you wrote is still here.', $left, ['count' => $left]));
+            ->with('warning', trans_choice('{1}The month you had open was answered meanwhile. Another month of this question is open, with figures you have not seen. It is below, and nothing was recorded for it. Read it first. What you wrote is still here.|[2,*]The month you had open was answered meanwhile. :count other months of this question are open, with figures you have not seen. The latest is below, and nothing was recorded for any of them. Read it first. What you wrote is still here.', $left, ['count' => $left]));
     }
 
     /**

@@ -178,6 +178,7 @@ class EveryChangedMonthIsAskedTest extends TestCase
             $one = fn (array $of) => $of[$chance->getInt(0, count($of) - 1)];
             $school = new SchoolBooks($this->makeSchool($this->body, 'School '.$seed), (bool) $chance->getInt(0, 1), (bool) $chance->getInt(0, 1));
             $school->ordinary(self::MONTHS);
+            $keepsDaybook = $school->daybook;
             $lost = false;
 
             foreach (range(0, 5) as $night) {
@@ -197,8 +198,9 @@ class EveryChangedMonthIsAskedTest extends TestCase
                     };
                 }
 
-                // Not all of them get through every night, and in any order.
+                // Not all of them get through every night, and in any order. Some nights no daybook does.
                 $months = $chance->shuffleArray(self::MONTHS);
+                $school->daybook = $keepsDaybook && ($night === 5 || $chance->getInt(0, 4) > 0);
                 $school->send($night === 5 ? $months : array_slice($months, 0, $chance->getInt(2, 6)));
                 $answerSome = fn () => $school->open()->concat($school->daybookQuestions()->filter->isOpen())->each(fn (Finding $question) => $chance->getInt(0, 2) === 0
                     ? $question->refresh()->resolve(Finding::EXPLAINED, $this->bursar, 'Explained.') : null);
@@ -231,6 +233,8 @@ class EveryChangedMonthIsAskedTest extends TestCase
                     $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
                 }
 
+                // A daybook is looked at as it comes, and again in the morning beside what the reports told.
+                $lost || app(LeftBehind::class)->pickUp();
                 $changes += $this->assertEachChangeIsAsked($school, "History $seed, night $night") + ($lost ? 0 : $this->assertEachDaybookIsAsked($school, "History $seed, night $night"));
                 $answerSome();
             }
@@ -289,35 +293,70 @@ class EveryChangedMonthIsAskedTest extends TestCase
                 $from = max($from, $thatNight($reports->reverse()->takeUntil(fn ($report) => $truth($report)[3] !== $truth($reports->last())[3])->last()) ?? 0);
             }
 
-            [$was, $is] = [$school->money[$month][$from], $school->money[$month][$filings->last()->sequence]];
+            $last = $filings->last()->sequence;
+            $by = fn (int $before, int $after) => $this->moneyBetween($school->money[$month][$before], $school->money[$month][$after]);
 
-            // Two receipts of one day are one amount: which of them was larger is no change of money.
-            $sums = fn (array $money) => collect($money)->groupBy(fn (array $one) => $one['date'].($one['heading'] ?? $one['how']))->map->sum('amount');
-            $by = $sums($is)->keys()->merge($sums($was)->keys())->unique()->map(fn ($key) => $sums($is)->get($key, 0) - $sums($was)->get($key, 0))->filter();
-
-            if ($by->isEmpty()) {
+            if ($by($from, $last) === []) {
                 continue;
             }
 
-            if ($question?->isOpen() && $question->severity === 'critical') {
-                $changed++;
-
-                continue;
-            }
-
-            // Not asked: then it must be fees alone, all more or all less, and the report asked about as much.
-            $words = "$when: the daybook of $month changed since version $from and nobody is asked.";
-            $spent = fn (array $money) => array_values(array_filter($money, fn (array $one) => isset($one['heading'])));
-            $told = $school->questions()->firstWhere('period', $month)?->figures;
-            $this->assertSame($spent($was), $spent($is), $words);
-            $this->assertFalse($by->min() < 0 && $by->max() > 0, $words);
-            $this->assertNotNull($told, $words);
-            $this->assertSame($truth($reports->last())[0], $school->truth[$month][$told['new_sequence']][0], $words);
-            $this->assertSame($school->truth[$month][$told['new_sequence']][0] - $school->truth[$month][$told['previous_sequence']][0], $by->sum(), $words);
             $changed++;
+
+            if ($question?->isOpen()) {
+                // Nobody is accused where the daybook of the closing never came, and only there.
+                $this->assertTrue($question->severity === 'critical' || ($question->severity === 'high' && str_contains($question->explanation, 'No daybook came on the night the month was closed')
+                    && $filings->firstWhere('sequence', $question->figures['previous_daybook'])->received_at->lessThan($reports->first()->received_at)), "$when: $month is asked about as $question->severity.");
+
+                continue;
+            }
+
+            // Not asked: then every step was told by a question about the report, open or answered. Each tells receipts
+            // alone or payments alone, all more or all less, and no more than the fees or the result changed the same way.
+            $about = $school->questions()->firstWhere('period', $month);
+            $reached = [$from];
+
+            foreach ([[], ...array_column((array) $about?->earlier_answers, 'figures'), (array) $about?->figures] as $told) {
+                $changes = $told === [] ? [] : [
+                    $school->truth[$month][$told['new_sequence']][0] - $school->truth[$month][$told['previous_sequence']][0],
+                    $this->resultOf($school->truth[$month][$told['new_sequence']]) - $this->resultOf($school->truth[$month][$told['previous_sequence']]),
+                ];
+
+                foreach ($filings->pluck('sequence') as $to) {
+                    foreach ($reached as $at) {
+                        $step = $to > $at ? $by($at, $to) : null;
+                        $sum = array_sum($step ?? []);
+                        $tells = $step === [] || ($step !== null && (min($step) > 0 || max($step) < 0) && count(array_unique(array_map(fn (string $line) => $line[0], array_keys($step)))) === 1
+                            && array_filter($changes, fn (int $change) => $change * $sum * ($step !== [] && array_key_first($step)[0] === '-' ? -1 : 1) > 0 && abs($sum) <= abs($change)) !== []);
+                        $reached = $tells ? array_values(array_unique([...$reached, $to])) : $reached;
+                    }
+                }
+            }
+
+            $this->assertContains($last, $reached, "$when: the daybook of $month changed since version $from and nobody is asked.");
         }
 
         return $changed;
+    }
+
+    /** @return array<string, int>  the day, with - for what was spent => by how much it is another amount */
+    private function moneyBetween(array $was, array $is): array
+    {
+        $sums = [];
+
+        // Two receipts of one day are one amount: which of them was larger is no change of money.
+        foreach ([-1 => $was, 1 => $is] as $sign => $money) {
+            foreach ($money as $one) {
+                $line = (isset($one['heading']) ? '-' : '+').$one['date'].($one['heading'] ?? $one['how']);
+                $sums[$line] = ($sums[$line] ?? 0) + $sign * $one['amount'];
+            }
+        }
+
+        return array_filter($sums);
+    }
+
+    private function resultOf(array $truth): int
+    {
+        return array_sum(array_column($truth[3], 'amount'));
     }
 
     public function test_an_older_question_about_fees_collected_gets_the_title_of_its_own_figures(): void

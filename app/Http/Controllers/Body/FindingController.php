@@ -198,10 +198,6 @@ class FindingController extends Controller
      */
     public function ask(Request $request, Finding $finding)
     {
-        if (! $finding->isOpen()) {
-            return $this->answeredMeanwhile($finding);
-        }
-
         $data = $request->validate([
             'asked_who' => ['required', 'string', 'min:2', 'max:191'],
             'reply_by' => ['required', 'date', 'after_or_equal:'.local_today()->format('Y-m-d')],
@@ -218,12 +214,12 @@ class FindingController extends Controller
             return $recorded;
         }
 
-        [$months, $left] = $recorded;
+        [$months, $left, $before] = $recorded;
 
         return redirect()
             ->route('body.findings.show', $finding)
             ->with('success', trans_choice('{1}Recorded. It is now under "Asked, waiting" until you answer it.|[2,*]Recorded for :count months. They are now under "Asked, waiting" until you answer them.', $months->count(), ['count' => $months->count()]))
-            ->with($this->saying($left));
+            ->with($this->saying($left, $before));
     }
 
     /**
@@ -232,26 +228,34 @@ class FindingController extends Controller
      * (FindingEngine), so its figures cannot slip in under the answer.
      *
      * @param  \Closure(Finding): void  $do
-     * @return RedirectResponse|array{0: Collection<int, Finding>, 1: int}
+     * @return RedirectResponse|array{0: Collection<int, Finding>, 1: int, 2: bool}  those recorded, how many were left, was this very month answered before
      */
     private function record(Request $request, Finding $finding, \Closure $do): RedirectResponse|array
     {
         return DB::transaction(function () use ($request, $finding, $do) {
             $finding = Finding::query()->lockForUpdate()->findOrFail($finding->getKey());
 
-            // Two people had it open: the first answer stands, with the name of who gave it.
+            [$others, $left] = $this->otherMonths($request, $finding);
+
+            // Two people had it open, or one went back and ticked the box: the first
+            // answer stands, with the name of who gave it. The other months get this one.
             if (! $finding->isOpen()) {
-                return $this->answeredMeanwhile($finding);
+                if ($others->isEmpty()) {
+                    return $this->answeredMeanwhile($finding);
+                }
+
+                $others->each($do);
+
+                return [$others, $left, true];
             }
 
             if ($overtaken = $this->overtaken($request, $finding)) {
                 return $overtaken;
             }
 
-            [$months, $left] = $this->months($request, $finding);
-            $months->each($do);
+            $months = collect([$finding])->concat($others)->each($do);
 
-            return [$months, $left];
+            return [$months, $left, false];
         }, 3);
     }
 
@@ -281,25 +285,30 @@ class FindingController extends Controller
     }
 
     /**
-     * This month alone, or every open month of the same question when the box is
-     * ticked: those the page listed, with the figures they had then. One that
-     * came in or changed since is left open, and counted.
+     * The other open months of the same question, when the box is ticked: those
+     * the page listed, with the figures they had then. One that came in or
+     * changed since is left open, and counted.
      *
      * @return array{0: Collection<int, Finding>, 1: int}
      */
-    private function months(Request $request, Finding $finding): array
+    private function otherMonths(Request $request, Finding $finding): array
     {
         $others = $request->boolean('all_months') ? Finding::query()->open()->sameQuestion($finding)->lockForUpdate()->get() : collect();
         $seen = $this->seen($request);
         [$listed, $left] = $others->partition(fn (Finding $f) => $seen === [] || ($seen[$f->getKey()] ?? null) === $f->asSeen());
 
-        return [collect([$finding])->concat($listed), $left->count()];
+        return [$listed->values(), $left->count()];
     }
 
     /** @return array<string, string> */
-    private function saying(int $left): array
+    private function saying(int $left, bool $before): array
     {
-        return $left === 0 ? [] : ['warning' => trans_choice('{1}One more month came in or changed while you were reading. It is still open.|[2,*]:count more months came in or changed while you were reading. They are still open.', $left, ['count' => $left])];
+        $said = implode(' ', array_filter([
+            $before ? __('The month on that page was answered meanwhile, and that answer stays as it is.') : null,
+            $left > 0 ? trans_choice('{1}One more month came in or changed while you were reading. It is still open.|[2,*]:count more months came in or changed while you were reading. They are still open.', $left, ['count' => $left]) : null,
+        ]));
+
+        return $said === '' ? [] : ['warning' => $said];
     }
 
     /**
@@ -325,13 +334,13 @@ class FindingController extends Controller
             return $recorded;
         }
 
-        [$months, $left] = $recorded;
+        [$months, $left, $before] = $recorded;
 
         return redirect()
             ->route('body.findings.index')
             ->with('success', $months->count() === 1
                 ? __('Finding recorded as :status.', ['status' => __($data['status'])])
                 : __('Answer recorded for :count months as :status.', ['count' => $months->count(), 'status' => __($data['status'])]))
-            ->with($this->saying($left));
+            ->with($this->saying($left, $before));
     }
 }

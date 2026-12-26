@@ -6,6 +6,7 @@ use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\InstitutionCredential;
 use App\Services\FindingEngine;
+use App\Services\LeftBehind;
 use App\Services\OpeningCashCheck;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +40,11 @@ class Sweep extends Command
 
         $before = Finding::withoutBodyScope()->where('rule', 'not_reporting')->count();
         $started = now()->startOfSecond();
+
+        $behind = app(LeftBehind::class)->pickUp();
+        if ($behind > 0) {
+            $this->line(sprintf('%d report(s) had arrived and were not read: they are read once more.', $behind));
+        }
 
         $raised = $engine->sweep();
 

@@ -46,6 +46,8 @@ class FindingEngine
     private const FACTS = [
         // The answer explains the difference. Both months can move and leave it as it was.
         'opening_cash_gap' => ['gap'],
+        // The money of the whole daybook, day by day.
+        'daybook_changed' => ['money_hash'],
     ];
 
     /**
@@ -131,17 +133,25 @@ class FindingEngine
      */
     public function evaluateReport(PeriodReport $report, ?array $rules = null): Collection
     {
-        // An older version that came late: the figures that stand are those of a
-        // later one, and the questions are about those.
-        if (! $report->is_current) {
-            return collect();
-        }
-
         $institution = $report->institution
             ?? Institution::withoutBodyScope()->find($report->institution_id);
 
         if (! $institution) {
             return collect();
+        }
+
+        /*
+         * Not the version that stands: an older one that came late, or one with a
+         * later one behind it that is still to be read. The questions are about the
+         * figures that stand. But whether the month changed can show only now, so
+         * that is looked at again for the last version that was read.
+         */
+        if (! $report->is_current) {
+            $read = PeriodReport::withoutBodyScope()
+                ->where('institution_id', $report->institution_id)->where('period', $report->period)
+                ->whereNotNull('processed_at')->orderByDesc('sequence')->first();
+
+            return $read ? $this->run(array_intersect([\App\Findings\Rules\FinalRestatedRule::class], $rules ?? self::REPORT_RULES), $institution, $read, collect()) : collect();
         }
 
         $history = PeriodReport::withoutBodyScope()
@@ -184,6 +194,12 @@ class FindingEngine
             ->each(fn (Institution $institution) => $this->clearRecoveredSilence($institution));
 
         return $found;
+    }
+
+    /** Put a question on record that was not worked out from a report (DaybookCheck), by the same way as every other. */
+    public function raise(Institution $institution, FindingDraft $draft, ?PeriodReport $report): Finding
+    {
+        return $this->record($institution, $draft, $report, (array) config('findings.rules.'.$draft->rule, []));
     }
 
     /**
@@ -495,9 +511,10 @@ class FindingEngine
             return true;
         }
 
-        // The same two sets of figures, told in other words.
-        if ($draft->rule === 'final_restated' && ChangedMonth::tellsTheSame($answered, $draft)) {
-            return false;
+        // Two sets of figures: told in other words they are the same matter, and
+        // when either is another, nobody was asked about it, whatever it is called.
+        if ($draft->rule === 'final_restated' && isset($answered->figures['new_sequence'])) {
+            return ! ChangedMonth::tellsTheSame($answered, $draft);
         }
 
         $before = (array) $answered->figures;
@@ -619,7 +636,7 @@ class FindingEngine
             return;
         }
 
-        $close = fn (string $note) => $open->forceFill(Finding::closedByTheConsole($note.' '.__('Closed by the console, not by a person.')))->saveQuietly();
+        $close = fn (string $note) => $open->whileOpen(fn (Finding $held) => $held->forceFill(Finding::closedByTheConsole($note.' '.__('Closed by the console, not by a person.')))->saveQuietly());
 
         // What it had last sent when the question was raised, and what it has sent now.
         $before = isset($open->figures['last_report_at']) ? Carbon::parse($open->figures['last_report_at']) : null;

@@ -87,7 +87,6 @@ class FinalRestatedRule implements Rule
                         ? __(':name closed :period and sent it on :originally. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))
                         : __(':name sent :period on :originally, while it was still open, and closed it later. It sent the month again on :again, as version :new, and the two are not the same.', $this->words($context, $previous))),
                 $movement['sentence'],
-                $previous->ledger_hash === $report->ledger_hash && ChangedMonth::daybookChanged($previous, $report) ? __('The money in its daybook for the month changed as well.') : '',
                 $report->status === 'final' ? '' : __('The month is open again in its system.'),
                 $this->wholeChange($previous, $report),
                 $this->updateSentence($previous, $report, $updated),
@@ -227,7 +226,7 @@ class FinalRestatedRule implements Rule
     /** Can an update of the school's system account for the whole change? */
     private function updateExplains(PeriodReport $previous, PeriodReport $report): bool
     {
-        return ChangedMonth::changedBy($previous, $report) === ['update' => true, 'other' => false];
+        return ChangedMonth::wasUpdated($previous, $report) && ChangedMonth::changedBy($previous, $report) === ['update' => true, 'other' => false];
     }
 
     private function updateSentence(PeriodReport $previous, PeriodReport $report, bool $explains): string
@@ -235,8 +234,8 @@ class FinalRestatedRule implements Rule
         return match (true) {
             $explains => __('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.'),
             ! ChangedMonth::wasUpdated($previous, $report) => '',
-            ChangedMonth::changedBy($previous, $report)['update'] => __('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.'),
-            default => __('Its system was updated between the two versions, but that is not when the month changed, so the update alone does not explain it.'),
+            ChangedMonth::changedBy($previous, $report)['update'] => __('Its system was updated between the two versions, but the month also changed at another time, so the update does not explain everything.'),
+            default => __('Its system was updated between the two versions, but the month did not change in the days after the update, so the update may not be the reason.'),
         };
     }
 

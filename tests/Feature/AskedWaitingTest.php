@@ -140,6 +140,57 @@ class AskedWaitingTest extends TestCase
         $this->assertSame(['A parent paid late, seen the receipt.', $this->secretary->id], [$november->fresh()->resolution_note, $november->fresh()->resolved_by]);
     }
 
+    /** Going back and ticking the box, or a colleague was first: that answer stands, and the other months get this one. */
+    public function test_a_month_answered_meanwhile_does_not_stop_the_answer_for_the_others(): void
+    {
+        [$september, $october, $november] = array_map(fn ($month) => $this->question($this->school, 'cash_share_high', $month), ['2026-09', '2026-10', '2026-11']);
+        $seen = collect([$september, $october, $november])->mapWithKeys(fn (Finding $f) => [$f->id => $f->fresh()->asSeen()])->all();
+        $this->post(route('body.findings.resolve', $november), ['status' => Finding::EXPLAINED, 'note' => 'Only November, said first.', 'seen' => $seen]);
+
+        $september->forceFill(['explanation' => 'Something else now.'])->saveQuietly();
+        $this->post(route('body.findings.resolve', $november), ['status' => Finding::ACCEPTED, 'note' => 'Parents pay at the gate.', 'all_months' => '1', 'seen' => $seen])
+            ->assertRedirect(route('body.findings.index'))
+            ->assertSessionHas('success', 'Finding recorded as accepted.')
+            ->assertSessionHas('warning', 'The month on that page was answered meanwhile, and that answer stays as it is. One more month came in or changed while you were reading. It is still open.');
+        $this->assertSame(['Only November, said first.', 'Parents pay at the gate.', null], array_map(fn (Finding $f) => $f->fresh()->resolution_note, [$november, $october, $september]));
+    }
+
+    /** Which disease it is stands in the words alone. */
+    public function test_the_same_number_of_something_else_is_another_question(): void
+    {
+        $question = $this->question($this->school, 'notifiable_disease', '2026-11', ['title' => 'Notifiable disease: Cholera', 'explanation' => '12 cases of cholera.', 'figures' => ['notifiable_cases' => 12]]);
+        $seen = [$question->id => $question->asSeen()];
+        $question->forceFill(['title' => 'Notifiable disease: Measles', 'explanation' => '12 cases of measles.'])->saveQuietly();
+        $this->post(route('body.findings.resolve', $question), ['status' => Finding::EXPLAINED, 'note' => 'Cholera notified to the district.', 'seen' => $seen])->assertSessionHas('warning');
+        $this->assertTrue($question->fresh()->isOpen());
+    }
+
+    public function test_the_form_for_asking_is_open_again_with_what_was_written(): void
+    {
+        $question = $this->question($this->school, 'cash_share_high', '2026-11');
+        $this->post(route('body.findings.ask', $question), ['asked_who' => 'The principal, by telephone', 'reply_by' => '2026-12-20', 'seen' => [$question->id => 'before']])->assertSessionHas('warning');
+        $page = $this->get(route('body.findings.show', $question))->assertOk()->assertSee('The principal, by telephone')->getContent();
+        $this->assertMatchesRegularExpression('/<details class="rounded border border-rule bg-surface"\s+open/', $page);
+    }
+
+    /** It read the question a moment ago; meanwhile a person answered. */
+    public function test_the_console_never_writes_over_the_answer_of_a_person(): void
+    {
+        $question = $this->question($this->school, 'opening_cash_gap', '2026-11');
+        $read = Finding::query()->find($question->id);
+        $question->resolve(Finding::ACCEPTED, $this->secretary, 'I counted it with the bursar.');
+
+        $this->assertFalse($read->whileOpen(fn (Finding $held) => $held->forceFill(Finding::closedByTheConsole('The two months agree now.'))->save()));
+        $this->assertSame(['I counted it with the bursar.', $this->secretary->id], [$question->fresh()->resolution_note, $question->fresh()->resolved_by]);
+        foreach (['OpeningCashCheck.php', 'FindingEngine.php'] as $file) {
+            preg_match_all('/.*closedByTheConsole\(.*/', file_get_contents(app_path("Services/$file")), $lines);
+            $this->assertNotEmpty($lines[0]);
+            foreach ($lines[0] as $line) {
+                $this->assertStringContainsString('whileOpen(', $line, $file);
+            }
+        }
+    }
+
     /** A silence grows by a day each morning, and is the same silence. */
     public function test_one_more_day_of_silence_does_not_stop_an_answer(): void
     {

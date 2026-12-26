@@ -50,7 +50,9 @@ final class MonthChanges
         return self::figures() + array_map(fn (array $figure) => [$figure[2], $figure[3]], self::patientFigures());
     }
 
-    /** Said only when the result is the same: otherwise it moves with them. */
+    /** Said only when the result is the same: otherwise they move with it. */
+    private const MOVE_WITH_THE_RESULT = ['cash_movement', 'cash_closing', 'total_debits', 'journal_entry_count'];
+
     private static function books(): array
     {
         return [
@@ -75,7 +77,7 @@ final class MonthChanges
 
         // The result moved, or only one of the two gives it: that is told by itself.
         if (! $only && (string) $before->surplus_deficit !== (string) $after->surplus_deficit) {
-            $figures = array_diff_key($figures, self::books());
+            $figures = array_diff_key($figures, array_flip(self::MOVE_WITH_THE_RESULT));
         }
 
         $changes = [];

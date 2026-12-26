@@ -7,6 +7,7 @@ use App\Models\Concerns\Auditable;
 use App\Models\Concerns\BelongsToBody;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A control that fired (brief §11).
@@ -67,8 +68,8 @@ class Finding extends Model
     public const MONEY_RULES = [
         'unbalanced_ledger', 'backdated_entries', 'unposted_backlog', 'collection_gap', 'cash_share_high',
         'opening_cash_gap',
-        // It says by how much the surplus moved.
-        'final_restated',
+        // They say by how much the surplus, or the money in the daybook, moved.
+        'final_restated', 'daybook_changed',
         'cash_shortfall', 'expired_stock', 'insurer_arrears', 'voided_receipts', 'after_hours_files',
     ];
 
@@ -170,6 +171,28 @@ class Finding extends Model
             'awaiting_reply' => false,
             'reply_by' => null,
         ];
+    }
+
+    /**
+     * Do this to the question if it is open at this very moment. It was read a
+     * moment ago, and somebody may have answered it since: what a person wrote is
+     * never written over by the console.
+     *
+     * @param  \Closure(self): mixed  $do
+     */
+    public function whileOpen(\Closure $do): bool
+    {
+        return DB::transaction(function () use ($do) {
+            $held = self::withoutBodyScope()->lockForUpdate()->find($this->getKey());
+
+            if (! $held?->isOpen()) {
+                return false;
+            }
+
+            $do($held);
+
+            return true;
+        }, 3);
     }
 
     /** Closed by the console, not answered by a person. */
@@ -401,6 +424,7 @@ class Finding extends Model
         return match ($this->rule) {
             'not_reporting' => __('No report for a long time'),
             'final_restated' => __('A past month was changed after it was sent'),
+            'daybook_changed' => __('The daybook of a past month was changed'),
             'unbalanced_ledger' => __('The books do not balance'),
             'backdated_entries' => __('Entries added after the month ended'),
             'unposted_backlog' => __('Entries waiting to be posted to the books'),
@@ -448,8 +472,6 @@ class Finding extends Model
         // Questions stored before days were counted whole hold "5.0486111111111".
         $days = fn ($v) => is_numeric($v) ? (string) (int) $v : $plain($v);
 
-        $byMonth = fn ($v) => collect((array) $v)->map(fn ($amount, $month) => period_text((string) $month).': '.$money($amount))->implode(', ');
-
         $known = [
             'period' => [__('Month'), fn ($v) => period_text((string) $v)],
             'backdated_entries' => [__('Entries added after the month ended'), $plain],
@@ -458,6 +480,12 @@ class Finding extends Model
             'reversals' => [__('Entries reversed'), $plain],
             'previous_sequence' => [__('Earlier version'), $plain],
             'new_sequence' => [__('New version'), $plain],
+            'previous_daybook' => [__('Earlier version of the daybook'), $plain],
+            'new_daybook' => [__('New version of the daybook'), $plain],
+            'money_in_before' => [__('Money received, before'), $money],
+            'money_in_after' => [__('Money received, after'), $money],
+            'money_out_before' => [__('Money paid out, before'), $money],
+            'money_out_after' => [__('Money paid out, after'), $money],
             'previous_format' => [__('Report format, before'), $plain],
             'new_format' => [__('Report format, after'), $plain],
             'previous_surplus' => [__('Income less spending, before'), $money],
@@ -521,7 +549,10 @@ class Finding extends Model
 
         $lines = [];
 
-        foreach ((array) $this->figures as $key => $value) {
+        // In the order of the list above, "before" beside "after": the database gives them back in one of its own.
+        $figures = (array) $this->figures;
+
+        foreach (array_replace(array_intersect_key($known, $figures), $figures) as $key => $value) {
             if (str_ends_with((string) $key, '_hash') || $value === null) {
                 continue;
             }
@@ -536,15 +567,16 @@ class Finding extends Model
     /**
      * What a person who reads this question is shown of it, in short. The answer
      * form gives it back, so that figures which came in while somebody was
-     * writing are never answered for unseen. A silence is about no figures, and
-     * grows by a day each morning: that is no other question.
+     * writing are never answered for unseen. The words count too: which disease it
+     * is stands only there. A silence is about no figures, and grows by a day each
+     * morning: that is no other question.
      */
     public function asSeen(): string
     {
-        $figures = $this->period === null ? [] : (array) $this->figures;
+        $figures = (array) $this->figures;
         ksort($figures); // The database may give them back in another order.
 
-        return substr(hash('sha256', json_encode([$this->period, $figures])), 0, 16);
+        return substr(hash('sha256', json_encode($this->period === null ? [] : [$this->period, $this->title, $this->explanation, $figures])), 0, 16);
     }
 
     public function severityRank(): int

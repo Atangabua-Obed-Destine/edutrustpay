@@ -55,6 +55,18 @@ return [
         ],
 
         /*
+         * The daybook of a month that is over came again with other money in it,
+         * at an institution whose reports carry no ledger. Its report then shows
+         * nothing: what was spent is only in the daybook. Where a ledger is sent,
+         * its entries tell it, and final_restated asks.
+         */
+        'daybook_changed' => [
+            'enabled' => true,
+            // A month that was not closed: late entries are ordinary for so long.
+            'late_after_days' => 30,
+        ],
+
+        /*
          * Debits do not equal credits. Accepted at ingest and raised here — see
          * the contract's Validator for why rejecting it would be a mistake.
          */

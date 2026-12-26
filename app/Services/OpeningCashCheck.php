@@ -129,14 +129,14 @@ class OpeningCashCheck
     /** Nobody decided this, so nobody is named: the figures answered it. */
     private function close(Finding $question, PeriodReport $previous, PeriodReport $report): void
     {
-        $question->forceFill(Finding::closedByTheConsole(__('The two months agree now: :before was sent on :before_date and ends with :amount, and :month, sent on :date, starts with the same. Closed by the console on :today, not by a person.', [
+        $question->whileOpen(fn (Finding $held) => $held->forceFill(Finding::closedByTheConsole(__('The two months agree now: :before was sent on :before_date and ends with :amount, and :month, sent on :date, starts with the same. Closed by the console on :today, not by a person.', [
             'before' => period_text($previous->period),
             'before_date' => local_time($previous->generated_at, 'j F Y'),
             'amount' => money_text($previous->cash_closing),
             'month' => period_text($report->period),
             'date' => local_time($report->generated_at, 'j F Y'),
             'today' => local_time(now(), 'j F Y'),
-        ])))->save();
+        ])))->save());
     }
 
     /**

@@ -136,6 +136,7 @@ return [
             __("If the figures change again after the answer, it is asked again. The earlier answer stays on the page, with what it was given for."),
             __("A past month can also change because the system that sent it was updated and works a figure out in a new way. When it changes in the days of the update, the question says so and is marked one step less serious. Still ask whether the books were changed as well."),
             __("One payment recorded late, with an older date, changes the total received in every closed month since. Each of these months then has a question of its own, because something else may have changed in it too. If the reason is the same, one answer can be used for all of them."),
+            __("Where the reports carry no accounting entries, spending put into an old month shows only in its daybook. The daybook is then asked about, and the question names the lines that are new, gone or another amount."),
             __("On the right: the answer form while it is open and you may answer; once answered, the outcome, the explanation, who answered and when."),
             __("It is a question to ask, not proof of anything."),
         ],

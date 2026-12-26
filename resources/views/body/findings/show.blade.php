@@ -43,6 +43,9 @@
                     {{ __('Open the report this came from') }}
                 </a>
             @endif
+            @if ($finding->rule === 'daybook_changed' && auth()->user()->can('daybook.view') && auth()->user()->can('finance.view'))
+                <a href="{{ route('body.institutions.daybook', ['institution' => $finding->institution, 'period' => $finding->period]) }}" class="block mt-2 text-sm sm:mt-0 sm:ml-4 sm:inline-block text-ink-soft underline">{{ __('Open the daybook of this month') }}</a>
+            @endif
             @if ($finding->rule === 'final_restated' && isset($finding->figures['previous_sequence'], $finding->figures['new_sequence']) && \App\Support\InstitutionType::isSchool($finding->institution->type) && auth()->user()->can('finance.view'))
                 <a href="{{ route('body.institutions.versions', ['institution' => $finding->institution, 'period' => $finding->period, 'from' => $finding->figures['previous_sequence'], 'to' => $finding->figures['new_sequence']]) }}"
                    class="block mt-2 text-sm sm:mt-0 sm:ml-4 sm:inline-block text-ink-soft underline">
@@ -120,7 +123,7 @@
                     </form>
 
                     {{-- No answer yet: say whom you asked, so it reads apart from what nobody has raised. --}}
-                    <details class="rounded border border-rule bg-surface" @if ($errors->hasAny(['asked_who', 'reply_by', 'asked_note'])) open @endif>
+                    <details class="rounded border border-rule bg-surface" @if ($errors->hasAny(['asked_who', 'reply_by', 'asked_note']) || old('asked_who') !== null) open @endif>
                         <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-ink">{{ $finding->isWaiting() ? __('Asked again, or somebody else') : __('No answer yet? Say whom you asked') }}</summary>
                         <form method="POST" action="{{ route('body.findings.ask', $finding) }}" class="space-y-3 border-t border-rule p-4">
                             @csrf

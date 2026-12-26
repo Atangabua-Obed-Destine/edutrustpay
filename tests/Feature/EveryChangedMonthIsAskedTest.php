@@ -3,11 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
+use App\Models\DaybookFiling;
 use App\Models\Finding;
 use App\Models\PeriodReport;
 use App\Models\User;
 use App\Services\FindingEngine;
-use EdutrustPay\Contract\Fingerprint;
+use App\Services\LeftBehind;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -133,6 +134,40 @@ class EveryChangedMonthIsAskedTest extends TestCase
         }
     }
 
+    /** The outbox of a school tries each report again by itself, so a later one can overtake it. */
+    public function test_the_order_in_which_versions_come_and_are_read_makes_no_difference(): void
+    {
+        config(['queue.default' => 'database']);
+        $read = fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+
+        foreach (['second before first, read together', 'second read before the first came', 'the third cannot be read'] as $n => $case) {
+            $this->travelTo('2026-12-02 03:00:00');
+            $school = new SchoolBooks($this->makeSchool($this->body, 'School '.$case), ledger: (bool) ($n % 2));
+            $first = $school->ordinary(self::MONTHS)->report('2026-06');
+            $school->filed['2026-06'] = $first;
+            $this->travelTo('2026-12-04 03:00:00');
+            collect($school->receipts)->firstWhere('date', '2026-06-05')->amount -= 60000;
+            $second = $school->report('2026-06');
+
+            if ($n < 2) {
+                $school->deliver($second);
+                $n === 1 && $read();
+                $school->deliver($first);
+                $read();
+            } else {
+                $school->deliver($first);
+                $school->deliver($second);
+                $school->deliver($school->report('2026-06'));
+                DB::table('jobs')->where('id', DB::table('jobs')->max('id'))->delete();
+                $read();
+            }
+
+            $question = $school->open()->sole();
+            $this->assertSame([1, 2, 'critical'], [$question->figures['previous_sequence'], $question->figures['new_sequence'], $question->severity], $case);
+            $this->assertStringContainsString('Fees collected so far went from 900 000 to 840 000.', $question->explanation, $case);
+        }
+    }
+
     private function randomHistories(bool $waiting): void
     {
         $first = (int) (getenv('HISTORY') ?: 1);
@@ -143,6 +178,7 @@ class EveryChangedMonthIsAskedTest extends TestCase
             $one = fn (array $of) => $of[$chance->getInt(0, count($of) - 1)];
             $school = new SchoolBooks($this->makeSchool($this->body, 'School '.$seed), (bool) $chance->getInt(0, 1), (bool) $chance->getInt(0, 1));
             $school->ordinary(self::MONTHS);
+            $lost = false;
 
             foreach (range(0, 5) as $night) {
                 $this->travelTo(sprintf('2026-12-%02d %02d:00:00', 2 + intdiv($night, 2), $night % 2 ? 4 : 3));
@@ -164,7 +200,7 @@ class EveryChangedMonthIsAskedTest extends TestCase
                 // Not all of them get through every night, and in any order.
                 $months = $chance->shuffleArray(self::MONTHS);
                 $school->send($night === 5 ? $months : array_slice($months, 0, $chance->getInt(2, 6)));
-                $answerSome = fn () => $school->open()->each(fn (Finding $question) => $chance->getInt(0, 2) === 0
+                $answerSome = fn () => $school->open()->concat($school->daybookQuestions()->filter->isOpen())->each(fn (Finding $question) => $chance->getInt(0, 2) === 0
                     ? $question->refresh()->resolve(Finding::EXPLAINED, $this->bursar, 'Explained.') : null);
 
                 if ($waiting) {
@@ -176,15 +212,26 @@ class EveryChangedMonthIsAskedTest extends TestCase
                         continue;
                     }
 
-                    if ($night < 5 && $chance->getInt(0, 3) === 0 && DB::table('jobs')->exists()) {
+                    if ($chance->getInt(0, 2) === 0 && DB::table('jobs')->exists()) {
                         DB::table('jobs')->delete($one(DB::table('jobs')->orderBy('id')->pluck('id')->all()));
+                        $lost = true;
                     }
 
                     Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+
+                    // The next morning, some days later at the latest, what was left behind is looked at.
+                    if ($lost && ($night === 5 || $chance->getInt(0, 1) === 0)) {
+                        $this->travel(90)->minutes();
+                        app(LeftBehind::class)->pickUp();
+                        Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
+                        $this->assertSame(0, PeriodReport::withoutBodyScope()->whereNull('processed_at')->count());
+                        $lost = false;
+                    }
+
                     $this->assertSame([0, 0], [DB::table('jobs')->count(), DB::table('failed_jobs')->count()]);
                 }
 
-                $changes += $this->assertEachChangeIsAsked($school, "History $seed, night $night");
+                $changes += $this->assertEachChangeIsAsked($school, "History $seed, night $night") + ($lost ? 0 : $this->assertEachDaybookIsAsked($school, "History $seed, night $night"));
                 $answerSome();
             }
         }
@@ -212,8 +259,36 @@ class EveryChangedMonthIsAskedTest extends TestCase
             $this->assertStringNotContainsString('is not sent any more', (string) $question?->explanation, "$when: $month");
             $this->assertStringNotContainsString('did not give its income', (string) $question?->explanation, "$when: $month");
 
-            if (Fingerprint::ofJson($from->payload) !== Fingerprint::ofJson($versions->last()->payload)) {
+            // By the school's own books, not by the way the console compares two reports.
+            if ($school->truth[$month][$from->sequence] !== $school->truth[$month][$versions->last()->sequence]) {
                 $this->assertSame([true, 'critical'], [$question?->isOpen(), $question?->severity], "$when: $month changed since version $from->sequence and nobody is asked.");
+                $changed++;
+            }
+        }
+
+        return $changed;
+    }
+
+    /** Without a ledger only the daybook says what was spent, and what was received in one month of it. */
+    private function assertEachDaybookIsAsked(SchoolBooks $school, string $when): int
+    {
+        $questions = $school->daybookQuestions()->keyBy('period');
+        $changed = 0;
+
+        if ($school->ledger) {
+            $this->assertCount(0, $questions, 'Its entries tell it.');
+
+            return 0;
+        }
+
+        foreach (DaybookFiling::withoutBodyScope()->where('institution_id', $school->school->id)->orderBy('sequence')->get()->groupBy('period') as $month => $filings) {
+            $question = $questions->get($month);
+            $answered = $question?->isOpen() ? (collect($question->earlier_answers)->last()['figures'] ?? null) : $question?->figures;
+            $closed = PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->where('period', $month)->min('received_at');
+            $from = $answered['new_daybook'] ?? $filings->last(fn ($filing) => $filing->received_at->lessThanOrEqualTo(now()->parse($closed)->addHours(6)))?->sequence ?? $filings->first()->sequence;
+
+            if ($school->money[$month][$from] !== $school->money[$month][$filings->last()->sequence]) {
+                $this->assertSame([true, 'critical'], [$question?->isOpen(), $question?->severity], "$when: the daybook of $month changed since version $from and nobody is asked.");
                 $changed++;
             }
         }

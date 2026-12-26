@@ -2,14 +2,13 @@
 
 namespace App\Findings;
 
-use App\Models\DaybookFiling;
-use App\Models\DaybookLine;
 use App\Models\Finding;
 use App\Models\PeriodReport;
 use App\Services\ReportIngestService;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Fingerprint;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Which version of a month a question about its change starts from.
@@ -26,8 +25,13 @@ use Illuminate\Support\Collection;
  */
 final class ChangedMonth
 {
-    /** A school that is switched on in office hours only may need more than one day to send its old months again. */
-    private const DAYS_OF_AN_UPDATE = 3;
+    /**
+     * How long after its first report in a new format a school's old months may
+     * still come in only because of it. All go in one night where the line holds.
+     * With a hotspot, a computer used once a week or a month kept back until an
+     * entry is put right, it takes longer.
+     */
+    public const DAYS_OF_AN_UPDATE = 14;
 
     /** The version the change is told from, or null when there is none before this one. */
     public static function since(?Finding $question, PeriodReport $report): ?PeriodReport
@@ -51,7 +55,7 @@ final class ChangedMonth
      * would seem to have sent none; left out, a change from it would be asked
      * by nobody. So they are read here, for the one who compares.
      */
-    private static function withFigures(?PeriodReport $version): ?PeriodReport
+    public static function withFigures(?PeriodReport $version): ?PeriodReport
     {
         return $version === null || $version->processed_at !== null || $version->payload === '{}' ? $version
             : $version->forceFill(ReportIngestService::figures($version->decodedPayload()));
@@ -84,47 +88,6 @@ final class ChangedMonth
         return self::withFigures($first) ?? $report;
     }
 
-    /**
-     * Is other money in the daybook of the month now than when the earlier
-     * version was sent? False when that is not known: no daybook, or only one.
-     */
-    public static function daybookChanged(PeriodReport $before, PeriodReport $after): bool
-    {
-        $filings = DaybookFiling::withoutBodyScope()
-            ->where('institution_id', $after->institution_id)
-            ->where('period', $after->period)
-            // It is made after the report, the same night. For a school with a ledger, whose
-            // entries are known to be the same, one made later belongs to no change of the report.
-            ->when($after->ledger_hash !== null, fn ($q) => $q->where('generated_at', '<=', $after->generated_at->copy()->addDay()))
-            ->orderBy('sequence')
-            ->get(['id', 'sequence', 'generated_at']);
-
-        // One made since the month changed again belongs to that change.
-        if ($filings->count() > 1 && $changedAgain = self::versions($after)->where('sequence', '>', $after->sequence)->cursor()->first(fn (PeriodReport $version) => ! self::same($after, $version))) {
-            $filings = $filings->filter(fn (DaybookFiling $filing) => $filing->generated_at->lessThan($changedAgain->generated_at));
-        }
-
-        if ($filings->count() < 2) {
-            return false;
-        }
-
-        $next = self::between($before, $after)->first(fn (PeriodReport $version) => ! self::same($before, $version)) ?? $after;
-        // The one made with the earlier version, or the one that still stood then; or
-        // the first ever, where the daybook began to come later than the reports.
-        $until = $before->generated_at->copy()->addHours(6)->min($next->generated_at);
-        $held = $filings->first(fn (DaybookFiling $filing) => $filing->generated_at->greaterThanOrEqualTo($before->generated_at) && $filing->generated_at->lessThan($until))
-            ?? $filings->filter(fn (DaybookFiling $filing) => $filing->generated_at->lessThan($before->generated_at))->last()
-            ?? $filings->first();
-
-        // With a ledger, its entries say on which account an amount stands. Without one, the heading does.
-        $by = array_merge(['line_date', 'direction', 'kind', 'method'], $after->ledger_hash === null ? ['heading'] : []);
-        $money = fn (DaybookFiling $filing) => DaybookLine::withoutBodyScope()->where('daybook_filing_id', $filing->id)->toBase()
-            ->select($by)->selectRaw('SUM(amount) AS amount')->groupBy($by)->get()
-            ->map(fn ($day) => json_encode([array_map(fn (string $column) => $day->{$column}, $by), number_format((float) $day->amount, 2, '.', '')]))->sort()->values()->all();
-
-        return $filings->where('sequence', '>', $held->sequence)->contains(fn (DaybookFiling $filing) => $money($filing) !== $money($held));
-    }
-
     /** Did a month that had been declared closed change between these two? */
     public static function wasClosed(PeriodReport $since, PeriodReport $report): bool
     {
@@ -154,10 +117,10 @@ final class ChangedMonth
     /**
      * What came with the changes between these two: the update of the school's
      * system, or something else. An update explains the step it falls on and no
-     * other, and only in the days it was installed: the school sends its old
-     * months again then, all those it works out in a new way. A month that first
-     * changes weeks later was changed by somebody, although the version before it
-     * still came from the older system.
+     * other, and only in the days after it: the school sends its old months again
+     * then, all those it works out in a new way. A month that first changes weeks
+     * later was changed by somebody, although the version before it still came
+     * from the older system. And a format that goes back is no update.
      *
      * @return array{update: bool, other: bool}
      */
@@ -169,7 +132,7 @@ final class ChangedMonth
 
         foreach (self::between($since, $report) as $version) {
             if ($before && ! ($closed ? self::same($before, $version) : $before->ledger_hash === $version->ledger_hash)) {
-                $by[self::wasUpdated($before, $version) && self::cameWithItsUpdate($version) ? 'update' : 'other'] = true;
+                $by[version_compare((string) $version->contract_version, (string) $before->contract_version, '>') && self::cameWithItsUpdate($version) ? 'update' : 'other'] = true;
             }
 
             $before = $version;
@@ -178,15 +141,19 @@ final class ChangedMonth
         return $by;
     }
 
-    /** Was it made in the first days the school's system wrote reports of this format? */
+    /**
+     * Did it come in the first days the school sent reports of this format? By
+     * the day each was received: a computer that was off, or without a line, for
+     * weeks sends the first and the last of them together.
+     */
     private static function cameWithItsUpdate(PeriodReport $version): bool
     {
         $first = PeriodReport::withoutBodyScope()
             ->where('institution_id', $version->institution_id)
             ->where('contract_version', $version->contract_version)
-            ->min('generated_at');
+            ->toBase()->min(DB::raw('COALESCE(received_at, generated_at)'));
 
-        return $version->generated_at->lessThan(Carbon::parse($first)->addDays(self::DAYS_OF_AN_UPDATE));
+        return ($version->received_at ?? $version->generated_at)->lessThan(Carbon::parse($first)->addDays(self::DAYS_OF_AN_UPDATE));
     }
 
     /** Did any version between these two, the later one with them, say anything else than the first? */
@@ -240,16 +207,14 @@ final class ChangedMonth
     public static function tellsTheSame(Finding $question, FindingDraft $draft): bool
     {
         $told = (array) $question->figures;
-        // The month the figures are of: a question can stay under one that is as it was again.
-        $period = $draft->figures['period'] ?? $question->period;
 
-        if (($told['period'] ?? $question->period) !== $period || (int) ($told['previous_sequence'] ?? 0) !== (int) $draft->figures['previous_sequence']) {
+        if ((int) ($told['previous_sequence'] ?? 0) !== (int) $draft->figures['previous_sequence']) {
             return false;
         }
 
         $versions = PeriodReport::withoutBodyScope()
             ->where('institution_id', $question->institution_id)
-            ->where('period', $period)
+            ->where('period', $question->period)
             ->whereIn('sequence', [$told['new_sequence'] ?? 0, $draft->figures['new_sequence']])
             ->get()->keyBy('sequence');
         $was = $versions->get($told['new_sequence'] ?? 0);

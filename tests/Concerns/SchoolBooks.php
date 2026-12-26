@@ -44,6 +44,12 @@ class SchoolBooks
     /** @var array<string, array<string, mixed>>  the same of its daybook */
     public array $daybooks = [];
 
+    /** @var array<string, array<int, array>>  month => version => what the books said of it then, whatever the console makes of it */
+    public array $truth = [];
+
+    /** @var array<string, array<int, list<array>>>  the same of the money of the month in its daybook */
+    public array $money = [];
+
     /** @var array{credential: InstitutionCredential, secret: string} */
     private array $key;
 
@@ -113,6 +119,10 @@ class SchoolBooks
             $report->bankRecon($money($this->bank[$month][0]), $money($this->bank[$month][1]), '521 STATEMENT '.$month);
         }
 
+        $this->truth[$month][($this->filed[$month]['sequence'] ?? 0) + 1] = [$collected, $cash, $this->bank[$month] ?? null,
+            array_values(array_map(fn ($e) => (array) $e, array_filter($this->entries, fn ($e) => substr($e->date, 0, 7) === $month))),
+            $this->ledger ? array_sum(array_map(fn ($e) => substr($e->date, 0, 7) < $month ? $e->amount : 0, $this->entries)) : null];
+
         return $report->build();
     }
 
@@ -122,6 +132,9 @@ class SchoolBooks
         $line = fn (object $one, int $n, array $more) => $more + ['date' => $one->date, 'ref' => 'N-'.$n, 'description' => 'Entry '.$n, 'party' => null, 'amount' => Money::of($one->amount.'.00')];
         $in = array_filter($this->receipts, fn ($r) => substr($r->date, 0, 7) === $month && $r->amount !== 0);
         $out = array_filter($this->spent, fn ($s) => substr($s->date, 0, 7) === $month && $s->amount !== 0);
+        $money = array_map(fn ($one) => (array) $one, [...array_values($in), ...array_values($out)]);
+        sort($money);
+        $this->money[$month][($this->daybooks[$month]['sequence'] ?? 0) + 1] = $money;
 
         return Daybook::build($this->school->uuid, $month, ($this->daybooks[$month]['sequence'] ?? 0) + 1, now()->toIso8601ZuluString(), 'XAF', [
             ...array_map(fn ($r, $n) => $line($r, $n, ['heading' => 'Tuition', 'kind' => 'fee', 'direction' => 'in', 'method' => $r->how, 'source_id' => 'fee:'.$n]), $in, array_keys($in)),
@@ -200,6 +213,12 @@ class SchoolBooks
     public function questions(): Collection
     {
         return Finding::withoutBodyScope()->where('institution_id', $this->school->id)->where('rule', 'final_restated')->orderBy('period')->get();
+    }
+
+    /** @return Collection<int, Finding>  about daybooks that changed */
+    public function daybookQuestions(): Collection
+    {
+        return Finding::withoutBodyScope()->where('institution_id', $this->school->id)->where('rule', 'daybook_changed')->orderBy('period')->get();
     }
 
     /** @return Collection<int, Finding> */

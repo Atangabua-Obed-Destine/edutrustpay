@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\LookAtDaybook;
 use App\Http\Middleware\VerifyInstitutionSignature;
 use App\Models\DaybookFiling;
 use App\Models\Institution;
@@ -122,6 +123,10 @@ class DaybookController extends Controller
             $period,
             EventText::daybook($period, $sequence, count($document['lines']))
         );
+
+        if ($highest > 0) {
+            LookAtDaybook::dispatch($institution->id, $period);
+        }
 
         return response()->json([
             'status' => 'accepted',

@@ -179,7 +179,7 @@ class ChangedMonthTest extends TestCase
 
         $question = $this->question();
         $this->assertSame([1, 3, 'critical'], [$question->figures['previous_sequence'], $question->figures['new_sequence'], $question->severity]);
-        $this->assertStringContainsString('Its system was updated between the two versions, but the month also changed without an update, so the update does not explain everything.', $question->explanation);
+        $this->assertStringContainsString('Its system was updated between the two versions, but the month also changed at another time, so the update does not explain everything.', $question->explanation);
         $this->assertStringContainsString('ask who changed it and why.', $question->explanation);
 
         // The other way round: the update first, a change after it.
@@ -192,13 +192,13 @@ class ChangedMonthTest extends TestCase
         $this->travel(1)->days();
         $this->sendBooks(3, '-2908022.00');
         $this->assertSame('critical', $this->question()->severity);
-        $this->assertStringContainsString('also changed without an update', $this->question()->explanation);
+        $this->assertStringContainsString('also changed at another time', $this->question()->explanation);
     }
 
     /** The school sends all it works out in a new way in the days of the update. What comes weeks later is somebody's doing. */
     public function test_an_update_excuses_nothing_that_changes_weeks_after_it(): void
     {
-        foreach ([[2, 'high', 'so the figures may be worked out in a new way'], [20, 'critical', 'but that is not when the month changed, so the update alone does not explain it.']] as [$days, $severity, $words]) {
+        foreach ([[2, 'high', 'so the figures may be worked out in a new way'], [12, 'high', 'so the figures may be worked out in a new way'], [20, 'critical', 'but the month did not change in the days after the update, so the update may not be the reason.']] as [$days, $severity, $words]) {
             Finding::withoutBodyScope()->delete();
             PeriodReport::withoutBodyScope()->delete();
             $this->travelTo('2026-12-01 09:00:00');
@@ -214,6 +214,86 @@ class ChangedMonthTest extends TestCase
             $this->assertSame($severity, $this->question()->severity, "$days days after the update");
             $this->assertStringContainsString($words, $this->question()->explanation);
         }
+    }
+
+    /** Two programs at one school, or an old one put back: that is no update, and it excuses nothing. */
+    public function test_a_report_format_that_goes_back_is_no_update(): void
+    {
+        $this->sendFees(1, '1000000.00', format: '1.10');
+        $this->travel(1)->days();
+        $this->sendFees(2, '1000000.00');
+        $this->travel(1)->days();
+        $this->sendFees(3, '940000.00', format: '1.10');
+        $this->assertSame('critical', $this->question()->severity);
+        $this->assertStringNotContainsString('was updated', $this->question()->explanation);
+
+        // The step that changed it went back, although the last one is newer than the first.
+        $question = $this->question();
+        $question->delete();
+        PeriodReport::withoutBodyScope()->delete();
+        $this->sendFees(1, '1000000.00', format: '1.9');
+        $this->sendFees(2, '1000000.00');
+        $this->sendFees(3, '940000.00', format: '1.10');
+        $this->assertSame('critical', $this->question()->severity);
+    }
+
+    /** A line that was gone for a month, with everything built on the first evening: the reports come together. */
+    public function test_the_days_of_an_update_are_counted_from_when_its_first_report_got_through(): void
+    {
+        $this->travelTo('2026-11-05 09:00:00');
+        $this->sendFees(1, '1000000.00', format: '1.10');
+        $this->travelTo('2026-11-07 03:00:00');
+        $november = PayloadBuilder::for($this->school->uuid, '2026-09')->status('final')->sequence(1)->generatedAt(now()->toIso8601ZuluString())->currency('XAF')->enrolment(120, Money::of('2000000.00'), Money::of('900000.00'), '0.4500', '0.10')->build();
+        $this->travelTo('2026-12-20 09:00:00');
+        $this->client->pushReport($november);
+        $this->sendFees(2, '1040000.00');
+        $this->assertSame('high', $this->question()->severity);
+    }
+
+    /** What moves with the result is not said twice, and what does not is never left out. */
+    public function test_a_change_beside_the_surplus_is_named_and_nobody_was_asked_about_it_yet(): void
+    {
+        $send = fn (int $n, string $surplus, string $opening, int $reversed) => $this->send($this->october($n)
+            ->ledger(['70' => Money::of('5000000.00')], ['60' => Money::of('5000000.00')->subtract(Money::of($surplus))], Money::of($surplus), ['opening' => Money::of($opening), 'movement' => Money::of($surplus), 'closing' => Money::of($opening)->add(Money::of($surplus))],
+                ['total_debits' => Money::of('9000000.00'), 'total_credits' => Money::of('9000000.00'), 'journal_entry_count' => 50, 'unposted_count' => 0])
+            ->integrity('sha256:'.hash('sha256', $surplus), 1, $reversed, 0), $n);
+
+        $send(1, '471700.00', '690000.00', 0);
+        $this->travel(1)->days();
+        $send(2, '464700.00', '690000.00', 0);
+        $this->question()->ask($this->bursar, 'The bursar', now()->addDays(5));
+
+        $this->travel(1)->days();
+        $send(3, '464700.00', '640000.00', 2);
+        $question = $this->question();
+        $this->assertStringContainsString('The surplus moved from 471 700 to 464 700, a change of -7 000. The cash the month starts with went from 690 000 to 640 000. The number of entries reversed went from 0 to 2.', $question->explanation);
+        $this->assertStringNotContainsString('The cash the month ends with', $question->explanation);
+        $this->assertFalse($question->isWaiting(), 'The bursar was asked about the 7 000 alone.');
+
+        // The same once more is what was asked.
+        $question->ask($this->bursar, 'The bursar', now()->addDays(5));
+        $this->travel(1)->days();
+        $send(4, '464700.00', '640000.00', 2);
+        $this->assertTrue($this->question()->isWaiting());
+    }
+
+    public function test_cash_carried_into_a_month_is_named_and_a_health_facility_reads_nothing_of_schools(): void
+    {
+        $this->school->forceFill(['type' => 'health', 'system' => 'other', 'name' => 'Mbingo Clinic'])->save();
+        $send = fn (int $n, string $opening) => $this->send($this->october($n)
+            ->ledger(['70' => Money::of('500000.00')], ['60' => Money::of('400000.00')], Money::of('100000.00'), ['opening' => Money::of($opening), 'movement' => Money::of('100000.00'), 'closing' => Money::of($opening)->add(Money::of('100000.00'))],
+                ['total_debits' => Money::of('900000.00'), 'total_credits' => Money::of('900000.00'), 'journal_entry_count' => 50, 'unposted_count' => 0])
+            ->integrity('sha256:'.hash('sha256', 'the same'), 1, 0, 0), $n);
+        $send(1, '300000.00');
+        $send(2, '360000.00');
+
+        $this->assertStringContainsString('Its income, spending and cash entries are the same. The cash the month starts with went from 300 000 to 360 000. The cash the month ends with went from 400 000 to 460 000.', $this->question()->explanation);
+        $this->assertDoesNotMatchRegularExpression('/school|pupil|student|fees/i', $this->question()->title.$this->question()->explanation.implode(array_keys($this->question()->figureLines())));
+        $this->assertSame(['Month', 'Earlier version', 'New version'], array_slice(array_keys($this->question()->figureLines()), 0, 3));
+        // As MySQL gives them back: the shortest name first.
+        $figures = $this->question()->figures;
+        uksort($figures, fn ($a, $b) => [strlen($a), $a] <=> [strlen($b), $b]);
+        $this->assertSame(array_keys($this->question()->figureLines()), array_keys($this->question()->forceFill(['figures' => $figures])->figureLines()));
     }
 
     public function test_an_old_month_never_closed_sent_by_an_updated_system_is_asked_about_less_strongly_too(): void

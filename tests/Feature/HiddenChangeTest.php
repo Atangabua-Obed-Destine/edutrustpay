@@ -31,6 +31,7 @@ class HiddenChangeTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['findings.rules.carried_totals.enabled' => true]);
         $this->startSchoolsConsole();
         $this->body = $this->makeBody('Archdiocese of Bamenda', null, ['sector' => 'schools']);
         $this->bursar = $this->person('Fr Bursar', 'bursary_head', $this->body);

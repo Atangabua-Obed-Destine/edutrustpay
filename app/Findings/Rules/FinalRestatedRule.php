@@ -9,6 +9,7 @@ use App\Findings\Rule;
 use App\Findings\RuleContext;
 use App\Models\Finding;
 use App\Models\PeriodReport;
+use App\Services\CarriedTotalsCheck;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Money;
 
@@ -73,8 +74,9 @@ class FinalRestatedRule implements Rule
 
         // Its own books are the same, and only totals carried through it differ:
         // a payment recorded late in an older month. Asked once, under the month
-        // it starts in (CarriedTotalsCheck), not as a refiled month in each.
-        if (ChangedMonth::onlyCarried($previous, $report)) {
+        // it starts in (CarriedTotalsCheck), not as a refiled month in each. Where
+        // that check is switched off nobody else asks, so it is asked here.
+        if (config('findings.rules.'.CarriedTotalsCheck::RULE.'.enabled') && ChangedMonth::onlyCarried($previous, $report)) {
             return null;
         }
 

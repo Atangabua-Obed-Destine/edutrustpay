@@ -72,7 +72,7 @@ class CarriedTotalsCheck
 
     public function look(Institution $institution): void
     {
-        if (in_array(false, [config('findings.rules.'.self::RULE.'.enabled', true), config('findings.rules.'.self::CHANGED.'.enabled', true)], true)) {
+        if (in_array(false, [config('findings.rules.'.self::RULE.'.enabled', false), config('findings.rules.'.self::CHANGED.'.enabled', true)], true)) {
             return;
         }
 

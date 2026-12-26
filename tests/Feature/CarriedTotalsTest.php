@@ -49,6 +49,7 @@ class CarriedTotalsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['findings.rules.carried_totals.enabled' => true]);
         $this->startSchoolsConsole();
         $this->travelTo('2026-06-10 03:00:00');
         $this->body = $this->makeBody('Archdiocese of Bamenda', null, ['sector' => 'schools']);

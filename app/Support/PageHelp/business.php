@@ -10,6 +10,7 @@ return [
             __('Sales today against the same day last week and against the usual for that weekday (the four weeks before). Until the day is over, a lower figure is normal.'),
             __('Under the line: money received today, sold on credit, cash in the tills, what customers owe (in red what is over 60 days), what is owed to suppliers, deposits held, orders open, deliveries and stock held at cost.'),
             __('This month so far is compared with the same days last month, when the branch sent every one of those days. A branch that began later says so and is not compared. The strip under the cards adds the branches up.'),
+            __('“3 days in between not sent” means days are missing between others that came. The branch manager opens “Owner\'s console” in the branch\'s own system and clicks “Send now”: the last 31 days are then sent again. If days stay missing, tell the people who run this console.'),
             __('“nothing sent yet” means the branch has never sent its sales: they are not known, which is not the same as no sale. A total then says how many branches it covers.'),
             __('“not heard from today” means the branch has sent nothing since the day began: its sales are not known, and no total counts them. The Internet may be down there, or the shop closed. In the morning and on a Sunday, a branch that was still in touch the evening before says “not heard from yet today”: it may not be open yet. On a Monday, in touch on Saturday or Sunday is enough.'),
         ],
@@ -34,6 +35,7 @@ return [
             __('What sells ranks the categories; who sells ranks the sellers by name with their branch and share of sales.'),
             __('How customers paid counts everything handed over, old debts and order deposits included.'),
             __('A day or a month a branch did not send is left empty in the charts: its sales are not known. A day it sent with no sale shows at zero. “first day sent: 25 November” means the totals of that branch begin on that day.'),
+            __('“3 days in between not sent” means days are missing between others that came. The branch manager opens “Owner\'s console” in the branch\'s own system and clicks “Send now”: the last 31 days are then sent again. If days stay missing, tell the people who run this console.'),
         ],
         'do' => [
             __('Pick the span at the top right: 7 days, 30 days, 90 days, six months or a year.'),

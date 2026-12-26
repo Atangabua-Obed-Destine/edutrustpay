@@ -677,8 +677,13 @@ class BusinessConsoleTest extends TestCase
         // Three days its system never sent, though it sent before and after them.
         \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['douala']['shop']->id)->whereIn('date', ['2026-12-05', '2026-12-06', '2026-12-07'])->delete();
         BodyContext::flush();
-        $this->assertStringContainsString('3 days in between not sent · not compared with last month', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
-        $this->get(route('body.business.sales'))->assertSee('Sun 6&#10;Douala: not reported', false);
+        $this->assertStringContainsString('3 days in between not sent: ask the branch to click “Send now” in its own system · not compared with last month', $this->readable('/body', 'Douala Wednesday', 'Yaoundé Wednesday'));
+        $this->get(route('body.business.sales'))->assertSee('Sun 6&#10;Douala: not reported', false)->assertSee('3 days in between not sent: ask the branch to click “Send now” in its own system');
+        \App\Models\TradeDay::withoutGlobalScopes()->where('institution_id', $this->shops['yaounde']['shop']->id)->where('date', '2026-12-08')->delete();
+        BodyContext::flush();
+        $this->assertStringContainsString('1 day in between not sent: ask the branch to click “Send now” in its own system', $this->readable('/body', 'Yaoundé Wednesday', 'All branches'));
+        $help = \App\Support\PageHelp::for('body.dashboard', 'business');
+        $this->assertStringContainsString('opens “Owner\'s console” in the branch\'s own system and clicks “Send now”', implode(' ', $help['read']));
 
         // The next month begins, and nothing of it has come from anybody yet.
         $this->at('2027-01-01 07:00');

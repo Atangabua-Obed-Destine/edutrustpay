@@ -183,7 +183,7 @@ class BusinessService
         return implode(' · ', array_filter([
             $first > $from ? __('first day sent: :day', ['day' => $day($first)]) : null,
             $last < $to ? __('last day sent: :day', ['day' => $day($last)]) : null,
-            $between > 0 ? trans_choice('{1}1 day in between not sent|[2,*]:count days in between not sent', $between, ['count' => $between]) : null,
+            $between > 0 ? trans_choice('{1}1 day in between not sent: ask the branch to click “Send now” in its own system|[2,*]:count days in between not sent: ask the branch to click “Send now” in its own system', $between, ['count' => $between]) : null,
         ])) ?: null;
     }
 

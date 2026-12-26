@@ -172,7 +172,33 @@ class FindingsTest extends TestCase
 
         $this->client->pushReport($payload);
 
-        $this->assertNotNull($this->finding('backdated_entries'));
+        $this->assertNotNull($question = $this->finding('backdated_entries'));
+
+        // It says what to ask, and in no word a bursar would have to look up.
+        $this->assertStringContainsString($this->institution->name.' put 80 entries into its books of '.period_text($payload['period']).' after that month had ended', $question->explanation);
+        $this->assertStringContainsString('Ask what the largest of them are for, who made them, and why they came after the month was over.', $question->explanation);
+        $this->assertStringNotContainsString('restatement', $question->explanation);
+
+        $payload['integrity']['backdated_entries'] = 1;
+        [$payload['sequence'], $payload['generated_at']] = [2, now()->addHour()->toIso8601String()];
+        $this->institution->findings()->withoutGlobalScopes()->delete();
+        $this->client->pushReport($payload);
+        $this->assertStringContainsString('Ask what the entry is for, who made it, and why it came after the month was over.', $this->finding('backdated_entries')->explanation);
+    }
+
+    public function test_one_unposted_entry_is_one_entry(): void
+    {
+        $capabilities = [Capability::LEDGER, Capability::INTEGRITY];
+
+        foreach ([0, 1] as $i => $unposted) {
+            $payload = $this->generator->build($this->institution, now()->startOfMonth()->subMonths(2 - $i)->format('Y-m'), $i, 2, 'clean', $capabilities);
+            $payload['financial']['control']['unposted_count'] = $unposted;
+            $this->client->pushReport($payload);
+        }
+
+        $question = $this->finding('unposted_backlog');
+        $this->assertSame('1 entry is unposted', $question->title);
+        $this->assertStringContainsString(' reported 1 unposted journal entry for ', $question->explanation);
     }
 
     // ---------------------------------------------------------------

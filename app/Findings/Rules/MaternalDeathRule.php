@@ -30,8 +30,9 @@ class MaternalDeathRule extends HealthRule
             rule: $this->code(),
             severity: 'critical',
             title: trans_choice('{1}A maternal death|[2,*]:count maternal deaths', $deaths, ['count' => $deaths]),
-            explanation: __(':name reported :count maternal death(s) in :period, among :deliveries deliveries. Each one calls for a maternal death review: ask for it, and for what the facility found.', [
-                'name' => $context->institution->name, 'count' => $deaths, 'period' => period_text($context->report->period), 'deliveries' => $month->deliveries(),
+            explanation: trans_choice('{1}:name reported 1 maternal death in :period:deliveries. It calls for a maternal death review: ask for it, and for what the facility found.|[2,*]:name reported :count maternal deaths in :period:deliveries. Each one calls for a maternal death review: ask for it, and for what the facility found.', $deaths, [
+                'name' => $context->institution->name, 'count' => $deaths, 'period' => period_text($context->report->period),
+                'deliveries' => trans_choice('{0}, and no deliveries|{1}, and 1 delivery|[2,*], among :count deliveries', $month->deliveries(), ['count' => $month->deliveries()]),
             ]),
             figures: ['maternal_deaths' => $deaths, 'deliveries' => $month->deliveries()],
             period: $context->report->period,

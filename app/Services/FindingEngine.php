@@ -82,6 +82,7 @@ class FindingEngine
         \App\Findings\Rules\BackdatedEntriesRule::class => 'backdated_entries',
         \App\Findings\Rules\VoidedReceiptsRule::class => 'voided_value',
         \App\Findings\Rules\CaesareanRateRule::class => 'caesareans',
+        \App\Findings\Rules\MaternalDeathRule::class => 'maternal_deaths',
     ];
 
     /** Which version or limit, not what the month says: a change here is no change of fact. */

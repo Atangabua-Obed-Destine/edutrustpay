@@ -48,11 +48,14 @@ class RandomHistoriesTest extends TestCase
     /** @var list<string>  what happened, to be read when something is hidden */
     private array $log;
 
-    /** @var array<string, object{own: string, fees: int, inCash: int, print: string, totals: string}>  month => what its last report that arrived was made from */
+    /** @var array<string, object{own: string, fees: int, inCash: int, print: string}>  month => what its last report that arrived was made from */
     private array $arrived;
 
     /** @var array<string, object>  the same, as it was when last answered, or closed for the first time */
     private array $settled;
+
+    /** @var array<string, list<object>>  month => how it stood since then where no report could tell it from that */
+    private array $alike;
 
     /** @var array<string, bool>  month => its own books were other than settled in a report since */
     private array $touched;
@@ -94,7 +97,7 @@ class RandomHistoriesTest extends TestCase
     private function history(int $seed): array
     {
         $this->chance = new Randomizer(new Mt19937($seed));
-        $this->log = $this->arrived = $this->settled = $this->touched = $this->money = $this->settledMoney = $this->covered = [];
+        $this->log = $this->arrived = $this->settled = $this->alike = $this->touched = $this->money = $this->settledMoney = $this->covered = [];
 
         $ledger = $this->sometimes(2);
         $daybook = $this->pick(['none', 'first', 'later']);
@@ -212,7 +215,7 @@ class RandomHistoriesTest extends TestCase
             } elseif ($this->arrived[$month]->print === $now->print && isset($this->covered[$month][$now->print])) {
                 // A payment moved from this month to an earlier one leaves its total as it was: it is not
                 // sent again, and the console is told of the earlier month alone. No later report says it either.
-                $this->arrived[$month] = $this->settled[$month] = $now;
+                $this->arrived[$month] = $this->alike[$month][] = $now;
             }
         }
 
@@ -246,7 +249,7 @@ class RandomHistoriesTest extends TestCase
         $this->arrived[$month] = $made;
         $this->settled[$month] ??= $made;
         $this->covered[$month] ??= [$made->print => true];
-        $this->touched[$month] = ($this->touched[$month] ?? false) || ($made->own !== $this->settled[$month]->own && ! isset($this->covered[$month][$made->print]));
+        $this->touched[$month] = ($this->touched[$month] ?? false) || (! in_array($made->own, array_column($this->bases($month), 'own'), true) && ! isset($this->covered[$month][$made->print]));
     }
 
     private function answersSome(int $night): void
@@ -274,9 +277,16 @@ class RandomHistoriesTest extends TestCase
         }
     }
 
+    /** @return list<object>  what a month as it stands may be told from */
+    private function bases(string $month): array
+    {
+        return [$this->settled[$month], ...($this->alike[$month] ?? [])];
+    }
+
     private function settle(string $month): void
     {
         $this->settled[$month] = $this->arrived[$month];
+        $this->alike[$month] = [];
         $this->touched[$month] = false;
 
         if (isset($this->money[$month])) {
@@ -291,7 +301,8 @@ class RandomHistoriesTest extends TestCase
         $hidden = [];
 
         foreach ($this->arrived as $month => $now) {
-            $was = $this->settled[$month];
+            // Told from any of the ways it stood that is enough.
+            $was = collect($this->bases($month))->first(fn ($base) => $base->own === $now->own && $base->fees === $now->fees && $base->inCash === $now->inCash) ?? $this->settled[$month];
             $refiled = $open->first(fn (Finding $q) => $q->rule === 'final_restated' && $q->period === $month);
 
             // Its report is one that stood when nothing of its own was open, so it tells nobody

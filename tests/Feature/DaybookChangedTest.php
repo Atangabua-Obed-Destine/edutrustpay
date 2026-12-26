@@ -3,11 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\Body;
-use App\Models\DaybookLine;
 use App\Models\Finding;
+use App\Models\Institution;
 use App\Models\PeriodReport;
 use App\Models\User;
 use App\Services\DaybookCheck;
+use App\Services\FindingEngine;
 use App\Support\Ai\BodyAssistant;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -288,7 +289,18 @@ class DaybookChangedTest extends TestCase
 
         // One that cannot be looked at does not keep the others from it, nor the rest of the morning.
         $school->daybookQuestions()->sole()->delete();
-        DaybookLine::withoutBodyScope()->where('institution_id', $quiet->school->id)->update(['line_date' => 'no day']);
+        $this->app->bind(DaybookCheck::class, fn () => new class(app(FindingEngine::class), $quiet->school->id) extends DaybookCheck
+        {
+            public function __construct(FindingEngine $engine, private int $broken)
+            {
+                parent::__construct($engine);
+            }
+
+            public function look(Institution $institution, string $period): ?Finding
+            {
+                return $institution->id === $this->broken ? throw new \RuntimeException('Cannot be read.') : parent::look($institution, $period);
+            }
+        });
         $this->artisan('edutrustpay:sweep')->assertSuccessful();
         $this->assertSame(1, $school->daybookQuestions()->count());
     }

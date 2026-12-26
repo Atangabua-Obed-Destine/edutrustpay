@@ -49,8 +49,8 @@ class DaybookCheck
     public function look(Institution $institution, string $period): ?Finding
     {
         $config = (array) config('findings.rules.'.self::RULE, []);
-        $of = fn ($query) => $query->where('institution_id', $institution->id)->where('period', $period)->orderBy('sequence');
-        $filings = $of(DaybookFiling::withoutBodyScope())->get();
+        $of = fn ($query) => $query->where('institution_id', $institution->id)->where('period', $period);
+        $filings = $of(DaybookFiling::withoutBodyScope())->orderBy('sequence')->get();
         $this->read = $this->firstUse = [];
 
         if (($config['enabled'] ?? true) === false || $filings->count() < 2) {
@@ -58,8 +58,8 @@ class DaybookCheck
         }
 
         // Without the payloads: a month still running may have been sent every night.
-        $reports = $of(PeriodReport::withoutBodyScope())->get(['id', 'sequence', 'status', 'generated_at', 'received_at', 'processed_at', 'ledger_hash']);
-        $question = $of(Finding::withoutBodyScope()->where('rule', self::RULE)->reorder())->first();
+        $reports = $of(PeriodReport::withoutBodyScope())->orderBy('sequence')->get(['id', 'sequence', 'status', 'generated_at', 'received_at', 'processed_at', 'ledger_hash']);
+        $question = $of(Finding::withoutBodyScope()->where('rule', self::RULE))->first();
         $closed = $reports->firstWhere('status', 'final');
         $late = $this->endOf($period)->addDays((int) ($config['late_after_days'] ?? 30));
         // Changed long after it ended and closed the same night: it was changed late all the same.

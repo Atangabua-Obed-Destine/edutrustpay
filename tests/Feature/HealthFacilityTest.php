@@ -578,6 +578,25 @@ class HealthFacilityTest extends TestCase
         $this->assertSame('Activité du mois', app(BodyAssistant::class)->brief(auth()->user())['health_2026-10']['statistics_forms'][0]['form']);
     }
 
+    public function test_the_assistant_is_told_which_months_a_form_counts_and_when_it_is_due(): void
+    {
+        $this->school->delete();
+        $this->body->update(['sector' => 'health']);
+        $this->form('TEST-A', 'Monthly activity', 'Activité du mois');
+        $this->form('TEST-B', 'Quarterly return', 'Relevé du trimestre', ['period_type' => 'quarterly']);
+        $this->form('TEST-C', 'No day agreed', 'Sans date', ['due_day' => null]);
+        $this->travelTo('2026-11-03 09:00');
+        $this->asRole('health_coordinator');
+
+        // A quarter still running, and a month not due yet, are not late: "missing" alone would read so.
+        $forms = app(BodyAssistant::class)->brief(auth()->user())['health_2026-10']['statistics_forms'];
+        $this->assertSame([
+            ['form' => 'Monthly activity', 'for' => 'October 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1, 'due_by' => '2026-11-05'],
+            ['form' => 'Quarterly return', 'for' => 'October to December 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1, 'due_by' => '2027-01-05'],
+            ['form' => 'No day agreed', 'for' => 'October 2026', 'complete' => 0, 'partial' => 0, 'missing' => 1],
+        ], $forms);
+    }
+
     public function test_a_month_some_sent_says_from_how_many_and_shows_no_tick(): void
     {
         Institution::withoutBodyScope()->create(['body_id' => $this->body->id, 'name' => 'St Luke Health Centre', 'type' => 'health', 'system' => 'posinnova']);

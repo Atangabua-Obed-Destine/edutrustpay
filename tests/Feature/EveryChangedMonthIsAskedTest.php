@@ -109,27 +109,28 @@ class EveryChangedMonthIsAskedTest extends TestCase
         $this->randomHistories(waiting: true);
     }
 
-    /** It is here, and its figures are not: the change is told from the next one that could be read. */
-    public function test_a_report_that_could_not_be_read_is_not_told_as_figures_that_are_missing(): void
+    /** Its figures are in the report itself: the change is told from them, and to them. */
+    public function test_a_report_that_could_not_be_read_hides_no_change_and_is_not_told_as_missing_figures(): void
     {
         config(['queue.default' => 'database']);
-        $school = new SchoolBooks($this->makeSchool($this->body, 'School'), ledger: false);
         $read = fn () => Artisan::call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]);
 
-        $this->travelTo('2026-12-02 03:00:00');
-        $school->ordinary(self::MONTHS)->send(['2026-06']);
-        $read();
-        $this->travelTo('2026-12-04 03:00:00');
-        $school->pay('2026-06-20', 60000);
-        $school->send(['2026-06']);
-        DB::table('jobs')->delete();
-        $this->travelTo('2026-12-05 03:00:00');
-        $school->send(['2026-06'], all: true);
-        $read();
+        // The version the change is told from, and the version that brought it.
+        foreach ([1, 2] as $lost) {
+            $school = new SchoolBooks($this->makeSchool($this->body, 'School '.$lost), ledger: false);
+            $school->ordinary(self::MONTHS);
 
-        $question = $school->open()->sole();
-        $this->assertSame([1, 3], [$question->figures['previous_sequence'], $question->figures['new_sequence']]);
-        $this->assertStringContainsString('Fees collected so far went from 900 000 to 960 000.', $question->explanation);
+            foreach ([1 => '2026-12-02', '2026-12-04', '2026-12-05'] as $version => $day) {
+                $this->travelTo("$day 03:00:00");
+                $version === 2 && $school->pay('2026-06-20', 60000);
+                $school->send(['2026-06'], all: true);
+                $version === $lost ? DB::table('jobs')->delete() : $read();
+            }
+
+            $question = $school->open()->sole();
+            $this->assertSame([1, 2, 'critical'], [$question->figures['previous_sequence'], $question->figures['new_sequence'], $question->severity]);
+            $this->assertStringContainsString('Fees collected so far went from 900 000 to 960 000.', $question->explanation);
+        }
     }
 
     private function randomHistories(bool $waiting): void
@@ -200,11 +201,10 @@ class EveryChangedMonthIsAskedTest extends TestCase
         foreach (PeriodReport::withoutBodyScope()->where('institution_id', $school->school->id)->orderBy('sequence')->get()->groupBy('period') as $month => $versions) {
             $question = $questions->get($month);
             $answered = $question?->isOpen() ? (collect($question->earlier_answers)->last()['figures'] ?? null) : $question?->figures;
-            $read = $versions->whereNotNull('processed_at');
-            $from = $versions->firstWhere('sequence', $answered['new_sequence'] ?? $read->first()?->sequence);
+            $from = $versions->firstWhere('sequence', $answered['new_sequence'] ?? $versions->first()->sequence);
 
             // The last one could not be read: nothing is known of the month until the next comes.
-            if ($from === null || $versions->last()->processed_at === null) {
+            if ($versions->last()->processed_at === null) {
                 continue;
             }
 

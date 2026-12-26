@@ -6,6 +6,7 @@ use App\Models\DaybookFiling;
 use App\Models\DaybookLine;
 use App\Models\Finding;
 use App\Models\PeriodReport;
+use App\Services\ReportIngestService;
 use Carbon\Carbon;
 use EdutrustPay\Contract\Fingerprint;
 use Illuminate\Support\Collection;
@@ -36,14 +37,24 @@ final class ChangedMonth
             ->where('institution_id', $report->institution_id)
             ->where('period', $report->period)
             ->where('sequence', '<=', $report->sequence)
-            // One still waiting to be read, or that could not be, has no figures yet to tell a change from.
-            ->where(fn ($q) => $q->whereNotNull('processed_at')->orWhere('id', $report->id))
             ->orderBy('sequence')
             ->get(['id', 'sequence', 'status', 'generated_at', 'received_at']);
 
         $start = ($question ? self::answered($question, $versions) : null) ?? self::first($question, $versions, $report);
 
-        return $start === null ? null : PeriodReport::withoutBodyScope()->find($versions->firstWhere('sequence', $start)?->id);
+        return $start === null ? null : self::withFigures(PeriodReport::withoutBodyScope()->find($versions->firstWhere('sequence', $start)?->id));
+    }
+
+    /**
+     * A version that is still waiting to be read, or never could be, has its
+     * figures in its report and not yet beside it. Taken as it is stored, it
+     * would seem to have sent none; left out, a change from it would be asked
+     * by nobody. So they are read here, for the one who compares.
+     */
+    private static function withFigures(?PeriodReport $version): ?PeriodReport
+    {
+        return $version === null || $version->processed_at !== null || $version->payload === '{}' ? $version
+            : $version->forceFill(ReportIngestService::figures($version->decodedPayload()));
     }
 
     /**
@@ -67,11 +78,10 @@ final class ChangedMonth
         $first = null;
 
         foreach (self::between($since, $report) as $version) {
-            // One that could not be read yet has the figures in its report and none to show.
-            $first = ($closed ? self::same($version, $report) : $version->ledger_hash === $report->ledger_hash) ? ($first ?? ($version->processed_at ? $version : null)) : null;
+            $first = ($closed ? self::same($version, $report) : $version->ledger_hash === $report->ledger_hash) ? ($first ?? $version) : null;
         }
 
-        return $first ?? $report;
+        return self::withFigures($first) ?? $report;
     }
 
     /**

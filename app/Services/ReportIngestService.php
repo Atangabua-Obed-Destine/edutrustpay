@@ -35,7 +35,7 @@ class ReportIngestService
         $payload = $report->decodedPayload();
 
         return DB::transaction(function () use ($report, $payload) {
-            $this->applyFigures($report, $payload);
+            $report->forceFill(self::figures($payload))->saveQuietly();
             $this->applyLines($report, $payload);
 
             $result = $this->resolveSupersession($report);
@@ -56,7 +56,7 @@ class ReportIngestService
     }
 
     /**
-     * Copy the payload's figures into their columns.
+     * The payload's figures, by the columns they are kept in.
      *
      * A block that is absent leaves its columns NULL, and that is the whole
      * point — NULL means "not reported", 0.00 means "reported and genuinely
@@ -64,8 +64,9 @@ class ReportIngestService
      * in this method would quietly convert a reporting gap into a number.
      *
      * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
      */
-    private function applyFigures(PeriodReport $report, array $payload): void
+    public static function figures(array $payload): array
     {
         $financial = $payload['financial'] ?? [];
         $operational = $payload['operational'] ?? [];
@@ -146,7 +147,7 @@ class ReportIngestService
             $values['group_names'] = array_map(fn ($name) => mb_substr((string) $name, 0, 120), (array) $financial['group_names']);
         }
 
-        $report->forceFill($values)->saveQuietly();
+        return $values;
     }
 
     /**

@@ -105,7 +105,7 @@
                     @foreach ($byShop as $b)
                         @php $t = $b['totals']; @endphp
                         <tr class="border-b border-rule/60">
-                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
+                            <td class="px-4 py-2 font-semibold text-ink">{{ $b['name'] }}@if ($b['missing'])<span class="block min-w-44 text-xs font-normal text-ink-muted">{{ $b['missing'] }}</span>@endif</td>
                             @if (! $b['sent'])
                             <td class="px-4 py-2 text-right text-ink-muted">{{ $nothing($b) }}</td>
                             @for ($n = 0; $n < 7; $n++)<td class="px-4 py-2 text-right text-ink-muted">—</td>@endfor

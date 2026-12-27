@@ -92,6 +92,10 @@ half and put it into EduTrust as `resources/licence/edutrustpay.pem`. Every scho
 next update. The private half is encrypted in this database with `APP_KEY`: if either is
 lost, a new key has to be made and every school's list loaded again.
 
+A school needs no body here and no connection: **Add a school** on that page takes its name,
+town and telephone. The schools that are enrolled are on the page already. If an independent
+school is enrolled later, choose it on the school's licence page: its codes stay the same.
+
 For each school: download its list of codes and load it on the school's **Licence** page,
 once. After that a code read out over the phone is enough, every year.
 

@@ -8,6 +8,7 @@ use App\Models\Institution;
 use App\Models\LicenceBook;
 use App\Models\LicenceItem;
 use App\Models\LicenceSale;
+use App\Models\LicenceSchool;
 use App\Models\User;
 use App\Support\Licence\LicenceCode;
 use App\Support\Licence\LicenceKey;
@@ -89,6 +90,66 @@ class LicencesTest extends TestCase
 
         $this->put(route('admin.licences.payment', [$this->school, $sale]), ['amount' => 250000, 'paid' => 250000])->assertSessionHas('success');
         $this->assertSame(0, max(0, $sale->fresh()->amount - $sale->fresh()->paid));
+    }
+
+    public function test_a_school_that_belongs_to_no_body_gets_its_codes(): void
+    {
+        $this->actingAs($this->operator)->post(route('admin.licences.key'));
+        $this->post(route('admin.licences.schools.store'), ['school' => ' Hope  College ', 'town' => 'Buea', 'phone' => '677 11 22 33', 'contact' => 'The bursar', 'levels' => 'secondary'])->assertSessionHasNoErrors();
+        $free = LicenceSchool::sole();
+        $this->assertSame(['Hope College', 'Buea', null, 1], [$free->name, $free->town, $free->institution_id, $free->book()->count()]);
+        $this->assertSame(1, Institution::withoutBodyScope()->count(), 'nothing is expected to report');
+
+        $file = $this->get(route('admin.licences.file', $free))->assertOk()->getContent();
+        $about = json_decode(base64_decode(explode("\n", $file)[1]), true);
+        $this->assertSame(['Hope College', $free->uuid], [$about['name'], $about['school']]);
+
+        $this->post(route('admin.licences.sell', $free), ['year' => 2026, 'part' => 3, 'pupils_primary' => 0, 'pupils_secondary' => 90, 'paid' => 50000])->assertSessionHasNoErrors();
+        $code = LicenceCode::show(LicenceCode::make($free->book->secret(), 'Y|2026|3|100'));
+        $this->get(route('admin.licences.show', $free))->assertOk()->assertSee($code)->assertSee('wa.me/237677112233')->assertSee('40 000 still to pay')->assertSee('sends no reports');
+        $this->get(route('admin.licences.index'))->assertOk()->assertSee('Hope College')->assertSee('independent')->assertSee('St Mary');
+
+        // It was given a code, so it stays; and a body's own people see nothing of it.
+        $this->delete(route('admin.licences.schools.remove', $free))->assertSessionHas('error');
+        $this->assertModelExists($free);
+
+        // Enrolled later: the same codes, now with its reports.
+        $new = $this->makeSchool($this->body, 'Hope College Buea');
+        $this->put(route('admin.licences.schools.join', $free), ['institution' => $new->uuid])->assertSessionHasNoErrors();
+        $this->get(route('admin.licences.show', $new))->assertOk()->assertSee($code)->assertSee('Hope College Buea');
+        $this->assertSame($free->uuid, json_decode(base64_decode(explode("\n", $this->get(route('admin.licences.file', $free))->getContent())[1]), true)['school']);
+        $this->assertCount(2, LicenceSchool::everyone(), 'once in the list');
+        $this->put(route('admin.licences.schools.join', $free), ['institution' => ''])->assertSessionHasNoErrors();
+        $this->assertNull($free->fresh()->institution_id);
+        $this->assertSame('Hope College', $free->fresh()->called());
+    }
+
+    public function test_the_same_school_is_not_added_twice_and_a_mistake_is_taken_off(): void
+    {
+        $add = fn (array $with) => $this->actingAs($this->operator)->post(route('admin.licences.schools.store'), $with + ['levels' => 'both']);
+        $add(['school' => 'st. mary'])->assertSessionHasErrors('school');
+        $add(['school' => 'Hope College', 'town' => 'Buea'])->assertSessionHasNoErrors();
+        $add(['school' => 'HOPE COLLEGE', 'town' => 'buéa'])->assertSessionHasErrors('school');
+        $add(['school' => 'Hope College', 'town' => 'Kumba'])->assertSessionHasNoErrors();
+        $add(['school' => 'Other', 'phone' => 'ask Ada'])->assertSessionHasErrors('phone');
+        $this->followingRedirects()->from(route('admin.licences.index'))->post(route('admin.licences.schools.store'), ['levels' => 'both'])->assertOk()->assertSee('id="add" class="rounded border border-rule bg-surface"  open', false);
+
+        $kumba = LicenceSchool::where('town', 'Kumba')->sole();
+        $this->put(route('admin.licences.schools.update', $kumba), ['school' => 'Hope College', 'town' => 'Buea', 'levels' => 'both'])->assertSessionHasErrors('school');
+        $this->put(route('admin.licences.schools.update', $kumba), ['school' => 'New Hope', 'town' => 'Kumba', 'levels' => 'primary'])->assertSessionHasNoErrors();
+        $this->assertTrue($kumba->fresh()->primaryOnly());
+        $this->delete(route('admin.licences.schools.remove', $kumba))->assertRedirect(route('admin.licences.index'));
+        $this->assertSame([1, 1], [LicenceSchool::count(), LicenceBook::count()]);
+
+        // An enrolled school is described where it is enrolled, and cannot be taken off or joined to another here.
+        $this->put(route('admin.licences.book', $this->school));
+        $row = LicenceSchool::whereNotNull('institution_id')->sole();
+        $this->put(route('admin.licences.schools.update', $row), ['school' => 'X', 'levels' => 'both'])->assertNotFound();
+        $this->delete(route('admin.licences.schools.remove', $row))->assertNotFound();
+        $this->put(route('admin.licences.schools.join', $row), ['institution' => ''])->assertNotFound();
+
+        $head = $this->person('Head', 'body_admin', $this->body);
+        $this->actingAs($head)->post(route('admin.licences.schools.store'), ['school' => 'Z', 'levels' => 'both'])->assertForbidden();
     }
 
     public function test_a_photo_with_other_figures_is_found_out(): void

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 /** One school's list of licence codes: its secret, its prices, the parts it buys apart. */
 class LicenceBook extends Model
 {
-    protected $fillable = ['institution_id', 'secret_ciphertext', 'first_year', 'rate_primary', 'rate_secondary', 'apart', 'made_by'];
+    protected $fillable = ['licence_school_id', 'secret_ciphertext', 'first_year', 'rate_primary', 'rate_secondary', 'apart', 'made_by'];
 
     protected $hidden = ['secret_ciphertext'];
 
@@ -19,14 +19,14 @@ class LicenceBook extends Model
         return ['first_year' => 'integer', 'rate_primary' => 'integer', 'rate_secondary' => 'integer', 'apart' => 'array'];
     }
 
-    public function institution()
+    public function school()
     {
-        return $this->belongsTo(Institution::class);
+        return $this->belongsTo(LicenceSchool::class, 'licence_school_id');
     }
 
-    public static function start(Institution $institution, ?int $by): self
+    public static function start(LicenceSchool $school, ?int $by): self
     {
-        return self::create(['institution_id' => $institution->id, 'secret_ciphertext' => Crypt::encryptString(bin2hex(random_bytes(32))),
+        return self::create(['licence_school_id' => $school->id, 'secret_ciphertext' => Crypt::encryptString(bin2hex(random_bytes(32))),
             'first_year' => LicenceSale::yearNow() - 1, 'apart' => [], 'made_by' => $by]);
     }
 
@@ -51,7 +51,7 @@ class LicenceBook extends Model
     /** The file the school loads. The same school always gets the same codes. */
     public function file(): string
     {
-        return LicenceCode::list($this->secret(), ['school' => $this->institution->uuid, 'name' => $this->institution->name, 'first' => $this->first_year,
+        return LicenceCode::list($this->secret(), ['school' => $this->school->uuid, 'name' => $this->school->called(), 'first' => $this->first_year,
             'rates' => $this->rates(), 'apart' => array_values($this->apart ?? [])], LicenceKey::private());
     }
 }

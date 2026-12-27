@@ -1,6 +1,6 @@
 @extends('layouts.console')
 
-@section('title', $school->name)
+@section('title', $school->called())
 @section('subtitle', __('Licence of this school'))
 
 @php
@@ -8,13 +8,13 @@
     use App\Support\Licence\LicenceCode;
     $parts = \App\Models\LicenceItem::partNames();
     $select = 'w-full rounded border border-rule-strong bg-surface px-3 py-2 text-sm text-ink';
-    $primaryOnly = $school->type === \App\Support\InstitutionType::PRIMARY;
+    $primaryOnly = $school->primaryOnly();
+    $free = $school->exists && ! $school->institution_id;
     $endings = [3 => __('the whole year, to 31 August'), 1 => __('to 31 December only'), 2 => __('to 31 March only')];
-    $phone = preg_replace('/\D/', '', (string) $school->contact_phone);
 @endphp
 
 @section('content')
-<x-breadcrumb :items="[__('Licences') => route('admin.licences.index'), $school->name => null]" />
+<x-breadcrumb :items="[__('Licences') => route('admin.licences.index'), $school->called() => null]" />
 
 <div class="grid gap-6 lg:grid-cols-3">
 <div class="space-y-6 lg:col-span-2">
@@ -24,7 +24,7 @@
             <p class="text-sm text-ink-soft">{{ __('The list holds the codes of a hundred years for this school alone. It is made once, and loaded once on the school\'s computer: at installation, or through the tunnel.') }}</p>
         </x-card>
     @else
-    <x-card :title="__('Give a code')" :subtitle="__('Check the number of pupils first: its last report, a photo of its Licence page, or the tunnel.')">
+    <x-card :title="__('Give a code')" :subtitle="$school->institution_id ? __('Check the number of pupils first: its last report, a photo of its Licence page, or the tunnel.') : __('Check the number of pupils first: ask for a photo of its Licence page.')">
         <form method="POST" action="{{ route('admin.licences.sell', $school) }}" id="sell" class="grid gap-4 sm:grid-cols-2">@csrf
             <x-field name="year" :label="__('School year that begins in')"><x-input name="year" type="number" :min="$book->first_year" :max="$book->lastYear()" required :value="$year" /></x-field>
             <x-field name="part" :label="__('Opens')">
@@ -60,7 +60,7 @@
     @foreach ($sales as $sale)
         @php
             $codes = $book ? $sale->codes($book) : [];
-            $text = __('EduTrust licence of :school.', ['school' => $school->name])."\n".collect($codes)->map(fn ($c) => $c['says'].":\n".$c['code'])->implode("\n")."\n".__('Enter it in EduTrust: System Settings, Licence.');
+            $text = __('EduTrust licence of :school.', ['school' => $school->called()])."\n".collect($codes)->map(fn ($c) => $c['says'].":\n".$c['code'])->implode("\n")."\n".__('Enter it in EduTrust: System Settings, Licence.');
         @endphp
         <x-card id="sale-{{ $sale->id }}" class="{{ session('sale') === $sale->id ? 'border-2 border-emerald-500' : '' }}">
             <div class="flex flex-wrap items-start justify-between gap-3">
@@ -75,7 +75,7 @@
             <pre id="say-{{ $sale->id }}" class="sr-only" aria-hidden="true">{{ $text }}</pre>
             <div class="flex flex-wrap items-center gap-3">
                 <button type="button" data-copy="#say-{{ $sale->id }}" class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Copy the message') }}</button>
-                <a href="https://wa.me/{{ strlen($phone) === 9 ? '237'.$phone : $phone }}?text={{ rawurlencode($text) }}" target="_blank" rel="noopener" class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Send on WhatsApp') }}</a>
+                <a href="https://wa.me/{{ $school->whatsapp() }}?text={{ rawurlencode($text) }}" target="_blank" rel="noopener" class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Send on WhatsApp') }}</a>
             </div>
             @if ($sale->year)
             <details class="mt-4 border-t border-rule pt-3">
@@ -106,7 +106,7 @@
                 <p>{{ __('Its last report, :month: :n pupils.', ['month' => period_text($count->period), 'n' => $count->pupils]) }}</p>
                 @if ($count->classes)<details class="mt-1"><summary class="cursor-pointer text-xs text-ink-soft">{{ __('By class') }}</summary><ul class="mt-1 text-xs text-ink-muted">@foreach ($count->classes as $c)<li>{{ $c['name'] }}: {{ $c['pupils'] }}</li>@endforeach</ul></details>@endif
             @else
-                <p class="text-ink-muted">{{ __('It has sent no report with its pupils.') }}</p>
+                <p class="text-ink-muted">{{ $school->institution_id ? __('It has sent no report with its pupils.') : __('It is independent and sends no reports. Ask for a photo of its Licence page.') }}</p>
             @endif
         </div>
     </x-card>
@@ -141,6 +141,34 @@
             <button class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ $book ? __('Save') : __('Make its list') }}</button>
         </form>
     </x-card>
+
+    @if ($free)
+    <x-card id="details" :title="__('The school')">
+        <form method="POST" action="{{ route('admin.licences.schools.update', $school) }}" class="space-y-3">@csrf @method('PUT')
+            @include('admin.licences._school')
+            <button class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Save') }}</button>
+        </form>
+        @if ($sales->isEmpty())
+        <form method="POST" action="{{ route('admin.licences.schools.remove', $school) }}" class="mt-4 border-t border-rule pt-3"
+              data-confirm="{{ __('Take :name off the list? Its list of codes goes with it.', ['name' => $school->called()]) }}" data-confirm-danger data-confirm-ok="{{ __('Take it off') }}">@csrf @method('DELETE')
+            <button class="text-sm font-medium text-rose-600 hover:underline">{{ __('Added by mistake: take it off the list') }}</button>
+        </form>
+        @endif
+    </x-card>
+    @endif
+
+    @if ($enrolled->isNotEmpty() || ($school->institution_id && $school->uuid !== $school->institution?->uuid))
+    <x-card :title="__('Enrolled under a body?')">
+        <p class="mb-3 text-sm text-ink-soft">{{ __('If this school was enrolled since, choose it here. Its codes stay the same, and its reports then say how many pupils it has.') }}</p>
+        <form method="POST" action="{{ route('admin.licences.schools.join', $school) }}" class="space-y-3">@csrf @method('PUT')
+            <x-field name="institution" :label="__('It is')">
+                <select name="institution" id="institution" class="{{ $select }}"><option value="">{{ __('independent') }}</option>
+                    @foreach ($enrolled as $one)<option value="{{ $one->uuid }}" @selected($one->id === $school->institution_id)>{{ $one->name }}, {{ $one->body?->name }}</option>@endforeach</select>
+            </x-field>
+            <button class="rounded border border-rule-strong px-3 py-1.5 text-sm font-medium hover:bg-surface-sunk">{{ __('Save') }}</button>
+        </form>
+    </x-card>
+    @endif
 
     @if ($book)
     <x-card :title="__('The computer had a wrong date')">

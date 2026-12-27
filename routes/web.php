@@ -407,12 +407,16 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
         Route::put('items/{item}', 'item')->name('items.update');
         Route::post('key', 'key')->name('key');
         Route::get('key', 'publicKey')->name('key.public');
-        Route::get('{institution}', 'show')->name('show');
-        Route::put('{institution}/list', 'book')->name('book');
-        Route::get('{institution}/list', 'file')->name('file');
-        Route::post('{institution}/codes', 'sell')->name('sell');
-        Route::put('{institution}/codes/{sale}', 'payment')->name('payment');
-        Route::post('{institution}/clock', 'clock')->name('clock');
+        Route::post('schools', 'add')->name('schools.store');
+        Route::get('{school}', 'show')->name('show');
+        Route::put('{school}/list', 'book')->name('book');
+        Route::get('{school}/list', 'file')->name('file');
+        Route::post('{school}/codes', 'sell')->name('sell');
+        Route::put('{school}/codes/{sale}', 'payment')->name('payment');
+        Route::post('{school}/clock', 'clock')->name('clock');
+        Route::put('{school}', 'details')->name('schools.update');
+        Route::put('{school}/enrolled', 'join')->name('schools.join');
+        Route::delete('{school}', 'remove')->name('schools.remove');
     });
 
     // The AI assistant for every body: on or off, the services and their keys, the limits, the usage.

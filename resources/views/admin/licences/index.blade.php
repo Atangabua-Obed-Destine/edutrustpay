@@ -22,9 +22,20 @@
         </div>
     @endif
 
+    @php $adding = $schools->isEmpty() || $errors->hasAny(['school', 'town', 'phone', 'contact', 'levels']); @endphp
+    <details id="add" class="rounded border border-rule bg-surface" @if ($adding) open @endif>
+        <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-ink">{{ __('Add a school') }}</summary>
+        <div class="border-t border-rule px-4 py-4">
+            <p class="mb-4 text-sm text-ink-soft">{{ __('For a school that belongs to no body here. It needs no connection and sends no reports. A school that is enrolled is in the list already.') }}</p>
+            <form method="POST" action="{{ route('admin.licences.schools.store') }}" class="grid gap-4 sm:grid-cols-2">@csrf
+                @include('admin.licences._school', ['school' => null])
+                <div class="sm:col-span-2"><button class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">{{ __('Add the school') }}</button></div>
+            </form>
+        </div>
+    </details>
+
     @if ($schools->isEmpty())
-        <x-card><p class="text-sm text-ink-muted">{{ __('No school that runs EduTrust is enrolled yet. Enrol it first; its licence is then kept here.') }}
-            <a class="underline" href="{{ route('admin.institutions.create') }}">{{ __('Enrol institution') }}</a></p></x-card>
+        <x-card><p class="text-sm text-ink-muted">{{ __('There is no school yet. Add the first one here.') }}</p></x-card>
     @else
     <div class="overflow-x-auto rounded border border-rule">
         <table class="min-w-full divide-y divide-rule text-sm">
@@ -40,11 +51,11 @@
             </thead>
             <tbody class="divide-y divide-rule bg-surface">
                 @foreach ($schools as $school)
-                    @php $s = $standing[$school->id]; $n = $counts[$school->id]; @endphp
+                    @php $s = $standing[$school->uuid]; $n = $counts[$school->uuid]; @endphp
                     <tr>
-                        <td class="px-4 py-2"><a class="font-medium text-ink hover:underline" href="{{ route('admin.licences.show', $school) }}">{{ $school->name }}</a>
-                            <span class="block text-xs text-ink-muted">{{ $school->body->name }}</span></td>
-                        <td class="px-4 py-2 text-xs {{ $words[$s['state']][1] }}">{{ $books->has($school->id) ? $words[$s['state']][0] : __('no list yet') }}</td>
+                        <td class="px-4 py-2"><a class="font-medium text-ink hover:underline" href="{{ route('admin.licences.show', $school) }}">{{ $school->called() }}</a>
+                            <span class="block text-xs text-ink-muted">{{ collect([$school->institution_id ? $school->institution?->body?->name : __('independent'), $school->place()])->filter()->implode(' · ') }}</span></td>
+                        <td class="px-4 py-2 text-xs {{ $words[$s['state']][1] }}">{{ $school->book ? $words[$s['state']][0] : __('no list yet') }}</td>
                         <td class="px-4 py-2 text-ink-muted">{{ $s['until']?->translatedFormat('j F Y') ?? '—' }}</td>
                         <td class="px-4 py-2 text-right tabular-nums">{{ $s['size'] === null ? '—' : ($s['size'] === 0 ? __('any') : $s['size']) }}</td>
                         <td class="px-4 py-2 text-right tabular-nums">

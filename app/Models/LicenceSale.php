@@ -9,7 +9,7 @@ use Illuminate\Support\Carbon;
 /** What a school was given and what it paid. The codes themselves are worked out again when they are shown. */
 class LicenceSale extends Model
 {
-    protected $fillable = ['institution_id', 'opens', 'year', 'part', 'size', 'pupils_primary', 'pupils_secondary', 'lines', 'amount', 'paid', 'paid_on', 'note', 'made_by'];
+    protected $fillable = ['licence_school_id', 'opens', 'year', 'part', 'size', 'pupils_primary', 'pupils_secondary', 'lines', 'amount', 'paid', 'paid_on', 'note', 'made_by'];
 
     protected function casts(): array
     {

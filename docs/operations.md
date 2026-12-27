@@ -84,6 +84,20 @@ edutrustshsm has it. paxhitestbed has it from its next version on: before that, 
 out there, because the command would stop with "The `--to-date` option does not exist"
 and send nothing. `php artisan edutrustpay:report --help` lists it where it exists.
 
+## Licences
+
+EduTrust (edutrustshsm) works for one school year at a time, on a code made here under
+**Licences**. Once, on the live console: press **Make the signing key**, download its public
+half and put it into EduTrust as `resources/licence/edutrustpay.pem`. Every school gets it with its
+next update. The private half is encrypted in this database with `APP_KEY`: if either is
+lost, a new key has to be made and every school's list loaded again.
+
+For each school: download its list of codes and load it on the school's **Licence** page,
+once. After that a code read out over the phone is enough, every year.
+
+Never put the public half of a test copy's key into EduTrust: whoever holds that copy
+could then make codes for every school.
+
 ## Running the tests
 
 `php artisan test` refuses to run while the config is cached, because a cached config

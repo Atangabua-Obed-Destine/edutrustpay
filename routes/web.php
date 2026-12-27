@@ -399,6 +399,22 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
     Route::post('users/{user}/password', [UserController::class, 'setPassword'])->name('users.password.update');
     Route::post('users/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
 
+    // Licences of the schools that run EduTrust: prices, lists of codes, and the code to send.
+    Route::controller(\App\Http\Controllers\Admin\LicenceController::class)->prefix('licences')->name('licences.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::put('rates', 'rates')->name('rates');
+        Route::post('items', 'item')->name('items.store');
+        Route::put('items/{item}', 'item')->name('items.update');
+        Route::post('key', 'key')->name('key');
+        Route::get('key', 'publicKey')->name('key.public');
+        Route::get('{institution}', 'show')->name('show');
+        Route::put('{institution}/list', 'book')->name('book');
+        Route::get('{institution}/list', 'file')->name('file');
+        Route::post('{institution}/codes', 'sell')->name('sell');
+        Route::put('{institution}/codes/{sale}', 'payment')->name('payment');
+        Route::post('{institution}/clock', 'clock')->name('clock');
+    });
+
     // The AI assistant for every body: on or off, the services and their keys, the limits, the usage.
     Route::get('ai', [\App\Http\Controllers\Admin\AiAssistantController::class, 'settings'])->name('ai.settings');
     Route::post('ai', [\App\Http\Controllers\Admin\AiAssistantController::class, 'save'])->name('ai.save');

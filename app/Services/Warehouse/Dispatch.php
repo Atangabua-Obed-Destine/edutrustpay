@@ -505,7 +505,7 @@ final class Dispatch
      * @param  array<int, array{product?: ?WarehouseProduct}>  $said
      * @return array<int, WarehouseProduct>
      */
-    private function productsOf(BranchMove $move, array $said): array
+    public function productsOf(BranchMove $move, array $said = []): array
     {
         $out = [];
         $toWarehouse = $move->to->isWarehouse();

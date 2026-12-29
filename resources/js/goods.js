@@ -369,3 +369,27 @@ store.keys().forEach((k) => {
 document.addEventListener('submit', (e) => { if (/\/logout$/.test(e.target.action || '')) { store.keys().forEach(store.drop); } });
 
 document.querySelectorAll('[data-goods-form]').forEach(goods);
+
+/**
+ * A long list to pick from (the products of a branch, on the pages that match
+ * them or bring them in): each row has `data-sku`, a box to tick (data-tick) or
+ * none, and what it is (data-as: a list, or a box for a code). Only the rows
+ * that say something are sent, as one field, for the same reason as above.
+ */
+document.querySelectorAll('[data-pick-form]').forEach((form) => {
+    const rows = [...form.querySelectorAll('[data-sku]')];
+    const said = (r) => { const t = r.querySelector('[data-tick]'), a = r.querySelector('[data-as]'); return (t ? t.checked : true) && a?.value.trim() ? { sku: r.dataset.sku, as: a.value.trim() } : null; };
+    const shown = form.querySelector('[data-picked]');
+    const tell = () => { if (shown) { shown.textContent = rows.filter(said).length; } };
+    form.querySelector('[data-all]')?.addEventListener('change', (e) => { rows.forEach((r) => { if (! r.hidden) { r.querySelector('[data-tick]').checked = e.target.checked; } }); tell(); });
+    form.querySelector('[data-filter]')?.addEventListener('input', (e) => { const words = plain(e.target.value).split(/\s+/).filter(Boolean); rows.forEach((r) => { r.hidden = ! words.every((w) => plain(r.textContent).includes(w)); }); });
+    form.addEventListener('click', (e) => { const c = e.target.closest('[data-is]'); if (c) { c.closest('[data-sku]').querySelector('[data-as]').value = c.dataset.is; tell(); } });
+    form.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); } });
+    form.addEventListener('input', tell);
+    form.addEventListener('submit', () => {
+        const out = rows.map(said).filter(Boolean);
+        form.querySelector('[name=lines]').value = JSON.stringify(out);
+        form.querySelector('[name=count]').value = out.length;
+    }, true);
+    tell();
+});

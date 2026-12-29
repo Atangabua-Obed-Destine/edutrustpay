@@ -38,7 +38,13 @@ class PagesTest extends WarehouseCase
 
     private function form(string $url, array $data = [], string $method = 'post'): TestResponse
     {
-        return $this->from($this->url('home'))->{$method}($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $r = $this->from($this->url('home'))->{$method}($url, $data)->assertSessionHasNoErrors()->assertRedirect();
+        $was = session()->all();
+        $this->assertSame(200, $this->get($r->headers->get('Location'))->getStatusCode(), 'After '.$url.' comes a page that does not open: '.$r->headers->get('Location'));
+        // The words said after the form are still to be read by the test.
+        session()->replace($was);
+
+        return $r;
     }
 
     private function back(array $lines, string $state = 'sent'): BranchMove
@@ -142,6 +148,39 @@ class PagesTest extends WarehouseCase
         $this->as($this->person('Stranger', 'body_admin', null, $other));
         foreach ($pages as $name => $url) {
             $this->assertSame(404, $this->get($url)->getStatusCode(), $name);
+        }
+    }
+
+    public function test_goods_sent_as_new_are_the_warehouses_own_all_the_same(): void
+    {
+        $this->buy($this->lamp, 3, 100);
+        $move = $this->here()->dispatch->send($this->warehouse, $this->yaounde, null, [['product' => $this->lamp, 'qty' => BigDecimal::of(2), 'as_new' => true]], null, (string) Str::uuid());
+        $this->get($this->url('moves.show', move: $move->uuid))->assertOk()->assertSee($this->url('products.show', product: $this->lamp->uuid), false)->assertDontSee('not matched with the list yet')->assertSee('new there');
+    }
+
+    public function test_every_link_a_person_is_shown_opens(): void
+    {
+        $pages = [...array_filter($this->everything(), fn ($k) => ! str_contains($k, 'export') && $k !== 'products.nearest', ARRAY_FILTER_USE_KEY), '/body', route('body.business.moves'), route('body.business.stock'), route('body.guide'), route('body.activity')];
+        $people = [$this->boss, $this->storekeeper(), $this->personWith('Clerk', ['warehouse.view', 'warehouse.send']), $this->personWith('Looker', ['warehouse.view'])];
+        foreach ($people as $user) {
+            $this->as($user);
+            $seen = [];
+            foreach ($pages as $name => $url) {
+                $page = $this->get($url);
+                if ($page->getStatusCode() !== 200) {
+                    continue;
+                }
+                preg_match_all('~<a\b[^>]*\shref="([^"#]+)~', $page->getContent(), $m);
+                foreach (array_unique($m[1]) as $link) {
+                    $link = html_entity_decode($link, ENT_QUOTES);
+                    if (isset($seen[$link]) || ! str_starts_with($link, url('/'))) {
+                        continue;
+                    }
+                    $seen[$link] = true;
+                    $this->assertContains($this->get($link)->getStatusCode(), [200, 302], $user->name.' at '.$name.' is shown '.$link);
+                }
+            }
+            $this->assertGreaterThan(10, count($seen));
         }
     }
 

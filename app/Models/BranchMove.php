@@ -43,6 +43,11 @@ class BranchMove extends Model
         ];
     }
 
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
+    }
+
     /** A move belongs to two shops at once: the body scope alone applies. */
     public function getInstitutionColumn(): ?string
     {

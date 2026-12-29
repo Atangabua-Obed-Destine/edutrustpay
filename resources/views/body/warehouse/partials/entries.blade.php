@@ -32,8 +32,8 @@
             @endphp
             <tr class="border-b border-rule/60 align-top">
                 <td class="whitespace-nowrap py-2 pr-4 text-ink-soft">{{ local_time($e->created_at, 'j M Y, H:i') }}@if ($e->happened_on && ! $e->happened_on->isSameDay($e->created_at->copy()->setTimezone('Africa/Douala')))<span class="block text-xs text-ink-muted">{{ __('for :day', ['day' => $e->happened_on->translatedFormat('j M Y')]) }}</span>@endif</td>
-                @if ($withProduct)<td class="py-2 pr-4"><a href="{{ $here->url('products.show', product: $e->product) }}" class="font-medium text-ink hover:underline">{{ $e->product->name }}</a><span class="block text-xs text-ink-muted">{{ $e->product->sku }}</span></td>@endif
-                <td class="py-2 pr-4">@if ($url)<a href="{{ $url }}" class="text-accent hover:underline">{{ $text }}</a>@else{{ $text }}@endif @if ($e->note)<span class="block text-xs italic text-ink-muted">“{{ $e->note }}”</span>@endif</td>
+                @if ($withProduct)<td class="min-w-36 py-2 pr-4"><a href="{{ $here->url('products.show', product: $e->product) }}" class="font-medium text-ink hover:underline">{{ $e->product->name }}</a><span class="block text-xs text-ink-muted">{{ $e->product->sku }}</span></td>@endif
+                <td class="min-w-28 py-2 pr-4">@if ($url)<a href="{{ $url }}" class="text-accent hover:underline">{{ $text }}</a>@else{{ $text }}@endif @if ($e->note)<span class="block text-xs italic text-ink-muted">“{{ $e->note }}”</span>@endif</td>
                 <td class="py-2 pr-4 text-right font-semibold tabular-nums {{ (float) $e->qty < 0 ? 'text-rose-700' : ((float) $e->qty > 0 ? 'text-emerald-700' : 'text-ink-muted') }}">{{ (float) $e->qty > 0 ? '+' : '' }}{{ $q($e->qty) }}</td>
                 <td class="py-2 pr-4 text-right tabular-nums">{{ $q($e->qty_after) }}</td>
                 @if ($costs)<td class="whitespace-nowrap py-2 pr-4 text-right tabular-nums">{{ (float) $e->value > 0 ? '+' : '' }}{{ money_text($e->value) }}</td>@endif

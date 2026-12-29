@@ -301,12 +301,20 @@ function goods(root) {
     // The draft ----------------------------------------------------------
     const key = cfg.draft ? DRAFT + cfg.user + ':' + cfg.draft : null;
     let ready = false;
+    // The page as it opened, when nobody had typed anything: that is no draft.
+    let untouched = null;
+    const shape = (fields) => JSON.stringify([fields, [...lines.values()]]);
     const others = () => [...form.elements].filter((f) => f.name && ! root.contains(f) && ! ['_token', '_method'].includes(f.name) && ! ['submit', 'button', 'file', 'password'].includes(f.type));
-    const keep = () => {
-        if (! key || ! ready) { return; }
+    const typed = () => {
         const fields = {};
         others().forEach((f) => { if (['checkbox', 'radio'].includes(f.type)) { if (f.checked) { fields[f.name] = f.value; } } else { fields[f.name] = f.value; } });
+        return fields;
+    };
+    const keep = () => {
+        if (! key || ! ready) { return; }
+        const fields = typed();
         if (! lines.size && ! others().some((f) => f.dataset.draft !== undefined && f.value)) { store.drop(key); return; }
+        if (shape(fields) === untouched) { store.drop(key); return; }
         store.set(key, { id: fields.id, at: Date.now(), fields, lines: [...lines.values()] });
     };
     const restore = (d) => {
@@ -354,8 +362,9 @@ function goods(root) {
     lines = new Map(start.map((l) => [l.id, { ...l, values: { ...(byId.get(l.id)?.values ?? {}), ...(l.values ?? {}) } }]));
     const draft = key && ! cfg.returned ? store.get(key) : null;
     if (draft && Date.now() - draft.at < KEEP_DAYS * 864e5) { restore(draft); }
-    ready = true;
     draw();
+    if (! cfg.returned && $('draft')?.hidden !== false) { untouched = shape(typed()); }
+    ready = true;
     root.goods = { add: (id, values) => { const g = byId.get(id); if (g) { add(g, values); } }, has: (id) => lines.has(id) };
     form.dispatchEvent(new CustomEvent('goods:ready'));
 }

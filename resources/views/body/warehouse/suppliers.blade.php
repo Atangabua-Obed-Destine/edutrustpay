@@ -21,7 +21,7 @@
             <tbody>
             @forelse ($rows as $r)
                 <tr class="border-b border-rule/60 {{ $r['supplier']->is_active ? '' : 'text-ink-muted' }}">
-                    <td class="py-2 pr-4"><a href="{{ $here->url('suppliers.show', supplier: $r['supplier']) }}" class="font-semibold text-accent hover:underline">{{ $r['supplier']->name }}</a>@if ($r['supplier']->phone)<span class="block text-xs text-ink-muted">{{ $r['supplier']->phone }}</span>@endif</td>
+                    <td class="min-w-32 py-2 pr-4"><a href="{{ $here->url('suppliers.show', supplier: $r['supplier']) }}" class="font-semibold text-accent hover:underline">{{ $r['supplier']->name }}</a>@if ($r['supplier']->phone)<span class="block text-xs text-ink-muted">{{ $r['supplier']->phone }}</span>@endif</td>
                     <td class="whitespace-nowrap py-2 pr-4">{{ $r['last']?->translatedFormat('j M Y') ?? '—' }}</td>
                     <td class="whitespace-nowrap py-2 pr-4 text-right tabular-nums">{{ money_text($r['bought']) }}</td>
                     <td class="whitespace-nowrap py-2 pr-4 text-right font-semibold tabular-nums">{{ $r['owed'] > 0 ? money_text($r['owed']) : '—' }}</td>
@@ -37,11 +37,11 @@
     <form method="POST" action="{{ $here->url('suppliers.store') }}" class="{{ $card }} no-print">
         @csrf
         <h2 class="text-[17px] font-bold text-ink">{{ __('Add a supplier') }}</h2>
-        <div class="mt-3 flex flex-wrap items-end gap-3">
+        <div class="mt-3 grid gap-3 sm:flex sm:flex-wrap sm:items-end">
             <x-field name="name" :label="__('Name')" required class="flex-1"><x-input name="name" required maxlength="191" autocomplete="off" /></x-field>
             <x-field name="phone" :label="__('Phone')"><x-input name="phone" maxlength="40" autocomplete="off" /></x-field>
             <x-field name="note" :label="__('Note')" class="flex-1"><x-input name="note" maxlength="500" /></x-field>
-            <button class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white">{{ __('Add') }}</button>
+            <button class="justify-self-start rounded bg-accent px-4 py-2 text-sm font-semibold text-white">{{ __('Add') }}</button>
         </div>
     </form>
     @endif

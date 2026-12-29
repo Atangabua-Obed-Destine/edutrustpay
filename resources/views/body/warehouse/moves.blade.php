@@ -28,7 +28,7 @@
             <tr class="border-b border-rule/60 align-top">
                 <td class="whitespace-nowrap py-2 pr-4"><a href="{{ $here->url('moves.show', move: $m) }}" class="font-semibold text-accent hover:underline">{{ \App\Http\Controllers\Body\Warehouse\MoveController::code($m) }}</a></td>
                 <td class="py-2 pr-4 font-medium text-ink">{{ $from ? __('to :branch', ['branch' => $here->owner->shortName($m->to)]) : __('from :branch', ['branch' => $here->owner->shortName($m->from)]) }}@if ($from && $m->to_place)<span class="block text-xs font-normal text-ink-muted">{{ $m->to_place['name'] }}</span>@endif</td>
-                <td class="py-2 pr-4">@foreach (array_slice($lines, 0, 3) as $l)<span class="block">{{ \App\Services\Warehouse\Num::q($l['qty']) }} × {{ $l['name'] }}</span>@endforeach @if (count($lines) > 3)<span class="text-xs text-ink-muted">{{ __('and :n more', ['n' => count($lines) - 3]) }}</span>@endif</td>
+                <td class="min-w-44 py-2 pr-4">@foreach (array_slice($lines, 0, 3) as $l)<span class="block">{{ \App\Services\Warehouse\Num::q($l['qty']) }} × {{ $l['name'] }}</span>@endforeach @if (count($lines) > 3)<span class="text-xs text-ink-muted">{{ __('and :n more', ['n' => count($lines) - 3]) }}</span>@endif</td>
                 <td class="py-2 pr-4">@include('body.warehouse.partials.move-state', ['m' => $m])</td>
                 <td class="whitespace-nowrap py-2 pr-4 text-ink-soft">{{ local_time($m->updated_at, 'j M Y, H:i') }}</td>
             </tr>

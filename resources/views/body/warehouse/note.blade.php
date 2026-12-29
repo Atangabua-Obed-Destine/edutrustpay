@@ -11,7 +11,7 @@
     <div class="flex flex-wrap items-start justify-between gap-6 text-sm">
         <div><p class="text-ink-muted">{{ __('From') }}</p><p class="text-base font-bold text-ink">{{ $m->from->name }}</p><p>{{ implode(' · ', array_filter([$m->from->city, $m->from->phone])) }}</p></div>
         <div><p class="text-ink-muted">{{ __('To') }}</p><p class="text-base font-bold text-ink">{{ $m->to->name }}</p><p>{{ implode(' · ', array_filter([$m->to_place['name'] ?? null, $m->to->city, $m->to->phone])) }}</p></div>
-        <div class="text-right"><p class="text-ink-muted">{{ __('Number') }}</p><p class="font-mono text-2xl font-bold tracking-wider text-ink">{{ $code }}</p><p>{{ $sender ? local_time(\Carbon\Carbon::instance($sender), 'j F Y, H:i') : '' }}</p></div>
+        <div><p class="text-ink-muted">{{ __('Number') }}</p><p class="font-mono text-2xl font-bold tracking-wider text-ink">{{ $code }}</p><p>{{ $sender ? local_time(\Carbon\Carbon::instance($sender), 'j F Y, H:i') : '' }}</p></div>
     </div>
     @if ($m->isOwnersOrder())<p class="mt-4 text-sm">{{ __('Ordered by the owner.') }}</p>@endif
     @if ($m->note)<p class="mt-4 text-sm">{{ __('Note') }}: {{ $m->note }}</p>@endif

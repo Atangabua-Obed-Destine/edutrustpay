@@ -516,8 +516,8 @@ final class Dispatch
 
                 continue;
             }
-            if ($toWarehouse || $move->isOwnersOrder()) {
-                // Sent back, or ordered from the warehouse's own list: what it was then; or matched since.
+            if ($toWarehouse || $move->isOwnersOrder() || (isset($l['product_id']) && $move->wasSentBefore())) {
+                // Sent back, sent, or ordered from the warehouse's own list: what it was then; or matched since.
                 $ids[$i] = $l['product_id'] ?? ($toWarehouse ? $this->codes->productOf($move->from, (string) ($l['from_sku'] ?? $l['sku'])) : null);
             } else {
                 // Asked for: what its code means there today, or the product it was, under another code by now.

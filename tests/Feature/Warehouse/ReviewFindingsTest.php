@@ -5,6 +5,7 @@ namespace Tests\Feature\Warehouse;
 use App\Models\BranchMove;
 use App\Models\ProductMatch;
 use App\Models\Purchase;
+use App\Services\Warehouse\Names;
 use App\Services\Warehouse\Num;
 use Brick\Math\BigDecimal;
 use EdutrustPay\Contract\Shop;
@@ -112,6 +113,25 @@ class ReviewFindingsTest extends WarehouseCase
         $this->as($this->boss);
         $this->get('/body')->assertOk();
         $this->get(route('body.business.stock'))->assertOk();
+    }
+
+    public function test_nearly_the_same_name_is_not_the_same_product(): void
+    {
+        foreach ([['Dining table, 6 places', 'Dining table, 8 places, marble effect'], ['Paracetamol 500mg', 'Paracetamol 1000mg'], ['Foam mattress 90 x 190', 'Foam mattress 160 x 200'], ['3-seater sofa, grey fabric', '3-seater sofa, beige fabric'], ['Floor lamp', 'Table lamp, small']] as [$a, $b]) {
+            $this->assertFalse(Names::alike($a, $b) || Names::alike($b, $a), $a.' / '.$b);
+        }
+        foreach ([['Canapé Bamiléké', 'CANAPE BAMILEKE'], ['Paracetamol 500mg', 'Paracetamol 500 mg'], ['Dining chair', 'Dining chairs, padded'], ['Fauteuil Royal', 'Fauteuil Royale'], ['Lampe', '']] as [$a, $b]) {
+            $this->assertTrue(Names::alike($a, $b) && Names::alike($b, $a), $a.' / '.$b);
+        }
+        // Codes the other way round at the branch: nothing is proposed as sure.
+        $this->product('TAB-6', 'Dining table, 6 places');
+        $this->product('TAB-8', 'Dining table, 8 places, marble effect');
+        $this->stockOf($this->douala, ['TAB-8' => ['name' => 'Dining table, 6 places'], 'TAB-6' => ['name' => 'Dining table, 8 places, marble effect']]);
+        $found = $this->here()->catalogue->suggestions($this->douala);
+        $this->assertSame([], $found['sure']);
+        foreach ($found['maybe'] as $m) {
+            $this->assertSame($m['item']->name, $m['near'][0]['product']->name);
+        }
     }
 
     public function test_figures_nobody_means_are_refused_with_words(): void

@@ -118,6 +118,16 @@ abstract class WarehouseCase extends TestCase
     }
 
     /** Somebody signs in; what was remembered of whoever was there before is forgotten. */
+    /** A page starts with nothing remembered from the one before, as it does on the server. */
+    public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
+    {
+        foreach (\Illuminate\Support\Facades\Route::getRoutes() as $route) {
+            $route->flushController();
+        }
+
+        return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
+    }
+
     protected function as(User $user): static
     {
         $this->actingAs($user);

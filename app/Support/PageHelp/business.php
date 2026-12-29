@@ -163,7 +163,7 @@ return [
     ],
 
     'body.manage.institutions.create|business' => [
-        'for' => __('Add a branch or a warehouse to this console. Its system will then send its figures here by itself.'),
+        'for' => __('Add a branch to this console. Its system will then send its figures here by itself.'),
         'read' => [
             __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
             __('Contact: whom to ring when the branch goes silent.'),

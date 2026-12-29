@@ -75,7 +75,7 @@ final class PageHelp
         ];
     }
 
-    /** Has this owner a warehouse, and may this reader order goods? Each with its opposite: "no order". */
+    /** Has this owner a warehouse, and may this reader order goods, or see what they cost? Each with its opposite: "no order". */
     private static function holds(string $when): bool
     {
         if (str_starts_with($when, 'no ')) {
@@ -84,6 +84,7 @@ final class PageHelp
 
         return Sector::isBusiness() && match ($when) {
             'warehouse' => app(\App\Services\BusinessService::class)->warehouses()->isNotEmpty(),
+            'costs' => (bool) auth()->user()?->can('warehouse.costs'),
             'order' => app(\App\Services\BusinessService::class)->mayOrder(auth()->user()),
         };
     }

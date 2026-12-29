@@ -38,7 +38,7 @@ return [
             __('Day by day draws each branch\'s own line; over six months or a year it goes week by week.'),
             __('What sells ranks the categories; who sells ranks the sellers by name with their branch and share of sales.'),
             __('How customers paid counts everything handed over, old debts and order deposits included.'),
-            ['warehouse', __('A warehouse sells nothing and is not here. A branch that became a warehouse is left out too, with what it sold before; a line under the first table says so.')],
+            ['warehouse', __('A warehouse sells nothing and is not here.')],
             __('A day or a month a branch did not send is left empty in the charts: its sales are not known. A day it sent with no sale shows at zero. “first day sent: 25 November” means the totals of that branch begin on that day.'),
             __('“3 days in between not sent” means days are missing between others that came. The branch manager opens “Owner\'s console” in the branch\'s own system and clicks “Send now”: the last 31 days are then sent again. If days stay missing, tell the people who run this console.'),
         ],
@@ -69,7 +69,7 @@ return [
             ['no order', __('Tell the branch manager to ask for or send the goods from their till: the move then shows under Goods between branches.')],
             ['order', __('Click “Order it” beside an advice, or “Send goods” at the top, to order the goods yourself. Or tell the branch manager to ask for them from their till. Either way the move shows under Goods between branches.')],
             __('Stop sharing hides each branch\'s quantities from the others\' tills; Share again brings them back.'),
-            ['warehouse', __('Stop sharing also stops the warehouse from reading what the branches hold and sell.')],
+            ['warehouse', __('Stop sharing does not concern the warehouse: the branches can still ask it for goods and send goods back.')],
         ],
         'words' => [
             __('Alert level') => __('The quantity at which the branch wants to reorder.'),
@@ -97,6 +97,7 @@ return [
     'body.business.order' => [
         'for' => __('Order goods to be sent from one place to a branch. The staff there read the order in their own system, and send the goods or refuse.'),
         'read' => [
+            ['warehouse', __('The warehouse is kept in this console: its people read the order on its page, under Deliveries.')],
             __('“not promised” is what the place holds, less what it has already been asked or ordered to send. An order cannot be for more.'),
             __('Beside each product is how the branch stands for it: what it has, what it sold in 30 days, and what is already on the way.'),
             __('The figures are those of the last stock list of the place. Its date is under From.'),
@@ -119,7 +120,7 @@ return [
             __('Act now: a till closed short, a sale below cost, goods that never arrived or arrived short, a branch silent in opening hours.'),
             __('Look into: many cancelled sales, big discounts, stock written off, late deliveries, debts over 60 days.'),
             __('Keep an eye: a day well below the usual for that weekday, a request unanswered.'),
-            ['warehouse', __('A warehouse is looked at too, but not for its sales: it has none. If it does sell, that is a line here, because it should not.')],
+            ['warehouse', __('A warehouse is looked at too: requests it has not answered, and deliveries that arrived short or not at all.')],
         ],
         'do' => [
             __('Ask the branch manager about each line: these are questions, not proof of anything.'),
@@ -164,13 +165,13 @@ return [
     'body.manage.institutions.create|business' => [
         'for' => __('Add a branch or a warehouse to this console. Its system will then send its figures here by itself.'),
         'read' => [
-            __('“Branch or warehouse”: a branch sells to customers. A warehouse only sends goods to the branches: it is compared with none of them, and its system may read how many of each product they hold and sell, never money.'),
             __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
             __('Contact: whom to ring when the branch goes silent.'),
             __('“Warn after how many days without a report”: leave it blank to use your own setting.'),
         ],
         'do' => [
             __('Fill in at least its name, its type and its system, then click “Add the branch”.'),
+            __('A warehouse is not added here. It has no system of its own: use Add a warehouse in the menu.'),
             __('Next, on its set-up page, issue a connection key and give it, with its reference, to whoever sets up its system.'),
         ],
         'words' => [],
@@ -180,7 +181,6 @@ return [
     'body.manage.institutions.edit|business' => [
         'for' => __('Change a branch\'s details: its name, contact, year, warning days or whether it is active.'),
         'read' => [
-            __('“Branch or warehouse”: a branch sells to customers. A warehouse only sends goods to the branches. A branch made a warehouse is left out of the sales from then on, with what it sold before; nothing is deleted, and it can be made a branch again.'),
             __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
             __('Contact: whom to ring when the branch goes silent.'),
             __('“Its year starts in” changes no figure, only which twelve months “The year so far” adds up.'),

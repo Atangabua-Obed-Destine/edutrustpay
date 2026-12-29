@@ -24,6 +24,7 @@ class ActivityController extends Controller
         'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'budgets_compared.exported', 'daybook_comparison.exported', 'owed.exported', 'people.exported', 'all_staff.exported', 'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
         'people' => ['user.invited', 'user.invite_accepted', 'user.created', 'user.password_set', 'user.password_changed', 'user.roles_changed', 'role.permissions_changed'],
+        'warehouse' => ['goods.ordered', 'goods.withdrawn', 'role.given_warehouse'],
         'changes' => ['created', 'updated', 'deleted', 'institution.moved', 'goods.ordered', 'goods.withdrawn', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
     ];
 
@@ -45,7 +46,8 @@ class ActivityController extends Controller
             ->when(! $filters['system'], fn ($q) => $q->whereNotNull('user_id'))
             ->when($filters['who'] !== '', fn ($q) => $q->where('user_id', (int) $filters['who']))
             ->when(isset(self::KINDS[$filters['kind']]), fn ($q) => $q->where(fn ($w) => $w->whereIn('action', self::KINDS[$filters['kind']])
-                ->when($filters['kind'] === 'changes', fn ($a) => $a->orWhere('action', 'like', 'finding.%'))))
+                ->when($filters['kind'] === 'changes', fn ($a) => $a->orWhere('action', 'like', 'finding.%'))
+                ->when($filters['kind'] === 'warehouse', fn ($a) => $a->orWhere('action', 'like', 'warehouse.%'))))
             ->when($school, fn ($q) => $q->where(fn ($w) => $w
                 ->where(fn ($m) => $m->where('model_type', Institution::class)->where('model_id', $school->id))
                 ->orWhere('new_values->institution_id', $school->id)))

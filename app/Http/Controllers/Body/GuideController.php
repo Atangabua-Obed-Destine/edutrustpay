@@ -22,7 +22,7 @@ class GuideController extends Controller
         if (\App\Support\Sector::isHealth()) {
             return view('body.guide-health', [
                 'body' => BodyContext::chromeBody(),
-                'facilityCount' => Institution::query()->active()->count(),
+                'facilityCount' => Institution::query()->reporting()->active()->count(),
             ]);
         }
 
@@ -37,7 +37,7 @@ class GuideController extends Controller
 
         return view('body.guide', [
             'body' => BodyContext::chromeBody(),
-            'schoolCount' => Institution::query()->active()->count(),
+            'schoolCount' => Institution::query()->reporting()->active()->count(),
         ]);
     }
 

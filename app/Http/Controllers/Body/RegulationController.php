@@ -64,7 +64,7 @@ class RegulationController extends Controller
         $type = $request->query('type') === Regulation::ATTESTATION || Sector::isHealth() ? Regulation::ATTESTATION : Regulation::FEE_SCHEDULE;
         $this->amountsAreFor($request, $type);
 
-        $institutions = Institution::query()->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->orderBy('name')->get();
         $copyFrom = $request->filled('copy_from') ? $institutions->firstWhere('uuid', $request->query('copy_from')) : null;
 
         return view('body.compliance.regulation-form', [

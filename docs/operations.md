@@ -86,19 +86,26 @@ and send nothing. `php artisan edutrustpay:report --help` lists it where it exis
 
 ## An owner's warehouse
 
-A place of a business that only sends goods to its shops (contract 1.12). Under
-**Edit** on its set-up page, or when it is added, **Branch or warehouse** says which
-it is. Only the console decides: what the place's own system calls itself is compared,
-and a difference shows under **To look into**.
+A warehouse is a place of a business that buys goods and sends them to the branches. It is
+run in this console (contract 1.12): it has no system, no key and no reports, and it never sells.
+The owner adds it under **Warehouse** in the menu, then follows the four steps on its page: product
+list, first stock, matching with the branches, first delivery.
 
-- A warehouse is in no comparison of sales, comes first in the advice on stock, and
-  its system may read how many of each product every shop holds and sells
-  (`GET /api/v1/sister-stock`), never an amount. **Stop sharing** on the stock page
-  ends that too.
-- The right **Order goods to be sent from one place to another** (`goods.order`) is
-  the body administrator's; give it to another role under **Roles**. An order reaches
-  the sender's system as a request with `origin` "owner". The console changes no stock.
-- Shops may stay on contract 1.11. They read an order as a request of the shop it goes to.
+- **Rights** (group Warehouse): view, products, purchase, costs, pay, send, receive, count. The
+  role **Storekeeper** has all but pay. Hold a person to one warehouse on their page under **People**.
+  Amounts of the branches follow **See the money**, never the warehouse's costs.
+- **Codes.** Each branch keeps its own. The console suggests which product is which; a person confirms it.
+  A shop reads and writes every delivery in its own codes.
+- **Shops on contract 1.11** can still receive, ask and send back. They send no locations and
+  no list of codes in use, so a location cannot be chosen for them.
+- **The books** (`warehouse_entries`) are only added to. A mistake is put right by another entry, never by
+  editing the table. `warehouse_stock` is the sum of the entries: if the two ever differ, stop and find out why.
+- **A delivery taken back** and received all the same: the branch's word counts, and the goods leave the
+  stock again. When they are not all there any more, the delivery is marked **To look into**.
+- **Do not switch off** a branch while goods are on their way to it. They can then only be written off or taken back.
+- The right **Order goods to be sent from one place to another** (`goods.order`) is the body
+  administrator's. An order to the warehouse is answered on its page; an order to a branch reaches that
+  branch's system as a request with `origin` "owner".
 
 ## Licences
 

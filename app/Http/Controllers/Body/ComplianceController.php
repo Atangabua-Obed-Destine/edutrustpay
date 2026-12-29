@@ -32,7 +32,7 @@ class ComplianceController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $institutions = Institution::query()->with('body')->where('is_active', true)->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->with('body')->where('is_active', true)->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $institutions);
         $institutions = $filter->apply($institutions);
         $board = $this->compliance->board($institutions);

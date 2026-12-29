@@ -74,9 +74,11 @@ final class RoleFit
     {
         $sectors = self::sectors();
 
-        if ($sectors === null) {
+        if ($sectors === null && BodyContext::isSuperAdmin()) {
             return $roles->values();
         }
+        // Over schools and health: every role of either, and none of an owner of shops.
+        $sectors ??= [Sector::SCHOOLS, Sector::HEALTH];
 
         $fits = fn (Role $role) => $role->body_id !== null || ! isset(self::ROLES[$role->name]) || array_intersect(self::ROLES[$role->name], $sectors) !== [];
         $others = $roles->reject($fits)->pluck('id');

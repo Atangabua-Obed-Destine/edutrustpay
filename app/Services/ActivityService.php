@@ -5,9 +5,13 @@ namespace App\Services;
 use App\Models\Finding;
 use App\Models\Institution;
 use App\Models\PeriodReport;
+use App\Models\BranchMove;
 use App\Models\User;
+use App\Services\Warehouse\Here;
+use App\Services\Warehouse\Owner;
 use App\Support\ReportingState;
 use App\Support\Sector;
+use EdutrustPay\Contract\Move;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -113,8 +117,22 @@ class ActivityService
                 ];
             }
             $items[] = $this->more('now', 'shops', count($urgent) - self::MAX_PER_GROUP, __(':n more to look into'), route('body.business.checks'));
-        } elseif ($user->can('institution.view')) {
-            $institutions = Institution::query()->active()->orderBy('name')->get();
+        }
+
+        // What waits in the warehouse this person runs.
+        foreach (Sector::isBusiness() ? (Owner::current()?->warehousesFor($user) ?? []) : [] as $w) {
+            foreach ($this->warehouse($w, $user) as [$id, $title, $show, $icon, $late]) {
+                $needs++;
+                $items[] = [
+                    'id' => 'warehouse:'.$w->id.':'.$id, 'group' => 'now', 'tone' => $late ? 'serious' : 'warning', 'title' => $title, 'text' => $w->name, 'at' => null,
+                    'url' => $show === 'suppliers' ? route('body.warehouse.suppliers', $w) : route('body.warehouse.moves', ['warehouse' => $w, 'show' => $show]),
+                    'action' => __('Open'), 'icon' => $icon, 'color' => $late ? '#d92d20' : '#dc6803', 'snooze' => true,
+                ];
+            }
+        }
+
+        if ($user->can('institution.view') && ! Sector::isBusiness()) {
+            $institutions = Institution::query()->reporting()->active()->orderBy('name')->get();
             $isHealth = Sector::isHealth();
 
             // Work given to this person by name, before what concerns everybody.
@@ -239,6 +257,29 @@ class ActivityService
             'poll' => $needs > 0 && ! Sector::isBusiness() ? 30 : 60,
             'at' => now()->toIso8601String(),
         ];
+    }
+
+    /**
+     * What waits for the people of a warehouse, each only for who may do it.
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string, 4: bool}> an id that changes with what it is about, the words, where it leads, icon, pressing
+     */
+    private function warehouse(Institution $w, User $user): array
+    {
+        $here = new Here(Owner::of($w), $w, $user);
+        $open = $here->moves()->whereIn('state', Move::OPEN)->get();
+        $id = fn ($some) => md5($some->pluck('id')->sort()->implode(','));
+        $toAnswer = $open->filter(fn (BranchMove $m) => $m->state === Move::ASKED && $m->from_institution_id === $w->id);
+        $toReceive = $open->filter(fn (BranchMove $m) => $m->state === Move::SENT && $m->to_institution_id === $w->id);
+        $late = $open->filter(fn (BranchMove $m) => $m->state === Move::SENT && $m->from_institution_id === $w->id && app(BusinessService::class)->isLate($m));
+        $overdue = $here->may('pay') && $here->costs() ? $here->purchases()->owing()->get()->filter->isOverdue() : collect();
+
+        return array_values(array_filter([
+            $toAnswer->isNotEmpty() && $here->may('send') ? ['answer:'.$id($toAnswer), trans_choice('{1}1 request or order to answer|[2,*]:count requests and orders to answer', $toAnswer->count()), 'to_answer', 'clipboard-list', $toAnswer->contains(fn (BranchMove $m) => app(BusinessService::class)->isLate($m))] : null,
+            $toReceive->isNotEmpty() && $here->may('receive') ? ['receive:'.$id($toReceive), trans_choice('{1}1 load sent back, to count and receive|[2,*]:count loads sent back, to count and receive', $toReceive->count()), 'to_receive', 'package', false] : null,
+            $late->isNotEmpty() && $here->may('send') ? ['late:'.$id($late), trans_choice('{1}1 delivery has been on the way for more than 5 days|[2,*]:count deliveries have been on the way for more than 5 days', $late->count()), 'road', 'clock', true] : null,
+            $overdue->isNotEmpty() ? ['pay:'.$id($overdue), trans_choice('{1}1 purchase should have been paid by now|[2,*]:count purchases should have been paid by now', $overdue->count()), 'suppliers', 'coins', true] : null,
+        ]));
     }
 
     /** The last line of a list that was cut, or null when all of it is shown. */

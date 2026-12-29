@@ -29,7 +29,7 @@ class VisitController extends Controller
     {
         abort_if(Sector::isBusiness(), 404);
 
-        $all = Institution::query()->orderBy('name')->get();
+        $all = Institution::query()->reporting()->orderBy('name')->get();
         $active = $all->where('is_active', true)->values();
         $filter = InstitutionFilter::from($request, $active);
         $institutions = $filter->apply($active);
@@ -79,7 +79,7 @@ class VisitController extends Controller
         abort_if(Sector::isBusiness(), 404);
 
         // The body scope decides which schools can be written on.
-        $school = is_string($request->input('school')) ? Institution::query()->where('uuid', $request->input('school'))->first() : null;
+        $school = is_string($request->input('school')) ? Institution::query()->reporting()->where('uuid', $request->input('school'))->first() : null;
         $data = $request->validate(['school' => ['required', function ($attribute, $value, $fail) use ($school) {
             if (! $school) {
                 $fail(__('Choose which :one the note is about.', institution_words()));

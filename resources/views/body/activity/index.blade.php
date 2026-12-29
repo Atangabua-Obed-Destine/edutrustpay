@@ -82,7 +82,7 @@
             }.$of,
             'deleted' => __('removed :thing', ['thing' => $thing]).$of,
             // An answer to a finding is recorded by what was answered: finding.explained, finding.resolved.
-            default => str_starts_with($entry->action, 'finding.') ? __('answered an item to look into').$of : str_replace(['.', '_'], ' ', $entry->action).$of,
+            default => \App\Services\Warehouse\Diary::sentence($entry) ?? (str_starts_with($entry->action, 'finding.') ? __('answered an item to look into').$of : str_replace(['.', '_'], ' ', $entry->action).$of),
         };
     };
 @endphp
@@ -104,7 +104,7 @@
         <div>
             <label for="kind" class="block text-xs font-medium text-ink-muted">{{ __('What') }}</label>
             <select id="kind" name="kind" class="mt-1 rounded border border-rule-strong bg-surface py-1.5 text-sm">
-                @foreach (['' => __('Everything'), 'signins' => __('Sign-ins'), 'opened' => __('Pages opened'), 'downloads' => __('Downloads'), 'changes' => __('Changes and answers'), 'keys' => __('Connection keys'), 'people' => __('People and roles')] as $key => $label)
+                @foreach (['' => __('Everything'), 'signins' => __('Sign-ins'), 'opened' => __('Pages opened'), 'downloads' => __('Downloads'), 'changes' => __('Changes and answers')] + (\App\Support\Sector::isBusiness() ? ['warehouse' => __('Warehouse and goods')] : []) + ['keys' => __('Connection keys'), 'people' => __('People and roles')] as $key => $label)
                     <option value="{{ $key }}" @selected($filters['kind'] === $key)>{{ $label }}</option>
                 @endforeach
             </select>

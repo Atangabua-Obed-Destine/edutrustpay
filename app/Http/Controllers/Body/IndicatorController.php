@@ -663,7 +663,7 @@ class IndicatorController extends Controller
             'completeness' => $completeness,
             'owned' => in_array($dataset->body_id, BodyContext::scopeIds(), true),
             'bodies' => Body::withoutGlobalScopes()->whereIn('id', BodyContext::scopeIds() ?: [0])->orderBy('path')->get(),
-            'institutions' => Institution::query()->where('is_active', true)->orderBy('name')->get(),
+            'institutions' => Institution::query()->reporting()->where('is_active', true)->orderBy('name')->get(),
             'currentBody' => $body,
             'rules' => $dataset->validationRules()->with(['left', 'right'])->get(),
             'breaches' => $completeness['submissions']->map(fn ($s) => count($this->indicators->violations($s, $dataset))),
@@ -681,7 +681,7 @@ class IndicatorController extends Controller
             'institutions' => ['array'], 'institutions.*' => ['integer'],
         ]);
 
-        $institutions = Institution::query()->whereIn('id', $data['institutions'] ?? [])->pluck('id')->all();
+        $institutions = Institution::query()->reporting()->whereIn('id', $data['institutions'] ?? [])->pluck('id')->all();
 
         // Only what this page shows is replaced: a school given the form stays when
         // the health panel saves its facilities, and one in another deanery too.

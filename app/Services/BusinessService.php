@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WarehouseStock;
 use App\Services\Warehouse\Lines;
 use App\Services\Warehouse\Names;
+use App\Services\Warehouse\Num;
 use App\Services\Warehouse\Owner;
 use App\Support\BodyContext;
 use App\Support\ShopGroup;

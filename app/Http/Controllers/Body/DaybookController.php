@@ -281,7 +281,7 @@ class DaybookController extends Controller
         $range = MonthRange::fromRequest($request, 'last_6', $yearStart);
         [$from, $to] = [$range->from, $range->to];
 
-        $institutions = Institution::query()->active()->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->active()->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $institutions);
         $institutions = $filter->apply($institutions);
 

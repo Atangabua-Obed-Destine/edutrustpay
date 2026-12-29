@@ -53,7 +53,7 @@ class DashboardController extends Controller
         // A health console has its own overview: reporting, patients, births and
         // deaths, disease alerts, medicines. Never the school one with parts hidden.
         if (\App\Support\Sector::isHealth()) {
-            $facilities = Institution::query()->active()->orderBy('name')->get();
+            $facilities = Institution::query()->reporting()->active()->orderBy('name')->get();
             $findingGroups = Finding::grouped(Finding::query()->open()->with('institution')->get());
 
             return view('body.dashboard-health', [
@@ -70,7 +70,7 @@ class DashboardController extends Controller
 
         // Body-scoped by the global scope; no manual filtering, and none
         // possible to forget.
-        $institutions = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->active()->with('capabilities')->orderBy('name')->get();
 
         // One deanery or one type of school, when chosen: everything below covers those alone.
         $filter = InstitutionFilter::from($request, $institutions);

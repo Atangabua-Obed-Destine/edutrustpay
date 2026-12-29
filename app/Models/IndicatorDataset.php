@@ -182,7 +182,7 @@ class IndicatorDataset extends Model
             ->flatMap(fn (Body $b) => Body::withoutGlobalScopes()->where('path', 'like', $b->path.'%')->pluck('id'))
             ->unique()->all();
 
-        return Institution::withoutBodyScope()
+        return Institution::withoutBodyScope()->reporting()
             ->where('is_active', true)
             ->where(fn ($q) => $q->whereIn('body_id', $subtree ?: [0])->orWhereIn('id', $institutionIds ?: [0]))
             ->when(auth()->user()?->institution_id, fn ($q, $only) => $q->whereKey($only))

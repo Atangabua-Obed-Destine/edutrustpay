@@ -2,6 +2,7 @@
 @php
     $mayWithdraw = $service->mayOrder(auth()->user());
     $owner = \App\Support\BodyContext::currentBody();
+    $mine = $service->owner()?->warehousesFor(auth()->user())->keyBy('id') ?? collect();
     $states = [
         'asked' => [__('Asked'), 'bg-amber-50 text-amber-800 ring-amber-200'],
         'sent' => [__('On the way'), 'bg-sky-50 text-sky-800 ring-sky-200'],
@@ -34,7 +35,7 @@
                     @endphp
                     <tr class="border-b border-rule/60 align-top">
                         <td class="py-2 pr-4 font-medium text-ink">
-                            {{ \App\Support\ShopGroup::shortName($m->from, $owner) }} → {{ \App\Support\ShopGroup::shortName($m->to, $owner) }}@if ($m->to_place) <span class="font-normal text-ink-soft">({{ $m->to_place['name'] }})</span>@endif
+                            @if ($w = $mine[$m->from_institution_id] ?? $mine[$m->to_institution_id] ?? null)<a href="{{ route('body.warehouse.moves.show', ['warehouse' => $w, 'move' => $m->uuid]) }}" class="hover:underline">{{ \App\Support\ShopGroup::shortName($m->from, $owner) }} → {{ \App\Support\ShopGroup::shortName($m->to, $owner) }}</a>@else{{ \App\Support\ShopGroup::shortName($m->from, $owner) }} → {{ \App\Support\ShopGroup::shortName($m->to, $owner) }}@endif @if ($m->to_place) <span class="font-normal text-ink-soft">({{ $m->to_place['name'] }})</span>@endif
 
                             <span class="block text-xs font-normal text-ink-muted">{{ $m->isOwnersOrder() ? ($orderedBy ? __('ordered here by :name', ['name' => $orderedBy]) : __('ordered here')) : ($m->kind === 'ask' ? __(':shop asked for them', ['shop' => \App\Support\ShopGroup::shortName($m->to, $owner)]) : __(':shop sent them', ['shop' => \App\Support\ShopGroup::shortName($m->from, $owner)])) }}</span>
                         </td>

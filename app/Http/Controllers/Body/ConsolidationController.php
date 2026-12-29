@@ -146,7 +146,7 @@ class ConsolidationController extends Controller
             $period = \App\Support\ReportingState::lastFinishedMonth();
         }
 
-        $everyone = Institution::query()->active()->with(['capabilities', 'body'])->orderBy('name')->get();
+        $everyone = Institution::query()->reporting()->active()->with(['capabilities', 'body'])->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
         $institutions = $filter->apply($everyone);
         Institution::readForAll($institutions);

@@ -81,7 +81,7 @@ class OwedController extends Controller
         $period = (string) $request->query('period', '');
         $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $period) ? $period : \App\Support\ReportingState::lastFinishedMonth();
 
-        $everyone = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
+        $everyone = Institution::query()->reporting()->active()->with('capabilities')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $everyone);
         $institutions = $filter->apply($everyone);
         $owed = $consolidation->owed($institutions, $period);

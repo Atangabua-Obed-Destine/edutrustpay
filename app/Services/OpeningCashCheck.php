@@ -51,7 +51,7 @@ class OpeningCashCheck
     {
         $done = (object) ['raised' => 0, 'closed' => 0];
 
-        Institution::withoutBodyScope()->where('is_active', true)->with('body')->chunkById(100, function ($institutions) use ($done) {
+        Institution::withoutBodyScope()->reporting()->where('is_active', true)->with('body')->chunkById(100, function ($institutions) use ($done) {
             foreach ($institutions as $institution) {
                 $one = $this->look($institution);
                 $done->raised += $one->raised;

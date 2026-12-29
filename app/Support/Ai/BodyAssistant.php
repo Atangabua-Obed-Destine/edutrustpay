@@ -86,7 +86,7 @@ final class BodyAssistant
         $health = Sector::isHealth();
         $money = $user->can('finance.view');
         $words = institution_words();
-        $institutions = Institution::query()->active()->with('capabilities')->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->active()->with('capabilities')->orderBy('name')->get();
 
         $b = ['body' => [
             'name' => $body?->name,
@@ -206,6 +206,12 @@ final class BodyAssistant
     /** The brief of a business body: today, the last 30 days, stock advice, goods between branches, what to look into. */
     private function businessBrief(User $user, ?\App\Models\Body $body): array
     {
+        // Who runs the warehouse and has no right to the branches reads nothing of their sales.
+        if (! $user->can('institution.view')) {
+            return ['body' => ['name' => $body?->name, 'kind' => 'the warehouse of one owner: it buys goods, sends them to his branches and gets some back; it sells nothing', 'currency' => 'XAF', 'now' => now('Africa/Douala')->format('Y-m-d H:i').' (Douala time)', 'person_may_see_money' => false, 'person_sees_only' => 'the warehouse, never the sales or the profit of a branch']]
+                + $this->warehouseBrief($user);
+        }
+
         $svc = app(\App\Services\BusinessService::class);
         $money = $user->can('finance.view');
         // What a branch did not send is null, not 0: it is left out of its line, and the line says why.
@@ -275,13 +281,14 @@ final class BodyAssistant
             if ($cards = $svc->warehouseCards($stock, $money)) {
                 $b['warehouses_now'] = array_map(fn ($w) => array_filter([
                     'warehouse' => $w['name'],
-                    'last_heard' => $w['heard']?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
                     'products_held' => $w['products'],
                     'stock_at_cost' => $m($w['value']),
                     'requests_and_orders_to_answer' => $w['to_answer'],
                     'loads_sent_not_received' => $w['road'],
                     'arrived_short_in_30_days' => $w['lost_goods'],
+                    'returns_to_receive' => $w['to_receive'] ?: null,
                     'owed_to_suppliers' => $m($w['owed']),
+                    'owed_and_should_have_been_paid' => $w['overdue'] ? $m($w['overdue']) : null,
                 ], fn ($v) => $v !== null && $v !== []), $cards);
                 if ($money) {
                     $b['stock_on_the_road_at_cost'] = money_text($stock['road']['value']).($stock['road']['unknown'] > 0 ? ', and '.$stock['road']['unknown'].' lines sent without their cost' : '');
@@ -297,7 +304,44 @@ final class BodyAssistant
             Log::warning('AI brief: business failed', ['error' => $e->getMessage()]);
         }
 
-        return $b;
+        return $b + $this->warehouseBrief($user);
+    }
+
+    /** What the warehouse this person may open holds, waits for and owes: the amounts only with the right to its costs. */
+    private function warehouseBrief(User $user): array
+    {
+        $out = [];
+        try {
+            $owner = \App\Services\Warehouse\Owner::current();
+            foreach ($owner?->warehousesFor($user) ?? [] as $w) {
+                $here = new \App\Services\Warehouse\Here($owner, $w, $user);
+                $q = fn ($v) => \App\Services\Warehouse\Num::q($v);
+                $stock = $here->stock()->with('product')->get()->filter(fn ($s) => (float) $s->qty > 0);
+                $line = fn ($mv) => ($mv->from_institution_id === $w->id ? 'to '.$owner->shortName($mv->to) : 'from '.$owner->shortName($mv->from)).': '
+                    .collect($mv->linesFor($mv->from_institution_id === $w->id ? 'from' : 'to'))->take(12)->map(fn ($l) => $q($l['qty']).' x '.$l['name'])->implode('; ');
+                $open = $here->moves()->whereIn('state', ['asked', 'sent'])->orderByDesc('updated_at')->limit(40)->get();
+                $byProduct = $stock->keyBy('warehouse_product_id');
+                $owing = $here->costs() ? $here->purchases()->owing()->with('supplier')->get() : collect();
+                $out[] = array_filter([
+                    'warehouse' => $owner->shortName($w),
+                    'person_may_see_what_goods_cost' => $here->costs(),
+                    'products_held' => $stock->count(),
+                    'stock_at_cost' => $here->costs() ? money_text($stock->sum(fn ($s) => (float) $s->value)) : null,
+                    'held_most' => $stock->sortByDesc(fn ($s) => (float) ($here->costs() ? $s->value : $s->qty))->take(25)->map(fn ($s) => $s->product->name.': '.$q($s->qty))->values()->all(),
+                    'at_or_below_alert_level' => $owner->products()->where('is_active', true)->where('alert', '>', 0)->get()
+                        ->filter(fn ($p) => (float) ($byProduct[$p->id]->qty ?? 0) <= (float) $p->alert)->take(25)->map(fn ($p) => $p->name.': '.$q($byProduct[$p->id]->qty ?? 0).' held, alert at '.$q($p->alert))->values()->all(),
+                    'asked_of_it_and_not_answered' => $open->filter(fn ($mv) => $mv->state === 'asked' && $mv->from_institution_id === $w->id)->map($line)->values()->all(),
+                    'sent_and_not_received_yet' => $open->filter(fn ($mv) => $mv->state === 'sent' && $mv->from_institution_id === $w->id)->map($line)->values()->all(),
+                    'sent_back_to_it_to_receive' => $open->filter(fn ($mv) => $mv->state === 'sent' && $mv->to_institution_id === $w->id)->map($line)->values()->all(),
+                    'owed_to_suppliers' => $owing->groupBy(fn ($p) => $p->supplier?->name ?? '?')->map(fn ($of) => money_text($of->sum(fn ($p) => (float) $p->owed()))
+                        .($of->contains->isOverdue() ? ', part of it should have been paid by now' : ''))->all(),
+                ], fn ($v) => $v !== null && $v !== []);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('AI brief: warehouse failed', ['error' => $e->getMessage()]);
+        }
+
+        return $out ? ['your_warehouse' => $out] : [];
     }
 
     // ------------------------------------------------------------------ asking
@@ -324,7 +368,7 @@ final class BodyAssistant
                 ? 'It is a business: one owner\'s shops (branches), each on its own till system, which sends the console its sales, money and stock within minutes. '
                     .'The console puts the branches side by side, advises on the stock (move, order, asleep, price), passes on goods asked for or sent between branches, and raises things to look into. It never changes a branch\'s stock. '
                     .'A person with the right to can order goods to be sent, on the page Send goods: the staff of the place that holds them send them or refuse. '
-                    .'A warehouse, where there is one, sends goods to the branches and sells nothing: never compare it with them, and never call its missing sales a problem. '
+                    .'A warehouse, where there is one, is run by people in this console itself: they enter what it buys, send goods to the branches, receive what comes back, count it, and enter what is paid to suppliers. It sells nothing: never compare it with the branches, and never call its missing sales a problem. '
                 : 'Each of its institutions (schools or health facilities) has its own management system, which sends the console a report every month (some every day). '
                     .'The console compares those reports with the body\'s own rules and raises findings to look into. It never holds money and never writes into an institution\'s system. ')
             .'You help the body\'s people understand how their institutions are doing and what to do next.'."\n\n"

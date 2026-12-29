@@ -120,8 +120,8 @@ class BranchMove extends Model
             return [];
         }
 
-        // By the code of the one it was ordered for: each end writes its own.
-        $code = fn (array $l) => strtolower((string) ($l['to_sku'] ?? $l['sku']));
+        // By the product; else by the code of the one it was ordered for: each end writes its own.
+        $code = fn (array $l) => isset($l['product_id']) ? 'p:'.$l['product_id'] : strtolower((string) ($l['to_sku'] ?? $l['sku']));
         $sent = [];
         foreach ((array) $this->lines as $l) {
             $sent[$code($l)] = ($sent[$code($l)] ?? 0) + (float) $l['qty'];

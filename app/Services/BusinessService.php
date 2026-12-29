@@ -543,26 +543,40 @@ class BusinessService
 
         // Goods already asked for or on their way count as coming to the branch, and as promised by the other.
         // A list made before they left still counts them there; one made before they arrived does not yet here.
-        $coming = [];
-        $promised = [];
-        $recent = $this->recentMoves();
-        $line = function (array $l, string $end, int $place) use ($lineOf, $products): string {
-            $key = strtolower((string) ($l[$end.'_sku'] ?? $l['sku'] ?? ''));
-
-            return $lineOf[$place][$key] ?? (isset($l['product_id'], $products[$l['product_id']]) ? 'p:'.$l['product_id'] : ($products->isEmpty() ? $key : ''));
-        };
-        foreach ($recent as $m) {
-            $isComing = $m->isOpen() || ! self::listHas($lists[$m->to_institution_id] ?? null, $m->stepAt(Move::RECEIVED));
-            $isPromised = $m->state === Move::ASKED || ! self::listHas($lists[$m->from_institution_id] ?? null, $m->stepAt(Move::SENT));
+        // What is on the road is worth what its sender said it cost; what has gone since a branch's list was
+        // made is worth what that list says, and is taken off again: a load is counted once, wherever it is.
+        $coming = $promised = $gone = [];
+        $road = ['value' => 0.0, 'unknown' => 0, 'moves' => 0, 'gone' => 0.0];
+        foreach ($this->recentMoves() as $m) {
+            $from = $m->from_institution_id;
+            $to = $m->to_institution_id;
+            $left = $m->state !== Move::ASKED;
+            $listed = ! $left || ! self::listHas($lists[$from] ?? null, $m->stepAt(Move::SENT));
+            $arrived = $m->state === Move::RECEIVED && self::listHas($lists[$to] ?? null, $m->stepAt(Move::RECEIVED));
+            $road['moves'] += $left && ! $arrived ? 1 : 0;
             foreach ((array) $m->lines as $l) {
-                if ($isComing) {
-                    $key = $line($l, 'to', $m->to_institution_id);
-                    $coming[$m->to_institution_id][$key] = ($coming[$m->to_institution_id][$key] ?? 0) + (float) ($l['received_qty'] ?? $l['qty']);
+                $here = self::lineOfGoods($l, 'from', $from, $to, $lineOf, $products);
+                $cost = Num::cost($l['cost'] ?? null)?->toFloat();
+                if (! $arrived) {
+                    $there = self::lineOfGoods($l, 'to', $to, $from, $lineOf, $products);
+                    $coming[$to][$there] = round(($coming[$to][$there] ?? 0) + (float) ($l['received_qty'] ?? $l['qty']), 3);
+                    if ($left) {
+                        $road['value'] += (float) ($l['received_qty'] ?? $l['qty']) * $cost;
+                        $road['unknown'] += $cost === null ? 1 : 0;
+                    }
                 }
-                if ($isPromised) {
-                    $key = $line($l, 'from', $m->from_institution_id);
-                    $promised[$m->from_institution_id][$key] = ($promised[$m->from_institution_id][$key] ?? 0) + (float) $l['qty'];
+                if ($listed) {
+                    $promised[$from][$here] = round(($promised[$from][$here] ?? 0) + (float) $l['qty'], 3);
+                    // On the road at a cost nobody said, they stay counted in the list until its next one.
+                    if ($left && ($arrived || $cost !== null)) {
+                        $gone[$from][$here] = ($gone[$from][$here] ?? 0) + (float) $l['qty'];
+                    }
                 }
+            }
+        }
+        foreach ($gone as $id => $of) {
+            foreach ($of as $k => $qty) {
+                $road['gone'] += min($qty, max(0, $rows[$k]['at'][$id]['qty'] ?? 0)) * ($rows[$k]['at'][$id]['cost'] ?? 0);
             }
         }
 
@@ -586,7 +600,7 @@ class BusinessService
         $order = ['move' => 0, 'order' => 1, 'price' => 2, 'asleep' => 3];
         usort($advice, fn ($a, $b) => [$order[$a['kind']], -$a['weight']] <=> [$order[$b['kind']], -$b['weight']]);
 
-        return ['rows' => array_values($rows), 'lists' => $lists, 'advice' => $advice, 'value' => $value, 'road' => self::road($recent, $lists)];
+        return ['rows' => array_values($rows), 'lists' => $lists, 'advice' => $advice, 'value' => $value, 'road' => $road];
     }
 
     /** The owner whose places these are: a part of a business reads his product list too. */
@@ -678,36 +692,27 @@ class BusinessService
     }
 
     /**
-     * What the goods on their way are worth, so that a total of the stock
-     * leaves nothing out and counts nothing twice: a load is counted here from
-     * the first list its sender made without it to the first its receiver makes
-     * with it. 'unknown' counts the lines sent without what they cost.
+     * On which line of the stock the goods of a move are at one of its ends
+     * ('from' or 'to'): the line of the code they have there; of the product
+     * they are, where nobody there knew them; else of what the other end calls
+     * them, for one matched since the step was written. '' when nobody can say.
      *
-     * @param  Collection<int, BranchMove>  $moves
-     * @param  array<int, ShopStock>  $lists
-     * @return array{value: float, unknown: int, moves: int}
+     * @param  array<string, mixed>  $l  a line of a move
+     * @param  array<int, array<string, string>>  $lineOf  from linesOf()
+     * @param  Collection<int, \App\Models\WarehouseProduct>  $products
      */
-    private static function road(Collection $moves, array $lists): array
+    private static function lineOfGoods(array $l, string $end, int $place, int $other, array $lineOf, Collection $products): string
     {
-        $road = ['value' => 0.0, 'unknown' => 0, 'moves' => 0];
-        foreach ($moves as $m) {
-            $left = in_array($m->state, [Move::SENT, Move::RECEIVED], true) && self::listHas($lists[$m->from_institution_id] ?? null, $m->stepAt(Move::SENT));
-            $arrived = $m->state === Move::RECEIVED && self::listHas($lists[$m->to_institution_id] ?? null, $m->stepAt(Move::RECEIVED));
-            if (! $left || $arrived) {
-                continue;
-            }
-            $road['moves']++;
-            foreach ((array) $m->lines as $l) {
-                if (($l['cost'] ?? null) === null) {
-                    $road['unknown']++;
-
-                    continue;
-                }
-                $road['value'] += (float) ($l['received_qty'] ?? $l['qty']) * (float) $l['cost'];
-            }
+        $code = fn (string $end) => strtolower((string) ($l[$end.'_sku'] ?? $l['sku']));
+        if ($products->isEmpty()) {
+            return $code($end);
         }
+        $known = $lineOf[$place][$code($end)] ?? null;
+        $product = isset($l['product_id'], $products[$l['product_id']]) ? 'p:'.$l['product_id'] : null;
+        $theirs = $lineOf[$other][$code($end === 'from' ? 'to' : 'from')] ?? '';
 
-        return $road;
+        return (($l['open'] ?? null) === $end ? $product ?? null : $known ?? $product)
+            ?? (str_starts_with($theirs, 'p:') ? $theirs : null) ?? $known ?? '';
     }
 
     /**

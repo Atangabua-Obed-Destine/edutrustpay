@@ -8,6 +8,7 @@ use App\Models\Purchase;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\WarehouseCount;
+use App\Models\WarehouseEntry;
 use App\Models\WarehouseProduct;
 use App\Models\WarehouseStock;
 use App\Support\BodyContext;
@@ -31,6 +32,10 @@ final class Here
 
     public readonly Counting $counting;
 
+    public readonly Needs $needs;
+
+    public readonly Forms $forms;
+
     public function __construct(public readonly Owner $owner, public readonly Institution $warehouse, public readonly User $user)
     {
         $this->codes = new Codes($owner);
@@ -38,6 +43,8 @@ final class Here
         $this->dispatch = new Dispatch($owner, $this->codes);
         $this->purchasing = new Purchasing($owner);
         $this->counting = new Counting($owner);
+        $this->needs = new Needs($owner, $this->codes);
+        $this->forms = new Forms($this);
     }
 
     /** May this person do it: view, products, purchase, costs, pay, send, receive or count? */
@@ -96,9 +103,21 @@ final class Here
         return $this->moves()->where('uuid', self::uuid($uuid))->firstOrFail();
     }
 
-    public function count(mixed $id): WarehouseCount
+    public function count(mixed $uuid): WarehouseCount
     {
-        return WarehouseCount::query()->where('institution_id', $this->warehouse->id)->whereKey((int) $id)->firstOrFail();
+        return $this->counts()->where('uuid', self::uuid($uuid))->firstOrFail();
+    }
+
+    /** @return Builder<WarehouseCount> */
+    public function counts(): Builder
+    {
+        return WarehouseCount::query()->where('institution_id', $this->warehouse->id);
+    }
+
+    /** @return Builder<WarehouseEntry> everything that ever changed what it holds */
+    public function entries(): Builder
+    {
+        return WarehouseEntry::query()->where('warehouse_entries.institution_id', $this->warehouse->id);
     }
 
     /** @return Builder<WarehouseStock> what it holds, a row for each product it ever held */

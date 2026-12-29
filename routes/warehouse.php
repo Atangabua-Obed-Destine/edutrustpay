@@ -111,13 +111,13 @@ Route::prefix('warehouse')->name('warehouse.')->middleware('permission:warehouse
 
         // Counting, and what is lost.
         Route::get('counts', [CountController::class, 'index'])->name('counts');
-        Route::get('counts/{count}', [CountController::class, 'show'])->whereNumber('count')->name('counts.show');
+        Route::get('counts/{count}', [CountController::class, 'show'])->whereUuid('count')->name('counts.show');
         Route::middleware('permission:warehouse.count')->group(function () {
             Route::post('counts', [CountController::class, 'store'])->name('counts.store');
-            Route::put('counts/{count}', [CountController::class, 'say'])->whereNumber('count')->name('counts.say');
-            Route::post('counts/{count}/again', [CountController::class, 'again'])->whereNumber('count')->name('counts.again');
-            Route::post('counts/{count}/close', [CountController::class, 'close'])->whereNumber('count')->name('counts.close');
-            Route::post('counts/{count}/drop', [CountController::class, 'drop'])->whereNumber('count')->name('counts.drop');
+            Route::put('counts/{count}', [CountController::class, 'say'])->whereUuid('count')->name('counts.say');
+            Route::post('counts/{count}/again', [CountController::class, 'again'])->whereUuid('count')->name('counts.again');
+            Route::post('counts/{count}/close', [CountController::class, 'close'])->whereUuid('count')->name('counts.close');
+            Route::post('counts/{count}/drop', [CountController::class, 'drop'])->whereUuid('count')->name('counts.drop');
             Route::get('losses/add', [LossController::class, 'create'])->name('losses.create');
             Route::post('losses', [LossController::class, 'store'])->name('losses.store');
         });

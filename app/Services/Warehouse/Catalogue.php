@@ -314,8 +314,10 @@ final class Catalogue
         $complete = is_array($list->taken) || (int) $list->skipped === 0;
 
         $changes = [];
+        $made = \Carbon\Carbon::parse($list->generated_at);
         foreach ($matches as $m) {
-            $changes[$m->id] = self::followed($m, $bySku, $byId, $taken, $complete);
+            // Goods can arrive while their list is being written: a match younger than it is not missing from it.
+            $changes[$m->id] = self::followed($m, $bySku, $byId, $taken, $complete && ! $m->confirmed_at?->gt($made));
         }
         // Two products that exchanged their codes: each moves only where the code is free by then.
         $keys = $matches->mapWithKeys(fn (ProductMatch $m) => [$m->id => strtolower($changes[$m->id]['sku'] ?? $m->sku)]);
@@ -429,6 +431,10 @@ final class Catalogue
     public function heard(BranchMove $move): void
     {
         $branch = $move->to;
+        // Another owner's by now: its codes say nothing about the list of the one who sent the goods.
+        if (! $this->owner->places()->contains('id', $branch->id)) {
+            return;
+        }
         $open = false;
         $lines = (array) $move->lines;
         foreach ($lines as $i => $l) {
@@ -463,7 +469,8 @@ final class Catalogue
         $out = [];
         $moves = BranchMove::withoutGlobalScopes()->with(['from', 'to'])->where('body_id', $this->owner->root->id)->where('unsettled', true)
             ->when($branch, fn ($q) => $q->where('to_institution_id', $branch->id))->orderByDesc('id')->limit(200)->get();
-        foreach ($moves as $move) {
+        $mine = $this->owner->places()->pluck('id')->flip();
+        foreach ($moves->filter(fn (BranchMove $m) => $mine->has($m->to_institution_id)) as $move) {
             foreach ((array) $move->lines as $i => $l) {
                 if (! empty($l['matched_sku']) && ($l['settled'] ?? null) === false) {
                     $out[] = [

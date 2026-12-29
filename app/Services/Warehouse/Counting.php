@@ -93,8 +93,9 @@ final class Counting
     /**
      * What closing the count would do, product by product. Nothing is written.
      *
-     * state: same (as the books), differs, or again (goods moved while it was
-     * counted: the number and the books are not of one moment).
+     * state: same (as the books), differs, or again (the numbers saw different
+     * balances, or differ from the books and goods moved since the first of
+     * them: nobody can tell what is missing from what was on its way).
      *
      * @return Collection<int, array{product: WarehouseProduct, counted: BigDecimal, books: BigDecimal, difference: BigDecimal, state: string, people: list<array{name: ?string, qty: string}>, needs_cost: bool}> by product id
      */
@@ -114,22 +115,24 @@ final class Counting
         $counted = $of->reduce(fn (BigDecimal $sum, WarehouseCountLine $l) => $sum->plus($l->qty), BigDecimal::zero());
         $books = Num::of($of->first()->balance);
         $difference = $counted->minus($books);
-        $sameMoment = $of->pluck('after_entry')->unique()->count() === 1;
-        $movedSince = $lastEntry !== (int) $of->first()->after_entry;
+        $sameBooks = $of->every(fn (WarehouseCountLine $l) => $books->isEqualTo($l->balance));
+        // A number typed again is a later one, in the row of the earlier.
+        $movedSince = $lastEntry !== (int) $of->min('after_entry');
+        $state = match (true) {
+            ! $sameBooks => 'again',
+            $difference->isZero() => 'same',
+            $movedSince => 'again',
+            default => 'differs',
+        };
 
         return [
             'product' => $of->first()->product,
             'counted' => $counted,
             'books' => $books,
             'difference' => $difference,
-            'state' => match (true) {
-                ! $sameMoment => 'again',
-                $difference->isZero() => 'same',
-                $movedSince => 'again',
-                default => 'differs',
-            },
+            'state' => $state,
             'people' => $of->map(fn (WarehouseCountLine $l) => ['name' => $l->user_name, 'qty' => Num::q($l->qty)])->values()->all(),
-            'needs_cost' => $difference->isGreaterThan(0) && (! $row || Ledger::unitCost($row) === null),
+            'needs_cost' => $state === 'differs' && $difference->isGreaterThan(0) && (! $row || Ledger::unitCost($row) === null),
         ];
     }
 
@@ -199,7 +202,10 @@ final class Counting
     {
         Ledger::transaction(function () use ($count) {
             $count = WarehouseCount::query()->whereKey($count->id)->lockForUpdate()->firstOrFail();
-            if (! $count->isOpen() || $count->lines()->exists()) {
+            if (! $count->isOpen()) {
+                throw Refused::because('count', __('This count was closed meanwhile, so it stays in the list.'));
+            }
+            if ($count->lines()->exists()) {
                 throw Refused::because('count', __('Somebody has counted something already. Close the count instead.'));
             }
             $count->delete();
@@ -224,13 +230,25 @@ final class Counting
         $products = array_map(fn ($l) => $l['product']->id, $lines);
         Ledger::prepare($warehouse->id, $products);
         try {
-            Ledger::transaction(function () use ($warehouse, $uuid, $lines, $note, $products) {
+            Ledger::transaction(function () use ($warehouse, $uuid, $lines, $note, $products, $done) {
                 $stock = Ledger::lock($warehouse->id, $products);
+                // The button pressed twice: the first was written while this one waited for the stock.
+                if ($done()) {
+                    return;
+                }
+                // One product may be on several lines, some broken and some stolen: together at most what is held.
+                $lost = [];
+                foreach ($lines as $l) {
+                    $lost[$l['product']->id] = $l['qty']->plus($lost[$l['product']->id] ?? 0);
+                }
+                foreach ($lines as $l) {
+                    [$held, $qty] = [$stock[$l['product']->id]->qty, $lost[$l['product']->id]];
+                    if ($qty->isGreaterThan($held)) {
+                        throw Refused::because('lines', __(':name: the warehouse holds :held, so :qty cannot be written off.', ['name' => $l['product']->name, 'held' => Num::q($held), 'qty' => Num::q($qty)]));
+                    }
+                }
                 foreach (array_values($lines) as $i => $l) {
                     $row = $stock[$l['product']->id];
-                    if ($l['qty']->isGreaterThan($row->qty)) {
-                        throw Refused::because('lines', __(':name: the warehouse holds :held, so :qty cannot be written off.', ['name' => $l['product']->name, 'held' => Num::q($row->qty), 'qty' => Num::q($l['qty'])]));
-                    }
                     Ledger::write($row, WarehouseEntry::LOSS, $l['qty']->negated(), Ledger::valueOut($row, $l['qty'])->negated(), 'form:'.$uuid.':'.$i, ['reason' => $l['reason'], 'note' => $note]);
                 }
                 AuditLog::log('warehouse.loss', Institution::class, $warehouse->id, null, ['institution_id' => $warehouse->id, 'products' => count($lines)], $this->owner->root->id);

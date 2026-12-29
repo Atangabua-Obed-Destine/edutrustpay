@@ -157,7 +157,7 @@ class ChangedMonthTest extends TestCase
         $this->assertStringContainsString('Its system was updated between the two versions, so the figures may be worked out in a new way without anybody having touched the books.', $question->explanation);
         $this->assertStringContainsString('Ask the school whether the books were changed as well.', $question->explanation);
         $this->assertStringNotContainsString('ask who changed it', $question->explanation);
-        $this->assertSame(['1.10', '1.11'], [$question->figureLines()['Report format, before'], $question->figureLines()['Report format, after']]);
+        $this->assertSame(['1.10', '1.12'], [$question->figureLines()['Report format, before'], $question->figureLines()['Report format, after']]);
 
         // Answered, and changed once more with no update between: as serious as ever.
         $question->resolve(Finding::EXPLAINED, $this->bursar, 'Money paid ahead is counted now.');

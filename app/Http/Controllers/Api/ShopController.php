@@ -290,6 +290,10 @@ class ShopController extends Controller
             return $fail;
         }
 
+        // However it writes its letters, a place has one number.
+        foreach (['from_ref', 'to_ref'] as $end) {
+            $document[$end] = is_string($document[$end] ?? null) ? strtolower($document[$end]) : null;
+        }
         if ($errors = Move::errors($document)) {
             return $this->reject($shop, 'move', 'invalid_move', $errors);
         }
@@ -314,7 +318,7 @@ class ShopController extends Controller
             } else {
                 $from = $owner->places()->firstWhere('uuid', strtolower($document['from_ref']));
                 $to = $owner->places()->firstWhere('uuid', strtolower($document['to_ref']));
-                if (! $from || ! $to) {
+                if (! $from || ! $to || $from->is($to)) {
                     return $this->reject($shop, 'move', 'not_a_sister', ['Both shops must belong to the same owner, and be active.']);
                 }
             }
@@ -353,7 +357,9 @@ class ShopController extends Controller
                 ]);
             }
 
-            $lines = new Lines($owner, new Codes($owner));
+            // A move is written in the list of the owner it began under, also when one end is somebody else's by now.
+            $books = $decision === Move::NEW || $move->body_id === $owner->root->id ? $owner : (Owner::ofBody(Body::query()->find($move->body_id)) ?? $owner);
+            $lines = new Lines($books, new Codes($books));
             $byFrom = $shop->id === $from->id;
             if ($decision === Move::NEW) {
                 $move->lines = $lines->write($from, $to, $byFrom, $document['lines']);
@@ -386,9 +392,9 @@ class ShopController extends Controller
 
             if ($state === Move::RECEIVED) {
                 if ($was === Move::CANCELLED && $from->isWarehouse()) {
-                    (new Dispatch($owner, new Codes($owner)))->late($move, $document['by']['name'] ?? $document['by']['staff_number'] ?? null);
+                    (new Dispatch($books, new Codes($books)))->late($move, $document['by']['name'] ?? $document['by']['staff_number'] ?? null);
                 }
-                (new Catalogue($owner, new Codes($owner)))->heard($move);
+                (new Catalogue($books, new Codes($books)))->heard($move);
             }
             $move->save();
             $this->said($shop, $document);

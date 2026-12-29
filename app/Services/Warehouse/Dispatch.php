@@ -54,7 +54,11 @@ final class Dispatch
         $one = [];
         foreach ($lines as $l) {
             $id = $l['product']->id;
-            $one[$id] = isset($one[$id]) ? ['qty' => $one[$id]['qty']->plus($l['qty'])] + $one[$id] : $l;
+            if (! $l['qty']->isGreaterThan(0)) {
+                throw Refused::because('lines', __(':name: write how many, above zero.', ['name' => $l['product']->name]));
+            }
+            // On two lines: added up, with what was said of it on either.
+            $one[$id] = isset($one[$id]) ? ['qty' => $one[$id]['qty']->plus($l['qty'])] + array_filter($one[$id]) + $l : $l;
         }
         $lines = array_values($one);
         $this->countable($lines);
@@ -92,14 +96,17 @@ final class Dispatch
      * What a branch asked for, or the owner ordered, is sent: all of it, or
      * what there is.
      *
-     * @param  array<int, array{qty: ?BigDecimal, product?: ?WarehouseProduct}>  $answers  by the position of the asked line; no quantity: left out
-     *                                                                                    product: which of the list it is, when nobody had said
+     * A line is about a product of the warehouse, or, where the branch asked
+     * for something nobody has matched, about one of the branch's. The first
+     * is made known to the branch as in send(), the second to the warehouse.
+     *
+     * @param  array<int, array{qty: ?BigDecimal, product?: ?WarehouseProduct, sku?: ?string, as_new?: bool}>  $answers  by the position of the asked line; no quantity: left out
+     *                                                                                                             product: which of the list it is, when nobody had said
      * @param  array{id: string, name: string}|null  $place  kept as the branch asked when it named one
      */
     public function answer(BranchMove $move, array $answers, ?array $place, ?string $note): BranchMove
     {
         $products = $this->productsOf($move, $answers);
-        $this->countable(array_map(fn ($p) => ['product' => $p], $products), false);
         Ledger::prepare($move->from_institution_id, array_map(fn (WarehouseProduct $p) => $p->id, $products));
 
         return Ledger::transaction(function () use ($move, $answers, $products, $place, $note) {
@@ -121,23 +128,19 @@ final class Dispatch
                 throw Refused::because('lines', __('Nothing would be sent. Refuse it instead, and say why.'));
             }
 
+            $code = [];
             foreach ($lines as $i => $l) {
-                // Said now which product it is: remembered, so that it is not asked again.
-                if ($this->codes->productOf($move->to, (string) ($asked[$i]['to_sku'] ?? $asked[$i]['sku'])) !== $l['product']->id) {
-                    $this->mayMatch();
-                    $this->catalogue->confirm($move->to, $l['product'], (string) ($asked[$i]['to_sku'] ?? $asked[$i]['sku']));
+                if (! $l['product']->is_active) {
+                    throw Refused::because('lines', __(':name is not used any more. Make it active again in the product list first.', ['name' => $l['product']->name]));
                 }
+                $code[$i] = $this->codeAsked($move, $asked[$i], $l['product'], $answers[$i]);
             }
 
             $stock = Ledger::lock($move->from_institution_id, array_map(fn ($l) => $l['product']->id, $lines));
             $said = $this->held($stock, $lines);
             $stored = [];
             foreach (array_keys($lines) as $n => $i) {
-                // The branch keeps the code it asked with.
-                $stored[] = $said[$n] + [
-                    'product_id' => $lines[$i]['product']->id, 'from_sku' => $said[$n]['sku'], 'from_name' => $said[$n]['name'],
-                    'to_sku' => $asked[$i]['to_sku'] ?? $asked[$i]['sku'], 'to_name' => $asked[$i]['to_name'] ?? $asked[$i]['name'],
-                ];
+                $stored[] = $said[$n] + ['product_id' => $lines[$i]['product']->id, 'from_sku' => $said[$n]['sku'], 'from_name' => $said[$n]['name']] + $code[$i];
             }
 
             $at = self::stamp();
@@ -145,7 +148,7 @@ final class Dispatch
             $move->fill([
                 'state' => Move::SENT, 'lines' => $stored, 'note' => $note ?? $move->note, 'by' => $by, 'at' => $at, 'sent_at' => now(), 'closed_at' => null,
                 'to_place' => $move->to_place ?: $place,
-                'history' => [...(array) $move->history, $this->step(Move::SENT, $move->from, $by, $note, $at, $place)],
+                'history' => [...(array) $move->history, $this->step(Move::SENT, $move->from, $by, $note, $at, $move->to_place ? null : $place)],
             ])->save();
             $this->leave($move, $stock, array_values($lines));
             $this->log('warehouse.sent', $move, $move->from);
@@ -154,9 +157,50 @@ final class Dispatch
         });
     }
 
+    /**
+     * What the branch reads as the code of a line it asked for, or that the
+     * owner ordered for it.
+     *
+     * @param  array<string, mixed>  $asked  the line
+     * @param  array<string, mixed>  $answer
+     * @return array<string, mixed> to_sku, to_name, and open and as_new for one that is new there
+     */
+    private function codeAsked(BranchMove $move, array $asked, WarehouseProduct $product, array $answer): array
+    {
+        $branch = $move->to;
+        $sku = (string) ($asked['to_sku'] ?? $asked['sku']);
+        $its = ['to_sku' => $sku, 'to_name' => $asked['to_name'] ?? $asked['name']];
+
+        // Ordered here for a branch that does not know it: as when it is sent without an order.
+        if (($asked['open'] ?? null) === 'to' && ! $this->codes->codeAt($branch, $product->id)) {
+            $this->known($branch, [['product' => $product, 'sku' => $answer['sku'] ?? null, 'as_new' => $answer['as_new'] ?? false]]);
+            if (empty($answer['sku'])) {
+                return $its + ['open' => 'to', 'as_new' => true];
+            }
+        }
+        if ($there = $this->codes->codeAt($branch, $product->id)) {
+            // The code it asked with, unless it has given the product another one since.
+            return strtolower($there['sku']) === strtolower($sku) ? $its : ['to_sku' => $there['sku'], 'to_name' => $there['name']];
+        }
+
+        // Said now which product it is: remembered, so that it is not asked again. One that is in no list
+        // of the branch (made since, or hidden) is sent all the same, and asked about the next time.
+        $this->mayMatch();
+        if ($this->owner->items($branch)->where('sku_key', strtolower($sku))->exists()) {
+            $this->catalogue->confirm($branch, $product, $sku);
+        }
+
+        return $its;
+    }
+
     /** What was asked for is not sent, with a word why. */
     public function refuse(BranchMove $move, string $why): BranchMove
     {
+        $why = trim($why);
+        if ($why === '') {
+            throw Refused::because('why', __('Say why, for the branch to read.'));
+        }
+
         return Ledger::transaction(function () use ($move, $why) {
             $move = $this->locked($move, Move::ASKED);
             $this->close($move, Move::REFUSED, $move->from, $why);
@@ -472,10 +516,14 @@ final class Dispatch
 
                 continue;
             }
-            // Matched since it was asked, or sent.
-            $ids[$i] = $l['product_id'] ?? ($toWarehouse
-                ? $this->codes->productOf($move->from, (string) ($l['from_sku'] ?? $l['sku']))
-                : $this->codes->productOf($move->to, (string) ($l['to_sku'] ?? $l['sku'])));
+            if ($toWarehouse || $move->isOwnersOrder()) {
+                // Sent back, or ordered from the warehouse's own list: what it was then; or matched since.
+                $ids[$i] = $l['product_id'] ?? ($toWarehouse ? $this->codes->productOf($move->from, (string) ($l['from_sku'] ?? $l['sku'])) : null);
+            } else {
+                // Asked for: what its code means there today, or the product it was, under another code by now.
+                $was = $l['product_id'] ?? null;
+                $ids[$i] = $this->codes->productOf($move->to, (string) ($l['to_sku'] ?? $l['sku'])) ?? ($was && $this->codes->codeAt($move->to, (int) $was) ? $was : null);
+            }
         }
         $held = $this->owner->products()->whereIn('id', array_filter($ids))->get()->keyBy('id');
         foreach ($ids as $i => $id) {

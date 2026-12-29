@@ -60,3 +60,4 @@ document.addEventListener('click', (event) => {
  */
 import './desk';
 import './charts';
+import './goods';

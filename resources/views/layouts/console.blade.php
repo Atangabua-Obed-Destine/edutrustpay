@@ -5,6 +5,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    {{-- A long form the server has now: the draft this browser kept of it is thrown away (resources/js/goods.js). --}}
+    @if (session('saved_form'))<meta name="etp-saved" content="{{ session('saved_form') }}">@endif
+
 
     {{-- The brand is configuration, never a literal: this console will outgrow
          a payments name once it carries hospitals and shops (brief §16). --}}

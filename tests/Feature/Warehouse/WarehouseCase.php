@@ -157,7 +157,7 @@ abstract class WarehouseCase extends TestCase
         $cost = Num::money((string) $cost);
 
         return $this->here($warehouse)->purchasing->buy($warehouse ?? $this->warehouse, ['uuid' => (string) Str::uuid(), 'supplier' => null, 'bought_on' => local_today()->toDateString()],
-            [['product' => $product, 'qty' => $qty, 'cost' => $cost]], ['amount' => $qty->multipliedBy($cost), 'method' => 'cash', 'by' => null]);
+            [['product' => $product, 'qty' => $qty, 'cost' => $cost]], ['amount' => Num::cents($qty->multipliedBy($cost)), 'method' => 'cash', 'by' => null]);
     }
 
     protected function row(WarehouseProduct $product, ?Institution $warehouse = null): ?WarehouseStock

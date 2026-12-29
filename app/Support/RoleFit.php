@@ -29,13 +29,15 @@ final class RoleFit
         'health_coordinator' => [Sector::HEALTH],
         // A diocese's finance lead, over its schools or its health service.
         'bursary_head' => [Sector::SCHOOLS, Sector::HEALTH],
+        // Runs an owner's warehouse.
+        'storekeeper' => [Sector::BUSINESS],
     ];
 
     /** Permissions of pages an owner of shops does not have: statistics, rules, daybooks, the staff list, the accounts added up. */
     private const NOT_FOR_SHOPS = ['Indicator', 'Compliance', 'Daybook', 'Staff', 'Consolidation'];
 
-    /** Permissions of pages only an owner of shops has: goods sent from one of his places to another. */
-    private const FOR_SHOPS_ONLY = ['Goods'];
+    /** Permissions of pages only an owner of shops has: goods sent from one of his places to another, and his warehouse. */
+    private const FOR_SHOPS_ONLY = ['Goods', 'Warehouse'];
 
     /**
      * The kinds of body in view: this one, and those of the parts inside it
@@ -94,6 +96,15 @@ final class RoleFit
             in_array($permission->group_name, self::FOR_SHOPS_ONLY, true) => $sectors === null ? BodyContext::isSuperAdmin() : in_array(Sector::BUSINESS, $sectors, true),
             default => $sectors !== [Sector::BUSINESS] || ! in_array($permission->group_name, self::NOT_FOR_SHOPS, true),
         };
+    }
+
+    /** Is this permission about pages of an owner of shops, in a console that has none? */
+    public static function opensNothing(string $permission): bool
+    {
+        $sectors = self::sectors();
+
+        return $sectors !== null && ! in_array(Sector::BUSINESS, $sectors, true)
+            && in_array(ucfirst(strtok($permission, '.')), self::FOR_SHOPS_ONLY, true);
     }
 
     /** What a permission allows, in the words of this kind of console. */

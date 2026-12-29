@@ -4,7 +4,13 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\Body;
+use App\Models\Institution;
+use App\Models\ProductMatch;
+use App\Models\Supplier;
+use App\Models\WarehouseProduct;
+use App\Support\ShopGroup;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Creates and re-parents bodies.
@@ -41,6 +47,7 @@ class BodyProvisioningService
             $wasParent = $body->parent_body_id;
 
             $body->update($attributes);
+            $this->keepWarehouses($body->refresh());
 
             if ($body->parent_body_id !== $wasParent) {
                 // The model's updated hook rebuilds the subtree, but say so in
@@ -110,6 +117,36 @@ class BodyProvisioningService
             return ['allowed' => false, 'reason' => __('It still has institutions. Move or remove them first.')];
         }
 
+        // A warehouse's product list and its suppliers stay with the owner, whatever becomes of the place.
+        if (WarehouseProduct::query()->where('body_id', $body->id)->exists() || Supplier::query()->where('body_id', $body->id)->exists()) {
+            return ['allowed' => false, 'reason' => __('It has the product list and the suppliers of a warehouse. Its history is kept, so it can only be switched off.')];
+        }
+
         return ['allowed' => true, 'reason' => null];
+    }
+
+    /**
+     * An owner's warehouse, its products and its suppliers are kept under his
+     * top body. A change that would make it a school board, or a part of
+     * another business, is refused as a whole. Branches that leave their owner
+     * leave their matches to his products behind.
+     */
+    private function keepWarehouses(Body $body): void
+    {
+        $ids = $body->subtreeIds();
+        $holding = Body::withoutGlobalScopes()->whereIn('id', $ids)->where(fn ($q) => $q
+            ->whereIn('id', WarehouseProduct::query()->select('body_id'))
+            ->orWhereIn('id', Supplier::query()->select('body_id'))
+            ->orWhereIn('id', Institution::withoutBodyScope()->whereNotNull('warehouse_since')->select('body_id')))->get();
+
+        foreach ($holding as $one) {
+            if (! ShopGroup::isRoot($one)) {
+                throw ValidationException::withMessages([$body->wasChanged('parent_body_id') ? 'parent_body_id' : 'sector' => __(':body keeps a warehouse in this console, with its products and its suppliers, so it must stay a business of its own.', ['body' => $one->name])]);
+            }
+        }
+
+        if (ProductMatch::query()->exists()) {
+            Institution::withoutBodyScope()->whereIn('body_id', $ids)->get()->each(fn (Institution $i) => ProductMatch::leaveBehind($i));
+        }
     }
 }

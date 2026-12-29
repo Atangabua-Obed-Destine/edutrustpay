@@ -13,7 +13,7 @@
 @endphp
 
 @section('title', $institution->name)
-@section('subtitle', $institution->typeLabel().' · '.$institution->body->name)
+@section('subtitle', \App\Support\InstitutionType::shortLabel($institution->type).' · '.$institution->body->name)
 
 @section('header-actions')
     <x-print-button />

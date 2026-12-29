@@ -11,11 +11,17 @@ use App\Models\ShopPosition;
 use App\Models\ShopStock;
 use App\Models\SyncEvent;
 use App\Models\TradeDay;
+use App\Models\WarehouseStock;
+use App\Services\Warehouse\Catalogue;
+use App\Services\Warehouse\Codes;
+use App\Services\Warehouse\Dispatch;
+use App\Services\Warehouse\Ledger;
+use App\Services\Warehouse\Lines;
+use App\Services\Warehouse\Owner;
 use App\Support\ShopGroup;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Move;
-use EdutrustPay\Contract\Shop;
 use EdutrustPay\Contract\StockList;
 use EdutrustPay\Contract\Trade;
 use Illuminate\Http\JsonResponse;
@@ -28,10 +34,14 @@ use Illuminate\Support\Facades\DB;
  *
  *   POST /trade          how the days went (replaces a day when newer)
  *   POST /stock          the whole stock list (replaces the last when newer)
- *   GET  /sister-stock   what the other places of the owner hold (quantities only);
- *                        a warehouse also reads what each of them sells (1.12)
+ *   GET  /sister-stock   what the other places of the owner hold (quantities only)
  *   GET  /moves          the moves touching this shop: open, or closed in 30 days
  *   POST /moves          a step of a move, checked against who may say what
+ *
+ * Each shop reads and writes in its own product codes (1.12): see
+ * App\Services\Warehouse\Codes. The owner's warehouse is one of his places here;
+ * people run it in the console, and what a shop says of its goods changes its
+ * stock in the same transaction.
  *
  * A shop that is not under a business body gets 403 on all of them, which its
  * install reads as "no shops side here".
@@ -158,6 +168,9 @@ class ShopController extends Controller
                 'institution_id' => $shop->id,
                 'item_count' => count($document['items']),
                 'skipped' => $document['skipped'],
+                'places' => isset($document['places']) ? array_map(fn (array $p) => ['id' => $p['id'], 'name' => $p['name'], 'city' => $p['city'] ?? null], array_values($document['places'])) : null,
+                // Null: it did not say, so a code that is not in the list may still be one of its own.
+                'taken' => isset($document['taken']) ? array_values($document['taken']) : null,
                 'value' => number_format($value, 2, '.', ''),
                 'generated_at' => $document['generated_at'],
                 'received_at' => now(),
@@ -170,10 +183,12 @@ class ShopController extends Controller
                     'institution_id' => $shop->id,
                     'sku' => $i['sku'],
                     'sku_key' => strtolower($i['sku']),
+                    'item_id' => $i['id'] ?? null,
                     'name' => $i['name'],
                     'category' => $i['category'] ?? null,
                     'unit' => $i['unit'] ?? null,
                     'qty' => $i['qty'],
+                    'at' => isset($i['at']) ? json_encode(array_map(fn (array $a) => ['place' => $a['place'], 'qty' => $a['qty']], array_values($i['at']))) : null,
                     'cost' => $i['cost'],
                     'price' => $i['price'],
                     'alert' => $i['alert'] ?? null,
@@ -186,6 +201,14 @@ class ShopController extends Controller
             }
         });
 
+        // Which of the warehouse's products each of them is may have moved with a code or a name.
+        if ($owner = Owner::of($shop)) {
+            try {
+                (new Catalogue($owner, new Codes($owner)))->follow($shop);
+            } catch (\Throwable $e) {
+                report($e); // The list itself is kept: the next one is followed again.
+            }
+        }
         $this->touch($shop, $document);
 
         return response()->json(['status' => 'accepted', 'items' => count($document['items']), 'contract_version' => ContractVersion::CURRENT], 202);
@@ -198,35 +221,51 @@ class ShopController extends Controller
             return $fail;
         }
 
-        if (! $root->share_stock) {
+        $owner = Owner::of($shop);
+        $codes = new Codes($owner);
+        // Goods can always go back to the warehouse: it is named even when the shops do not see each other's stock.
+        if (! $root->share_stock && $owner->warehouses()->isEmpty()) {
             return response()->json(['error' => 'stock_not_shared', 'message' => 'The owner does not share stock between the shops.'], 403);
         }
 
         $branches = [];
-        // A warehouse has to know what each shop sells, to say what to send where (1.12). Quantities, never money.
-        $more = $shop->isWarehouse() ? ['sold_30', 'sold_90', 'on_order', 'alert'] : [];
-        foreach (ShopGroup::shops($root)->where('id', '!=', $shop->id) as $sister) {
-            $stock = ShopStock::withoutGlobalScopes()->where('institution_id', $sister->id)->first();
-            $items = $stock ? DB::table('shop_stock_items')->where('shop_stock_id', $stock->id)->orderBy('sku')
-                ->get(['sku', 'name', 'qty', ...$more])->map(function ($i) use ($more) {
-                    $item = ['sku' => $i->sku, 'name' => $i->name, 'qty' => self::qty($i->qty)];
-                    foreach ($more as $f) {
-                        $item[$f] = $i->{$f} === null ? null : self::qty($i->{$f});
-                    }
-
-                    return $item;
-                })->all() : [];
+        foreach ($root->share_stock ? $owner->places() : $owner->warehouses() as $sister) {
+            if ($sister->id === $shop->id) {
+                continue;
+            }
+            $stock = $sister->isWarehouse() ? null : $owner->list($sister);
+            $items = [];
+            $unmatched = 0;
+            foreach ($root->share_stock ? $this->holds($owner, $sister) : [] as $i) {
+                if ($mine = $codes->translate($sister, $i->sku, $i->name, $shop)) {
+                    // Two of its products can be one here only by mistake: added, for a code comes once.
+                    $key = strtolower($mine['sku']);
+                    $items[$key] = ['sku' => $mine['sku'], 'name' => $mine['name'], 'qty' => self::qty((float) $i->qty + (float) ($items[$key]['qty'] ?? 0))];
+                } else {
+                    $unmatched++;
+                }
+            }
 
             $branches[] = [
                 'ref' => $sister->uuid,
                 'name' => ShopGroup::shortName($sister, $root),
                 'role' => $sister->shopRole(),
-                'as_of' => $stock?->generated_at,
-                'items' => $items,
+                'as_of' => $sister->isWarehouse() ? self::stamp() : $stock?->generated_at,
+                'unmatched' => $unmatched,
+                'items' => array_values($items),
             ];
         }
 
         return response()->json(['as_of' => self::stamp(), 'branches' => $branches]);
+    }
+
+    /** What a place holds, by its own codes: a branch by its last list, the warehouse by its books. */
+    private function holds(Owner $owner, Institution $place): iterable
+    {
+        return $place->isWarehouse()
+            ? WarehouseStock::query()->join('warehouse_products as p', 'p.id', '=', 'warehouse_stock.warehouse_product_id')
+                ->where('warehouse_stock.institution_id', $place->id)->where('p.is_active', true)->orderBy('p.sku')->toBase()->get(['p.sku', 'p.name', 'warehouse_stock.qty'])
+            : $owner->items($place)->orderBy('sku')->toBase()->get(['sku', 'name', 'qty']);
     }
 
     public function moves(Request $request): JsonResponse
@@ -241,7 +280,7 @@ class ShopController extends Controller
             ->where(fn ($q) => $q->whereIn('state', Move::OPEN)->orWhere('updated_at', '>=', now()->subDays(30)))
             ->orderBy('id')->get();
 
-        return response()->json(['as_of' => self::stamp(), 'moves' => $moves->map->toDocument()->values()]);
+        return response()->json(['as_of' => self::stamp(), 'moves' => $moves->map(fn (BranchMove $m) => $m->toDocument($shop))->values()]);
     }
 
     public function moveStore(Request $request): JsonResponse
@@ -260,21 +299,27 @@ class ShopController extends Controller
             return $this->reject($shop, 'move', 'not_a_party', ['A shop may only post moves it sends or receives.']);
         }
 
-        $shops = ShopGroup::shops($root)->keyBy('uuid');
-        $from = $shops[$document['from_ref']] ?? null;
-        $to = $shops[$document['to_ref']] ?? null;
-        if (! $from || ! $to) {
-            return $this->reject($shop, 'move', 'not_a_sister', ['Both shops must belong to the same owner, and be active.']);
-        }
+        $uuid = strtolower($document['id']);
+        $owner = Owner::of($shop);
 
-        return DB::transaction(function () use ($document, $shop, $from, $to, $root) {
-            $move = BranchMove::withoutGlobalScopes()->with(['from', 'to'])->where('uuid', strtolower($document['id']))->lockForUpdate()->first();
+        return Ledger::transaction(function () use ($document, $uuid, $shop, $root, $owner) {
+            $move = BranchMove::withoutGlobalScopes()->with(['from', 'to'])->where('uuid', $uuid)->lockForUpdate()->first();
 
-            if ($move && ($move->from_institution_id !== $from->id || $move->to_institution_id !== $to->id)) {
-                return response()->json(['error' => 'move_conflict', 'message' => 'This move is between other shops.', 'move' => $move->toDocument()], 409);
+            if ($move) {
+                // One it is part of is judged by its own two ends, also when the other was switched off since: its goods are somewhere.
+                if ($move->from->uuid !== strtolower($document['from_ref']) || $move->to->uuid !== strtolower($document['to_ref'])) {
+                    return response()->json(['error' => 'move_conflict', 'message' => 'This move is between other shops.'], 409);
+                }
+                [$from, $to] = [$move->from, $move->to];
+            } else {
+                $from = $owner->places()->firstWhere('uuid', strtolower($document['from_ref']));
+                $to = $owner->places()->firstWhere('uuid', strtolower($document['to_ref']));
+                if (! $from || ! $to) {
+                    return $this->reject($shop, 'move', 'not_a_sister', ['Both shops must belong to the same owner, and be active.']);
+                }
             }
 
-            $decision = Move::decide($move ? ['kind' => $move->kind, 'state' => $move->state, 'origin' => $move->origin] : null, $document, $shop->uuid);
+            $decision = Move::decide($move ? ['kind' => $move->kind, 'state' => $move->state, 'origin' => $move->origin, 'late_ok' => $this->lateOk($move)] : null, $document, $shop->uuid);
 
             if ($decision === Move::INVALID) {
                 return $this->reject($shop, 'move', 'invalid_first_step', [
@@ -284,19 +329,21 @@ class ShopController extends Controller
             if ($decision === Move::CONFLICT) {
                 return response()->json(['error' => 'move_conflict', 'message' => $document['state'] === Move::CANCELLED && $move->ownerMayWithdraw()
                     ? 'The owner gave this order: only the owner can withdraw it.'
-                    : sprintf('This move is %s; that step is not allowed now.', $move->state), 'move' => $move->toDocument()], 409);
+                    : sprintf('This move is %s; that step is not allowed now.', $move->state), 'move' => $move->toDocument($shop)], 409);
             }
             if ($decision === Move::REPEAT) {
-                return response()->json(['status' => 'repeat', 'move' => $move->toDocument()], 200);
+                return response()->json(['status' => 'repeat', 'move' => $move->toDocument($shop)], 200);
             }
 
-            $step = ['state' => $document['state'], 'by_ref' => $shop->uuid, 'by' => $document['by'], 'note' => $document['note'] ?? null, 'at' => $document['at']];
+            $places = array_filter(['from_place' => self::place($document['from_place'] ?? null), 'to_place' => self::place($document['to_place'] ?? null)]);
+            $step = ['state' => $document['state'], 'by_ref' => $shop->uuid, 'by' => $document['by'], 'note' => $document['note'] ?? null, 'at' => $document['at']] + $places;
             $state = $document['state'];
+            $was = $move?->state;
             $now = now();
 
             if ($decision === Move::NEW) {
                 $move = new BranchMove([
-                    'uuid' => strtolower($document['id']),
+                    'uuid' => $uuid,
                     'body_id' => $root->id,
                     'kind' => $document['kind'],
                     'from_institution_id' => $from->id,
@@ -306,16 +353,25 @@ class ShopController extends Controller
                 ]);
             }
 
-            // What is sent replaces what was asked: only what really leaves is sent.
-            if (in_array($state, [Move::ASKED, Move::SENT, Move::RECEIVED], true) || $decision === Move::NEW) {
-                $move->lines = array_values($document['lines']);
+            $lines = new Lines($owner, new Codes($owner));
+            $byFrom = $shop->id === $from->id;
+            if ($decision === Move::NEW) {
+                $move->lines = $lines->write($from, $to, $byFrom, $document['lines']);
+            } elseif ($state === Move::SENT) {
+                // What is sent replaces what was asked: only what really leaves is sent.
+                $move->lines = $lines->write($from, $to, $byFrom, $document['lines'], (array) $move->lines);
+            } elseif ($state === Move::RECEIVED) {
+                // How many left and what they cost stays the sender's word.
+                $move->lines = Lines::received((array) $move->lines, $document['lines']);
             }
 
-            $move->state = $state;
-            $move->at = $document['at'];
-            $move->by = $document['by'];
-            $move->note = $document['note'] ?? $move->note;
-            $move->history = array_merge((array) $move->history, [$step]);
+            $move->fill($places + [
+                'state' => $state,
+                'at' => $document['at'],
+                'by' => $document['by'],
+                'note' => $document['note'] ?? $move->note,
+                'history' => array_merge((array) $move->history, [$step]),
+            ]);
             if ($state === Move::ASKED) {
                 $move->asked_at = $now;
             }
@@ -326,13 +382,42 @@ class ShopController extends Controller
             if (! in_array($state, Move::OPEN, true)) {
                 $move->closed_at = $now;
             }
+            $move->setRelation('from', $from)->setRelation('to', $to);
+
+            if ($state === Move::RECEIVED) {
+                if ($was === Move::CANCELLED && $from->isWarehouse()) {
+                    (new Dispatch($owner, new Codes($owner)))->late($move, $document['by']['name'] ?? $document['by']['staff_number'] ?? null);
+                }
+                (new Catalogue($owner, new Codes($owner)))->heard($move);
+            }
             $move->save();
-            $move->load(['from', 'to']);
+            $this->said($shop, $document);
 
             SyncEvent::record($shop->id, SyncEvent::RECEIVED, null, __('Goods between shops: :state (:n lines).', ['state' => $state, 'n' => count($move->lines)]));
 
-            return response()->json(['status' => 'accepted', 'move' => $move->toDocument()], $decision === Move::NEW ? 202 : 200);
+            return response()->json(['status' => 'accepted', 'move' => $move->toDocument($shop)], $decision === Move::NEW ? 202 : 200);
         });
+    }
+
+    /**
+     * Goods taken back that arrive all the same: can their sender take them off
+     * its stock again? The warehouse can, for its stock is kept here; a shop
+     * from 1.12 on, for what it had started itself. Never a shop of before: it
+     * would show goods that stand in another one.
+     */
+    private function lateOk(BranchMove $move): bool
+    {
+        if ($move->from->isWarehouse()) {
+            return $move->wasSentBefore();
+        }
+
+        return $move->kind === Move::SEND && version_compare($move->from->shop_contract_version ?? '0', ContractVersion::WAREHOUSE_FROM, '>=');
+    }
+
+    /** @return array{id: string, name: string}|null */
+    private static function place(?array $place): ?array
+    {
+        return $place ? ['id' => (string) $place['id'], 'name' => (string) $place['name']] : null;
     }
 
     /**
@@ -379,15 +464,20 @@ class ShopController extends Controller
         // report, so without this "last in touch" waited for the next check-in.
         Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['last_heartbeat_at' => now()]);
 
-        // What its own system calls it is kept beside what this console calls it, and decides nothing (1.12).
-        $said = $document['role'] ?? Shop::SHOP;
-        if ($said !== $shop->role_said) {
-            Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['role_said' => $said]);
-        }
+        $this->said($shop, $document);
 
         $version = $document['contract_version'] ?? null;
         if (is_string($version) && $version !== $shop->contract_version && ContractVersion::supports($version)) {
             Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['contract_version' => $version]);
+        }
+    }
+
+    /** Which contract its shop documents speak. Its monthly report may still be written by an older one. */
+    private function said(Institution $shop, array $document): void
+    {
+        $version = $document['contract_version'] ?? null;
+        if (is_string($version) && $version !== $shop->shop_contract_version && ContractVersion::supports($version)) {
+            Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['shop_contract_version' => $version]);
         }
     }
 

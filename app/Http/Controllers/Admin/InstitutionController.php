@@ -42,7 +42,7 @@ class InstitutionController extends Controller
 
     public function index(Request $request)
     {
-        $institutions = Institution::withoutBodyScope()
+        $institutions = Institution::withoutBodyScope()->reporting()
             ->with('body', 'capabilities')
             ->withCount('capabilities')
             ->when($request->filled('body'), fn ($q) => $q->where('body_id', $request->integer('body')))
@@ -75,7 +75,7 @@ class InstitutionController extends Controller
     public function store(InstitutionRequest $request)
     {
         $institution = Institution::withoutBodyScope()->create(
-            $request->fields() + ['is_active' => $request->boolean('is_active', true)]
+            $request->validated() + ['is_active' => $request->boolean('is_active', true)]
         );
         Sector::openPanelOf($institution->type);
 
@@ -86,6 +86,10 @@ class InstitutionController extends Controller
 
     public function show(Request $request, Institution $institution)
     {
+        if ($institution->isWarehouse()) {
+            return view('body.institutions.warehouse', ['institution' => $institution]);
+        }
+
         $institution->loadMissing('body', 'capabilities', 'credentials.creator');
 
         return view('admin.institutions.show', [
@@ -120,7 +124,7 @@ class InstitutionController extends Controller
         // Together or not at all: a move takes everything it ever sent along
         // (InstitutionMoveService, from the model), and half a move is worse than none.
         DB::transaction(function () use ($request, $institution, $before) {
-            $institution->update($request->fields() + ['is_active' => $request->boolean('is_active')]);
+            $institution->update($request->validated() + ['is_active' => $request->boolean('is_active')]);
 
             // For the part it left, whose people can no longer open it.
             if ($institution->wasChanged('body_id')) {

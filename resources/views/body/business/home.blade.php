@@ -203,7 +203,7 @@
             <h2 class="mb-3 {{ $h2 }}">{!! \App\Support\Icon::svg('building-warehouse', 'h-5 w-5 text-ink-soft') !!} {{ trans_choice('{1}The warehouse|[2,*]The warehouses', count($warehouses)) }}</h2>
             <div class="grid gap-4 {{ count($warehouses) > 1 ? 'xl:grid-cols-2' : '' }}">
                 @foreach ($warehouses as $w)
-                    @include('body.business.partials.warehouse-card', ['w' => $w])
+                    @include('body.business.partials.warehouse-card', ['w' => $w, 'open' => in_array($w['shop']->id, $mayOpen, true)])
                 @endforeach
             </div>
             @if ($money)
@@ -228,7 +228,7 @@
                     </div>
                 </div>
             @empty
-                <div class="mt-3">@include('body.partials.shops-nothing', ['of' => $places, 'when' => __('this week')])</div>
+                <div class="mt-3">@include('body.partials.shops-nothing', ['of' => count($today), 'when' => __('this week')])</div>
             @endforelse
         </section>
 

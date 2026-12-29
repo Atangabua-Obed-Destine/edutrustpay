@@ -52,6 +52,13 @@ class Institution extends Model
             $institution->slug = $institution->slug ?: Str::slug($institution->name);
         });
 
+        // A warehouse stays one, and stays its owner's, whichever form asks for something else.
+        static::updating(function (Institution $institution) {
+            if (($institution->getOriginal('system') === self::CONSOLE || $institution->system === self::CONSOLE) && $institution->isDirty(self::FIXED_OF_A_WAREHOUSE)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['name' => __('This is a warehouse kept in this console. Only its name, town and contact can be changed.')]);
+            }
+        });
+
         // Moved to another part of the body: everything it ever sent goes with it.
         static::updated(function (Institution $institution) {
             if ($institution->wasChanged('body_id')) {
@@ -278,10 +285,17 @@ class Institution extends Model
         return $this->type !== \App\Support\InstitutionType::BUSINESS;
     }
 
+    /** The system of a warehouse: none of its own, for it is run here. */
+    public const CONSOLE = 'console';
+
+    /** What may never change of a warehouse run here: its stock and its debts are kept under it. */
+    private const FIXED_OF_A_WAREHOUSE = ['type', 'system', 'warehouse_since', 'body_id'];
+
     /**
-     * Is it a warehouse beside an owner's shops (contract 1.12)? It buys and
-     * sends goods to them, and never sells, so it is compared with none of
-     * them. Decided by the people of the console, not by its own system.
+     * Is it an owner's warehouse, kept in this console (contract 1.12)? It buys
+     * and sends goods to his shops, and never sells, so it is compared with
+     * none of them. It has no system of its own, so no key either, and nothing
+     * is ever expected of it.
      */
     public function isWarehouse(): bool
     {
@@ -298,12 +312,6 @@ class Institution extends Model
     public function typeLabel(): string
     {
         return $this->isWarehouse() ? __('Warehouse') : \App\Support\InstitutionType::shortLabel($this->type);
-    }
-
-    /** Does its own system call it something else than this console does? Null when it has not said. */
-    public function roleDiffers(): bool
-    {
-        return $this->type === \App\Support\InstitutionType::BUSINESS && $this->role_said !== null && $this->role_said !== $this->shopRole();
     }
 
     /** When its computer was last in touch at all, with a report or a check-in, or, for a shop, a day of sales. */
@@ -354,7 +362,7 @@ class Institution extends Model
     public function isSilent(?\App\Support\ReportingState $state = null): bool
     {
         // Not expected to send, so not late.
-        if ($this->is_active === false || ! $this->isLive()) {
+        if ($this->is_active === false || ! $this->isLive() || $this->isWarehouse()) {
             return false;
         }
 
@@ -377,6 +385,12 @@ class Institution extends Model
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true);
+    }
+
+    /** Those that send something here. An owner's warehouse is kept in this console: no list of who reports, and no count of them, has it. */
+    public function scopeReporting(Builder $query): Builder
+    {
+        return $query->whereNull($this->qualifyColumn('warehouse_since'));
     }
 
     public function scopeOfSystem(Builder $query, string $system): Builder

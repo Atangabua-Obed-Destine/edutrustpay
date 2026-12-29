@@ -32,7 +32,7 @@ class Sweep extends Command
 
     public function handle(FindingEngine $engine): int
     {
-        $active = Institution::withoutBodyScope()->where('is_active', true)->count();
+        $active = Institution::withoutBodyScope()->reporting()->where('is_active', true)->count();
 
         if ($this->option('dry-run')) {
             return $this->dryRun($active);

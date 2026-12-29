@@ -140,6 +140,8 @@ class User extends Authenticatable
             ->pluck('name')
             ->unique()
             ->when($this->seesOneInstitution(), fn ($names) => $names->diff(self::FOR_THE_WHOLE_BODY))
+            // Held to a branch, nobody runs the warehouse, whatever their role says: its product list and its suppliers are the owner's.
+            ->when($this->seesOneInstitution() && ! $this->institution?->isWarehouse(), fn ($names) => $names->reject(fn (string $n) => str_starts_with($n, 'warehouse.')))
             ->values()
             ->all();
     }

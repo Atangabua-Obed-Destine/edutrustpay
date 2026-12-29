@@ -14,6 +14,7 @@ use App\Services\AnnualReturnService;
 use App\Services\BusinessService;
 use App\Services\ConsolidationService;
 use App\Services\DrillThroughService;
+use App\Services\Warehouse\Owner;
 use App\Support\InstitutionFilter;
 use App\Support\ReportingState;
 use App\Support\InstitutionType;
@@ -40,7 +41,7 @@ class InstitutionController extends Controller
 {
     public function index(Request $request)
     {
-        $institutions = Institution::query()->with('capabilities', 'body')->orderBy('name')->get();
+        $institutions = Institution::query()->reporting()->with('capabilities', 'body')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $institutions);
         $institutions = $filter->apply($institutions);
 
@@ -54,6 +55,13 @@ class InstitutionController extends Controller
 
     public function show(Request $request, Institution $institution, ConsolidationService $consolidation, DrillThroughService $drill)
     {
+        // An owner's warehouse has pages of its own; who may not open them reads what it is.
+        if ($institution->isWarehouse()) {
+            return Owner::current()?->warehousesFor($request->user())->contains('id', $institution->id)
+                ? redirect()->route('body.warehouse.home', $institution)
+                : view('body.institutions.warehouse', ['institution' => $institution]);
+        }
+
         $requested = (string) $request->query('period', '');
         $period = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested)
             ? $requested
@@ -205,7 +213,7 @@ class InstitutionController extends Controller
     private function shopLine(Request $request, Institution $institution, \Closure $line): ?object
     {
         $shops = app(BusinessService::class);
-        if (! $shops->places()->contains('id', $institution->id)) {
+        if (! $shops->shops()->contains('id', $institution->id)) {
             return null;
         }
 
@@ -216,9 +224,9 @@ class InstitutionController extends Controller
         return match (true) {
             $checks !== [] => $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into over the last 30 days|[2,*]:count things to look into over the last 30 days', count($checks), ['count' => count($checks)])
                 .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'. '.__('See the list.'), $link),
-            ! $shops->hasSentSales($institution) => $line('muted', $institution->isWarehouse() ? __('It has sent nothing yet, so there is nothing to look at.') : __('It has sent no sales yet, so there is nothing to look at.'), $link),
+            ! $shops->hasSentSales($institution) => $line('muted', __('It has sent no sales yet, so there is nothing to look at.'), $link),
             // Green is for what was seen to be right: days it did not send were not looked at.
-            empty($shops->days(now()->subDays(30)->toDateString())[$institution->id]) => $line('muted', $institution->isWarehouse() ? __('It has sent nothing over the last 30 days, so there is nothing to look at.') : __('It has sent no sales over the last 30 days, so there is nothing to look at.'), $link),
+            empty($shops->days(now()->subDays(30)->toDateString())[$institution->id]) => $line('muted', __('It has sent no sales over the last 30 days, so there is nothing to look at.'), $link),
             default => $line('good', __('Nothing about it needs looking into over the last 30 days.'), $link),
         };
     }

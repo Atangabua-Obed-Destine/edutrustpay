@@ -99,6 +99,11 @@ class InstitutionCredential extends Model
      */
     public static function issue(Institution $institution, ?string $label = null, ?int $createdBy = null): array
     {
+        // A shop that signed as the warehouse would receive its goods past the books kept here.
+        if ($institution->isWarehouse()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['label' => __('A warehouse is kept in this console, so no system connects to it and it needs no key.')]);
+        }
+
         $secret = Signer::generateSecret();
 
         $credential = static::create([

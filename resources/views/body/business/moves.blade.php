@@ -6,7 +6,8 @@
 {{--
     Goods asked of or sent to another branch (contract 1.11 moves), or ordered
     here by the owner (1.12). The console keeps each step as the branches say
-    it; it never changes a branch's stock.
+    it; it never changes a branch's stock. The steps and the stock of the
+    warehouse are kept in this console.
 --}}
 
 @if ($mayOrder)
@@ -21,7 +22,7 @@
     $late = $moves->filter(fn ($m) => $service->isLate($m));
     $short = $moves->filter(fn ($m) => $m->state === 'received' && $m->shortLines());
     // Counted from what the branches said: with one that never sent anything, not all of it is known.
-    $covers = \App\Services\BusinessService::covers($heard, $places, $warehouses > 0);
+    $covers = \App\Services\BusinessService::covers($heard, $shops);
     $nothing = $heard === 0 && $moves->isEmpty();
     $count = fn ($n) => $nothing ? null : (string) $n;
     $sub = fn (string $words) => $nothing ? __('nothing sent yet') : $words.($covers ? ' · '.$covers : '');
@@ -40,7 +41,7 @@
         @include('body.business.partials.moves-table', ['moves' => $moves, 'service' => $service])
         @endif
         <p class="mt-3 text-xs text-ink-muted">{{ $warehouses > 0
-            ? __('Each branch, and the warehouse, records its own stock when it sends or receives; this page shows what they said, step by step.')
+            ? __('Each branch records its own stock when it sends or receives, and the warehouse is kept in this console; this page shows each step.')
             : __('Each branch records its own stock when it sends or receives; this page shows what they said, step by step.') }}</p>
     </section>
 </div>

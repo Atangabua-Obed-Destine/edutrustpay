@@ -51,7 +51,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // it has no opinion about anonymous requests, and it must be able to
         // read the impersonation the session holds.
         // EnsureHostBody first: on a body's own address only its people stay signed in.
-        $middleware->web(append: [\App\Http\Middleware\EnsureHostBody::class, HandleImpersonation::class, \App\Http\Middleware\EnsurePasswordChosen::class]);
+        $middleware->web(append: [\App\Http\Middleware\EnsureHostBody::class, HandleImpersonation::class, \App\Http\Middleware\EnsurePasswordChosen::class, \App\Http\Middleware\KeepWarehouseApart::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

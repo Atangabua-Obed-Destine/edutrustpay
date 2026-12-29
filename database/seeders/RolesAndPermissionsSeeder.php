@@ -45,6 +45,8 @@ class RolesAndPermissionsSeeder extends Seeder
         'Finance' => ['view'],
         // An owner's shops only (RoleFit): give a warehouse or a shop the order to send goods to another.
         'Goods' => ['order'],
+        // The warehouse he keeps in the console: each right by itself, for he decides what his storekeeper may do.
+        'Warehouse' => ['view', 'products', 'purchase', 'costs', 'pay', 'send', 'receive', 'count'],
     ];
 
     /**
@@ -128,6 +130,15 @@ class RolesAndPermissionsSeeder extends Seeder
                 'staff.view',
                 'indicator.view',
                 'finance.view',
+                'warehouse.view', 'warehouse.costs',
+            ],
+        ],
+        'storekeeper' => [
+            'display' => 'Storekeeper',
+            'description' => 'Runs the warehouse: its stock, what it buys, what it sends to the branches and gets back. Sees what goods cost and how many each branch holds, never what the branches sell for. A starting point you can copy and adjust.',
+            'permissions' => [
+                'warehouse.view', 'warehouse.products', 'warehouse.purchase', 'warehouse.costs',
+                'warehouse.send', 'warehouse.receive', 'warehouse.count',
             ],
         ],
         'institution_liaison' => [
@@ -189,6 +200,14 @@ class RolesAndPermissionsSeeder extends Seeder
         'settings.update' => 'Change settings',
         'finance.view' => 'See the money: cash, ledgers, fees, budgets and insurers',
         'goods.order' => 'Order goods to be sent from one place to another',
+        'warehouse.view' => 'See the warehouse: its stock, deliveries and history',
+        'warehouse.products' => 'Keep its product list, and say which product of a branch is which',
+        'warehouse.purchase' => 'Record what it buys',
+        'warehouse.costs' => 'See what goods cost, what its stock is worth and what is owed to suppliers',
+        'warehouse.pay' => 'Record payments to suppliers, and cancel them',
+        'warehouse.send' => 'Send goods, answer requests and take a delivery back',
+        'warehouse.receive' => 'Receive goods a branch sends back',
+        'warehouse.count' => 'Count the stock, write off losses and enter the first stock',
     ];
 
     public function run(): void

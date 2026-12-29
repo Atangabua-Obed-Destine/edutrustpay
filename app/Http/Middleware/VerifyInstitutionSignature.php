@@ -94,6 +94,7 @@ class VerifyInstitutionSignature
          */
         if (! $credential
             || ! $credential->institution
+            || $credential->institution->isWarehouse() // Kept in this console: nothing signs for it.
             || ! Signer::verifyRaw($this->signed($request), $timestamp, $signature, $credential->secret())) {
             $this->recordRejection($credential, $request);
 

@@ -11,12 +11,17 @@ use Illuminate\Database\Eloquent\Model;
 
 /**
  * Goods asked of, or sent to, another shop of the same owner (contract 1.11
- * "move"), or ordered by the owner himself, here (1.12). The console keeps it and passes it on; it never changes either
- * shop's stock. The history keeps every step as it came.
+ * "move"), or ordered by the owner himself, here (1.12). The console keeps it
+ * and passes it on; it never changes either shop's stock. One end may be the
+ * owner's warehouse, which people run here: its steps, and its stock, are
+ * App\Services\Warehouse\Dispatch. The history keeps every step as it came.
  */
 class BranchMove extends Model
 {
     use BelongsToBody;
+
+    /** Received after the warehouse had taken it back, and less of it was there to take off again than was sent. */
+    public const LATE_SHORT = 'late_short';
 
     protected $guarded = ['id'];
 
@@ -29,6 +34,9 @@ class BranchMove extends Model
             'ordered_lines' => 'array',
             'by' => 'array',
             'history' => 'array',
+            'from_place' => 'array',
+            'to_place' => 'array',
+            'unsettled' => 'boolean',
             'asked_at' => 'datetime',
             'sent_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -94,9 +102,15 @@ class BranchMove extends Model
         return $withdrawn !== false && in_array(Move::SENT, array_slice($states, $withdrawn + 1), true);
     }
 
+    /** Had it left before it was cancelled? Then its goods may still arrive somewhere. */
+    public function wasSentBefore(): bool
+    {
+        return in_array(Move::SENT, array_column((array) $this->history, 'state'), true);
+    }
+
     /**
      * What the owner ordered and did not get sent, once it was answered:
-     * product code => [name, ordered, sent].
+     * product => [name, ordered, sent].
      *
      * @return array<string, array{name: string, ordered: float, sent: float}>
      */
@@ -106,13 +120,15 @@ class BranchMove extends Model
             return [];
         }
 
+        // By the code of the one it was ordered for: each end writes its own.
+        $code = fn (array $l) => strtolower((string) ($l['to_sku'] ?? $l['sku']));
         $sent = [];
         foreach ((array) $this->lines as $l) {
-            $sent[strtolower((string) $l['sku'])] = ($sent[strtolower((string) $l['sku'])] ?? 0) + (float) $l['qty'];
+            $sent[$code($l)] = ($sent[$code($l)] ?? 0) + (float) $l['qty'];
         }
         $out = [];
         foreach ((array) $this->ordered_lines as $l) {
-            $key = strtolower((string) $l['sku']);
+            $key = $code($l);
             if ((float) $l['qty'] > ($sent[$key] ?? 0)) {
                 $out[$key] = ['name' => $l['name'], 'ordered' => (float) $l['qty'], 'sent' => $sent[$key] ?? 0.0];
             }
@@ -121,18 +137,24 @@ class BranchMove extends Model
         return $out;
     }
 
-    /** What was asked or sent, and what arrived: lines with a smaller received_qty. */
+    /** Lines of which less arrived than was sent, and the rest did not come back with the van either. */
     public function shortLines(): array
     {
-        return array_values(array_filter((array) $this->lines, fn ($l) => isset($l['received_qty']) && (float) $l['received_qty'] < (float) $l['qty']));
+        return array_values(array_filter((array) $this->lines, fn ($l) => \App\Services\Warehouse\Lines::missing($l) > 0));
+    }
+
+    /** Its lines in the codes of the place they go to ('to') or leave ('from'), for a page and for the signed answers. */
+    public function linesFor(string $end): array
+    {
+        return array_map(fn (array $l) => \App\Services\Warehouse\Lines::forEnd($l, $end === 'from'), array_values((array) $this->lines));
     }
 
     /**
-     * The move as the shops read it.
+     * The move as one of its two ends reads it, in its own product codes.
      *
      * @return array<string, mixed>
      */
-    public function toDocument(): array
+    public function toDocument(Institution $reader): array
     {
         return [
             'id' => $this->uuid,
@@ -141,11 +163,13 @@ class BranchMove extends Model
             'origin' => $this->origin,
             'from_ref' => $this->from->uuid,
             'to_ref' => $this->to->uuid,
+            'from_place' => $this->from_place,
+            'to_place' => $this->to_place,
             'started_by' => $this->started_by_institution_id === $this->from_institution_id ? $this->from->uuid : $this->to->uuid,
             'at' => $this->at,
             'by' => $this->by ?: ['staff_number' => null],
             'note' => $this->note,
-            'lines' => array_values((array) $this->lines),
+            'lines' => $this->linesFor($reader->id === $this->from_institution_id ? 'from' : 'to'),
             'history' => array_values((array) $this->history),
             'updated_at' => $this->updated_at?->utc()->format('Y-m-d\TH:i:s.v\Z'),
         ];

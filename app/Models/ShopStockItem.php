@@ -16,7 +16,7 @@ class ShopStockItem extends Model
 
     protected function casts(): array
     {
-        return ['last_sold' => 'date', 'in_stock_since' => 'date', 'cost' => 'decimal:2', 'price' => 'decimal:2'];
+        return ['last_sold' => 'date', 'in_stock_since' => 'date', 'cost' => 'decimal:2', 'price' => 'decimal:2', 'at' => 'array'];
     }
 
     public function institution()

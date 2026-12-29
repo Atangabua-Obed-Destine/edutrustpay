@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Body;
 use App\Models\ComplianceCase;
 use App\Models\Institution;
+use App\Models\ProductMatch;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -46,6 +47,7 @@ final class InstitutionMoveService
             }
 
             $moved['users'] = $this->bringPeople($institution);
+            ProductMatch::leaveBehind($institution);
             $this->endFollowUpsOfRulesLeftBehind($institution);
 
             return array_filter($moved);

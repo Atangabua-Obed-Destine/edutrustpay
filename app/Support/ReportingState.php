@@ -67,6 +67,9 @@ final class ReportingState
     /** It sends days and no monthly report, so a month says nothing about it. */
     public const NO_MONTHS = 'no_months';
 
+    /** An owner's warehouse, kept in this console: nothing is ever expected of it. */
+    public const KEPT_HERE = 'kept_here';
+
     /** @var Collection<string, string> period => when it arrived */
     private Collection $received;
 
@@ -163,7 +166,7 @@ final class ReportingState
         $words = ['month' => period_text($period)];
 
         // The same whatever the month.
-        if (in_array($this->key, [self::OFF, self::NOT_LIVE], true)) {
+        if (in_array($this->key, [self::OFF, self::NOT_LIVE, self::KEPT_HERE], true)) {
             return $say($this->key, $this->tone, Str::ucfirst($this->text));
         }
 
@@ -539,6 +542,10 @@ final class ReportingState
     /** A shop: has anything been heard from it. */
     private static function judgeShop(Institution $i, ?Carbon $touch): self
     {
+        if ($i->isWarehouse()) {
+            return new self(self::KEPT_HERE, 'muted', __('kept in this console'), __('This warehouse is kept in this console, so it sends nothing.'));
+        }
+
         // Added a short while ago and never heard from: nothing to be green about.
         if ($touch === null && ! $i->isSilent()) {
             return new self(self::NEVER, 'warn', __('has not sent anything yet'), trim(__('It has not sent anything yet.').' '.($i->created_at === null ? '' : __('It was added here on :date.', ['date' => local_time($i->created_at, 'j F Y')]))));

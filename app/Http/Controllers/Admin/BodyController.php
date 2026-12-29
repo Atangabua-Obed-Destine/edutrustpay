@@ -27,7 +27,7 @@ class BodyController extends Controller
     {
         return view('admin.bodies.index', [
             'bodies' => Body::query()
-                ->withCount(['institutions', 'children'])
+                ->withCount(['institutions' => fn ($q) => $q->reporting(), 'children'])
                 ->orderBy('path')
                 ->get(),
         ]);
@@ -69,7 +69,7 @@ class BodyController extends Controller
     {
         return view('admin.bodies.show', [
             'body' => $body->load('parent'),
-            'children' => $body->children()->withCount('institutions')->orderBy('name')->get(),
+            'children' => $body->children()->withCount(['institutions' => fn ($q) => $q->reporting()])->orderBy('name')->get(),
             // withoutBodyScope: the operator is outside every body, and the
             // scope would otherwise filter this to their own (nonexistent) one.
             'institutions' => $body->institutions()->withoutBodyScope()

@@ -16,7 +16,7 @@ class ShopStock extends Model
 
     protected function casts(): array
     {
-        return ['item_count' => 'integer', 'skipped' => 'integer', 'value' => 'decimal:2', 'received_at' => 'datetime'];
+        return ['item_count' => 'integer', 'skipped' => 'integer', 'value' => 'decimal:2', 'received_at' => 'datetime', 'places' => 'array', 'taken' => 'array'];
     }
 
     public function institution()

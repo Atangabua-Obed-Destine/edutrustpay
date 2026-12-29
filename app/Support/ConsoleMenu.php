@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Institution;
+use App\Services\Warehouse\Owner;
 
 /**
  * The console's menu, once: the title bar's menus, the phone's menu and the
@@ -149,7 +150,13 @@ final class ConsoleMenu
             $shops[] = $item(__('Goods between branches'), 'body.business.moves', ['body.business.moves', 'body.business.order'], 'truck');
             $shops[] = $item(__('To look into'), 'body.business.checks', 'body.business.checks', 'zoom-question');
         }
-        $groups[] = ['label' => __('Branches'), 'icon' => 'building-store', 'items' => $shops];
+        // Without a right to the branches there is no overview of them, only the warehouse.
+        if ($user->can('institution.view') || BodyContext::isImpersonating()) {
+            $groups[] = ['label' => __('Branches'), 'icon' => 'building-store', 'items' => $shops];
+        }
+        if ($warehouse = self::warehouse($user)) {
+            $groups[] = $warehouse;
+        }
 
         $manage = [];
         if ($user->can('user.view')) {
@@ -170,6 +177,49 @@ final class ConsoleMenu
         ]];
 
         return $groups;
+    }
+
+    /**
+     * The pages of the warehouse this request is in, else of the first the
+     * person may open; and, for who may add one where there is none, the way to.
+     *
+     * @return array{label: string, icon: string, items: list<array<string, mixed>>}|null
+     */
+    private static function warehouse($user): ?array
+    {
+        $owner = Owner::current();
+        if (! $owner || ! ($user->can('warehouse.view') || BodyContext::isImpersonating())) {
+            return null;
+        }
+
+        $mine = $owner->warehousesFor($user);
+        $here = request()->route('warehouse');
+        $w = $here instanceof Institution ? $here : $mine->first();
+        if (! $w) {
+            return $user->can('institution.create') && ! $user->seesOneInstitution() ? ['label' => __('Warehouse'), 'icon' => 'building-warehouse', 'items' => [
+                ['label' => __('Add a warehouse'), 'url' => route('body.warehouse.create'), 'active' => request()->routeIs('body.warehouse.create'), 'icon' => 'building-warehouse', 'badge' => null],
+            ]] : null;
+        }
+
+        $item = fn (string $label, string $route, string|array $pattern, string $icon, ?int $badge = null) => [
+            'label' => $label, 'url' => route($route, $w), 'active' => request()->routeIs($pattern), 'icon' => $icon, 'badge' => $badge ?: null,
+        ];
+        $p = 'body.warehouse.';
+        $items = [
+            $item($mine->count() > 1 ? $owner->shortName($w) : __('The warehouse'), $p.'home', $p.'home', 'building-warehouse'),
+            $item(__('Products and stock'), $p.'products', [$p.'products', $p.'products.*', $p.'matching*'], 'package'),
+            $item(__('Deliveries'), $p.'moves', [$p.'moves', $p.'moves.*', $p.'send*'], 'truck'),
+        ];
+        if ($user->can('warehouse.purchase') || $user->can('warehouse.costs')) {
+            $items[] = $item(__('Purchases'), $p.'purchases', [$p.'purchases', $p.'purchases.*', $p.'opening*'], 'receipt');
+        }
+        if ($user->can('warehouse.costs')) {
+            $items[] = $item(__('Suppliers'), $p.'suppliers', [$p.'suppliers', $p.'suppliers.*'], 'users');
+        }
+        $items[] = $item(__('Counts and losses'), $p.'counts', [$p.'counts', $p.'counts.*', $p.'losses*'], 'clipboard-list');
+        $items[] = $item(__('History'), $p.'history', $p.'history*', 'history');
+
+        return ['label' => __('Warehouse'), 'icon' => 'building-warehouse', 'items' => $items];
     }
 
     /**

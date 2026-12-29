@@ -6,7 +6,7 @@
 {{--
     The owner orders goods to be sent from the warehouse, or from a branch, to a
     branch (contract 1.12). The products are those of the sender's last stock
-    list, less what it has already promised. The list may hold thousands, so it
+    list, or of the warehouse's books, less what it has already promised. The list may hold thousands, so it
     is searched in the page, and only the lines chosen are sent.
 --}}
 
@@ -27,7 +27,7 @@
     <section class="{{ $card }}">
         <div class="grid gap-4 sm:grid-cols-2">
             <x-field name="from" :label="__('From')" required
-                     :hint="__('Its stock list of :when.', ['when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j F, H:i')])">
+                     :hint="$from->isWarehouse() ? __('What it holds now, less what others asked for.') : __('Its stock list of :when.', ['when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j F, H:i')])">
                 <select name="from" id="from" data-reload="{{ route('body.business.order') }}"
                         class="w-full rounded border {{ $errors->has('from') ? 'border-rose-400' : 'border-rule-strong' }} bg-surface px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent">
                     @foreach ($senders as $p)
@@ -84,7 +84,7 @@
     <div class="flex flex-wrap items-center gap-3">
         <button type="submit" class="rounded bg-accent px-4 py-2 text-sm font-semibold text-white hover:opacity-90">{{ __('Give the order') }}</button>
         <a href="{{ route('body.business.moves') }}" class="text-sm text-ink-muted hover:underline">{{ __('Cancel') }}</a>
-        <p class="w-full text-xs text-ink-muted sm:w-auto sm:flex-1">{{ __('Nothing leaves by itself: the staff there read the order in their own system, send what they can, or refuse it. The stock changes only then.') }}</p>
+        <p class="w-full text-xs text-ink-muted sm:w-auto sm:flex-1">{{ $from->isWarehouse() ? __('Nothing leaves by itself: the people of the warehouse read the order in this console, send what they can, or refuse it. The stock changes only then.') : __('Nothing leaves by itself: the staff there read the order in their own system, send what they can, or refuse it. The stock changes only then.') }}</p>
     </div>
 </form>
 
@@ -103,7 +103,7 @@
         'qty' => __('How many of :name'),
         'remove' => __('Take out :name'),
         'over' => __('More than :from has free (:n)'),
-        'gone' => __('Not in the stock list of :from, or none is free'),
+        'gone' => $from->isWarehouse() ? __(':from has none of it free') : __('Not in the stock list of :from, or none is free'),
         'none' => __('No product of :from matches.'),
         'empty' => __(':from has nothing that is not already promised.'),
         'more' => __('and :n more: write a little more of the name'),

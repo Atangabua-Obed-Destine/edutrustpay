@@ -7,6 +7,8 @@ use App\Models\AuditLog;
 use App\Models\BranchMove;
 use App\Models\Institution;
 use App\Services\BusinessService;
+use App\Services\Warehouse\Codes;
+use App\Services\Warehouse\Lines;
 use App\Support\BodyContext;
 use EdutrustPay\Contract\Move;
 use EdutrustPay\Contract\Shop;
@@ -18,9 +20,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The owner orders goods to be sent from his warehouse, or from a branch, to a
- * branch (contract 1.12). An order is a move like the others: the sender's own
- * system reads it, its staff send what they can or refuse, and only then does
- * any stock change. This console changes none.
+ * branch (contract 1.12). An order is a move like the others: the staff of the
+ * sender send what they can or refuse, and only then does any stock change. A
+ * branch reads it in its own system, the warehouse in this console.
  */
 class GoodsOrderController extends Controller
 {
@@ -33,7 +35,7 @@ class GoodsOrderController extends Controller
         $this->allowed($request);
 
         $stock = $this->shops->stock();
-        // Only from a place whose stock list has come in: what the others hold is not known.
+        // The warehouse, and the branches whose stock list has come in: what the others hold is not known.
         $senders = $this->shops->warehouses()->concat($this->shops->shops())->filter(fn (Institution $p) => isset($stock['lists'][$p->id]))->values();
         $asked = fn (string $key) => is_string($v = old($key, $request->query($key))) ? $v : null;
         $from = $senders->firstWhere('uuid', $asked('from')) ?? $senders->first();
@@ -88,7 +90,8 @@ class GoodsOrderController extends Controller
             throw ValidationException::withMessages(['to' => __('Choose the branch the goods go to.')]);
         }
 
-        $lines = $this->lines($data['lines'], $stock['rows'], $from);
+        $owner = $this->shops->owner();
+        $lines = (new Lines($owner, new Codes($owner)))->write($from, $to, true, $this->lines($data['lines'], $stock['rows'], $from));
         $now = now();
         $by = ['staff_number' => null, 'name' => mb_substr((string) $request->user()->name, 0, Shop::PERSON_MAX)];
         $note = trim((string) ($data['note'] ?? '')) ?: null;
@@ -123,9 +126,11 @@ class GoodsOrderController extends Controller
             abort_unless(BranchMove::query()->where('uuid', $uuid)->exists(), 409);
         }
 
-        return redirect()->route('body.business.moves')->with('success', __('Ordered. The system of :from reads the order by itself, and its staff send the goods to :to. Until they answer you can withdraw it here.', [
-            'from' => $this->shops->shortName($from), 'to' => $this->shops->shortName($to),
-        ]));
+        $names = ['from' => $this->shops->shortName($from), 'to' => $this->shops->shortName($to)];
+
+        return redirect()->route('body.business.moves')->with('success', $from->isWarehouse()
+            ? __('Ordered. The people of :from see it on the page of the warehouse, and send the goods to :to. Until they answer you can withdraw it here.', $names)
+            : __('Ordered. The system of :from reads the order by itself, and its staff send the goods to :to. Until they answer you can withdraw it here.', $names));
     }
 
     public function withdraw(Request $request, BranchMove $move)
@@ -237,7 +242,7 @@ class GoodsOrderController extends Controller
      */
     private function lines(array $asked, array $rows, Institution $from): array
     {
-        $rows = collect($rows)->filter(fn ($r) => isset($r['at'][$from->id]))->keyBy(fn ($r) => strtolower((string) $r['sku']));
+        $rows = collect($rows)->filter(fn ($r) => isset($r['at'][$from->id]))->keyBy(fn ($r) => strtolower((string) $r['at'][$from->id]['sku']));
         $place = $this->shops->shortName($from);
         $want = [];
         $wrong = [];
@@ -253,7 +258,7 @@ class GoodsOrderController extends Controller
             // "2,5" as it is written here, "1 200" with its space.
             $typed = str_replace([' ', "\u{00A0}", "\u{202F}", ','], ['', '', '', '.'], trim((string) ($l['qty'] ?? '')));
             if (preg_match('/^\d{1,9}(\.\d{1,3})?$/', $typed) !== 1 || (float) $typed <= 0) {
-                $wrong[] = __(':name: write how many, above zero.', ['name' => $row['name']]);
+                $wrong[] = __(':name: write how many, above zero.', ['name' => $row['at'][$from->id]['name']]);
 
                 continue;
             }
@@ -264,8 +269,8 @@ class GoodsOrderController extends Controller
             $free = self::free($rows[$key], $from);
             if ($qty > $free + 0.0005) {
                 $wrong[] = $free > 0
-                    ? __(':name: :from has :free not yet promised, so :qty cannot be sent.', ['name' => $rows[$key]['name'], 'from' => $place, 'free' => BusinessService::q($free), 'qty' => BusinessService::q($qty)])
-                    : __(':name: :from has none left that is not promised.', ['name' => $rows[$key]['name'], 'from' => $place]);
+                    ? __(':name: :from has :free not yet promised, so :qty cannot be sent.', ['name' => $rows[$key]['at'][$from->id]['name'], 'from' => $place, 'free' => BusinessService::q($free), 'qty' => BusinessService::q($qty)])
+                    : __(':name: :from has none left that is not promised.', ['name' => $rows[$key]['at'][$from->id]['name'], 'from' => $place]);
             }
         }
 

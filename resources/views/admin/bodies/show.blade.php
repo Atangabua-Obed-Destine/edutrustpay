@@ -66,9 +66,9 @@
                                             <a href="{{ route('admin.institutions.show', $institution) }}"
                                                class="font-medium text-ink hover:underline">{{ $institution->name }}</a>
                                         </td>
-                                        <td class="px-4 py-2 text-ink-muted">{{ $institution->system }}</td>
+                                        <td class="px-4 py-2 text-ink-muted">{{ $institution->isWarehouse() ? __('kept in this console') : $institution->system }}</td>
                                         <td class="px-4 py-2 text-xs text-ink-muted">
-                                            {{ trans_choice('{0}nothing declared|{1}1 capability|[2,*]:count capabilities', $institution->capabilities_count, ['count' => $institution->capabilities_count]) }}
+                                            {{ $institution->isWarehouse() ? __('Warehouse') : trans_choice('{0}nothing declared|{1}1 capability|[2,*]:count capabilities', $institution->capabilities_count, ['count' => $institution->capabilities_count]) }}
                                         </td>
                                         <td class="px-4 py-2 text-right text-ink-muted">
                                             {{ $institution->last_period_received ?? '—' }}

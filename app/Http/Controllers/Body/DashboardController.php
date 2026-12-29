@@ -40,6 +40,13 @@ class DashboardController extends Controller
 
         // A business body: one owner's branches, today, side by side.
         if (\App\Support\Sector::isBusiness()) {
+            // What the branches sold and hold is for who may read them. Whoever runs the warehouse has its page.
+            if (! $request->user()->can('institution.view') && ! \App\Support\BodyContext::isImpersonating()) {
+                $warehouse = \App\Services\Warehouse\Owner::current()?->warehousesFor($request->user())->first();
+
+                return $warehouse ? redirect()->route('body.warehouse.home', $warehouse) : view('body.business.nothing-to-open');
+            }
+
             return app(\App\Http\Controllers\Body\BusinessController::class)->home($request);
         }
 

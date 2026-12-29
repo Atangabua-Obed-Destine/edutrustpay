@@ -39,6 +39,7 @@ class BusinessController extends Controller
             'warehouses' => $this->shops->warehouseCards($stock, $money),
             'road' => $stock['road'],
             'places' => $this->shops->places()->count(),
+            'mayOpen' => $this->shops->owner()?->warehousesFor($request->user())->pluck('id')->all() ?? [],
             'checks' => array_slice($checks, 0, 6),
             'checkCount' => count($checks),
             'unseen' => $checks ? [] : $this->shops->unseen(7),
@@ -82,8 +83,8 @@ class BusinessController extends Controller
         return view('body.business.moves', [
             'moves' => $this->shops->moves(30),
             'service' => $this->shops,
-            'heard' => $this->shops->heardPlaces()->count(),
-            'places' => $this->shops->places()->count(),
+            'heard' => $this->shops->heardShops()->count(),
+            'shops' => $this->shops->shops()->count(),
             'warehouses' => $this->shops->warehouses()->count(),
             'mayOrder' => $this->shops->mayOrder($request->user()),
         ]);
@@ -111,11 +112,9 @@ class BusinessController extends Controller
         $body = BodyContext::currentBody();
         $body->update(['share_stock' => $request->boolean('share')]);
 
-        $warehouse = $this->shops->warehouses()->isNotEmpty();
-
         return back()->with('success', $body->share_stock
-            ? __('The branches can see each other\'s stock again.').($warehouse ? ' '.__('The warehouse can read again what each branch holds and sells.') : '')
-            : __('The branches no longer see each other\'s stock.').($warehouse ? ' '.__('The warehouse no longer reads what they hold and sell either.') : ''));
+            ? __('The branches can see each other\'s stock again.')
+            : __('The branches no longer see each other\'s stock.').($this->shops->warehouses()->isNotEmpty() ? ' '.__('They can still ask the warehouse for goods, and send goods back to it.') : ''));
     }
 
     private function business(): void

@@ -34,12 +34,13 @@
                     @endphp
                     <tr class="border-b border-rule/60 align-top">
                         <td class="py-2 pr-4 font-medium text-ink">
-                            {{ \App\Support\ShopGroup::shortName($m->from, $owner) }} → {{ \App\Support\ShopGroup::shortName($m->to, $owner) }}
+                            {{ \App\Support\ShopGroup::shortName($m->from, $owner) }} → {{ \App\Support\ShopGroup::shortName($m->to, $owner) }}@if ($m->to_place) <span class="font-normal text-ink-soft">({{ $m->to_place['name'] }})</span>@endif
+
                             <span class="block text-xs font-normal text-ink-muted">{{ $m->isOwnersOrder() ? ($orderedBy ? __('ordered here by :name', ['name' => $orderedBy]) : __('ordered here')) : ($m->kind === 'ask' ? __(':shop asked for them', ['shop' => \App\Support\ShopGroup::shortName($m->to, $owner)]) : __(':shop sent them', ['shop' => \App\Support\ShopGroup::shortName($m->from, $owner)])) }}</span>
                         </td>
                         <td class="py-2 pr-4">
                             @foreach ($lines->take(3) as $l)
-                                <span class="block">{{ \App\Services\BusinessService::q($l['qty']) }} × {{ $l['name'] }}@if (isset($l['received_qty'])) <span class="{{ (float) $l['received_qty'] < (float) $l['qty'] ? 'font-semibold text-rose-700' : 'text-ink-muted' }}">· {{ __(':n arrived', ['n' => $l['received_qty']]) }}</span>@endif</span>
+                                <span class="block">{{ \App\Services\BusinessService::q($l['qty']) }} × {{ $l['name'] }}@if (isset($l['received_qty'])) <span class="{{ \App\Services\Warehouse\Lines::missing($l) > 0 ? 'font-semibold text-rose-700' : 'text-ink-muted' }}">· {{ __(':n arrived', ['n' => \App\Services\BusinessService::q($l['received_qty'])]) }}{{ empty($l['came_back']) ? '' : ', '.__(':n came back', ['n' => \App\Services\BusinessService::q($l['came_back'])]) }}</span>@endif</span>
                             @endforeach
                             @if ($lines->count() > 3)<span class="text-xs text-ink-muted">{{ __('and :n more', ['n' => $lines->count() - 3]) }}</span>@endif
                             @foreach (array_slice($less, 0, 3) as $l)

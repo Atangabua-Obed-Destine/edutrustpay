@@ -4,8 +4,9 @@
 @section('subtitle', ($shops->contains(fn ($s) => $s->isWarehouse()) ? __('One line per product, one column per branch and for the warehouse, and what to do') : __('One line per product, one column per branch, and what to do')).(auth()->user()->can('finance.view') ? ' · '.__('Amounts in FCFA') : ''))
 
 {{--
-    Every branch's last stock list side by side, and the warehouse's after them,
-    matched by product code (the same in every branch). The advice is the console's own: move goods from a
+    Every branch's last stock list side by side, and after them what the warehouse
+    holds by its books, kept in this console. Which products are the same is said by the
+    matches to the warehouse's list, else by the code. The advice is the console's own: move goods from a
     branch where they sleep to one where they sell, order what nobody can
     spare, wake what has not sold in 90 days, and the same product priced
     differently.
@@ -25,9 +26,10 @@
     $kinds = ['move' => [__('Move'), 'bg-sky-50 text-sky-800 ring-sky-200'], 'order' => [__('Order'), 'bg-violet-50 text-violet-800 ring-violet-200'], 'asleep' => [__('Asleep'), 'bg-slate-100 text-slate-700 ring-slate-200'], 'price' => [__('Price'), 'bg-amber-50 text-amber-800 ring-amber-200']];
     $qty = fn ($v) => \App\Services\BusinessService::q($v);
     // The branches whose list has come in: a column without one is unknown, not empty.
-    $noList = $shops->reject(fn ($s) => isset($stock['lists'][$s->id]));
-    $hasWarehouse = $shops->contains(fn ($s) => $s->isWarehouse());
-    $covers = \App\Services\BusinessService::covers($shops->count() - $noList->count(), $shops->count(), $hasWarehouse);
+    $branches = $shops->reject(fn ($s) => $s->isWarehouse());
+    $noList = $branches->reject(fn ($s) => isset($stock['lists'][$s->id]));
+    $hasWarehouse = $branches->count() < $shops->count();
+    $covers = \App\Services\BusinessService::covers($branches->count() - $noList->count(), $branches->count());
 @endphp
 
 @section('content')
@@ -37,7 +39,7 @@
         @foreach ($shops as $shop)
             @php $list = $stock['lists'][$shop->id] ?? null; @endphp
             <x-kpi :label="$names[$shop->id]" :value="! $list ? null : ($money ? money_text($stock['value'][$shop->id] ?? 0) : count_text($list->item_count))" :icon="$shop->isWarehouse() ? 'building-warehouse' : 'building-store'" :tone="$shop->isWarehouse() ? 'violet' : 'teal'"
-                   :sub="$list ? __(':n products · list of :when', ['n' => $list->item_count, 'when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j M H:i')]).($list->skipped ? ' · '.__(':n left out (code not usable)', ['n' => $list->skipped]) : '') : ($svc->hasSentSales($shop) ? __('No stock list yet') : __('nothing sent yet'))" />
+                   :sub="$shop->isWarehouse() ? trans_choice('{0}no product held now|{1}1 product held now|[2,*]:count products held now', $list->item_count, ['count' => count_text($list->item_count)]) : ($list ? __(':n products · list of :when', ['n' => $list->item_count, 'when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j M H:i')]).($list->skipped ? ' · '.__(':n left out (code not usable)', ['n' => $list->skipped]) : '') : ($svc->hasSentSales($shop) ? __('No stock list yet') : __('nothing sent yet')))" />
         @endforeach
     </div>
     @if ($money && $hasWarehouse)
@@ -53,9 +55,9 @@
                 <p class="min-w-0 text-sm text-ink">{{ $a['text'] }} @include('body.business.partials.order-link', ['a' => $a, 'service' => $svc])</p>
             </div>
         @empty
-            <p class="mt-3 text-sm text-ink-muted">{{ $noList->isEmpty() ? __('Nothing to suggest: every branch holds what it sells.') : ($noList->count() === $shops->count() ? __('No stock list has come in yet.') : __('Nothing to suggest from the stock lists that have come in.')) }}</p>
+            <p class="mt-3 text-sm text-ink-muted">{{ $noList->isEmpty() ? __('Nothing to suggest: every branch holds what it sells.') : ($noList->count() === $branches->count() ? __('No stock list has come in yet.') : __('Nothing to suggest from the stock lists that have come in.')) }}</p>
         @endforelse
-        @if ($noList->isNotEmpty() && $noList->count() < $shops->count())
+        @if ($noList->isNotEmpty() && $noList->count() < $branches->count())
             <p class="mt-3 text-xs text-ink-muted">{{ __('Not counted here, because no stock list has come from it yet: :names.', ['names' => $noList->map(fn ($s) => $names[$s->id])->implode(', ')]) }}</p>
         @endif
     </section>
@@ -120,7 +122,7 @@
         <form method="POST" action="{{ route('body.business.share-stock') }}" class="no-print flex flex-wrap items-center gap-3 rounded-2xl border border-rule bg-surface px-5 py-3 text-sm">
             @csrf
             <input type="hidden" name="share" value="{{ $body->share_stock ? 0 : 1 }}">
-            <span class="min-w-0 flex-1 text-ink-soft">{{ $body->share_stock ? __('The branches see each other\'s quantities at their tills (never costs or profits).') : __('The branches do not see each other\'s stock.') }}@if ($hasWarehouse) {{ $body->share_stock ? __('The warehouse also reads how many of each product every branch sells, to know what to send (quantities, never money).') : __('The warehouse does not read what they hold or sell either.') }}@endif</span>
+            <span class="min-w-0 flex-1 text-ink-soft">{{ $body->share_stock ? __('The branches see each other\'s quantities at their tills (never costs or profits).') : __('The branches do not see each other\'s stock.') }}@if ($hasWarehouse && ! $body->share_stock) {{ __('They can still ask the warehouse for goods, and send goods back to it.') }}@endif</span>
             <button class="rounded-lg border border-rule-strong px-3 py-1.5 font-semibold">{{ $body->share_stock ? __('Stop sharing') : __('Share again') }}</button>
         </form>
     @endcan

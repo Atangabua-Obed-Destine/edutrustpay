@@ -229,7 +229,7 @@ class SimulatePush extends Command
      */
     private function resolveInstitutions()
     {
-        $query = Institution::withoutBodyScope()->with('capabilities')->where('is_active', true);
+        $query = Institution::withoutBodyScope()->reporting()->with('capabilities')->where('is_active', true);
 
         if ($needle = $this->argument('institution')) {
             $query->where(fn ($q) => $q->where('slug', $needle)->orWhere('uuid', $needle));

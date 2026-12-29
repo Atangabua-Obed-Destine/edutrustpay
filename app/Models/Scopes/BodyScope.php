@@ -61,6 +61,12 @@ class BodyScope implements Scope
             $this->narrowToLiaisonInstitution($builder, $model);
             $this->narrowToPanel($builder, $model);
 
+            // An owner's warehouse is kept in his own console. A diocese above him counts,
+            // compares and calls what reports to it, and a warehouse never reports.
+            if ($model instanceof \App\Models\Institution && ! BodyContext::isSuperAdmin() && ! \App\Support\Sector::isBusiness()) {
+                $builder->whereNull($model->qualifyColumn('warehouse_since'));
+            }
+
             // Questions about money go to those given the money.
             if ($model instanceof \App\Models\Finding && ! auth()->user()?->can('finance.view')) {
                 $builder->whereNotIn($model->qualifyColumn('rule'), \App\Models\Finding::MONEY_RULES);

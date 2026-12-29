@@ -6,10 +6,8 @@ use App\Models\Body;
 use App\Models\Institution;
 use App\Support\BodyContext;
 use EdutrustPay\Contract\ContractVersion;
-use EdutrustPay\Contract\Shop;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -44,13 +42,6 @@ class InstitutionRequest extends FormRequest
                     $fail(__(':body manages :what, so it cannot hold this type of institution. Change what the body manages first if this is right.', ['body' => $body->name, 'what' => mb_strtolower(\App\Support\Sector::options()[$sector])]));
                 }
             }],
-            // A shop, or the warehouse that sends goods to the owner's shops (contract 1.12).
-            'place' => ['nullable', Rule::in(Shop::ROLES), function (string $attribute, $value, \Closure $fail) {
-                if ($value === Shop::WAREHOUSE && ($this->input('type') !== \App\Support\InstitutionType::BUSINESS
-                    || \App\Support\Sector::ofBody(Body::find($this->input('body_id'))) !== \App\Support\Sector::BUSINESS)) {
-                    $fail(__('Only a business can have a warehouse beside its branches.'));
-                }
-            }],
             'system' => ['required', Rule::in(['edutrustshsm', 'paxhitestbed', 'posinnova'])],
 
             'endpoint' => ['nullable', 'url', 'max:191'],
@@ -69,30 +60,6 @@ class InstitutionRequest extends FormRequest
             'live_from' => ['nullable', 'date'],
             'is_active' => ['boolean'],
         ];
-    }
-
-    /**
-     * What to save. A warehouse is kept as the moment it became one, which a
-     * later change of its name or contact leaves as it is. Without the field
-     * (a form that does not show it) nothing changes; a person held to one
-     * place does not decide what it is, for a warehouse reads what the others sell.
-     *
-     * @return array<string, mixed>
-     */
-    public function fields(): array
-    {
-        $fields = Arr::except($this->validated(), 'place');
-        $institution = $this->route('institution');
-
-        if ($fields['type'] !== \App\Support\InstitutionType::BUSINESS) {
-            $fields['warehouse_since'] = null;
-        } elseif ($this->filled('place') && ! $this->user()->seesOneInstitution()) {
-            $fields['warehouse_since'] = $this->input('place') === Shop::WAREHOUSE
-                ? ($institution instanceof Institution && $institution->warehouse_since ? $institution->warehouse_since : now())
-                : null;
-        }
-
-        return $fields;
     }
 
     /**
@@ -120,16 +87,23 @@ class InstitutionRequest extends FormRequest
      */
     private function tellApart(string $name, \Closure $fail): void
     {
-        $plain = fn (string $text) => preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::ascii($text)));
-        $institution = $this->route('institution');
-        $type = (string) $this->input('type');
         // Only for a body this person may see: the answer names a school in it.
         $body = in_array((string) $this->input('body_id'), array_map('strval', self::bodyIds($this)), true)
             ? Body::withoutGlobalScopes()->find((int) $this->input('body_id'))
             : null;
 
-        if (! $body || $plain($name) === '' || ($institution && $plain($institution->name) === $plain($name))) {
-            return;
+        if ($body && $why = self::nameTaken($name, $body, (string) $this->input('type'), Str::squish((string) $this->input('city')), $this->route('institution'))) {
+            $fail($why);
+        }
+    }
+
+    /** Why this name would be taken for another one's in the whole body, or null when it would not. */
+    public static function nameTaken(string $name, Body $body, string $type, string $town = '', ?Institution $institution = null): ?string
+    {
+        $plain = fn (string $text) => preg_replace('/[^a-z0-9]+/', '', Str::lower(Str::ascii($text)));
+
+        if ($plain($name) === '' || ($institution && $plain($institution->name) === $plain($name))) {
+            return null;
         }
 
         $whole = Body::withoutGlobalScopes()->find($body->pathIds()[0] ?? $body->id) ?? $body;
@@ -140,15 +114,14 @@ class InstitutionRequest extends FormRequest
             ->first(fn (Institution $other) => institution_words_for($other->type) === institution_words_for($type) && $plain($other->name) === $plain($name));
 
         if ($taken === null) {
-            return;
+            return null;
         }
 
         $words = institution_words_for($type) + ['name' => $taken->name, 'body' => $whole->name];
-        $town = Str::squish((string) $this->input('city'));
 
-        $fail($town !== ''
+        return $town !== ''
             ? __('There is already :a_one called :name in :body. Add the town so that the two can be told apart, for example: :example.', $words + ['example' => $name.', '.$town])
-            : __('There is already :a_one called :name in :body. Add the town to the name so that the two can be told apart.', $words));
+            : __('There is already :a_one called :name in :body. Add the town to the name so that the two can be told apart.', $words);
     }
 
     /**
@@ -161,7 +134,6 @@ class InstitutionRequest extends FormRequest
             'not_reporting_days' => __('silence threshold'),
             'fiscal_year_start_month' => __('fiscal year start'),
             'connectivity_mode' => __('connectivity'),
-            'place' => __('branch or warehouse'),
         ];
     }
 }

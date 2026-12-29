@@ -44,7 +44,7 @@ class RoleFitTest extends TestCase
 
     public function test_each_kind_of_body_is_offered_the_roles_it_has_a_use_for(): void
     {
-        $this->assertSame(['auditor', 'body_admin', 'institution_liaison'], $this->roles($this->adminOf('business')[1]));
+        $this->assertSame(['auditor', 'body_admin', 'institution_liaison', 'storekeeper'], $this->roles($this->adminOf('business')[1]));
         $this->assertSame(['auditor', 'body_admin', 'bursary_head', 'education_secretary', 'institution_liaison'], $this->roles($this->adminOf('schools')[1]));
         $this->assertSame(['auditor', 'body_admin', 'bursary_head', 'health_coordinator', 'institution_liaison'], $this->roles($this->adminOf('health')[1]));
         $this->assertSame(['auditor', 'body_admin', 'bursary_head', 'education_secretary', 'health_coordinator', 'institution_liaison'], $this->roles($this->adminOf('both')[1]));

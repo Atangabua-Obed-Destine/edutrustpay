@@ -31,7 +31,7 @@ class FindingController extends Controller
 
         // One deanery, one type, one school or one kind of question, when asked:
         // the body scope already limits the choice to this body.
-        $institutions = Institution::query()->orderBy('name')->get(['id', 'uuid', 'name', 'body_id', 'type']);
+        $institutions = Institution::query()->reporting()->orderBy('name')->get(['id', 'uuid', 'name', 'body_id', 'type']);
         $filter = InstitutionFilter::from($request, $institutions);
         $institutions = $filter->apply($institutions);
         $school = $institutions->firstWhere('uuid', (string) $request->query('institution'));

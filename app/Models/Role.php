@@ -65,7 +65,11 @@ class Role extends Model
             return true;
         }
 
-        return array_diff($this->permissions->pluck('name')->all(), $actor->permissionNames()) === [];
+        // The Auditor also reads an owner's warehouse. Where there are no shops that opens
+        // nothing, and must not keep the people of a diocese from naming their auditor.
+        $means = $this->permissions->pluck('name')->reject(fn (string $name) => \App\Support\RoleFit::opensNothing($name));
+
+        return array_diff($means->all(), $actor->permissionNames()) === [];
     }
 
     /**

@@ -24,8 +24,8 @@ class DashboardController extends Controller
     public function __invoke()
     {
         return view('admin.dashboard', [
-            'bodies' => Body::query()->withCount('institutions')->orderBy('path')->get(),
-            'institutions' => Institution::query()->with('body', 'capabilities')->orderBy('name')->get(),
+            'bodies' => Body::query()->withCount(['institutions' => fn ($q) => $q->reporting()])->orderBy('path')->get(),
+            'institutions' => Institution::query()->reporting()->with('body', 'capabilities')->orderBy('name')->get(),
             'reportCount' => PeriodReport::query()->where('is_current', true)->count(),
             'health' => $this->health(),
             'recentEvents' => SyncEvent::query()->with('institution')->orderByDesc('id')->limit(15)->get(),

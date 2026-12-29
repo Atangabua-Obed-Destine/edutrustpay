@@ -22,7 +22,7 @@ class CapabilityMatrixController extends Controller
 {
     public function __invoke(Request $request, ConsolidationService $consolidation)
     {
-        $all = Institution::query()->with('capabilities')->orderBy('name')->get();
+        $all = Institution::query()->reporting()->with('capabilities')->orderBy('name')->get();
         $filter = InstitutionFilter::from($request, $all);
         $institutions = $filter->apply($all);
         $ids = $institutions->pluck('id');

@@ -137,6 +137,9 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::post('share-stock', [\App\Http\Controllers\Body\BusinessController::class, 'shareStock'])->middleware('permission:body.update')->name('share-stock');
     });
 
+    // An owner's warehouse, kept in this console.
+    require __DIR__.'/warehouse.php';
+
     // Open to everyone in the body: it explains the console, and shows each
     // person only the pages they can open.
     Route::get('guide', [GuideController::class, 'show'])->name('guide');

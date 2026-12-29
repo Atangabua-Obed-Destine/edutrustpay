@@ -1,7 +1,7 @@
 @extends('layouts.console')
 
 @section('title', $institution->name)
-@section('subtitle', $institution->body->name . ' · ' . $institution->typeLabel() . ' · ' . $institution->system)
+@section('subtitle', $institution->body->name . ' · ' . \App\Support\InstitutionType::shortLabel($institution->type) . ' · ' . $institution->system)
 
 @php
     $forOperator = request()->routeIs('admin.*');
@@ -57,15 +57,6 @@
                 'own' => \Carbon\Carbon::create(null, $ownStart, 1)->translatedFormat('F'),
                 'budget' => \Carbon\Carbon::create(null, $budgetStart, 1)->translatedFormat('F'),
             ]) }}
-        </div>
-    @endif
-
-    @if ($institution->roleDiffers())
-        {{-- Only this console decides: what the system says of itself is compared, and nothing else. --}}
-        <div class="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            {{ $institution->isWarehouse()
-                ? __('This console has it as a warehouse, but its own system says it is a branch that sells. This console goes by what is set here. If that is wrong, change “Branch or warehouse” on Edit; if it is right, ask whoever set up its system to correct it there.')
-                : __('Its own system says it is a warehouse, but this console has it as a branch that sells. This console goes by what is set here. If that is wrong, change “Branch or warehouse” on Edit; if it is right, ask whoever set up its system to correct it there.') }}
         </div>
     @endif
 

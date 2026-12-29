@@ -1,0 +1,17 @@
+{
+    "document": "stock",
+    "version": 1,
+    "contract_version": "1.12",
+    "institution_ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+    "generated_at": "2026-12-29T11:08:09Z",
+    "skipped": 0,
+    "places": [
+        {"id": "1", "name": "Akwa showroom", "city": "Douala"},
+        {"id": "4", "name": "Bonaberi store", "city": null}
+    ],
+    "taken": ["LIT-OLD", "KIT-SALON"],
+    "items": [
+        {"sku": "SOFA-BG", "id": "311", "name": "3-seater sofa, beige fabric", "category": "Living room", "unit": "pc", "qty": "4", "cost": "210000.00", "price": "350000.00", "alert": "1", "sold_30": "0", "sold_90": "0", "last_sold": "2026-08-30", "in_stock_since": "2026-09-02", "on_order": "0", "at": [{"place": "1", "qty": "1"}, {"place": "4", "qty": "3"}]},
+        {"sku": "CHAISE", "id": "312", "name": "Dining chair, padded", "category": "Dining room", "unit": "pc", "qty": "0", "cost": "14500.00", "price": "27000.00", "alert": null, "sold_30": "12", "sold_90": "30", "last_sold": "2026-12-23", "in_stock_since": null, "on_order": "10", "at": []}
+    ]
+}

@@ -66,10 +66,11 @@ final class ContractVersion
     public const TRADE_FROM = '1.11';
 
     /**
-     * A warehouse beside an owner's shops: it buys, and sends goods to the
-     * shops; it never sells. "role" in the head of trade and stock, "role" and
-     * (for a warehouse that asks) what each shop sells in sister-stock, and
-     * "origin" on a move the owner ordered. All optional; nothing else changes.
+     * A warehouse beside an owner's shops, kept in the console itself: it buys,
+     * and sends goods to the shops; it never sells. Goods go to a named location
+     * of a shop, each shop keeps its own product codes (the console knows which
+     * code is which product), and the owner can order goods from one place to
+     * another. New fields of stock, move and sister-stock, all optional.
      */
     public const WAREHOUSE_FROM = '1.12';
 

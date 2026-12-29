@@ -32,9 +32,12 @@ final class Shop
 
     public const NAME_MAX = 200;
 
+    /** The id a shop gives one of its business locations, or a product of its own (contract 1.12). */
+    public const ID_MAX = 64;
+
     public const PERSON_MAX = 120;
 
-    /** What a place of the owner is: it sells, or it only buys and sends goods to those that sell (contract 1.12). */
+    /** What a place in sister-stock is: a shop, or the owner's warehouse in the console (contract 1.12). */
     public const SHOP = 'shop';
 
     public const WAREHOUSE = 'warehouse';
@@ -81,6 +84,12 @@ final class Shop
         return $v === null || (is_string($v) && mb_strlen($v) <= $max);
     }
 
+    /** A business location of a shop: its own id for it, and the name people read (contract 1.12). */
+    public static function isPlace($v): bool
+    {
+        return is_array($v) && self::isText($v['id'] ?? null, self::ID_MAX) && self::isText($v['name'] ?? null, self::NAME_MAX);
+    }
+
     public static function isCount($v): bool
     {
         return is_int($v) && $v >= 0;
@@ -120,11 +129,6 @@ final class Shop
         if (array_key_exists('contract_version', $document)
             && (! is_string($document['contract_version']) || ! ContractVersion::supports($document['contract_version']))) {
             $errors[] = 'contract_version is not one this console reads.';
-        }
-
-        // What the system says of itself. What the place IS, the console's own people decide.
-        if (isset($document['role']) && ! in_array($document['role'], self::ROLES, true)) {
-            $errors[] = 'role must be '.implode(' or ', self::ROLES).', or left out.';
         }
 
         return $errors;

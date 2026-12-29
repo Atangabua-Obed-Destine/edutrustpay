@@ -1,0 +1,20 @@
+{
+    "document": "move",
+    "version": 1,
+    "contract_version": "1.12",
+    "institution_ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+    "generated_at": "2026-12-29T16:30:00Z",
+    "id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "kind": "send",
+    "state": "received",
+    "from_ref": "5e1d3c70-9b44-4a57-8a0e-6f2b7c9d1e33",
+    "to_ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+    "to_place": {"id": "1", "name": "Akwa showroom"},
+    "at": "2026-12-29T16:30:00Z",
+    "by": {"staff_number": "dla.manager"},
+    "note": "Unloaded at the showroom",
+    "lines": [
+        {"sku": "SOFA-BG", "name": "3-seater sofa, beige fabric", "qty": "2", "cost": "208500.00", "price": "350000.00", "category": "Living room", "unit": "pc", "received_qty": "2"},
+        {"sku": "WH-0412", "name": "Bedside table, oak", "qty": "6", "cost": "31000.00", "price": "55000.00", "category": "Bedroom", "unit": "pc", "received_qty": "5", "matched_sku": "CHEVET-03"}
+    ]
+}

@@ -1,0 +1,6 @@
+[
+    {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "from_ref": "mbrd-warehouse", "to_ref": "mbrd-douala", "code": "MAC-Q65"},
+    {"id": "3f2504e0-4f89-41d3-9a0c-0305e82c3301", "from_ref": "mbrd-warehouse", "to_ref": "mbrd-yaounde", "code": "MAC-Q63"},
+    {"id": "00000000-0000-4000-8000-000000000001", "from_ref": "depot-1", "to_ref": "shop-a", "code": "5BE-BQF"},
+    {"id": "A1B2C3D4-E5F6-4711-8899-AABBCCDDEEFF", "from_ref": "MBRD-Warehouse", "to_ref": "MBRD-DOUALA", "code": "732-9PD"}
+]

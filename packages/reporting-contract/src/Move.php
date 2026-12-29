@@ -22,6 +22,10 @@ namespace EdutrustPay\Contract;
  *   sent     -> cancelled, by from_ref, for a "send" not yet received
  *   cancelled -> sent, by from_ref, for an "ask": the goods had already left
  *               when it was withdrawn, and are on their way all the same (1.12)
+ *   cancelled -> received, by to_ref, for a "send": it was taken back, and the
+ *               goods arrived all the same (1.12). Only when the sender can
+ *               take them off its stock again: the owner's warehouse in the
+ *               console, or a shop whose last document says 1.12 or higher.
  * Anything else is refused with 409 and the move as it stands. The same
  * state posted again changes nothing and is accepted.
  *
@@ -30,6 +34,18 @@ namespace EdutrustPay\Contract;
  * "owner", and "by" names who ordered. Only the owner may withdraw it, on the
  * console, while it is still asked: the shop's own "cancelled" gets 409. A
  * move started by a shop has "origin" null. Shops never send "origin".
+ *
+ * Locations (1.12): "to_place" and "from_place" {id, name} name the business
+ * location of the shop the goods go to, or leave. Left out on a later step,
+ * they stay as they were.
+ *
+ * Codes (1.12): when the owner has a product list in the console, each side
+ * reads and writes the move in its own product codes; the console translates.
+ * A line whose product is not known at the receiving side comes with
+ * "to_match": true, and "sku" and "name" are then the sender's: the receiver
+ * says which of its own products it is, or makes a new one, and answers in
+ * "matched_sku" beside the "sku" it was given. Only the console writes
+ * "to_match"; "matched_sku" comes with "received" and never before.
  */
 final class Move
 {
@@ -117,6 +133,12 @@ final class Move
             $errors[] = 'by may carry only staff_number and name.';
         }
 
+        foreach (['from_place', 'to_place'] as $f) {
+            if (($document[$f] ?? null) !== null && ! Shop::isPlace($document[$f])) {
+                $errors[] = $f.' needs the id and the name of a location, or is left out.';
+            }
+        }
+
         if (! Shop::isTextOrNull($document['note'] ?? null, self::NOTE_MAX)) {
             $errors[] = sprintf('note must be text of at most %d characters, or null.', self::NOTE_MAX);
         }
@@ -167,6 +189,10 @@ final class Move
         if (! $received && $got !== null) {
             return 'carries received_qty before the goods are received';
         }
+        $matched = $line['matched_sku'] ?? null;
+        if ($matched !== null && (! $received || ! Shop::isSku($matched))) {
+            return $received ? 'has a matched_sku that is not a product code' : 'carries matched_sku before the goods are received';
+        }
 
         return null;
     }
@@ -174,7 +200,8 @@ final class Move
     /**
      * May this shop say this now?
      *
-     * @param  array{kind: string, state: string, origin?: ?string}|null  $current  the move as the console holds it, null when new
+     * @param  array{kind: string, state: string, origin?: ?string, late_ok?: bool}|null  $current  the move as the console holds it, null when new;
+     *                                                                                            late_ok: its sender can take off its stock goods it had taken back
      * @param  array<string, mixed>  $document  a valid move document
      * @param  string  $caller  the institution_ref of the shop that signed it
      */
@@ -200,9 +227,10 @@ final class Move
         $ok = match ($current['state']) {
             self::ASKED => ($byFrom && in_array($state, [self::SENT, self::REFUSED], true))
                 || (! $byFrom && $state === self::CANCELLED && $current['kind'] === self::ASK && ($current['origin'] ?? null) !== self::OWNER),
-            // An ask is only ever cancelled before it is answered: what left meanwhile really left. A
-            // "send" its sender cancelled stays closed, or a late repeat would bring back goods that never went.
-            self::CANCELLED => $byFrom && $state === self::SENT && $current['kind'] === self::ASK,
+            // An ask is only ever cancelled before it is answered: what left meanwhile really left. A late
+            // repeat of a cancelled "send" brings nothing back; that its goods arrived, the receiver alone knows.
+            self::CANCELLED => ($byFrom && $state === self::SENT && $current['kind'] === self::ASK)
+                || (! $byFrom && $state === self::RECEIVED && $current['kind'] === self::SEND && ($current['late_ok'] ?? false)),
             self::SENT => (! $byFrom && $state === self::RECEIVED)
                 || ($byFrom && $state === self::CANCELLED && $current['kind'] === self::SEND),
             default => false,

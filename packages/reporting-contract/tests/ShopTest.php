@@ -7,6 +7,8 @@ namespace EdutrustPay\Contract\Tests;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Move;
+use EdutrustPay\Contract\MoveCode;
+use EdutrustPay\Contract\Shop;
 use EdutrustPay\Contract\StockList;
 use EdutrustPay\Contract\Trade;
 use PHPUnit\Framework\TestCase;
@@ -170,17 +172,105 @@ final class ShopTest extends TestCase
         $this->assertSame(Move::STEP, Move::decide(['kind' => 'send', 'state' => 'sent'], ['state' => 'cancelled'] + $send, self::DOUALA));
     }
 
-    public function test_a_place_says_it_is_a_shop_or_a_warehouse_or_nothing(): void
+    public function test_a_shop_says_where_in_the_shop_its_goods_stand(): void
     {
-        foreach (['trade', 'stock'] as $name) {
-            $doc = $this->fixture($name);
-            $errors = fn (array $d) => $name === 'trade' ? Trade::errors($d, '2026-12-24') : StockList::errors($d);
+        $doc = $this->fixture('stock-with-places');
+        $this->assertSame([], StockList::errors($doc));
+        $this->assertSame([], StockList::errors(Canonical::decode(Canonical::encode($doc))));
 
-            $this->assertSame([], $errors($doc), 'A system of before 1.12 says nothing.');
-            $this->assertSame([], $errors(['role' => 'warehouse'] + $doc));
-            $this->assertSame([], $errors(['role' => 'shop', 'contract_version' => '1.12'] + $doc));
-            $this->assertSame([], $errors(['role' => null] + $doc));
-            $this->assertNotSame([], $errors(['role' => 'depot'] + $doc));
+        $wrong = [
+            ['places' => 'Akwa'],
+            ['places' => [['id' => '1']]],
+            ['places' => [['id' => 1, 'name' => 'Akwa']]],
+            ['places' => [['id' => '1', 'name' => 'Akwa'], ['id' => '1', 'name' => 'Bonaberi']]],
+            ['taken' => ['LIT OLD']],
+            ['taken' => array_fill(0, 5001, 'A')],
+        ];
+        foreach ($wrong as $w) {
+            $this->assertNotSame([], StockList::errors($w + $doc), json_encode($w, JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '');
+        }
+
+        foreach ([['id' => 311], ['id' => ''], ['at' => 'Akwa'], ['at' => [['place' => '1']]], ['at' => [['place' => '1', 'qty' => 3]]]] as $w) {
+            $bad = $doc;
+            $bad['items'][0] = $w + $bad['items'][0];
+            $this->assertNotSame([], StockList::errors($bad), json_encode($w) ?: '');
+        }
+
+        // The locations may add up to something else for a moment: qty is what counts.
+        $doc['items'][0]['at'][1]['qty'] = '7';
+        $this->assertSame([], StockList::errors($doc));
+    }
+
+    public function test_goods_go_to_a_location_and_a_product_not_known_there_is_matched_on_receipt(): void
+    {
+        $doc = $this->fixture('move-received-matched');
+        $this->assertSame([], Move::errors($doc));
+
+        $this->assertNotSame([], Move::errors(['to_place' => 'Akwa'] + $doc));
+        $this->assertNotSame([], Move::errors(['from_place' => ['name' => 'Akwa']] + $doc));
+        $this->assertSame([], Move::errors(['to_place' => null] + $doc));
+
+        $bad = $doc;
+        $bad['lines'][1]['matched_sku'] = 'CHEVET 03';
+        $this->assertStringContainsString('matched_sku', implode(' ', Move::errors($bad)));
+
+        $bad = $doc;
+        $bad['state'] = 'sent';
+        unset($bad['lines'][0]['received_qty'], $bad['lines'][1]['received_qty']);
+        $this->assertStringContainsString('before the goods are received', implode(' ', Move::errors($bad)));
+    }
+
+    public function test_goods_that_arrive_after_they_were_taken_back_are_received_all_the_same(): void
+    {
+        $send = ['kind' => 'send', 'state' => 'received'] + $this->fixture('move-ask');
+        $back = ['kind' => 'send', 'state' => 'cancelled', 'origin' => null];
+
+        $this->assertSame(Move::CONFLICT, Move::decide($back, $send, self::YAOUNDE), 'A sender of before 1.12 would never take them off its stock.');
+        $this->assertSame(Move::STEP, Move::decide($back + ['late_ok' => true], $send, self::YAOUNDE));
+        $this->assertSame(Move::CONFLICT, Move::decide($back + ['late_ok' => true], $send, self::DOUALA), 'Only who received them can say so.');
+        $this->assertSame(Move::CONFLICT, Move::decide(['kind' => 'ask'] + $back + ['late_ok' => true], ['kind' => 'ask'] + $send, self::YAOUNDE), 'Nothing had left for an ask that was withdrawn.');
+        $this->assertSame(Move::CONFLICT, Move::decide($back + ['late_ok' => true], ['state' => 'sent'] + $send, self::DOUALA));
+    }
+
+    public function test_both_sides_print_the_same_number_on_a_delivery_note(): void
+    {
+        foreach ($this->fixture('move-codes') as $c) {
+            $this->assertSame($c['code'], MoveCode::of($c['id'], $c['from_ref'], $c['to_ref']));
+            $this->assertTrue(MoveCode::fits($c['code'], $c['from_ref'], $c['to_ref']));
+            $this->assertTrue(MoveCode::fits(' '.strtolower(str_replace('-', '', $c['code'])), $c['from_ref'], $c['to_ref']));
+            $this->assertFalse(MoveCode::fits($c['code'], $c['to_ref'], $c['from_ref']), 'The paper of a move the other way round.');
+        }
+
+        // One wrong character is always seen.
+        $good = 'MACQ65';
+        for ($i = 0; $i < 6; $i++) {
+            foreach (str_split(MoveCode::ALPHABET) as $other) {
+                if ($other !== $good[$i]) {
+                    $this->assertFalse(MoveCode::fits(substr_replace($good, $other, $i, 1), 'mbrd-warehouse', 'mbrd-douala'));
+                }
+            }
+        }
+        foreach (['', 'MAC-Q6', 'MAC-Q655', 'MAC-Q0O'] as $typed) {
+            $this->assertFalse(MoveCode::fits($typed, 'mbrd-warehouse', 'mbrd-douala'));
+        }
+    }
+
+    public function test_what_the_console_answers_is_written_as_the_contract_says(): void
+    {
+        foreach (['sister-stock', 'sister-stock-not-shared'] as $name) {
+            foreach ($this->fixture($name)['branches'] as $b) {
+                $this->assertContains($b['role'], Shop::ROLES);
+                $this->assertTrue(Shop::isCount($b['unmatched']));
+                $this->assertTrue(Shop::isMoment($b['as_of']));
+                foreach ($b['items'] as $i) {
+                    $this->assertSame(['sku', 'name', 'qty'], array_keys($i));
+                }
+            }
+        }
+        foreach (['moves-owner-order', 'moves-from-the-warehouse'] as $name) {
+            foreach ($this->fixture($name)['moves'] as $m) {
+                $this->assertSame([], Move::errors($m + ['document' => 'move', 'version' => 1, 'institution_ref' => $m['to_ref'], 'generated_at' => $m['at']]));
+            }
         }
     }
 

@@ -1,0 +1,25 @@
+{
+    "as_of": "2026-12-29T11:20:00Z",
+    "branches": [
+        {
+            "ref": "5e1d3c70-9b44-4a57-8a0e-6f2b7c9d1e33",
+            "name": "Warehouse",
+            "role": "warehouse",
+            "as_of": "2026-12-29T11:20:00Z",
+            "unmatched": 1,
+            "items": [
+                {"sku": "SOFA-BG", "name": "3-seater sofa, beige fabric", "qty": "9"}
+            ]
+        },
+        {
+            "ref": "4b0c7f52-77a1-4e0e-8f5e-2d9c3a1b6e22",
+            "name": "Yaounde",
+            "role": "shop",
+            "as_of": "2026-12-29T11:08:09Z",
+            "unmatched": 0,
+            "items": [
+                {"sku": "CHAISE", "name": "Dining chair, padded", "qty": "2.5"}
+            ]
+        }
+    ]
+}

@@ -71,7 +71,9 @@ final class Shop
 
     public static function isMoment($v): bool
     {
-        return is_string($v) && preg_match(self::MOMENT, $v) === 1;
+        return is_string($v) && preg_match(self::MOMENT, $v) === 1
+            && checkdate((int) substr($v, 5, 2), (int) substr($v, 8, 2), (int) substr($v, 0, 4))
+            && (int) substr($v, 11, 2) < 24 && (int) substr($v, 14, 2) < 60 && (int) substr($v, 17, 2) < 60;
     }
 
     public static function isText($v, int $max): bool

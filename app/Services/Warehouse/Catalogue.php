@@ -382,21 +382,38 @@ final class Catalogue
 
     /**
      * A shop of before 1.12 does not answer which product it made for goods
-     * sent as new. Its next list does: the code it was given is there.
+     * sent as new. Its next list does: the code it was given is there. Said
+     * once: a match somebody undoes afterwards does not come back by itself.
      */
     private function adopt(Institution $branch, Collection $bySku): void
     {
         $moves = BranchMove::withoutGlobalScopes()->where('to_institution_id', $branch->id)->where('state', Move::RECEIVED)
             ->where('closed_at', '>=', now()->subDays(90))->get(['id', 'lines']);
         foreach ($moves as $move) {
-            foreach ((array) $move->lines as $l) {
-                if (! empty($l['as_new']) && empty($l['matched_sku']) && isset($l['product_id']) && (float) ($l['received_qty'] ?? 0) > 0) {
+            $found = [];
+            foreach ((array) $move->lines as $i => $l) {
+                if (! empty($l['as_new']) && empty($l['adopted']) && empty($l['matched_sku']) && isset($l['product_id']) && (float) ($l['received_qty'] ?? 0) > 0) {
                     $item = $bySku[strtolower((string) $l['to_sku'])]
                         ?? $this->owner->items($branch)->where('sku_key', strtolower((string) $l['to_sku']))->first(['sku', 'sku_key', 'name', 'item_id']);
                     if ($item) {
-                        $this->recordItself($branch, (int) $l['product_id'], $item->sku, $item->name, $item->item_id);
+                        $found[] = $i;
+                        if (Names::alike((string) ($l['to_name'] ?? $l['name']), $item->name)) {
+                            $this->recordItself($branch, (int) $l['product_id'], $item->sku, $item->name, $item->item_id);
+                        }
                     }
                 }
+            }
+            if ($found) {
+                Ledger::transaction(function () use ($move, $found) {
+                    $m = BranchMove::withoutGlobalScopes()->whereKey($move->id)->lockForUpdate()->first();
+                    $lines = (array) $m->lines;
+                    foreach ($found as $i) {
+                        $lines[$i]['adopted'] = true;
+                    }
+                    // Nothing happened to the move itself: its shops need not read it again.
+                    $m->timestamps = false;
+                    $m->update(['lines' => $lines]);
+                });
             }
         }
     }

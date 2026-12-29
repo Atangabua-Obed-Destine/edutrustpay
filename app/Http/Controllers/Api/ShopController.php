@@ -24,6 +24,7 @@ use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Move;
 use EdutrustPay\Contract\StockList;
 use EdutrustPay\Contract\Trade;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -306,7 +307,7 @@ class ShopController extends Controller
         $uuid = strtolower($document['id']);
         $owner = Owner::of($shop);
 
-        return Ledger::transaction(function () use ($document, $uuid, $shop, $root, $owner) {
+        $step = fn () => Ledger::transaction(function () use ($document, $uuid, $shop, $root, $owner) {
             $move = BranchMove::withoutGlobalScopes()->with(['from', 'to'])->where('uuid', $uuid)->lockForUpdate()->first();
 
             if ($move) {
@@ -403,6 +404,13 @@ class ShopController extends Controller
 
             return response()->json(['status' => 'accepted', 'move' => $move->toDocument($shop)], $decision === Move::NEW ? 202 : 200);
         });
+
+        try {
+            return $step();
+        } catch (UniqueConstraintViolationException) {
+            // The same first word came twice at once: the other one is written by now, and this one is a repeat of it.
+            return $step();
+        }
     }
 
     /**

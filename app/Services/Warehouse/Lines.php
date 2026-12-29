@@ -56,6 +56,14 @@ final class Lines
             if ($answered) {
                 $l['product_id'] ??= $answered['product_id'] ?? null;
                 $other = ['sku' => $answered[$theirs.'_sku'] ?? $answered['sku'], 'name' => $answered[$theirs.'_name'] ?? $answered['name']];
+                if (($answered['open'] ?? null) === $theirs) {
+                    // Ordered for an end that did not know it: known by now, or still to be said there.
+                    if ($known = $this->codes->translate($here, $l['sku'], $l['name'], $there)) {
+                        $other = $known;
+                    } else {
+                        $l['open'] = $theirs;
+                    }
+                }
             } else {
                 $other = $this->codes->translate($here, $l['sku'], $l['name'], $there);
             }
@@ -70,7 +78,7 @@ final class Lines
         // The codes of the others first: what is not known there must not take one of them.
         foreach ($out as $i => $l) {
             if (! isset($l[$theirs.'_sku'])) {
-                $out[$i][$theirs.'_sku'] = $code = $this->codes->free($there, $l['sku'], $used);
+                $out[$i][$theirs.'_sku'] = $code = $this->codes->free($there, $l['sku'], $used, $l['product_id'] ?? null, $l['name']);
                 $out[$i][$theirs.'_name'] = $l['name'];
                 $out[$i]['open'] = $theirs;
                 $used[strtolower($code)] = true;

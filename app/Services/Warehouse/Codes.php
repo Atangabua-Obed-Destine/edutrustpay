@@ -2,8 +2,11 @@
 
 namespace App\Services\Warehouse;
 
+use App\Models\BranchMove;
 use App\Models\Institution;
 use App\Models\ProductMatch;
+use Carbon\CarbonImmutable;
+use EdutrustPay\Contract\Move;
 
 /**
  * Which code is which product, from one place of an owner to another.
@@ -21,7 +24,7 @@ final class Codes
     /** Longer codes are cut by the shops' system. */
     public const MAX = 60;
 
-    /** @var array<int, array{items: array<string, array{sku: string, name: string}>, product: array<string, int>, code: array<int, array{sku: string, name: string}>, matched: array<int, true>, used: array<string, true>, known: bool}> */
+    /** @var array<int, array{items: array<string, array{sku: string, name: string}>, product: array<string, int>, code: array<int, array{sku: string, name: string}>, matched: array<int, true>, used: array<string, true>, road: array<string, string>, known: bool}> */
     private array $places = [];
 
     public function __construct(private Owner $owner)
@@ -96,12 +99,20 @@ final class Codes
      * it. A shop that does not say which codes it uses beside its list always
      * gets one made up, or its goods could be booked on a product it hides.
      *
+     * The code it was given in another delivery not in the shop's list yet is
+     * given again, and never to another product.
+     *
      * @param  array<string, true>  $taken  the codes of the other lines, in lower case
      */
-    public function free(Institution $reader, string $wanted, array $taken): string
+    public function free(Institution $reader, string $wanted, array $taken, ?int $productId = null, string $name = ''): string
     {
         $at = $this->at($reader);
-        $used = $at['used'] + $taken;
+        foreach ($at['road'] as $code => $what) {
+            if ($what === self::which($productId, $name) && ! isset($taken[$code]) && ! isset($at['used'][$code])) {
+                return $at['given'][$code];
+            }
+        }
+        $used = $at['used'] + $taken + $at['road'];
         if ($at['known'] && strlen($wanted) <= self::MAX && ! isset($used[strtolower($wanted)])) {
             return $wanted;
         }
@@ -124,6 +135,36 @@ final class Codes
         }
     }
 
+    private static function which(?int $productId, string $name): string
+    {
+        return $productId ? 'p'.$productId : 'n'.Names::plain($name);
+    }
+
+    /**
+     * The codes made up for a branch in deliveries its list does not show yet:
+     * code => which goods it was made for.
+     */
+    private function road(Institution $branch, ?string $listed, array &$out): void
+    {
+        $since = $listed ? CarbonImmutable::parse($listed) : now()->subDays(90);
+        $moves = BranchMove::withoutGlobalScopes()->where(fn ($q) => $q->where('to_institution_id', $branch->id)->orWhere('from_institution_id', $branch->id))
+            ->where(fn ($q) => $q->whereIn('state', Move::OPEN)
+                ->orWhere(fn ($q) => $q->where('state', Move::RECEIVED)->where('closed_at', '>=', $since))
+                // Taken back: it may still be received.
+                ->orWhere(fn ($q) => $q->where('state', Move::CANCELLED)->where('closed_at', '>=', now()->subDays(90))))
+            ->orderBy('id')->get(['id', 'from_institution_id', 'to_institution_id', 'lines']);
+        foreach ($moves as $move) {
+            $end = $move->to_institution_id === $branch->id ? 'to' : 'from';
+            foreach ((array) $move->lines as $l) {
+                if (($l['open'] ?? null) === $end && isset($l[$end.'_sku'])) {
+                    $code = strtolower((string) $l[$end.'_sku']);
+                    $out['road'][$code] ??= self::which(isset($l['product_id']) ? (int) $l['product_id'] : null, (string) $l['name']);
+                    $out['given'][$code] ??= (string) $l[$end.'_sku'];
+                }
+            }
+        }
+    }
+
     /** What is known of the codes of one place, read once. */
     private function at(Institution $place): array
     {
@@ -132,7 +173,7 @@ final class Codes
 
     private function ofList(): array
     {
-        $out = ['items' => [], 'product' => [], 'code' => [], 'matched' => [], 'used' => [], 'known' => true];
+        $out = ['items' => [], 'product' => [], 'code' => [], 'matched' => [], 'used' => [], 'road' => [], 'given' => [], 'known' => true];
         foreach ($this->owner->products()->get(['id', 'sku', 'sku_key', 'name']) as $p) {
             $out['items'][$p->sku_key] = $out['code'][$p->id] = ['sku' => $p->sku, 'name' => $p->name];
             $out['product'][$p->sku_key] = $p->id;
@@ -144,7 +185,7 @@ final class Codes
 
     private function ofBranch(Institution $branch): array
     {
-        $out = ['items' => [], 'product' => [], 'code' => [], 'matched' => [], 'used' => [], 'known' => false];
+        $out = ['items' => [], 'product' => [], 'code' => [], 'matched' => [], 'used' => [], 'road' => [], 'given' => [], 'known' => false];
         foreach ($this->owner->items($branch)->toBase()->get(['sku', 'sku_key', 'name']) as $i) {
             $out['items'][$i->sku_key] = ['sku' => $i->sku, 'name' => $i->name];
             $out['used'][$i->sku_key] = true;
@@ -157,7 +198,9 @@ final class Codes
                 $out['code'][$m->warehouse_product_id] = ['sku' => $m->sku, 'name' => $m->name];
             }
         }
-        $taken = $this->owner->list($branch)?->taken;
+        $list = $this->owner->list($branch);
+        $this->road($branch, $list?->generated_at === null ? null : (string) $list->generated_at, $out);
+        $taken = $list?->taken;
         $out['known'] = is_array($taken);
         foreach ((array) $taken as $sku) {
             $out['used'][strtolower((string) $sku)] = true;

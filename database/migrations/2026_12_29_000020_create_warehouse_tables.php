@@ -90,7 +90,7 @@ return new class extends Migration
             $table->string('kind', 12)->default('goods');
             $table->date('bought_on');
             $table->date('due_on')->nullable();
-            $table->string('invoice', 64)->nullable();
+            $table->string('invoice', 100)->nullable();
             $table->string('note', 500)->nullable();
             $table->decimal('total', 18, 2)->default(0);
             $table->decimal('paid', 18, 2)->default(0);

@@ -95,7 +95,12 @@ class BranchMove extends Model
     {
         $step = collect((array) $this->history)->where('state', $state)->last();
 
-        return empty($step['at']) ? null : CarbonImmutable::parse($step['at']);
+        try {
+            return empty($step['at']) ? null : CarbonImmutable::parse($step['at']);
+        } catch (\Throwable) {
+            // An hour that does not exist, stored before it was refused.
+            return null;
+        }
     }
 
     /** Was it withdrawn when the goods had already left? They are on their way all the same. */

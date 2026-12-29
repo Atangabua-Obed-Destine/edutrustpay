@@ -146,8 +146,17 @@ final class Purchasing
             }
             $total = $total->plus(Num::cents($l['cost']->multipliedBy($l['qty'])));
         }
+        self::believable($total);
 
         return $total;
+    }
+
+    /** More than any purchase, and near what a column holds: a barcode scanned into the wrong box. */
+    private static function believable(BigDecimal $total): void
+    {
+        if ($total->isGreaterThan('1000000000000')) {
+            throw Refused::because('lines', __('That comes to :total. Look at the quantities and the costs again.', ['total' => money_text((string) $total)]));
+        }
     }
 
     /** Writes a purchase, its lines and their goods, all or nothing. */
@@ -319,6 +328,7 @@ final class Purchasing
             }
             $is = Num::cents($cost->multipliedBy($qty));
             $total = Num::of($purchase->total)->minus($line->total)->plus($is);
+            self::believable($total);
             // Nobody is owed: what was paid is what it cost.
             $settled = $purchase->supplier_id === null;
             if (! $settled && $total->isLessThan($purchase->paid)) {
@@ -359,7 +369,7 @@ final class Purchasing
         // First the cost of what was typed, as far as it is still held.
         $wrong = Num::cents($newCost->minus($oldCost)->multipliedBy($oldQty));
         if (! $wrong->isZero()) {
-            $here = Num::of($stock->qty)->isGreaterThan(0) ? Num::cents($wrong->multipliedBy($this->share($stock, $cameIn))) : BigDecimal::zero();
+            $here = Num::of($stock->qty)->isGreaterThan(0) ? Num::cents($wrong->multipliedBy($this->share($stock, $cameIn, (int) $about['purchase_line_id']))) : BigDecimal::zero();
             $here = Num::max($here, Num::of($stock->value)->negated());
             if (! $here->isZero()) {
                 Ledger::write($stock, $kind, BigDecimal::zero(), $here, $once.':c', $about);
@@ -397,19 +407,21 @@ final class Purchasing
     /**
      * What part of the value goods came in with is still in the stock: 1 when
      * nothing has left since. Everything that leaves at the average takes its
-     * part along; a delivery that comes back brings its own part again.
+     * part along; a delivery that comes back brings its own part again. Counted
+     * in pieces of the line, so that a quantity corrected before is followed.
      */
-    private function share(WarehouseStock $stock, string $cameIn): BigDecimal
+    private function share(WarehouseStock $stock, string $cameIn, int $lineId): BigDecimal
     {
         $in = WarehouseEntry::query()->where('once', $cameIn)->first();
         if (! $in) {
             return BigDecimal::zero();
         }
-        $share = BigDecimal::one();
+        // How many pieces the line says it brought, and how many of them are still here.
+        $brought = $share = Num::of($in->qty);
         /** @var array<string, array{0: BigDecimal, 1: BigDecimal}> what each delivery took along, and how many pieces it was */
         $took = [];
         $later = WarehouseEntry::query()->where('institution_id', $stock->institution_id)->where('warehouse_product_id', $stock->warehouse_product_id)
-            ->where('id', '>', $in->id)->orderBy('id')->get(['id', 'kind', 'qty', 'qty_after', 'branch_move_id', 'move_line']);
+            ->where('id', '>', $in->id)->orderBy('id')->get(['id', 'kind', 'qty', 'qty_after', 'branch_move_id', 'move_line', 'purchase_line_id']);
         foreach ($later as $e) {
             $qty = Num::of($e->qty);
             $after = Num::of($e->qty_after);
@@ -427,13 +439,16 @@ final class Purchasing
                     $took[$delivery] = [$share->minus($next), $qty->abs()];
                 }
                 $share = $next;
+            } elseif (in_array($e->kind, [WarehouseEntry::PURCHASE_CORRECTED, WarehouseEntry::OPENING_CORRECTED], true) && (int) $e->purchase_line_id === $lineId) {
+                $brought = $brought->plus($qty);
+                $share = Num::max(BigDecimal::zero(), $share->plus($qty));
             }
             if ($after->isZero()) {
                 $share = BigDecimal::zero();
             }
         }
 
-        return Num::max(BigDecimal::zero(), Num::min($share, BigDecimal::one()));
+        return $brought->isGreaterThan(0) ? Num::max(BigDecimal::zero(), Num::min($share->dividedBy($brought, 12, RoundingMode::HALF_UP), BigDecimal::one())) : BigDecimal::zero();
     }
 
     /** The purchase never was: its goods leave the stock, its debt is gone. */

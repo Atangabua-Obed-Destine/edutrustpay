@@ -64,7 +64,7 @@
 <script>
 (() => {
     const root = document.querySelector('[data-count]');
-    const words = @json(['saving' => __('saving…'), 'saved' => __('saved'), 'taken' => __('taken away'), 'lost' => __('NOT saved: no connection. It is tried again.'), 'out' => __('NOT saved: sign in again in another tab.')]);
+    const words = {!! json_encode(['saving' => __('saving…'), 'saved' => __('saved'), 'taken' => __('taken away'), 'lost' => __('NOT saved: no connection. It is tried again.'), 'out' => __('NOT saved: sign in again in another tab.')], JSON_HEX_TAG | JSON_UNESCAPED_UNICODE) !!};
     const rows = [...root.querySelectorAll('[data-row]')];
     const plain = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const waiting = new Map();

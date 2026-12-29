@@ -228,8 +228,19 @@ final class ShopTest extends TestCase
         $this->assertSame(Move::CONFLICT, Move::decide($back, $send, self::YAOUNDE), 'A sender of before 1.12 would never take them off its stock.');
         $this->assertSame(Move::STEP, Move::decide($back + ['late_ok' => true], $send, self::YAOUNDE));
         $this->assertSame(Move::CONFLICT, Move::decide($back + ['late_ok' => true], $send, self::DOUALA), 'Only who received them can say so.');
-        $this->assertSame(Move::CONFLICT, Move::decide(['kind' => 'ask'] + $back + ['late_ok' => true], ['kind' => 'ask'] + $send, self::YAOUNDE), 'Nothing had left for an ask that was withdrawn.');
+        $this->assertSame(Move::CONFLICT, Move::decide(['kind' => 'ask'] + $back, ['kind' => 'ask'] + $send, self::YAOUNDE), 'Nothing had left for an ask that was withdrawn.');
+        $this->assertSame(Move::STEP, Move::decide(['kind' => 'ask'] + $back + ['late_ok' => true], ['kind' => 'ask'] + $send, self::YAOUNDE), 'The warehouse had answered it, and taken the goods back.');
         $this->assertSame(Move::CONFLICT, Move::decide($back + ['late_ok' => true], ['state' => 'sent'] + $send, self::DOUALA));
+    }
+
+    public function test_a_move_started_and_taken_back_without_internet_is_kept_as_closed(): void
+    {
+        $say = fn (string $kind) => ['kind' => $kind, 'state' => 'cancelled'] + $this->fixture('move-ask');
+
+        $this->assertSame(Move::NEW, Move::decide(null, $say('send'), self::DOUALA));
+        $this->assertSame(Move::INVALID, Move::decide(null, $say('send'), self::YAOUNDE));
+        $this->assertSame(Move::NEW, Move::decide(null, $say('ask'), self::YAOUNDE));
+        $this->assertSame(Move::INVALID, Move::decide(null, $say('ask'), self::DOUALA));
     }
 
     public function test_both_sides_print_the_same_number_on_a_delivery_note(): void

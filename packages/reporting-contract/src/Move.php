@@ -22,12 +22,21 @@ namespace EdutrustPay\Contract;
  *   sent     -> cancelled, by from_ref, for a "send" not yet received
  *   cancelled -> sent, by from_ref, for an "ask": the goods had already left
  *               when it was withdrawn, and are on their way all the same (1.12)
- *   cancelled -> received, by to_ref, for a "send": it was taken back, and the
+ *   cancelled -> received, by to_ref: it was sent and taken back, and the
  *               goods arrived all the same (1.12). Only when the sender can
  *               take them off its stock again: the owner's warehouse in the
- *               console, or a shop whose last document says 1.12 or higher.
+ *               console, or, for a "send", a shop whose last trade, stock or
+ *               move document says 1.12 or higher.
+ *   nothing  -> cancelled, by the side that would have started it: it was
+ *               started and taken back without Internet, and the first word
+ *               of it here is that it is over (1.12). It is kept, closed.
  * Anything else is refused with 409 and the move as it stands. The same
  * state posted again changes nothing and is accepted.
+ *
+ * The owner's warehouse is run by people in the console (1.12), so its steps
+ * do not come as documents. Being on the spot, it may also take back goods it
+ * sent as the answer to an "ask", as long as they are not received: that ask
+ * is then cancelled, and is never sent again.
  *
  * An order of the owner (1.12) is an "ask" the console starts itself, as if
  * the shop the goods go to had asked: started_by is that shop, "origin" is
@@ -42,10 +51,17 @@ namespace EdutrustPay\Contract;
  * Codes (1.12): when the owner has a product list in the console, each side
  * reads and writes the move in its own product codes; the console translates.
  * A line whose product is not known at the receiving side comes with
- * "to_match": true, and "sku" and "name" are then the sender's: the receiver
- * says which of its own products it is, or makes a new one, and answers in
- * "matched_sku" beside the "sku" it was given. Only the console writes
- * "to_match"; "matched_sku" comes with "received" and never before.
+ * "to_match": true, and "name" is then the sender's: the receiver says which of
+ * its own products it is, or makes a new one, and answers in "matched_sku"
+ * beside the "sku" it was given. That "sku" is a code nothing has at the side
+ * that reads it, nor another line of the same move: the sender's own when it is
+ * free there, else one made from it ("0040-2"), so a new product can be made
+ * under it. A line of an "ask" that its sender does not have reads the same
+ * way there, without "to_match": nothing is found under its code.
+ * Only the console writes "to_match"; "matched_sku" comes with "received" and
+ * never before, and may stand on any line.
+ *
+ * A "cost" that is absent, zero or below is not known, and never a cost of 0.
  */
 final class Move
 {
@@ -201,7 +217,7 @@ final class Move
      * May this shop say this now?
      *
      * @param  array{kind: string, state: string, origin?: ?string, late_ok?: bool}|null  $current  the move as the console holds it, null when new;
-     *                                                                                            late_ok: its sender can take off its stock goods it had taken back
+     *                                                                                            late_ok: it had been sent, and its sender can take the goods off its stock again
      * @param  array<string, mixed>  $document  a valid move document
      * @param  string  $caller  the institution_ref of the shop that signed it
      */
@@ -213,6 +229,8 @@ final class Move
         if ($current === null) {
             return ($document['kind'] === self::ASK && $state === self::ASKED && ! $byFrom)
                 || ($document['kind'] === self::SEND && $state === self::SENT && $byFrom)
+                // Started and taken back before the first word of it could be said.
+                || ($state === self::CANCELLED && $byFrom === ($document['kind'] === self::SEND))
                 ? self::NEW : self::INVALID;
         }
 
@@ -227,10 +245,10 @@ final class Move
         $ok = match ($current['state']) {
             self::ASKED => ($byFrom && in_array($state, [self::SENT, self::REFUSED], true))
                 || (! $byFrom && $state === self::CANCELLED && $current['kind'] === self::ASK && ($current['origin'] ?? null) !== self::OWNER),
-            // An ask is only ever cancelled before it is answered: what left meanwhile really left. A late
+            // A shop's ask is only ever cancelled before it is answered: what left meanwhile really left. A late
             // repeat of a cancelled "send" brings nothing back; that its goods arrived, the receiver alone knows.
             self::CANCELLED => ($byFrom && $state === self::SENT && $current['kind'] === self::ASK)
-                || (! $byFrom && $state === self::RECEIVED && $current['kind'] === self::SEND && ($current['late_ok'] ?? false)),
+                || (! $byFrom && $state === self::RECEIVED && ($current['late_ok'] ?? false)),
             self::SENT => (! $byFrom && $state === self::RECEIVED)
                 || ($byFrom && $state === self::CANCELLED && $current['kind'] === self::SEND),
             default => false,

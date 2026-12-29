@@ -66,6 +66,17 @@
                     <x-select name="type" :selected="$institution->type" :options="\App\Support\InstitutionType::grouped(request()->routeIs('body.*') ? \App\Support\Sector::types(\App\Support\Sector::ofBody($home)) : null)" />
                 </x-field>
 
+                {{-- A shop or the warehouse beside the shops (contract 1.12). A person held to one place does not decide it. --}}
+                @if (($forOperator || $kind === \App\Support\Sector::BUSINESS) && ! auth()->user()->seesOneInstitution())
+                <x-field name="place" :label="__('Branch or warehouse')"
+                         :hint="($forOperator ? __('For a business only.').' ' : '').__('A warehouse is left out of the comparison of sales, and comes first when goods are to be sent. Its own system can then read how many of each product every branch holds and sells: quantities, never money.')">
+                    <x-select name="place" :selected="$institution->shopRole()" :options="[
+                        \EdutrustPay\Contract\Shop::SHOP => __('A branch: it sells to customers'),
+                        \EdutrustPay\Contract\Shop::WAREHOUSE => __('A warehouse: it sends goods to the branches, and sells nothing'),
+                    ]" />
+                </x-field>
+                @endif
+
                 <x-field name="system" :label="__('Accounting system')" required
                          :hint="__('The software it keeps its books in. That software sends its reports here.')">
                     <x-select name="system" :selected="$institution->system" :options="$systems" />

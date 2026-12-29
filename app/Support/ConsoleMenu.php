@@ -23,7 +23,7 @@ final class ConsoleMenu
             return [];
         }
 
-        $item = fn (string $label, string $route, string $pattern, string $icon, ?int $badge = null) => [
+        $item = fn (string $label, string $route, string|array $pattern, string $icon, ?int $badge = null) => [
             'label' => $label, 'url' => route($route), 'active' => request()->routeIs($pattern), 'icon' => $icon, 'badge' => $badge ?: null,
         ];
 
@@ -146,7 +146,7 @@ final class ConsoleMenu
                 $shops[] = $item(__('Sales and profit'), 'body.business.sales', 'body.business.sales', 'chart-pie');
             }
             $shops[] = $item(__('Stock across the branches'), 'body.business.stock', 'body.business.stock', 'package');
-            $shops[] = $item(__('Goods between branches'), 'body.business.moves', 'body.business.moves', 'truck');
+            $shops[] = $item(__('Goods between branches'), 'body.business.moves', ['body.business.moves', 'body.business.order'], 'truck');
             $shops[] = $item(__('To look into'), 'body.business.checks', 'body.business.checks', 'zoom-question');
         }
         $groups[] = ['label' => __('Branches'), 'icon' => 'building-store', 'items' => $shops];

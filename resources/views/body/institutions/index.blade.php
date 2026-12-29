@@ -91,7 +91,7 @@
                         @if ($showPart)
                             <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Part of') }}">{{ $institution->body->name }}</td>
                         @endif
-                        <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Type') }}">{{ \App\Support\InstitutionType::shortLabel($institution->type) }}</td>
+                        <td class="px-4 py-2 text-ink-muted" data-label="{{ __('Type') }}">{{ $institution->typeLabel() }}</td>
                         <td class="px-4 py-2 text-ink-muted tabular-nums" data-label="{{ __('Parts sent') }}" title="{{ __('Parts of the monthly report it sends, of those that apply to it. See What :many send.', institution_words()) }}">
                             {{ $institution->capabilities->whereNotNull('first_seen_at')->count() }} / {{ count($institution->applicableCapabilities()) }}
                         </td>

@@ -36,6 +36,19 @@ final class ShopGroup
         return $body;
     }
 
+    /** Is this the owner's whole business, and not a part of it? What passes between his places is kept there. */
+    public static function isRoot(?Body $body): bool
+    {
+        if (! $body || Sector::ofBody($body) !== Sector::BUSINESS) {
+            return false;
+        }
+
+        $above = array_diff(array_map('intval', array_filter(explode('/', (string) $body->path))), [$body->id]);
+
+        return Body::withoutGlobalScopes()->whereIn('id', $above ?: [0])->get()
+            ->every(fn (Body $b) => Sector::ofBody($b) !== Sector::BUSINESS);
+    }
+
     /**
      * Every active shop of the group, the asking one included.
      *

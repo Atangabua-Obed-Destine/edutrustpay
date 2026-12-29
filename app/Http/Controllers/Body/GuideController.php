@@ -30,7 +30,8 @@ class GuideController extends Controller
         if (\App\Support\Sector::isBusiness()) {
             return view('body.guide-business', [
                 'body' => BodyContext::chromeBody(),
-                'branchCount' => Institution::query()->active()->count(),
+                'branchCount' => ($shops = app(\App\Services\BusinessService::class))->shops()->count(),
+                'service' => $shops,
             ]);
         }
 

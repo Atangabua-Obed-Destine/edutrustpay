@@ -8,7 +8,8 @@
     below cost, many cancelled sales, big discounts, stock losses, sales well
     below the usual for that weekday, a branch silent in opening hours (8:00
     to 19:00 for now), late deliveries, old debts, goods not received or
-    arrived short.
+    arrived short, an order of the owner refused or unanswered, a warehouse
+    that sold.
 --}}
 
 @section('content')

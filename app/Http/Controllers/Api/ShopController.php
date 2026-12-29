@@ -15,6 +15,7 @@ use App\Support\ShopGroup;
 use EdutrustPay\Contract\Canonical;
 use EdutrustPay\Contract\ContractVersion;
 use EdutrustPay\Contract\Move;
+use EdutrustPay\Contract\Shop;
 use EdutrustPay\Contract\StockList;
 use EdutrustPay\Contract\Trade;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,8 @@ use Illuminate\Support\Facades\DB;
  *
  *   POST /trade          how the days went (replaces a day when newer)
  *   POST /stock          the whole stock list (replaces the last when newer)
- *   GET  /sister-stock   what the other shops of the owner hold (quantities only)
+ *   GET  /sister-stock   what the other places of the owner hold (quantities only);
+ *                        a warehouse also reads what each of them sells (1.12)
  *   GET  /moves          the moves touching this shop: open, or closed in 30 days
  *   POST /moves          a step of a move, checked against who may say what
  *
@@ -201,14 +203,24 @@ class ShopController extends Controller
         }
 
         $branches = [];
+        // A warehouse has to know what each shop sells, to say what to send where (1.12). Quantities, never money.
+        $more = $shop->isWarehouse() ? ['sold_30', 'sold_90', 'on_order', 'alert'] : [];
         foreach (ShopGroup::shops($root)->where('id', '!=', $shop->id) as $sister) {
             $stock = ShopStock::withoutGlobalScopes()->where('institution_id', $sister->id)->first();
             $items = $stock ? DB::table('shop_stock_items')->where('shop_stock_id', $stock->id)->orderBy('sku')
-                ->get(['sku', 'name', 'qty'])->map(fn ($i) => ['sku' => $i->sku, 'name' => $i->name, 'qty' => self::qty($i->qty)])->all() : [];
+                ->get(['sku', 'name', 'qty', ...$more])->map(function ($i) use ($more) {
+                    $item = ['sku' => $i->sku, 'name' => $i->name, 'qty' => self::qty($i->qty)];
+                    foreach ($more as $f) {
+                        $item[$f] = $i->{$f} === null ? null : self::qty($i->{$f});
+                    }
+
+                    return $item;
+                })->all() : [];
 
             $branches[] = [
                 'ref' => $sister->uuid,
                 'name' => ShopGroup::shortName($sister, $root),
+                'role' => $sister->shopRole(),
                 'as_of' => $stock?->generated_at,
                 'items' => $items,
             ];
@@ -262,7 +274,7 @@ class ShopController extends Controller
                 return response()->json(['error' => 'move_conflict', 'message' => 'This move is between other shops.', 'move' => $move->toDocument()], 409);
             }
 
-            $decision = Move::decide($move ? ['kind' => $move->kind, 'state' => $move->state] : null, $document, $shop->uuid);
+            $decision = Move::decide($move ? ['kind' => $move->kind, 'state' => $move->state, 'origin' => $move->origin] : null, $document, $shop->uuid);
 
             if ($decision === Move::INVALID) {
                 return $this->reject($shop, 'move', 'invalid_first_step', [
@@ -270,7 +282,9 @@ class ShopController extends Controller
                 ]);
             }
             if ($decision === Move::CONFLICT) {
-                return response()->json(['error' => 'move_conflict', 'message' => sprintf('This move is %s; that step is not allowed now.', $move->state), 'move' => $move->toDocument()], 409);
+                return response()->json(['error' => 'move_conflict', 'message' => $document['state'] === Move::CANCELLED && $move->ownerMayWithdraw()
+                    ? 'The owner gave this order: only the owner can withdraw it.'
+                    : sprintf('This move is %s; that step is not allowed now.', $move->state), 'move' => $move->toDocument()], 409);
             }
             if ($decision === Move::REPEAT) {
                 return response()->json(['status' => 'repeat', 'move' => $move->toDocument()], 200);
@@ -307,6 +321,7 @@ class ShopController extends Controller
             }
             if ($state === Move::SENT) {
                 $move->sent_at = $now;
+                $move->closed_at = null; // Withdrawn while it was already on the road: it is open again.
             }
             if (! in_array($state, Move::OPEN, true)) {
                 $move->closed_at = $now;
@@ -363,6 +378,12 @@ class ShopController extends Controller
         // It has just been heard from. A shop sends its days and not a monthly
         // report, so without this "last in touch" waited for the next check-in.
         Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['last_heartbeat_at' => now()]);
+
+        // What its own system calls it is kept beside what this console calls it, and decides nothing (1.12).
+        $said = $document['role'] ?? Shop::SHOP;
+        if ($said !== $shop->role_said) {
+            Institution::withoutGlobalScopes()->whereKey($shop->id)->update(['role_said' => $said]);
+        }
 
         $version = $document['contract_version'] ?? null;
         if (is_string($version) && $version !== $shop->contract_version && ContractVersion::supports($version)) {

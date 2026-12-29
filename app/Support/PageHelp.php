@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Route;
  * to put to the assistant. Written in app/Support/PageHelp/*.php, keyed by
  * route name; "route|health" or "route|schools" where the two panels of a
  * page differ, the plain route name where one text suits both. Neither panel
- * reads the other's words (tests/Feature/PanelWordsTest).
+ * reads the other's words (tests/Feature/PanelWordsTest). A line that is only
+ * for some owners is a pair, [condition, text]: see holds().
  *
  * The files call __() as they load, so they are read once per request, in
  * the reader's language.
@@ -42,7 +43,17 @@ final class PageHelp
         }
 
         $money = (bool) auth()->user()?->can('finance.view');
-        $fit = fn ($text) => self::fit((string) $text, $sector, $money);
+        $held = [];
+        $fit = function ($text) use ($sector, $money, &$held) {
+            if (is_array($text)) {
+                [$when, $text] = $text;
+                if (! ($held[$when] ??= self::holds($when))) {
+                    return null;
+                }
+            }
+
+            return self::fit((string) $text, $sector, $money);
+        };
         $list = fn ($lines) => array_values(array_filter(array_map($fit, (array) $lines)));
         $words = [];
         foreach ((array) ($help['words'] ?? []) as $word => $meaning) {
@@ -62,6 +73,19 @@ final class PageHelp
             'words' => $words,
             'ask' => isset($help['ask']) ? $fit($help['ask']) : null,
         ];
+    }
+
+    /** Has this owner a warehouse, and may this reader order goods? Each with its opposite: "no order". */
+    private static function holds(string $when): bool
+    {
+        if (str_starts_with($when, 'no ')) {
+            return ! self::holds(substr($when, 3));
+        }
+
+        return Sector::isBusiness() && match ($when) {
+            'warehouse' => app(\App\Services\BusinessService::class)->warehouses()->isNotEmpty(),
+            'order' => app(\App\Services\BusinessService::class)->mayOrder(auth()->user()),
+        };
     }
 
     /**

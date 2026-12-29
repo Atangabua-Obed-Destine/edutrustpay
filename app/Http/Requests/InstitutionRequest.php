@@ -6,8 +6,10 @@ use App\Models\Body;
 use App\Models\Institution;
 use App\Support\BodyContext;
 use EdutrustPay\Contract\ContractVersion;
+use EdutrustPay\Contract\Shop;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -42,6 +44,13 @@ class InstitutionRequest extends FormRequest
                     $fail(__(':body manages :what, so it cannot hold this type of institution. Change what the body manages first if this is right.', ['body' => $body->name, 'what' => mb_strtolower(\App\Support\Sector::options()[$sector])]));
                 }
             }],
+            // A shop, or the warehouse that sends goods to the owner's shops (contract 1.12).
+            'place' => ['nullable', Rule::in(Shop::ROLES), function (string $attribute, $value, \Closure $fail) {
+                if ($value === Shop::WAREHOUSE && ($this->input('type') !== \App\Support\InstitutionType::BUSINESS
+                    || \App\Support\Sector::ofBody(Body::find($this->input('body_id'))) !== \App\Support\Sector::BUSINESS)) {
+                    $fail(__('Only a business can have a warehouse beside its branches.'));
+                }
+            }],
             'system' => ['required', Rule::in(['edutrustshsm', 'paxhitestbed', 'posinnova'])],
 
             'endpoint' => ['nullable', 'url', 'max:191'],
@@ -60,6 +69,30 @@ class InstitutionRequest extends FormRequest
             'live_from' => ['nullable', 'date'],
             'is_active' => ['boolean'],
         ];
+    }
+
+    /**
+     * What to save. A warehouse is kept as the moment it became one, which a
+     * later change of its name or contact leaves as it is. Without the field
+     * (a form that does not show it) nothing changes; a person held to one
+     * place does not decide what it is, for a warehouse reads what the others sell.
+     *
+     * @return array<string, mixed>
+     */
+    public function fields(): array
+    {
+        $fields = Arr::except($this->validated(), 'place');
+        $institution = $this->route('institution');
+
+        if ($fields['type'] !== \App\Support\InstitutionType::BUSINESS) {
+            $fields['warehouse_since'] = null;
+        } elseif ($this->filled('place') && ! $this->user()->seesOneInstitution()) {
+            $fields['warehouse_since'] = $this->input('place') === Shop::WAREHOUSE
+                ? ($institution instanceof Institution && $institution->warehouse_since ? $institution->warehouse_since : now())
+                : null;
+        }
+
+        return $fields;
     }
 
     /**
@@ -128,6 +161,7 @@ class InstitutionRequest extends FormRequest
             'not_reporting_days' => __('silence threshold'),
             'fiscal_year_start_month' => __('fiscal year start'),
             'connectivity_mode' => __('connectivity'),
+            'place' => __('branch or warehouse'),
         ];
     }
 }

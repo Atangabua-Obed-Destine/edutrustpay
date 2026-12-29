@@ -216,6 +216,8 @@ final class BodyAssistant
             'name' => $body?->name,
             'kind' => 'shops: one owner\'s branches, each on its own till system that reports within minutes',
             'branches' => $svc->shops()->map(fn ($s) => $svc->shortName($s))->values()->all(),
+            // A warehouse sends goods to the branches and never sells: it is in the stock and the moves, and in no sales figure.
+            ...($svc->warehouses()->isNotEmpty() ? ['warehouses' => $svc->warehouses()->map(fn ($s) => $svc->shortName($s))->values()->all()] : []),
             'currency' => 'XAF',
             'now' => now('Africa/Douala')->format('Y-m-d H:i').' (Douala time)',
             'person_may_see_money' => $money,
@@ -267,10 +269,26 @@ final class BodyAssistant
             $stock = $svc->stock($money);
             $b['stock_advice'] = array_map(fn ($a) => $a['kind'].': '.$a['text'], array_slice($stock['advice'], 0, 20));
             if ($money) {
-                $b['stock_value_at_cost_by_branch'] = array_map(fn ($v) => money_text($v), $stock['value']);
+                $names = $svc->places()->mapWithKeys(fn ($s) => [$s->id => $svc->shortName($s)]);
+                $b['stock_value_at_cost_by_branch'] = collect($stock['value'])->mapWithKeys(fn ($v, $id) => [$names[$id] ?? $id => money_text($v)])->all();
+            }
+            if ($cards = $svc->warehouseCards($stock, $money)) {
+                $b['warehouses_now'] = array_map(fn ($w) => array_filter([
+                    'warehouse' => $w['name'],
+                    'last_heard' => $w['heard']?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
+                    'products_held' => $w['products'],
+                    'stock_at_cost' => $m($w['value']),
+                    'requests_and_orders_to_answer' => $w['to_answer'],
+                    'loads_sent_not_received' => $w['road'],
+                    'arrived_short_in_30_days' => $w['lost_goods'],
+                    'owed_to_suppliers' => $m($w['owed']),
+                ], fn ($v) => $v !== null && $v !== []), $cards);
+                if ($money) {
+                    $b['stock_on_the_road_at_cost'] = money_text($stock['road']['value']).($stock['road']['unknown'] > 0 ? ', and '.$stock['road']['unknown'].' lines sent without their cost' : '');
+                }
             }
             $b['goods_between_branches'] = $svc->moves(30)->take(20)->map(fn ($mv) => array_filter([
-                'from' => $svc->shortName($mv->from), 'to' => $svc->shortName($mv->to), 'kind' => $mv->kind, 'state' => $mv->state,
+                'from' => $svc->shortName($mv->from), 'to' => $svc->shortName($mv->to), 'kind' => $mv->isOwnersOrder() ? 'ordered by the owner in this console' : $mv->kind, 'state' => $mv->state,
                 'goods' => collect($mv->lines)->map(fn ($l) => $l['qty'].' x '.$l['name'].(isset($l['received_qty']) ? ' ('.$l['received_qty'].' arrived)' : ''))->implode('; '),
                 'waiting_too_long' => $svc->isLate($mv) ?: null, 'note' => $mv->note, 'updated' => $mv->updated_at?->setTimezone('Africa/Douala')->format('Y-m-d H:i'),
             ]))->values()->all();
@@ -305,6 +323,8 @@ final class BodyAssistant
             .(Sector::isBusiness()
                 ? 'It is a business: one owner\'s shops (branches), each on its own till system, which sends the console its sales, money and stock within minutes. '
                     .'The console puts the branches side by side, advises on the stock (move, order, asleep, price), passes on goods asked for or sent between branches, and raises things to look into. It never changes a branch\'s stock. '
+                    .'A person with the right to can order goods to be sent, on the page Send goods: the staff of the place that holds them send them or refuse. '
+                    .'A warehouse, where there is one, sends goods to the branches and sells nothing: never compare it with them, and never call its missing sales a problem. '
                 : 'Each of its institutions (schools or health facilities) has its own management system, which sends the console a report every month (some every day). '
                     .'The console compares those reports with the body\'s own rules and raises findings to look into. It never holds money and never writes into an institution\'s system. ')
             .'You help the body\'s people understand how their institutions are doing and what to do next.'."\n\n"

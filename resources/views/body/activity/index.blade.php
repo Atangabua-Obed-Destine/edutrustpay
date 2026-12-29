@@ -70,6 +70,8 @@
             'role.permissions_changed' => __('changed what a role may do'),
             'platform.installed' => __('installed the console'),
             'institution.moved' => $about->moved($entry),
+            'goods.ordered' => trans_choice('{1}ordered 1 product to be sent from :from to :to|[2,*]ordered :count products to be sent from :from to :to', (int) ($entry->new_values['products'] ?? 1), ['count' => (int) ($entry->new_values['products'] ?? 1), 'from' => $entry->new_values['from'] ?? '?', 'to' => $entry->new_values['to'] ?? '?']),
+            'goods.withdrawn' => __('withdrew the order of goods from :from to :to', ['from' => $entry->new_values['from'] ?? '?', 'to' => $entry->new_values['to'] ?? '?']),
             'finding.asked_again' => __('asked again about figures that changed after the answer').$of.$for,
             'finding.changed_since_asked' => __('put an item to look into back to “not asked”: its figures changed after the :one was asked', $words).$of.$for,
             'created' => __('added :thing', ['thing' => $thing]).$of,

@@ -9,6 +9,7 @@ use App\Models\ShopPosition;
 use App\Models\ShopStock;
 use App\Models\ShopStockItem;
 use App\Models\TradeDay;
+use App\Models\User;
 use App\Support\BodyContext;
 use App\Support\ShopGroup;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,10 @@ use Illuminate\Support\Collection;
  *
  * Every figure is the branch's own, side by side; a total across branches is
  * the same owner's money, so it is shown too, after the branches.
+ *
+ * A warehouse (1.12) buys and sends goods to the branches and never sells: it
+ * is in the stock, the goods on their way and what to look into, and in none
+ * of the comparisons of sales. shops() are those that sell, places() are all.
  */
 class BusinessService
 {
@@ -38,15 +43,36 @@ class BusinessService
     public const METHODS = ['cash' => 'Cash', 'mobile_money' => 'Mobile money', 'bank' => 'Bank', 'cheque' => 'Cheque', 'card' => 'Card', 'other' => 'Other'];
 
     /** @var Collection<int, Institution>|null */
-    private ?Collection $shops = null;
+    private ?Collection $places = null;
 
     /** @var array<int, ShopPosition>|null */
     private ?array $positions = null;
 
-    /** @return Collection<int, Institution> */
+    /**
+     * Every place of the owner: the branches that sell, then the warehouses.
+     *
+     * @return Collection<int, Institution>
+     */
+    public function places(): Collection
+    {
+        return $this->places ??= Institution::query()->active()->where('type', 'business')->orderBy('name')->get()
+            ->sortBy(fn (Institution $s) => $s->isWarehouse() ? 1 : 0)->values();
+    }
+
+    /**
+     * The branches that sell, compared with each other.
+     *
+     * @return Collection<int, Institution>
+     */
     public function shops(): Collection
     {
-        return $this->shops ??= Institution::query()->active()->where('type', 'business')->orderBy('name')->get();
+        return $this->places()->reject(fn (Institution $s) => $s->isWarehouse())->values();
+    }
+
+    /** @return Collection<int, Institution> */
+    public function warehouses(): Collection
+    {
+        return $this->places()->filter(fn (Institution $s) => $s->isWarehouse())->values();
     }
 
     /** @var array<int, true>|null the branches that ever sent a day of sales */
@@ -59,30 +85,46 @@ class BusinessService
      */
     public function hasSentSales(Institution $shop): bool
     {
-        $this->selling ??= array_fill_keys(TradeDay::query()->whereIn('institution_id', $this->shops()->pluck('id'))->distinct()->pluck('institution_id')->all(), true);
+        $this->selling ??= array_fill_keys(TradeDay::query()->whereIn('institution_id', $this->places()->pluck('id'))->distinct()->pluck('institution_id')->all(), true);
 
         return isset($this->selling[$shop->id]);
     }
 
     /**
-     * The branches that ever sent anything at all: sales, where their money
+     * The places that ever sent anything at all: sales, where their money
      * stands, a stock list, or goods asked for or sent.
      *
      * @return Collection<int, Institution>
      */
-    public function heardShops(): Collection
+    public function heardPlaces(): Collection
     {
-        $ids = $this->shops()->pluck('id');
+        $ids = $this->places()->pluck('id');
         $other = ShopStock::query()->whereIn('institution_id', $ids)->pluck('institution_id')
-            ->merge(BranchMove::query()->whereIn('started_by_institution_id', $ids)->distinct()->pluck('started_by_institution_id'));
+            // An order of the owner was not started by the shop it names.
+            ->merge(BranchMove::query()->whereNull('origin')->whereIn('started_by_institution_id', $ids)->distinct()->pluck('started_by_institution_id'));
 
-        return $this->shops()->filter(fn (Institution $s) => $this->hasSentSales($s) || isset($this->positions()[$s->id]) || $other->contains($s->id))->values();
+        return $this->places()->filter(fn (Institution $s) => $this->hasSentSales($s) || isset($this->positions()[$s->id]) || $other->contains($s->id))->values();
     }
 
-    /** "from 1 of 2 branches", for a total that some branches are missing from; null when all are in it. */
-    public static function covers(int $sent, int $of): ?string
+    /**
+     * "from 1 of 2 branches", for a total that some branches are missing from;
+     * null when all are in it. With warehouses in it they are places.
+     */
+    public static function covers(int $sent, int $of, bool $places = false): ?string
     {
-        return $sent < $of ? trans_choice('{1}from :n of :all branch|[2,*]from :n of :all branches', $of, ['n' => $sent, 'all' => $of]) : null;
+        return $sent >= $of ? null : trans_choice($places
+            ? '{1}from :n of :all place|[2,*]from :n of :all places'
+            : '{1}from :n of :all branch|[2,*]from :n of :all branches', $of, ['n' => $sent, 'all' => $of]);
+    }
+
+    /** "2 branches · 1 warehouse" */
+    public function countWords(): string
+    {
+        $warehouses = $this->warehouses()->count();
+        $shops = $this->shops()->count();
+
+        return trans_choice('{0}no branch|{1}1 branch|[2,*]:count branches', $shops, ['count' => $shops])
+            .($warehouses > 0 ? ' · '.trans_choice('{1}1 warehouse|[2,*]:count warehouses', $warehouses, ['count' => $warehouses]) : '');
     }
 
     public function shortName(Institution $shop): string
@@ -93,7 +135,7 @@ class BusinessService
     /** @return array<int, ShopPosition> keyed by institution id */
     public function positions(): array
     {
-        return $this->positions ??= ShopPosition::query()->whereIn('institution_id', $this->shops()->pluck('id'))->get()->keyBy('institution_id')->all();
+        return $this->positions ??= ShopPosition::query()->whereIn('institution_id', $this->places()->pluck('id'))->get()->keyBy('institution_id')->all();
     }
 
     public function timezone(Institution $shop): string
@@ -107,14 +149,14 @@ class BusinessService
     }
 
     /**
-     * The days held for the branches, keyed by institution id then date.
+     * The days held for the branches and warehouses, keyed by institution id then date.
      *
      * @return array<int, array<string, TradeDay>>
      */
     public function days(string $from, ?string $to = null): array
     {
         $out = [];
-        $q = TradeDay::query()->whereIn('institution_id', $this->shops()->pluck('id'))->where('date', '>=', $from);
+        $q = TradeDay::query()->whereIn('institution_id', $this->places()->pluck('id'))->where('date', '>=', $from);
         if ($to) {
             $q->where('date', '<=', $to);
         }
@@ -126,7 +168,7 @@ class BusinessService
     }
 
     /**
-     * Short names of the branches that sent no day over the last $span days: of
+     * Short names of the places that sent no day over the last $span days: of
      * them an empty list of things to look into says nothing.
      *
      * @return list<string>
@@ -135,7 +177,7 @@ class BusinessService
     {
         $days = $this->days(CarbonImmutable::now()->subDays($span)->toDateString());
 
-        return ($only ? collect([$only]) : $this->shops())->reject(fn (Institution $s) => isset($days[$s->id]))->map(fn (Institution $s) => $this->shortName($s))->values()->all();
+        return ($only ? collect([$only]) : $this->places())->reject(fn (Institution $s) => isset($days[$s->id]))->map(fn (Institution $s) => $this->shortName($s))->values()->all();
     }
 
     /** Before its opening hours, and on a Sunday, a branch that has sent nothing today is not a silent one. */
@@ -387,7 +429,17 @@ class BusinessService
 
         $drawn = self::drawn(array_map(fn ($b) => $b['name'], $byShop), array_map(fn ($m) => array_sum($m['sales']), $monthly));
 
-        return compact('start', 'end', 'dates', 'byShop', 'categories', 'sellers', 'methods', 'months', 'monthly', 'drawn');
+        // A branch turned into a warehouse is no longer compared: what it sold before is said, not left out in silence.
+        $former = [];
+        foreach ($this->warehouses() as $w) {
+            $became = CarbonImmutable::parse($w->warehouse_since)->setTimezone($this->timezone($w));
+            $before = array_filter(($days[$w->id] ?? []) + ($monthDays[$w->id] ?? []), fn ($d, $date) => $date <= $became->toDateString() && (float) $d->sales_amount > 0, ARRAY_FILTER_USE_BOTH);
+            if ($before) {
+                $former[] = ['name' => $this->shortName($w), 'since' => $became];
+            }
+        }
+
+        return compact('start', 'end', 'dates', 'byShop', 'categories', 'sellers', 'methods', 'months', 'monthly', 'drawn', 'former');
     }
 
     /**
@@ -431,15 +483,16 @@ class BusinessService
     }
 
     /**
-     * The stock of every branch, one line per product, with the advice. The
-     * advice names no amount unless it is asked for with $money, which is for
-     * somebody with finance.view only.
+     * The stock of every branch and warehouse, one line per product, with the
+     * advice. The advice names no amount unless it is asked for with $money,
+     * which is for somebody with finance.view only. 'road' is what is in no
+     * list because it is on its way: see road().
      *
-     * @return array{rows: list<array<string, mixed>>, lists: array<int, ShopStock>, advice: list<array<string, mixed>>, value: array<int, float>}
+     * @return array{rows: list<array<string, mixed>>, lists: array<int, ShopStock>, advice: list<array<string, mixed>>, value: array<int, float>, road: array{value: float, unknown: int, moves: int}}
      */
     public function stock(bool $money = false): array
     {
-        $shops = $this->shops();
+        $shops = $this->places();
         $lists = ShopStock::query()->whereIn('institution_id', $shops->pluck('id'))->get()->keyBy('institution_id')->all();
         $items = ShopStockItem::query()->whereIn('institution_id', $shops->pluck('id'))->orderBy('name')->get();
 
@@ -449,6 +502,8 @@ class BusinessService
             $k = $i->sku_key;
             $rows[$k] ??= ['sku' => $i->sku, 'name' => $i->name, 'category' => $i->category, 'unit' => $i->unit, 'at' => [], 'qty' => 0.0, 'value' => 0.0, 'sold_30' => 0.0];
             $rows[$k]['at'][$i->institution_id] = [
+                // As this place writes them: a code differs in capitals, a name in words.
+                'sku' => $i->sku, 'name' => $i->name,
                 'qty' => (float) $i->qty, 'cost' => (float) $i->cost, 'price' => (float) $i->price, 'alert' => $i->alert === null ? null : (float) $i->alert,
                 'sold_30' => (float) $i->sold_30, 'sold_90' => (float) $i->sold_90, 'last_sold' => $i->last_sold, 'in_stock_since' => $i->in_stock_since, 'on_order' => (float) $i->on_order,
             ];
@@ -459,13 +514,19 @@ class BusinessService
         }
 
         // Goods already asked for or on their way count as coming to the branch, and as promised by the other.
+        // A list made before they left still counts them there; one made before they arrived does not yet here.
         $coming = [];
         $promised = [];
-        foreach (BranchMove::query()->whereIn('state', Move::OPEN)->get() as $m) {
+        $recent = $this->recentMoves();
+        foreach ($recent as $m) {
+            $isComing = $m->isOpen() || ! self::listHas($lists[$m->to_institution_id] ?? null, $m->stepAt(Move::RECEIVED));
+            $isPromised = $m->state === Move::ASKED || ! self::listHas($lists[$m->from_institution_id] ?? null, $m->stepAt(Move::SENT));
             foreach ((array) $m->lines as $l) {
                 $key = strtolower((string) ($l['sku'] ?? ''));
-                $coming[$m->to_institution_id][$key] = ($coming[$m->to_institution_id][$key] ?? 0) + (float) $l['qty'];
-                if ($m->state === Move::ASKED) {
+                if ($isComing) {
+                    $coming[$m->to_institution_id][$key] = ($coming[$m->to_institution_id][$key] ?? 0) + (float) ($l['received_qty'] ?? $l['qty']);
+                }
+                if ($isPromised) {
                     $promised[$m->from_institution_id][$key] = ($promised[$m->from_institution_id][$key] ?? 0) + (float) $l['qty'];
                 }
             }
@@ -473,13 +534,14 @@ class BusinessService
 
         $advice = [];
         $names = $shops->mapWithKeys(fn ($s) => [$s->id => $this->shortName($s)])->all();
+        $warehouses = $this->warehouses()->pluck('id')->all();
         foreach ($rows as $k => &$row) {
             foreach ($row['at'] as $id => &$at) {
                 $at['coming'] = $coming[$id][$k] ?? 0.0;
                 $at['promised'] = $promised[$id][$k] ?? 0.0;
             }
             unset($at);
-            $row['advice'] = $this->adviceFor($row, $names, $money);
+            $row['advice'] = $this->adviceFor($row, $names, $money, $warehouses);
             foreach ($row['advice'] as $a) {
                 $advice[] = $a + ['sku' => $row['sku'], 'name' => $row['name']];
             }
@@ -489,7 +551,110 @@ class BusinessService
         $order = ['move' => 0, 'order' => 1, 'price' => 2, 'asleep' => 3];
         usort($advice, fn ($a, $b) => [$order[$a['kind']], -$a['weight']] <=> [$order[$b['kind']], -$b['weight']]);
 
-        return ['rows' => array_values($rows), 'lists' => $lists, 'advice' => $advice, 'value' => $value];
+        return ['rows' => array_values($rows), 'lists' => $lists, 'advice' => $advice, 'value' => $value, 'road' => self::road($recent, $lists)];
+    }
+
+    /** @var Collection<int, BranchMove>|null */
+    private ?Collection $recent = null;
+
+    /**
+     * The goods that some stock list may not show where they are: asked for, on
+     * their way, or received lately, while the receiver's next list is awaited.
+     *
+     * @return Collection<int, BranchMove>
+     */
+    private function recentMoves(): Collection
+    {
+        return $this->recent ??= BranchMove::query()->where(fn ($q) => $q->whereIn('state', Move::OPEN)
+            ->orWhere(fn ($r) => $r->where('state', Move::RECEIVED)->where('closed_at', '>=', now()->subDays(90))))->get();
+    }
+
+    /** Was this list made at or after that step? Both by the clock of the same place. No list, or no such step: it cannot hold it. */
+    private static function listHas(?ShopStock $list, ?CarbonImmutable $step): bool
+    {
+        return $list === null || $step === null || CarbonImmutable::parse($list->generated_at)->gte($step);
+    }
+
+    /**
+     * What the goods on their way are worth, so that a total of the stock
+     * leaves nothing out and counts nothing twice: a load is counted here from
+     * the first list its sender made without it to the first its receiver makes
+     * with it. 'unknown' counts the lines sent without what they cost.
+     *
+     * @param  Collection<int, BranchMove>  $moves
+     * @param  array<int, ShopStock>  $lists
+     * @return array{value: float, unknown: int, moves: int}
+     */
+    private static function road(Collection $moves, array $lists): array
+    {
+        $road = ['value' => 0.0, 'unknown' => 0, 'moves' => 0];
+        foreach ($moves as $m) {
+            $left = in_array($m->state, [Move::SENT, Move::RECEIVED], true) && self::listHas($lists[$m->from_institution_id] ?? null, $m->stepAt(Move::SENT));
+            $arrived = $m->state === Move::RECEIVED && self::listHas($lists[$m->to_institution_id] ?? null, $m->stepAt(Move::RECEIVED));
+            if (! $left || $arrived) {
+                continue;
+            }
+            $road['moves']++;
+            foreach ((array) $m->lines as $l) {
+                if (($l['cost'] ?? null) === null) {
+                    $road['unknown']++;
+
+                    continue;
+                }
+                $road['value'] += (float) ($l['received_qty'] ?? $l['qty']) * (float) $l['cost'];
+            }
+        }
+
+        return $road;
+    }
+
+    /**
+     * Each warehouse by itself: what it holds, what it has on the road, what
+     * went missing on the way, what it owes, and when it was last heard from.
+     * No amount without $money.
+     *
+     * @param  array{value: array<int, float>, lists: array<int, ShopStock>}  $stock  from stock()
+     * @return list<array<string, mixed>>
+     */
+    public function warehouseCards(array $stock, bool $money = false): array
+    {
+        if ($this->warehouses()->isEmpty()) {
+            return [];
+        }
+
+        $since = now()->subDays(30);
+        $moves = BranchMove::query()->whereIn('from_institution_id', $this->warehouses()->pluck('id'))
+            ->where(fn ($q) => $q->whereIn('state', Move::OPEN)->orWhere('closed_at', '>=', $since))->get()->groupBy('from_institution_id');
+
+        return $this->warehouses()->map(function (Institution $w) use ($stock, $money, $moves) {
+            $mine = $moves[$w->id] ?? collect();
+            $cost = fn (Collection $lines, string $qty) => $lines->sum(fn ($l) => $qty === 'lost' ? max(0, (float) $l['qty'] - (float) $l['received_qty']) * (float) ($l['cost'] ?? 0) : (float) $l['qty'] * (float) ($l['cost'] ?? 0));
+            $road = $mine->where('state', Move::SENT);
+            $short = $mine->where('state', Move::RECEIVED)->filter(fn (BranchMove $m) => $m->shortLines() !== []);
+            $lines = fn (Collection $of) => $of->flatMap(fn (BranchMove $m) => (array) $m->lines);
+            $lostLines = $short->flatMap(fn (BranchMove $m) => $m->shortLines());
+            $now = $this->positions()[$w->id]->figures ?? [];
+            $list = $stock['lists'][$w->id] ?? null;
+
+            return [
+                'shop' => $w,
+                'name' => $this->shortName($w),
+                'heard' => $this->lastHeard($w),
+                'position' => $this->positions()[$w->id] ?? null,
+                'list' => $list,
+                'products' => $list?->item_count,
+                'value' => $money && $list ? ($stock['value'][$w->id] ?? 0.0) : null,
+                'to_answer' => $mine->where('state', Move::ASKED)->count(),
+                'road' => $road->count(),
+                'road_value' => $money ? $cost($lines($road), 'sent') : null,
+                'road_unknown' => $lines($road)->filter(fn ($l) => ($l['cost'] ?? null) === null)->count(),
+                'lost' => $short->count(),
+                'lost_goods' => $lostLines->map(fn ($l) => self::q((float) $l['qty'] - (float) $l['received_qty']).' × '.$l['name'])->values()->all(),
+                'lost_value' => $money ? $cost($lostLines, 'lost') : null,
+                'lost_unknown' => $lostLines->filter(fn ($l) => ($l['cost'] ?? null) === null)->count(),
+                'owed' => $money && isset($now['suppliers_owed']) ? (float) $now['suppliers_owed'] : null,
+            ];
+        })->all();
     }
 
     /**
@@ -497,17 +662,27 @@ class BusinessService
      *
      * @param  array<string, mixed>  $row
      * @param  array<int, string>  $names
+     * @param  list<int>  $warehouses  they need nothing for themselves, and give first, all they hold
      * @return list<array<string, mixed>>
      */
-    private function adviceFor(array $row, array $names, bool $money): array
+    private function adviceFor(array $row, array $names, bool $money, array $warehouses = []): array
     {
         $out = [];
         $at = $row['at'];
+        $isWarehouse = fn (int $id) => in_array($id, $warehouses, true);
 
         // Who needs it: little left against what sells there. Who can spare it.
         $need = [];
         $spare = [];
         foreach ($at as $id => $s) {
+            if ($isWarehouse($id)) {
+                $free = floor($s['qty'] - ($s['promised'] ?? 0));
+                if ($free >= 1) {
+                    $spare[$id] = (int) $free;
+                }
+
+                continue;
+            }
             $floor = max($s['alert'] ?? 0, 1);
             $monthly = ceil($s['sold_30']);
             // What is held and on its way, less what this branch has been asked to send.
@@ -521,7 +696,7 @@ class BusinessService
             }
         }
         arsort($need);
-        arsort($spare);
+        uksort($spare, fn (int $a, int $b) => [$isWarehouse($b), $spare[$b]] <=> [$isWarehouse($a), $spare[$a]]);
 
         foreach ($need as $to => $n) {
             $moved = 0;
@@ -533,7 +708,9 @@ class BusinessService
                 $q = min($n, $m);
                 $out[] = [
                     'kind' => 'move', 'qty' => $q, 'from' => $from, 'to' => $to, 'weight' => $q * ($at[$to]['price'] ?: $at[$from]['price']),
-                    'text' => __('Move :q :name from :from to :to: :from sold :fsold in 90 days and holds :fqty; :to sold :tsold in 30 days and has :tqty left.', [
+                    'text' => __($isWarehouse($from)
+                        ? 'Send :q :name from :from to :to: :from holds :fqty; :to sold :tsold in 30 days and has :tqty left.'
+                        : 'Move :q :name from :from to :to: :from sold :fsold in 90 days and holds :fqty; :to sold :tsold in 30 days and has :tqty left.', [
                         'q' => $q, 'name' => $row['name'], 'from' => $names[$from] ?? '?', 'to' => $names[$to] ?? '?',
                         'fsold' => self::q($at[$from]['sold_90']), 'fqty' => self::q($at[$from]['qty']), 'tsold' => self::q($at[$to]['sold_30']), 'tqty' => self::q(max(0, $at[$to]['qty'])),
                     ]),
@@ -552,8 +729,8 @@ class BusinessService
                     $text = $moved > 0
                         ? __('After that move, order :q more :name for :to: it sold :sold in 30 days.', $words)
                         : ($onWay > 0
-                            ? __('Order :q more :name for :to: it sold :sold in 30 days, has :left left and :way on the way, and no branch can spare more.', $words)
-                            : __('Order :q :name for :to: it sold :sold in 30 days, has :left left, and no branch can spare any.', $words));
+                            ? __($warehouses ? 'Order :q more :name for :to: it sold :sold in 30 days, has :left left and :way on the way, and no other place can spare more.' : 'Order :q more :name for :to: it sold :sold in 30 days, has :left left and :way on the way, and no branch can spare more.', $words)
+                            : __($warehouses ? 'Order :q :name for :to: it sold :sold in 30 days, has :left left, and no other place can spare any.' : 'Order :q :name for :to: it sold :sold in 30 days, has :left left, and no branch can spare any.', $words));
                     $out[] = ['kind' => 'order', 'qty' => $n, 'to' => $to, 'weight' => $n * $at[$to]['price'], 'text' => $text];
                 }
             }
@@ -561,7 +738,7 @@ class BusinessService
 
         // Asleep: held, nothing sold in 90 days, and nobody else needs it.
         foreach ($at as $id => $s) {
-            if ($s['qty'] >= 1 && $s['sold_90'] <= 0 && ! array_filter($out, fn ($a) => $a['kind'] === 'move' && $a['from'] === $id)) {
+            if (! $isWarehouse($id) && $s['qty'] >= 1 && $s['sold_90'] <= 0 && ! array_filter($out, fn ($a) => $a['kind'] === 'move' && $a['from'] === $id)) {
                 $out[] = [
                     'kind' => 'asleep', 'qty' => $s['qty'], 'from' => $id, 'weight' => $s['qty'] * $s['cost'],
                     'text' => $money
@@ -573,10 +750,11 @@ class BusinessService
             }
         }
 
-        // The same product at different prices.
-        $prices = array_unique(array_map(fn ($s) => round($s['price'], 2), array_filter($at, fn ($s) => $s['price'] > 0)));
+        // The same product at different prices, where it is sold: a warehouse has no customer.
+        $sold = array_filter($at, fn (int $id) => ! $isWarehouse($id), ARRAY_FILTER_USE_KEY);
+        $prices = array_unique(array_map(fn ($s) => round($s['price'], 2), array_filter($sold, fn ($s) => $s['price'] > 0)));
         if (count($prices) > 1) {
-            $list = implode(', ', array_map(fn ($id, $s) => ($names[$id] ?? '?').' '.money_text($s['price']), array_keys($at), $at));
+            $list = implode(', ', array_map(fn ($id, $s) => ($names[$id] ?? '?').' '.money_text($s['price']), array_keys($sold), $sold));
             $out[] = ['kind' => 'price', 'weight' => max($prices) - min($prices), 'text' => $money
                 ? __(':name is not sold at the same price: :list.', ['name' => $row['name'], 'list' => $list])
                 : __(':name is not sold at the same price in every branch.', ['name' => $row['name']])];
@@ -593,6 +771,24 @@ class BusinessService
             ->orderByDesc('updated_at')->get();
     }
 
+    /** @var array<int, bool> user id => the answer, asked once for each line of an advice */
+    private array $orders = [];
+
+    /**
+     * May this person order goods to be sent from one of the owner's places to
+     * another? With the right to, in the console of the whole business (an
+     * order is kept there), and when there are two places to send between.
+     */
+    public function mayOrder(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        return $this->orders[$user->id] ??= $user->can('goods.order') && ! $user->seesOneInstitution() && ! BodyContext::isSuperAdmin()
+            && $this->places()->count() > 1 && $this->shops()->isNotEmpty() && ShopGroup::isRoot(BodyContext::currentBody());
+    }
+
     /** A move waiting longer than it should: asked 2 days unanswered, sent 5 days not received. */
     public function isLate(BranchMove $m): bool
     {
@@ -603,27 +799,39 @@ class BusinessService
     /**
      * What to look into, newest first: each a branch, a day, what, how much, how serious.
      * How much is money: only with $money, for somebody with finance.view. The others
-     * read what it is and how many times. 'ids' are the branches it is about.
+     * read what it is and how many times. 'ids' are the places it is about. A
+     * warehouse is looked at like a branch, but for its sales: it has none, and
+     * says so when it does.
      *
      * @return list<array{shop: string, ids: list<int>, date: ?string, what: string, detail: string, level: string, amount: ?float}>
      */
     public function checks(int $span = 30, bool $money = false): array
     {
         $out = [];
-        $today = $this->today();
+        $positions = $this->positions();
         $from = CarbonImmutable::now()->subDays($span + 30)->toDateString();
         $days = $this->days($from);
         $since = CarbonImmutable::now()->subDays($span)->toDateString();
 
-        foreach ($this->shops() as $shop) {
+        foreach ($this->places() as $shop) {
             $name = $this->shortName($shop);
             $mine = $days[$shop->id] ?? [];
+            // Its first whole day as a warehouse: until then it was a branch that sold, and is looked at as one.
+            $warehouseFrom = $shop->isWarehouse()
+                ? CarbonImmutable::parse($shop->warehouse_since)->setTimezone($this->timezone($shop))->addDay()->toDateString() : null;
             foreach ($mine as $date => $d) {
                 if ($date < $since) {
                     continue;
                 }
                 $c = (array) $d->checks;
                 $sales = (float) $d->sales_amount;
+                $asWarehouse = $warehouseFrom !== null && $date >= $warehouseFrom;
+                if ($asWarehouse && ($sales > 0 || $d->sales_count > 0)) {
+                    $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('A warehouse that sold'), 'level' => 'medium', 'amount' => $money ? $sales : null,
+                        'detail' => $money
+                            ? trans_choice('{0}:amount sold to customers. A warehouse only sends goods to the branches, so this is in no total.|{1}1 sale to a customer, :amount. A warehouse only sends goods to the branches, so this is in no total.|[2,*]:count sales to customers, :amount. A warehouse only sends goods to the branches, so this is in no total.', (int) $d->sales_count, ['count' => $d->sales_count, 'amount' => money_text($sales)])
+                            : __('It sold to customers. A warehouse only sends goods to the branches, so this is in no total.')];
+                }
                 if (($c['till_short']['count'] ?? 0) > 0) {
                     $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $date, 'what' => __('Till short'), 'level' => 'high', 'amount' => $money ? (float) $c['till_short']['amount'] : null,
                         'detail' => $money
@@ -656,7 +864,7 @@ class BusinessService
                 }
 
                 // Sales a quarter below the usual for that weekday (four weeks before), on a day that has ended.
-                if ($d->ended) {
+                if ($d->ended && $warehouseFrom === null) {
                     $usual = array_filter(array_map(fn ($b) => isset($mine[CarbonImmutable::parse($date)->subDays($b)->toDateString()]) ? (float) $mine[CarbonImmutable::parse($date)->subDays($b)->toDateString()]->sales_amount : null, [7, 14, 21, 28]), fn ($v) => $v !== null);
                     if (count($usual) >= 2) {
                         $avg = array_sum($usual) / count($usual);
@@ -670,8 +878,14 @@ class BusinessService
                 }
             }
 
-            $t = $today[$shop->id];
-            $now = $t['now'];
+            if ($shop->roleDiffers()) {
+                $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => null, 'what' => __('Warehouse or branch?'), 'level' => 'medium', 'amount' => null,
+                    'detail' => $shop->isWarehouse()
+                        ? __('This console has it as a warehouse, its own system as a branch that sells. Correct whichever is wrong: here, on its set-up page under Edit.')
+                        : __('Its own system says it is a warehouse, this console has it as a branch that sells. Correct whichever is wrong: here, on its set-up page under Edit.')];
+            }
+
+            $now = ($positions[$shop->id] ?? null)?->figures ?? [];
             if (($now['deliveries']['late'] ?? 0) > 0) {
                 $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => null, 'what' => __('Deliveries late'), 'level' => 'medium', 'amount' => null,
                     'detail' => trans_choice('{1}1 delivery is late.|[2,*]:count deliveries are late.', $now['deliveries']['late'])];
@@ -685,7 +899,7 @@ class BusinessService
 
             // Silent in opening hours: nothing heard for two hours while the shop should be open.
             $local = CarbonImmutable::now($this->timezone($shop));
-            $heard = $t['heard'];
+            $heard = $this->lastHeard($shop);
             if ($local->dayOfWeek !== 0 && $local->hour >= self::OPEN_FROM + 2 && $local->hour < self::OPEN_TO && (! $heard || $heard->lt(now()->subHours(2)))) {
                 $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $local->toDateString(), 'what' => __('Silent in opening hours'), 'level' => 'high', 'amount' => null,
                     'detail' => $heard ? __('Nothing heard since :when.', ['when' => $heard->setTimezone($this->timezone($shop))->translatedFormat('D j M, H:i')]) : __('Never heard from.')];
@@ -698,8 +912,19 @@ class BusinessService
                 $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->sent_at->toDateString(), 'what' => __('Goods not received'), 'level' => 'high', 'amount' => null,
                     'detail' => __('Sent :days days ago and not yet received.', ['days' => (int) $m->sent_at->diffInDays(now())])];
             } elseif ($m->state === Move::ASKED && $m->asked_at && $m->asked_at->lt(now()->subDays(2))) {
-                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->asked_at->toDateString(), 'what' => __('Request unanswered'), 'level' => 'low', 'amount' => null,
-                    'detail' => __('Asked :days days ago, no answer yet.', ['days' => (int) $m->asked_at->diffInDays(now())])];
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->asked_at->toDateString(), 'what' => $m->isOwnersOrder() ? __('Your order unanswered') : __('Request unanswered'), 'level' => $m->isOwnersOrder() ? 'medium' : 'low', 'amount' => null,
+                    'detail' => $m->isOwnersOrder()
+                        ? __('Ordered here :days days ago, not sent and not refused yet.', ['days' => (int) $m->asked_at->diffInDays(now())])
+                        : __('Asked :days days ago, no answer yet.', ['days' => (int) $m->asked_at->diffInDays(now())])];
+            } elseif ($m->state === Move::REFUSED && $m->isOwnersOrder()) {
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->closed_at?->toDateString(), 'what' => __('Your order refused'), 'level' => 'medium', 'amount' => null,
+                    'detail' => __(':from did not send what was ordered here.', ['from' => ShopGroup::shortName($m->from, BodyContext::currentBody())]).($m->note ? ' “'.$m->note.'”' : '')];
+            }
+            if ($m->leftBeforeWithdrawn() && $m->sent_at) {
+                $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->sent_at->toDateString(), 'what' => __('Withdrawn after the goods had left'), 'level' => 'medium', 'amount' => null,
+                    'detail' => $m->state === Move::RECEIVED
+                        ? __('It was withdrawn, but the goods were already on their way, and they were received.')
+                        : __('It was withdrawn, but the goods were already on their way. :to has them to receive, or to send back.', ['to' => ShopGroup::shortName($m->to, BodyContext::currentBody())])];
             }
             if ($m->state === Move::RECEIVED && ($short = $m->shortLines())) {
                 $out[] = ['shop' => $route, 'ids' => [$m->from_institution_id, $m->to_institution_id], 'date' => $m->closed_at?->toDateString(), 'what' => __('Arrived short'), 'level' => 'high', 'amount' => null,

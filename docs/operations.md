@@ -84,6 +84,22 @@ edutrustshsm has it. paxhitestbed has it from its next version on: before that, 
 out there, because the command would stop with "The `--to-date` option does not exist"
 and send nothing. `php artisan edutrustpay:report --help` lists it where it exists.
 
+## An owner's warehouse
+
+A place of a business that only sends goods to its shops (contract 1.12). Under
+**Edit** on its set-up page, or when it is added, **Branch or warehouse** says which
+it is. Only the console decides: what the place's own system calls itself is compared,
+and a difference shows under **To look into**.
+
+- A warehouse is in no comparison of sales, comes first in the advice on stock, and
+  its system may read how many of each product every shop holds and sells
+  (`GET /api/v1/sister-stock`), never an amount. **Stop sharing** on the stock page
+  ends that too.
+- The right **Order goods to be sent from one place to another** (`goods.order`) is
+  the body administrator's; give it to another role under **Roles**. An order reaches
+  the sender's system as a request with `origin` "owner". The console changes no stock.
+- Shops may stay on contract 1.11. They read an order as a request of the shop it goes to.
+
 ## Licences
 
 EduTrust (edutrustshsm) works for one school year at a time, on a code made here under

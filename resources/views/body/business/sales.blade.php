@@ -40,6 +40,9 @@
     $kpi = fn ($v) => $sent === 0 ? null : money_text($v);
     $sub = fn (string $words) => $sent === 0 ? $noneAtAll : $words.($covers ? ' · '.$covers : '');
 
+    // A branch that became a warehouse is in none of this; what it sold before is not kept from the reader.
+    $formerWords = implode(' ', array_map(fn ($f) => __(':name has been a warehouse since :date, and is left out here with what it sold before.', ['name' => $f['name'], 'date' => $f['since']->translatedFormat('j F Y')]), $data['former']));
+
     // Days in the span that a branch which does send has not sent: its line stops there.
     $gaps = array_filter(array_map(fn ($b) => $b['missing'], $byShop)) !== [];
     // What a chart leaves out, branch by branch: "Douala, first day sent: 25 November."
@@ -124,6 +127,7 @@
                 </tbody>
             </table>
         </div>
+        @if ($formerWords)<p class="{{ $note }}">{{ $formerWords }}</p>@endif
     </section>
 
     {{-- 2. DAY BY DAY --}}

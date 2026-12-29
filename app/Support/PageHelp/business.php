@@ -1,6 +1,7 @@
 <?php
 
 // Help for a business body's pages (App\Support\PageHelp): an owner following his branches.
+// ['warehouse', …] is read by an owner who has one, ['order', …] by who may order goods to be sent.
 return [
 
     'body.dashboard|business' => [
@@ -12,12 +13,15 @@ return [
             __('This month so far is compared with the same days last month, when the branch sent every one of those days. A branch that began later says so and is not compared. The strip under the cards adds the branches up.'),
             __('“3 days in between not sent” means days are missing between others that came. The branch manager opens “Owner\'s console” in the branch\'s own system and clicks “Send now”: the last 31 days are then sent again. If days stay missing, tell the people who run this console.'),
             __('“nothing sent yet” means the branch has never sent its sales: they are not known, which is not the same as no sale. A total then says how many branches it covers.'),
+            ['warehouse', __('The warehouse has a card of its own after the branches, and is compared with none of them: what it holds, what it still has to answer, what it sent that has not been received, and what arrived short in the last 30 days.')],
+            ['warehouse', __('If you may see the money: “All your stock, at cost” counts each product once, in the branches, in the warehouse or on the road between them.')],
             __('“not heard from today” means the branch has sent nothing since the day began: its sales are not known, and no total counts them. The Internet may be down there, or the shop closed. In the morning and on a Sunday, a branch that was still in touch the evening before says “not heard from yet today”: it may not be open yet. On a Monday, in touch on Saturday or Sunday is enough.'),
         ],
         'do' => [
             __('The page refreshes itself every minute: a sale rung up at a till shows here within a few minutes.'),
             __('Sales and profit opens the charts, ready to present. Stock across the branches gives the advice in full.'),
             __('Click All beside a block to open the whole list.'),
+            ['order', __('“Order it” beside an advice opens the order with the product and the quantity filled in.')],
         ],
         'words' => [
             __('Profit') => __('Sales less returns less what the goods sold cost the branch.'),
@@ -34,6 +38,7 @@ return [
             __('Day by day draws each branch\'s own line; over six months or a year it goes week by week.'),
             __('What sells ranks the categories; who sells ranks the sellers by name with their branch and share of sales.'),
             __('How customers paid counts everything handed over, old debts and order deposits included.'),
+            ['warehouse', __('A warehouse sells nothing and is not here. A branch that became a warehouse is left out too, with what it sold before; a line under the first table says so.')],
             __('A day or a month a branch did not send is left empty in the charts: its sales are not known. A day it sent with no sale shows at zero. “first day sent: 25 November” means the totals of that branch begin on that day.'),
             __('“3 days in between not sent” means days are missing between others that came. The branch manager opens “Owner\'s console” in the branch\'s own system and clicks “Send now”: the last 31 days are then sent again. If days stay missing, tell the people who run this console.'),
         ],
@@ -54,13 +59,17 @@ return [
         'read' => [
             __('Each branch column gives what it holds and what it sold in 30 days. Red means it sells and has reached its alert level.'),
             __('Move: a branch holds what it does not sell, another sells it and has little left. Order: it sells and no branch can spare any.'),
+            ['warehouse', __('The warehouse has its own column: what it holds, and what of it is promised. Goods are advised from the warehouse first, then from a branch that can spare them.')],
+            ['warehouse', __('“promised” is asked for or ordered and not sent yet. “on the way” is asked for, ordered or sent, and not yet in the stock list of the branch.')],
             __('Asleep: held and nothing sold in 90 days, with the money tied up. Price: the same product is not sold at the same price everywhere.'),
             __('Products are matched by their code, the same in every branch. A product whose code could not be used is counted as left out.'),
         ],
         'do' => [
             __('Find a product by name, code or category.'),
-            __('Tell the branch manager to ask for or send the goods from their till: the move then shows under Goods between branches.'),
+            ['no order', __('Tell the branch manager to ask for or send the goods from their till: the move then shows under Goods between branches.')],
+            ['order', __('Click “Order it” beside an advice, or “Send goods” at the top, to order the goods yourself. Or tell the branch manager to ask for them from their till. Either way the move shows under Goods between branches.')],
             __('Stop sharing hides each branch\'s quantities from the others\' tills; Share again brings them back.'),
+            ['warehouse', __('Stop sharing also stops the warehouse from reading what the branches hold and sell.')],
         ],
         'words' => [
             __('Alert level') => __('The quantity at which the branch wants to reorder.'),
@@ -75,12 +84,33 @@ return [
             __('Asked: one branch asked, the other has not answered. On the way: sent, not yet received. Received, refused or cancelled close it.'),
             __('Waiting too long: asked more than 2 days ago, or sent more than 5 days ago and not received.'),
             __('Arrived short: fewer received than sent, with the branch\'s note. Each branch records its own stock; the console only passes the steps on.'),
+            ['order', __('“ordered here by” is an order given in this console. Where less was sent than ordered, the product says how many of how many.')],
         ],
         'do' => [
+            ['order', __('“Send goods” gives the order to send goods to a branch. “Withdraw the order” takes it back, as long as it has not been answered.')],
             __('Call the branch whose step is waiting. A shortfall is a question to ask the driver and the two managers.'),
         ],
         'words' => [],
         'ask' => __('Which goods between branches are waiting, and since when?'),
+    ],
+
+    'body.business.order' => [
+        'for' => __('Order goods to be sent from one place to a branch. The staff there read the order in their own system, and send the goods or refuse.'),
+        'read' => [
+            __('“not promised” is what the place holds, less what it has already been asked or ordered to send. An order cannot be for more.'),
+            __('Beside each product is how the branch stands for it: what it has, what it sold in 30 days, and what is already on the way.'),
+            __('The figures are those of the last stock list of the place. Its date is under From.'),
+        ],
+        'do' => [
+            __('Choose From and To, then find each product by name, code or category, click it and write how many.'),
+            __('“Add them” puts in at once everything this console advises for that branch.'),
+            __('Click “Give the order”. No stock changes yet: that happens when the staff send the goods, and again when the branch receives them.'),
+            __('Follow it under Goods between branches. Until it is answered you can withdraw it there.'),
+        ],
+        'words' => [
+            __('Refused') => __('The place does not send the goods. Its note says why, when it left one.'),
+        ],
+        'ask' => __('What should I send to the branches this week?'),
     ],
 
     'body.business.checks' => [
@@ -89,6 +119,7 @@ return [
             __('Act now: a till closed short, a sale below cost, goods that never arrived or arrived short, a branch silent in opening hours.'),
             __('Look into: many cancelled sales, big discounts, stock written off, late deliveries, debts over 60 days.'),
             __('Keep an eye: a day well below the usual for that weekday, a request unanswered.'),
+            ['warehouse', __('A warehouse is looked at too, but not for its sales: it has none. If it does sell, that is a line here, because it should not.')],
         ],
         'do' => [
             __('Ask the branch manager about each line: these are questions, not proof of anything.'),
@@ -131,8 +162,9 @@ return [
     ],
 
     'body.manage.institutions.create|business' => [
-        'for' => __('Add a branch to this console. Its system will then send its figures here by itself.'),
+        'for' => __('Add a branch or a warehouse to this console. Its system will then send its figures here by itself.'),
         'read' => [
+            __('“Branch or warehouse”: a branch sells to customers. A warehouse only sends goods to the branches: it is compared with none of them, and its system may read how many of each product they hold and sell, never money.'),
             __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
             __('Contact: whom to ring when the branch goes silent.'),
             __('“Warn after how many days without a report”: leave it blank to use your own setting.'),
@@ -148,6 +180,7 @@ return [
     'body.manage.institutions.edit|business' => [
         'for' => __('Change a branch\'s details: its name, contact, year, warning days or whether it is active.'),
         'read' => [
+            __('“Branch or warehouse”: a branch sells to customers. A warehouse only sends goods to the branches. A branch made a warehouse is left out of the sales from then on, with what it sold before; nothing is deleted, and it can be made a branch again.'),
             __('Its name must differ from every other branch\'s. Where two share a name, add the town.'),
             __('Contact: whom to ring when the branch goes silent.'),
             __('“Its year starts in” changes no figure, only which twelve months “The year so far” adds up.'),

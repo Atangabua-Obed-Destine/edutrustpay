@@ -205,7 +205,7 @@ class InstitutionController extends Controller
     private function shopLine(Request $request, Institution $institution, \Closure $line): ?object
     {
         $shops = app(BusinessService::class);
-        if (! $shops->shops()->contains('id', $institution->id)) {
+        if (! $shops->places()->contains('id', $institution->id)) {
             return null;
         }
 
@@ -216,9 +216,9 @@ class InstitutionController extends Controller
         return match (true) {
             $checks !== [] => $line($urgent > 0 ? 'warn' : 'muted', trans_choice('{1}1 thing to look into over the last 30 days|[2,*]:count things to look into over the last 30 days', count($checks), ['count' => count($checks)])
                 .($urgent > 0 ? ', '.__(':count needing action', ['count' => $urgent]) : '').'. '.__('See the list.'), $link),
-            ! $shops->hasSentSales($institution) => $line('muted', __('It has sent no sales yet, so there is nothing to look at.'), $link),
+            ! $shops->hasSentSales($institution) => $line('muted', $institution->isWarehouse() ? __('It has sent nothing yet, so there is nothing to look at.') : __('It has sent no sales yet, so there is nothing to look at.'), $link),
             // Green is for what was seen to be right: days it did not send were not looked at.
-            empty($shops->days(now()->subDays(30)->toDateString())[$institution->id]) => $line('muted', __('It has sent no sales over the last 30 days, so there is nothing to look at.'), $link),
+            empty($shops->days(now()->subDays(30)->toDateString())[$institution->id]) => $line('muted', $institution->isWarehouse() ? __('It has sent nothing over the last 30 days, so there is nothing to look at.') : __('It has sent no sales over the last 30 days, so there is nothing to look at.'), $link),
             default => $line('good', __('Nothing about it needs looking into over the last 30 days.'), $link),
         };
     }

@@ -7,7 +7,8 @@
     by side, as it stands at the branch's last word ("as of 14:20"), against
     the same weekday last week and the usual for that weekday; the money each
     branch holds or is owed; then what to look into, what to do with the stock,
-    and the goods on their way between branches.
+    and the goods on their way between branches. A warehouse has its own card
+    after the branches: it is compared with none of them.
 --}}
 
 @php
@@ -46,11 +47,12 @@
 
 @section('hero')
     @include('body.partials.hero', [
-        'line' => ($body?->name).' · '.trans_choice('{1}1 branch|[2,*]:count branches', count($today), ['count' => count($today)]),
+        'line' => ($body?->name).' · '.$svc->countWords(),
         'actions' => array_values(array_filter([
             $money ? ['label' => __('Sales and profit'), 'url' => route('body.business.sales'), 'icon' => 'chart-pie', 'primary' => true] : null,
             ['label' => __('Stock across the branches'), 'url' => route('body.business.stock'), 'icon' => 'package', 'badge' => $adviceCount ?: null],
             ['label' => __('Goods between branches'), 'url' => route('body.business.moves'), 'icon' => 'truck', 'badge' => $open->count() ?: null],
+            $svc->mayOrder($user) ? ['label' => __('Send goods'), 'url' => route('body.business.order'), 'icon' => 'send'] : null,
             ['label' => __('To look into'), 'url' => route('body.business.checks'), 'icon' => 'zoom-question', 'badge' => $checkCount ?: null],
             ['label' => __('Print'), 'url' => null, 'icon' => 'printer', 'print' => true],
         ])),
@@ -58,7 +60,7 @@
 @endsection
 
 @section('content')
-@if (count($today) === 0)
+@if ($places === 0)
     <div class="rounded-2xl border border-dashed border-rule-strong bg-surface p-8 text-center text-sm text-ink-muted">
         {{ __('No branch is connected yet. Once one sends its first day, this page shows how each branch is doing.') }}
     </div>
@@ -71,6 +73,9 @@
             <h2 class="{{ $h2 }}">{!! \App\Support\Icon::svg('building-store', 'h-5 w-5 text-ink-soft') !!} {{ __('Today, branch by branch') }}</h2>
             <p class="no-print text-xs text-ink-muted" data-etp-fresh>{{ $money ? __('Amounts in FCFA').' · ' : '' }}{{ __('Page updated at :time · it refreshes itself every minute', ['time' => now('Africa/Douala')->format('H:i')]) }}</p>
         </div>
+        @if (count($today) === 0)
+            <p class="rounded-2xl border border-dashed border-rule-strong bg-surface p-5 text-sm text-ink-muted">{{ __('No branch is connected yet. Once one sends its first day, this page shows how each branch is doing.') }}</p>
+        @endif
         <div class="grid gap-4 {{ count($today) > 1 ? 'xl:grid-cols-2' : '' }}">
             @foreach ($today as $t)
                 @php
@@ -192,6 +197,21 @@
         @endif
     </section>
 
+    @if ($warehouses)
+        {{-- THE WAREHOUSE: what it holds, what it has to answer, what is on the road. --}}
+        <section aria-label="{{ trans_choice('{1}The warehouse|[2,*]The warehouses', count($warehouses)) }}">
+            <h2 class="mb-3 {{ $h2 }}">{!! \App\Support\Icon::svg('building-warehouse', 'h-5 w-5 text-ink-soft') !!} {{ trans_choice('{1}The warehouse|[2,*]The warehouses', count($warehouses)) }}</h2>
+            <div class="grid gap-4 {{ count($warehouses) > 1 ? 'xl:grid-cols-2' : '' }}">
+                @foreach ($warehouses as $w)
+                    @include('body.business.partials.warehouse-card', ['w' => $w])
+                @endforeach
+            </div>
+            @if ($money)
+                @include('body.business.partials.stock-total', ['value' => $stockValue, 'road' => $road, 'service' => $svc])
+            @endif
+        </section>
+    @endif
+
     <div class="grid gap-6 xl:grid-cols-2">
         {{-- 2. TO LOOK INTO --}}
         <section class="{{ $card }}" aria-label="{{ __('To look into') }}">
@@ -208,7 +228,7 @@
                     </div>
                 </div>
             @empty
-                <div class="mt-3">@include('body.partials.shops-nothing', ['of' => count($today), 'when' => __('this week')])</div>
+                <div class="mt-3">@include('body.partials.shops-nothing', ['of' => $places, 'when' => __('this week')])</div>
             @endforelse
         </section>
 
@@ -222,7 +242,7 @@
             @forelse ($advice as $a)
                 <div class="mt-3 flex items-start gap-3">
                     <span class="mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $kinds[$a['kind']][1] }}">{{ $kinds[$a['kind']][0] }}</span>
-                    <p class="min-w-0 text-sm text-ink">{{ $a['text'] }}</p>
+                    <p class="min-w-0 text-sm text-ink">{{ $a['text'] }} @include('body.business.partials.order-link', ['a' => $a, 'service' => $svc])</p>
                 </div>
             @empty
                 <p class="mt-3 text-sm text-ink-muted">{{ __('Nothing to suggest: either the stock lists have not come in yet, or every branch holds what it sells.') }}</p>

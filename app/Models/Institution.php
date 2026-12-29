@@ -29,7 +29,7 @@ class Institution extends Model
         'body_id', 'uuid', 'name', 'dhis2_code', 'slug', 'type', 'system', 'endpoint',
         'connectivity_mode', 'contract_version', 'city', 'contact_name',
         'contact_email', 'contact_phone', 'not_reporting_days', 'fiscal_year_start_month', 'live_from',
-        'last_report_at', 'last_heartbeat_at', 'last_period_received', 'is_active',
+        'last_report_at', 'last_heartbeat_at', 'last_period_received', 'is_active', 'warehouse_since',
     ];
 
     protected function casts(): array
@@ -41,6 +41,7 @@ class Institution extends Model
             'not_reporting_days' => 'integer',
             'fiscal_year_start_month' => 'integer',
             'live_from' => 'date',
+            'warehouse_since' => 'datetime',
         ];
     }
 
@@ -275,6 +276,34 @@ class Institution extends Model
     public function reportsMonthly(): bool
     {
         return $this->type !== \App\Support\InstitutionType::BUSINESS;
+    }
+
+    /**
+     * Is it a warehouse beside an owner's shops (contract 1.12)? It buys and
+     * sends goods to them, and never sells, so it is compared with none of
+     * them. Decided by the people of the console, not by its own system.
+     */
+    public function isWarehouse(): bool
+    {
+        return $this->type === \App\Support\InstitutionType::BUSINESS && $this->warehouse_since !== null;
+    }
+
+    /** What the signed answers call it (contract 1.12). */
+    public function shopRole(): string
+    {
+        return $this->isWarehouse() ? \EdutrustPay\Contract\Shop::WAREHOUSE : \EdutrustPay\Contract\Shop::SHOP;
+    }
+
+    /** What kind of place it is, in a word, for a list or under its name. */
+    public function typeLabel(): string
+    {
+        return $this->isWarehouse() ? __('Warehouse') : \App\Support\InstitutionType::shortLabel($this->type);
+    }
+
+    /** Does its own system call it something else than this console does? Null when it has not said. */
+    public function roleDiffers(): bool
+    {
+        return $this->type === \App\Support\InstitutionType::BUSINESS && $this->role_said !== null && $this->role_said !== $this->shopRole();
     }
 
     /** When its computer was last in touch at all, with a report or a check-in, or, for a shop, a day of sales. */

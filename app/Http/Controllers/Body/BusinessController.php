@@ -9,7 +9,8 @@ use App\Support\Sector;
 use Illuminate\Http\Request;
 
 /**
- * A business body's console: one owner following his branches (contract 1.11).
+ * A business body's console: one owner following his branches (contract 1.11),
+ * and the warehouse that sends goods to them (1.12).
  *
  *   home    (the Overview) today, branch by branch, side by side
  *   sales   the days and months in charts, ready to present
@@ -35,6 +36,9 @@ class BusinessController extends Controller
             'advice' => array_slice($stock['advice'], 0, 5),
             'adviceCount' => count($stock['advice']),
             'stockValue' => $stock['value'],
+            'warehouses' => $this->shops->warehouseCards($stock, $money),
+            'road' => $stock['road'],
+            'places' => $this->shops->places()->count(),
             'checks' => array_slice($checks, 0, 6),
             'checkCount' => count($checks),
             'unseen' => $checks ? [] : $this->shops->unseen(7),
@@ -61,7 +65,9 @@ class BusinessController extends Controller
         }
 
         return view('body.business.stock', [
-            'shops' => $this->shops->shops(),
+            // The branches, then the warehouses: a column each.
+            'shops' => $this->shops->places(),
+            'mayOrder' => $this->shops->mayOrder($request->user()),
             'rows' => $rows,
             'stock' => $stock,
             'q' => $q,
@@ -69,11 +75,18 @@ class BusinessController extends Controller
         ]);
     }
 
-    public function moves()
+    public function moves(Request $request)
     {
         $this->business();
 
-        return view('body.business.moves', ['moves' => $this->shops->moves(30), 'service' => $this->shops, 'heard' => $this->shops->heardShops()->count(), 'branches' => $this->shops->shops()->count()]);
+        return view('body.business.moves', [
+            'moves' => $this->shops->moves(30),
+            'service' => $this->shops,
+            'heard' => $this->shops->heardPlaces()->count(),
+            'places' => $this->shops->places()->count(),
+            'warehouses' => $this->shops->warehouses()->count(),
+            'mayOrder' => $this->shops->mayOrder($request->user()),
+        ]);
     }
 
     public function checks(Request $request)
@@ -81,12 +94,12 @@ class BusinessController extends Controller
         $this->business();
 
         $money = $request->user()->can('finance.view');
-        // One branch alone, from its own page.
-        $only = $request->filled('branch') ? $this->shops->shops()->firstWhere('uuid', $request->query('branch')) : null;
+        // One place alone, from its own page.
+        $only = $request->filled('branch') ? $this->shops->places()->firstWhere('uuid', $request->query('branch')) : null;
 
         return view('body.business.checks', [
             'checks' => $checks = $only ? $this->shops->checksOf($only, 30, $money) : $this->shops->checks(30, $money),
-            'shops' => $this->shops->shops(),
+            'shops' => $this->shops->places(),
             'only' => $only ? $this->shops->shortName($only) : null,
             'unseen' => $checks ? [] : $this->shops->unseen(30, $only),
         ]);
@@ -98,9 +111,11 @@ class BusinessController extends Controller
         $body = BodyContext::currentBody();
         $body->update(['share_stock' => $request->boolean('share')]);
 
-        return back()->with('status', $body->share_stock
-            ? __('The branches can see each other\'s stock again.')
-            : __('The branches no longer see each other\'s stock.'));
+        $warehouse = $this->shops->warehouses()->isNotEmpty();
+
+        return back()->with('success', $body->share_stock
+            ? __('The branches can see each other\'s stock again.').($warehouse ? ' '.__('The warehouse can read again what each branch holds and sells.') : '')
+            : __('The branches no longer see each other\'s stock.').($warehouse ? ' '.__('The warehouse no longer reads what they hold and sell either.') : ''));
     }
 
     private function business(): void

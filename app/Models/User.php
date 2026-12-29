@@ -46,7 +46,7 @@ class User extends Authenticatable
         'institution.create', 'institution.delete',
         'user.view', 'user.invite', 'user.update', 'user.deactivate',
         'role.view', 'role.manage',
-        'compliance.manage', 'indicator.manage',
+        'compliance.manage', 'indicator.manage', 'goods.order',
         'settings.view', 'settings.update',
     ];
 

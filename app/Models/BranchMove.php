@@ -4,13 +4,14 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToBody;
 use App\Models\Scopes\BodyScope;
+use Carbon\CarbonImmutable;
 use EdutrustPay\Contract\Move;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 /**
  * Goods asked of, or sent to, another shop of the same owner (contract 1.11
- * "move"). The console keeps it and passes it on; it never changes either
+ * "move"), or ordered by the owner himself, here (1.12). The console keeps it and passes it on; it never changes either
  * shop's stock. The history keeps every step as it came.
  */
 class BranchMove extends Model
@@ -25,6 +26,7 @@ class BranchMove extends Model
     {
         return [
             'lines' => 'array',
+            'ordered_lines' => 'array',
             'by' => 'array',
             'history' => 'array',
             'asked_at' => 'datetime',
@@ -63,6 +65,62 @@ class BranchMove extends Model
         return in_array($this->state, Move::OPEN, true);
     }
 
+    /** Ordered by the owner on the console, and not asked for or sent by one of the two places (1.12). */
+    public function isOwnersOrder(): bool
+    {
+        return $this->origin === Move::OWNER;
+    }
+
+    /** Not answered yet, so the owner may still take his order back. */
+    public function ownerMayWithdraw(): bool
+    {
+        return Move::ownerMayWithdraw(['state' => $this->state, 'origin' => $this->origin]);
+    }
+
+    /** The moment of the last step that brought it to this state, by the clock of the place that said so. */
+    public function stepAt(string $state): ?CarbonImmutable
+    {
+        $step = collect((array) $this->history)->where('state', $state)->last();
+
+        return empty($step['at']) ? null : CarbonImmutable::parse($step['at']);
+    }
+
+    /** Was it withdrawn when the goods had already left? They are on their way all the same. */
+    public function leftBeforeWithdrawn(): bool
+    {
+        $states = array_column((array) $this->history, 'state');
+        $withdrawn = array_search(Move::CANCELLED, $states, true);
+
+        return $withdrawn !== false && in_array(Move::SENT, array_slice($states, $withdrawn + 1), true);
+    }
+
+    /**
+     * What the owner ordered and did not get sent, once it was answered:
+     * product code => [name, ordered, sent].
+     *
+     * @return array<string, array{name: string, ordered: float, sent: float}>
+     */
+    public function sentLess(): array
+    {
+        if (! $this->isOwnersOrder() || ! in_array($this->state, [Move::SENT, Move::RECEIVED], true)) {
+            return [];
+        }
+
+        $sent = [];
+        foreach ((array) $this->lines as $l) {
+            $sent[strtolower((string) $l['sku'])] = ($sent[strtolower((string) $l['sku'])] ?? 0) + (float) $l['qty'];
+        }
+        $out = [];
+        foreach ((array) $this->ordered_lines as $l) {
+            $key = strtolower((string) $l['sku']);
+            if ((float) $l['qty'] > ($sent[$key] ?? 0)) {
+                $out[$key] = ['name' => $l['name'], 'ordered' => (float) $l['qty'], 'sent' => $sent[$key] ?? 0.0];
+            }
+        }
+
+        return $out;
+    }
+
     /** What was asked or sent, and what arrived: lines with a smaller received_qty. */
     public function shortLines(): array
     {
@@ -80,6 +138,7 @@ class BranchMove extends Model
             'id' => $this->uuid,
             'kind' => $this->kind,
             'state' => $this->state,
+            'origin' => $this->origin,
             'from_ref' => $this->from->uuid,
             'to_ref' => $this->to->uuid,
             'started_by' => $this->started_by_institution_id === $this->from_institution_id ? $this->from->uuid : $this->to->uuid,

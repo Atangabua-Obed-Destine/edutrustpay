@@ -24,7 +24,7 @@ class ActivityController extends Controller
         'downloads' => ['consolidation.exported', 'daybook.exported', 'staff.exported', 'budget.exported', 'budgets_compared.exported', 'daybook_comparison.exported', 'owed.exported', 'people.exported', 'all_staff.exported', 'indicator.exported', 'indicator.analysis_exported', 'indicator.dhis2_exported'],
         'keys' => ['credential.issued', 'credential.rotated', 'credential.revoked'],
         'people' => ['user.invited', 'user.invite_accepted', 'user.created', 'user.password_set', 'user.password_changed', 'user.roles_changed', 'role.permissions_changed'],
-        'changes' => ['created', 'updated', 'deleted', 'institution.moved', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
+        'changes' => ['created', 'updated', 'deleted', 'institution.moved', 'goods.ordered', 'goods.withdrawn', 'indicator.entered', 'indicator.assigned', 'indicator.starter_loaded', 'indicator.starter_updated', 'indicator.rule_added', 'indicator.rule_removed'],
     ];
 
     public function index(Request $request)

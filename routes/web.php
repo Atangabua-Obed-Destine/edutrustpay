@@ -128,6 +128,12 @@ Route::middleware(['auth', EnsureBodyView::class])->prefix('body')->name('body.'
         Route::get('stock', [\App\Http\Controllers\Body\BusinessController::class, 'stock'])->name('stock');
         Route::get('moves', [\App\Http\Controllers\Body\BusinessController::class, 'moves'])->name('moves');
         Route::get('checks', [\App\Http\Controllers\Body\BusinessController::class, 'checks'])->name('checks');
+        // The owner orders goods to be sent from one place to another (contract 1.12).
+        Route::middleware('permission:goods.order')->group(function () {
+            Route::get('order', [\App\Http\Controllers\Body\GoodsOrderController::class, 'create'])->name('order');
+            Route::post('order', [\App\Http\Controllers\Body\GoodsOrderController::class, 'store'])->name('order.store');
+            Route::post('moves/{move:uuid}/withdraw', [\App\Http\Controllers\Body\GoodsOrderController::class, 'withdraw'])->name('order.withdraw');
+        });
         Route::post('share-stock', [\App\Http\Controllers\Body\BusinessController::class, 'shareStock'])->middleware('permission:body.update')->name('share-stock');
     });
 

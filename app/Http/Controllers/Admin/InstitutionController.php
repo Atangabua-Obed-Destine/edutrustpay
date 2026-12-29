@@ -75,7 +75,7 @@ class InstitutionController extends Controller
     public function store(InstitutionRequest $request)
     {
         $institution = Institution::withoutBodyScope()->create(
-            $request->validated() + ['is_active' => $request->boolean('is_active', true)]
+            $request->fields() + ['is_active' => $request->boolean('is_active', true)]
         );
         Sector::openPanelOf($institution->type);
 
@@ -120,7 +120,7 @@ class InstitutionController extends Controller
         // Together or not at all: a move takes everything it ever sent along
         // (InstitutionMoveService, from the model), and half a move is worse than none.
         DB::transaction(function () use ($request, $institution, $before) {
-            $institution->update($request->validated() + ['is_active' => $request->boolean('is_active')]);
+            $institution->update($request->fields() + ['is_active' => $request->boolean('is_active')]);
 
             // For the part it left, whose people can no longer open it.
             if ($institution->wasChanged('body_id')) {

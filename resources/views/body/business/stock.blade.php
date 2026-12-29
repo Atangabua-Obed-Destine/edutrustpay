@@ -1,17 +1,20 @@
 @extends('layouts.console')
 
 @section('title', __('Stock across the branches'))
-@section('subtitle', __('One line per product, one column per branch, and what to do').(auth()->user()->can('finance.view') ? ' · '.__('Amounts in FCFA') : ''))
+@section('subtitle', ($shops->contains(fn ($s) => $s->isWarehouse()) ? __('One line per product, one column per branch and for the warehouse, and what to do') : __('One line per product, one column per branch, and what to do')).(auth()->user()->can('finance.view') ? ' · '.__('Amounts in FCFA') : ''))
 
 {{--
-    Every branch's last stock list side by side, matched by product code (the
-    same in every branch). The advice is the console's own: move goods from a
+    Every branch's last stock list side by side, and the warehouse's after them,
+    matched by product code (the same in every branch). The advice is the console's own: move goods from a
     branch where they sleep to one where they sell, order what nobody can
     spare, wake what has not sold in 90 days, and the same product priced
     differently.
 --}}
 
 @section('header-actions')
+    @if ($mayOrder)
+        <a href="{{ route('body.business.order') }}" class="inline-flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:brightness-110">{!! \App\Support\Icon::svg('send', 'h-4 w-4') !!} {{ __('Send goods') }}</a>
+    @endif
     <x-print-button />
 @endsection
 
@@ -23,7 +26,8 @@
     $qty = fn ($v) => \App\Services\BusinessService::q($v);
     // The branches whose list has come in: a column without one is unknown, not empty.
     $noList = $shops->reject(fn ($s) => isset($stock['lists'][$s->id]));
-    $covers = \App\Services\BusinessService::covers($shops->count() - $noList->count(), $shops->count());
+    $hasWarehouse = $shops->contains(fn ($s) => $s->isWarehouse());
+    $covers = \App\Services\BusinessService::covers($shops->count() - $noList->count(), $shops->count(), $hasWarehouse);
 @endphp
 
 @section('content')
@@ -32,10 +36,13 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         @foreach ($shops as $shop)
             @php $list = $stock['lists'][$shop->id] ?? null; @endphp
-            <x-kpi :label="$names[$shop->id]" :value="! $list ? null : ($money ? money_text($stock['value'][$shop->id] ?? 0) : count_text($list->item_count))" icon="building-store" tone="teal"
+            <x-kpi :label="$names[$shop->id]" :value="! $list ? null : ($money ? money_text($stock['value'][$shop->id] ?? 0) : count_text($list->item_count))" :icon="$shop->isWarehouse() ? 'building-warehouse' : 'building-store'" :tone="$shop->isWarehouse() ? 'violet' : 'teal'"
                    :sub="$list ? __(':n products · list of :when', ['n' => $list->item_count, 'when' => \Carbon\Carbon::parse($list->generated_at)->setTimezone('Africa/Douala')->translatedFormat('j M H:i')]).($list->skipped ? ' · '.__(':n left out (code not usable)', ['n' => $list->skipped]) : '') : ($svc->hasSentSales($shop) ? __('No stock list yet') : __('nothing sent yet'))" />
         @endforeach
     </div>
+    @if ($money && $hasWarehouse)
+        @include('body.business.partials.stock-total', ['value' => $stock['value'], 'road' => $stock['road'], 'service' => $svc])
+    @endif
 
     {{-- What to do. --}}
     <section class="rounded-2xl border border-rule bg-surface p-5">
@@ -43,7 +50,7 @@
         @forelse ($stock['advice'] as $a)
             <div class="mt-3 flex items-start gap-3">
                 <span class="mt-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 {{ $kinds[$a['kind']][1] }}">{{ $kinds[$a['kind']][0] }}</span>
-                <p class="min-w-0 text-sm text-ink">{{ $a['text'] }}</p>
+                <p class="min-w-0 text-sm text-ink">{{ $a['text'] }} @include('body.business.partials.order-link', ['a' => $a, 'service' => $svc])</p>
             </div>
         @empty
             <p class="mt-3 text-sm text-ink-muted">{{ $noList->isEmpty() ? __('Nothing to suggest: every branch holds what it sells.') : ($noList->count() === $shops->count() ? __('No stock list has come in yet.') : __('Nothing to suggest from the stock lists that have come in.')) }}</p>
@@ -68,7 +75,7 @@
                     <tr class="border-b border-rule text-left text-xs uppercase tracking-wide text-ink-muted">
                         <th class="py-2 pr-4 font-semibold">{{ __('Product') }}</th>
                         @foreach ($shops as $shop)
-                            <th class="py-2 pr-4 text-right font-semibold">{{ $names[$shop->id] }}<span class="block font-normal normal-case">{{ isset($stock['lists'][$shop->id]) ? __('held · sold 30 d') : __('nothing sent yet') }}</span></th>
+                            <th class="py-2 pr-4 text-right font-semibold">{{ $names[$shop->id] }}<span class="block font-normal normal-case">{{ ! isset($stock['lists'][$shop->id]) ? __('nothing sent yet') : ($shop->isWarehouse() ? __('warehouse · held') : __('held · sold 30 d')) }}</span></th>
                         @endforeach
                         <th class="py-2 pr-4 text-right font-semibold">{{ __('All') }}@if ($covers)<span class="block font-normal normal-case">{{ $covers }}</span>@endif</th>
                         @if ($money)<th class="py-2 pr-4 text-right font-semibold">{{ __('Value at cost') }}</th>@endif
@@ -83,8 +90,11 @@
                                 @php $s = $r['at'][$shop->id] ?? null; $low = $s && $s['sold_30'] > 0 && $s['qty'] <= max($s['alert'] ?? 0, 0); @endphp
                                 <td class="py-2 pr-4 text-right tabular-nums">
                                     @if ($s)
-                                        <span class="{{ $low ? 'font-bold text-rose-700' : 'font-semibold text-ink' }}">{{ $qty($s['qty']) }}</span> <span class="text-ink-muted">· {{ $qty($s['sold_30']) }}</span>
-                                        @if ($money)<span class="block text-xs text-ink-muted whitespace-nowrap!">{{ money_text($s['price']) }}</span>@endif
+                                        <span class="{{ $low ? 'font-bold text-rose-700' : 'font-semibold text-ink' }}">{{ $qty($s['qty']) }}</span>@unless ($shop->isWarehouse()) <span class="text-ink-muted">· {{ $qty($s['sold_30']) }}</span>@endunless
+
+                                        @if ($s['promised'] > 0)<span class="block text-xs text-ink-muted">{{ __(':n promised', ['n' => $qty($s['promised'])]) }}</span>@endif
+                                        @if ($s['coming'] > 0)<span class="block text-xs text-ink-muted">{{ __(':n on the way', ['n' => $qty($s['coming'])]) }}</span>@endif
+                                        @if ($money && ! $shop->isWarehouse())<span class="block text-xs text-ink-muted whitespace-nowrap!">{{ money_text($s['price']) }}</span>@endif
                                     @else
                                         <span class="text-ink-muted">—</span>
                                     @endif
@@ -110,7 +120,7 @@
         <form method="POST" action="{{ route('body.business.share-stock') }}" class="no-print flex flex-wrap items-center gap-3 rounded-2xl border border-rule bg-surface px-5 py-3 text-sm">
             @csrf
             <input type="hidden" name="share" value="{{ $body->share_stock ? 0 : 1 }}">
-            <span class="text-ink-soft">{{ $body->share_stock ? __('The branches see each other\'s quantities at their tills (never costs or profits).') : __('The branches do not see each other\'s stock.') }}</span>
+            <span class="min-w-0 flex-1 text-ink-soft">{{ $body->share_stock ? __('The branches see each other\'s quantities at their tills (never costs or profits).') : __('The branches do not see each other\'s stock.') }}@if ($hasWarehouse) {{ $body->share_stock ? __('The warehouse also reads how many of each product every branch sells, to know what to send (quantities, never money).') : __('The warehouse does not read what they hold or sell either.') }}@endif</span>
             <button class="rounded-lg border border-rule-strong px-3 py-1.5 font-semibold">{{ $body->share_stock ? __('Stop sharing') : __('Share again') }}</button>
         </form>
     @endcan

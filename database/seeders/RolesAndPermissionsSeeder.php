@@ -43,6 +43,8 @@ class RolesAndPermissionsSeeder extends Seeder
         // Statistics: see the figures, define the indicators, type figures in for a facility.
         'Indicator' => ['view', 'manage', 'enter'],
         'Finance' => ['view'],
+        // An owner's shops only (RoleFit): give a warehouse or a shop the order to send goods to another.
+        'Goods' => ['order'],
     ];
 
     /**
@@ -186,6 +188,7 @@ class RolesAndPermissionsSeeder extends Seeder
         'settings.view' => 'See settings',
         'settings.update' => 'Change settings',
         'finance.view' => 'See the money: cash, ledgers, fees, budgets and insurers',
+        'goods.order' => 'Order goods to be sent from one place to another',
     ];
 
     public function run(): void

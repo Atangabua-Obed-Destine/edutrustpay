@@ -91,9 +91,11 @@ class ProductController extends Controller
         ]);
     }
 
-    public function create(Here $here)
+    public function create(Request $request, Here $here)
     {
-        return view('body.warehouse.product-form', ['product' => new WarehouseProduct] + $this->hints($here));
+        $for = old('for', $request->query('for'));
+
+        return view('body.warehouse.product-form', ['product' => new WarehouseProduct] + ($for ? ['for' => $here->move($for)] : []) + $this->hints($here));
     }
 
     public function store(Request $request, Here $here)
@@ -101,6 +103,12 @@ class ProductController extends Controller
         $product = $here->catalogue->add($this->said($request));
         if ($request->expectsJson()) {
             return response()->json(['product' => $here->forms->product($product)], 201);
+        }
+
+        // Added while receiving goods: back to them, where what was typed is kept.
+        if ($request->filled('for')) {
+            return redirect($here->url('moves.show', move: $here->move($request->input('for'))))
+                ->with('success', __(':name is in the list now. Say below that it is this one.', ['name' => $product->name]));
         }
 
         return redirect($request->boolean('another') ? $here->url('products.create') : $here->url('products.show', product: $product))

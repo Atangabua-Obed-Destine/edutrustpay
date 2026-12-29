@@ -68,7 +68,7 @@
             <p class="mb-3 mt-1 text-sm text-ink-muted">{{ __('Write what is really here, 0 for what did not arrive, and how many of them are broken. Broken ones are written off.') }}</p>
             <x-goods :goods="$goods" :fixed="true" :match="$match" :max="200" :draft="'receive:'.$m->uuid" :lines="array_map(fn ($g) => ['id' => $g['id']], $goods)"
                      :columns="array_merge([['key' => 'arrived', 'label' => __('Arrived'), 'kind' => 'qty', 'required' => true], ['key' => 'broken', 'label' => __('Of these broken'), 'kind' => 'qty', 'placeholder' => '0']], $askCost ? [['key' => 'cost', 'label' => __('One cost (FCFA), if nobody said'), 'kind' => 'money']] : [])" />
-            @if ($match && $here->may('products'))<p class="mt-2 text-sm text-ink-muted">{{ __('Something is not in the list of the warehouse at all?') }} <a href="{{ $here->url('products.create') }}" class="font-semibold text-accent hover:underline">{{ __('Add it to the list first') }}</a></p>@endif
+            @if ($match && $here->may('products'))<p class="mt-2 text-sm text-ink-muted">{{ __('Something is not in the list of the warehouse at all?') }} <a href="{{ $here->url('products.create', for: $m->uuid) }}" class="font-semibold text-accent hover:underline">{{ __('Add it to the list first') }}</a></p>@endif
             <label class="mt-4 block text-sm text-ink-soft">{{ __('Note') }}<input name="note" value="{{ old('note') }}" maxlength="500" class="{{ $box }}"></label>
             <button class="mt-4 rounded bg-accent px-4 py-2 text-sm font-semibold text-white">{{ __('Receive them into the stock') }}</button>
         </form>

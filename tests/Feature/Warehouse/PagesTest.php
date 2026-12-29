@@ -151,6 +151,17 @@ class PagesTest extends WarehouseCase
         }
     }
 
+    public function test_a_product_added_while_receiving_goods_leads_back_to_them(): void
+    {
+        $move = $this->back([['sku' => 'NEW', 'name' => 'Tabouret', 'qty' => '1']]);
+        $page = $this->url('products.create', for: $move->uuid);
+        $this->get($this->url('moves.show', move: $move->uuid))->assertOk()->assertSee(e($page), false);
+        $this->get($page)->assertOk()->assertSee($move->uuid);
+        $this->form($this->url('products.store'), ['name' => 'Tabouret', 'for' => $move->uuid])->assertRedirect($this->url('moves.show', move: $move->uuid));
+        $this->get($this->url('products.create', for: (string) Str::uuid()))->assertNotFound();
+        $this->get($this->url('products.create').'?for[]=x')->assertNotFound();
+    }
+
     public function test_goods_sent_as_new_are_the_warehouses_own_all_the_same(): void
     {
         $this->buy($this->lamp, 3, 100);

@@ -117,7 +117,6 @@ abstract class WarehouseCase extends TestCase
         return $this->person('Storekeeper', 'storekeeper', $only);
     }
 
-    /** Somebody signs in; what was remembered of whoever was there before is forgotten. */
     /** A page starts with nothing remembered from the one before, as it does on the server. */
     public function call($method, $uri, $parameters = [], $cookies = [], $files = [], $server = [], $content = null)
     {
@@ -128,6 +127,7 @@ abstract class WarehouseCase extends TestCase
         return parent::call($method, $uri, $parameters, $cookies, $files, $server, $content);
     }
 
+    /** Somebody signs in; what was remembered of whoever was there before is forgotten. */
     protected function as(User $user): static
     {
         $this->actingAs($user);

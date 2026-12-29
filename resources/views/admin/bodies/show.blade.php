@@ -46,7 +46,7 @@
             <x-card :title="__('Institutions')" :subtitle="__('Owned directly by this body.')">
                 @if ($institutions->isEmpty())
                     <p class="text-sm text-ink-muted">
-                        {{ __('None yet. Enrolling one generates the credentials it will use to push reports.') }}
+                        {{ __('None yet. Add one, then issue the key its system uses to send its figures.') }}
                     </p>
                 @else
                     <div class="-mx-4 -mb-4 overflow-x-auto">
@@ -100,7 +100,7 @@
             <x-card :title="__('People')" :subtitle="__('The body\'s own users.')">
                 @if ($users->isEmpty())
                     <p class="text-sm text-ink-muted">
-                        {{ __('Nobody yet. Invite the bursary head so somebody sees the findings.') }}
+                        {{ __('Nobody yet. Invite the person who will read its figures.') }}
                     </p>
                 @else
                     <ul class="divide-y divide-rule text-sm">

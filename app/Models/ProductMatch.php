@@ -39,6 +39,10 @@ class ProductMatch extends Model
      */
     public static function leaveBehind(Institution $branch): void
     {
+        // An older console being updated runs this from a migration dated before the table was made.
+        if (! \Illuminate\Support\Facades\Schema::hasTable('product_matches')) {
+            return;
+        }
         $matches = static::query()->where('institution_id', $branch->id);
         if (! (clone $matches)->exists()) {
             return;

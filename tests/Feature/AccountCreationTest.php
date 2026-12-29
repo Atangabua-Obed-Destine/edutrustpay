@@ -145,4 +145,13 @@ class AccountCreationTest extends TestCase
             ->assertForbidden();
         $this->assertTrue(Hash::check('admin-password-1', $this->admin->fresh()->password));
     }
+
+    public function test_a_person_without_a_role_is_told_to_choose_one(): void
+    {
+        $details = $this->details();
+        unset($details['role_ids']);
+
+        $this->asAdmin()->post(route('body.manage.users.store'), $details)->assertSessionHasErrors(['role_ids' => 'Choose at least one role.']);
+        $this->assertNull(User::where('email', 'ada@example.test')->first());
+    }
 }

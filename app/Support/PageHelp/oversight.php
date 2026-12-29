@@ -732,7 +732,7 @@ return [
     'admin.bodies.create' => [
         'for' => __("Create a body: the organisation that owns institutions, at the top level or inside another body."),
         'read' => [
-            __("“What it manages” decides its whole console: schools, health, or both in separate panels. Inside another body, leave it empty to inherit."),
+            __("“What it manages” decides its whole console: schools, health, both in separate panels, or a business with its branches. Inside another body, leave it empty to inherit."),
             __("“Sits inside”: leave it empty for a top-level body."),
             __("Sign-in page: its own address, an optional domain it owns, and a line under its name."),
             __("Reporting: fiscal year start, currency and the silence threshold in days."),
@@ -745,7 +745,7 @@ return [
         'words' => [
             __("Silence threshold") => __("How many days without a report before an institution counts as gone quiet. Blank uses the platform default."),
         ],
-        'ask' => __("Should this diocese be over schools, health or both?"),
+        'ask' => __("What should I choose under “What it manages”?"),
     ],
 
     'admin.bodies.edit' => [

@@ -347,7 +347,7 @@ function goods(root) {
             const name = g?.name ?? '';
             const none = cfg.fixed && number(value(line, cfg.columns[0].key)) === 0;
             const box = cfg.columns.find((c, i) => c.required && ! (none && i > 0) && (value(line, c.key).trim() === '' || (['qty', 'money'].includes(c.kind) && Number.isNaN(number(value(line, c.key))))));
-            if (box) { return stop(say(w.fill, { name, what: box.label.toLowerCase() }), line); }
+            if (box) { return stop(say(w.fill, { name, what: box.label }), line); }
             if (cfg.match && g && ! g.known && ! none && ! line.pick && ! line.as_new) { return stop(say(cfg.match.words.choose, { name }), line); }
         }
         if (navigator.onLine === false) { keep(); return stop(key ? w.offline_kept : w.offline); }

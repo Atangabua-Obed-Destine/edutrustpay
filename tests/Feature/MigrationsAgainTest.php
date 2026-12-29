@@ -66,4 +66,17 @@ class MigrationsAgainTest extends TestCase
 
         $this->assertContains(['asked_by'], array_column(Schema::getForeignKeys('findings'), 'columns'));
     }
+
+    /** An older console updated in one go: this step runs today's code before the warehouse tables are made. */
+    public function test_the_past_of_moved_schools_is_brought_along_before_there_are_warehouses(): void
+    {
+        [$old, $new] = [Body::create(['name' => 'Old', 'type' => 'diocese']), Body::create(['name' => 'New', 'type' => 'diocese'])];
+        $school = \App\Models\Institution::withoutBodyScope()->create(['body_id' => $new->id, 'name' => 'Moved', 'type' => 'secondary', 'system' => 'edutrustshsm']);
+        $liaison = \App\Models\User::create(['name' => 'Liaison', 'email' => 'liaison@example.test', 'password' => 'liaison-pass-1', 'role' => 'body_admin', 'body_id' => $old->id, 'institution_id' => $school->id]);
+        Schema::drop('product_matches');
+
+        $this->again('2026_12_25_000013_bring_the_past_of_moved_schools_along');
+
+        $this->assertSame($new->id, $liaison->fresh()->body_id);
+    }
 }

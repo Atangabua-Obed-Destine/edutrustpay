@@ -330,7 +330,10 @@ class UserController extends Controller
             'role_ids' => ['required_without:role_id', 'array'],
             'role_ids.*' => ['integer', 'exists:roles,id'],
             'institution_id' => ['nullable', 'exists:institutions,id'],
-        ], [], ['body_id' => __('body'), 'role_id' => __('role'), 'role_ids' => __('role'), 'institution_id' => __('institution')]);
+        ], [
+            'role_id.required_without' => __('Choose at least one role.'),
+            'role_ids.required_without' => __('Choose at least one role.'),
+        ], ['body_id' => __('body'), 'role_id' => __('role'), 'role_ids' => __('role'), 'institution_id' => __('institution')]);
 
         $data['role_ids'] = array_values(array_unique(array_map('intval', array_filter(
             array_merge($data['role_ids'] ?? [], [$data['role_id'] ?? null])

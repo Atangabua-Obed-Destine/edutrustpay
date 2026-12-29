@@ -26,7 +26,7 @@
         'more' => __('and :n more: write a little more of the name'), 'full' => __('At most :max products on one form. Send the others on a second one.'),
         'remove' => __('Take out :name'), 'change' => __('Change'), 'gone' => __('Not in the list any more. Take it out.'),
         'not_a_number' => __('“:value” is not a number.'), 'over' => __('More than there is (:n)'),
-        'fill' => __(':name: write :what.'), 'empty' => __('Add at least one product.'),
+        'fill' => __(':name: fill in “:what”.'), 'empty' => __('Add at least one product.'),
         'offline' => __('No connection. Send it when the connection is back.'),
         'offline_kept' => __('No connection. What you typed is kept in this browser: send it when the connection is back.'),
         'draft' => __('What you had typed on :when was kept, and is here again.'),

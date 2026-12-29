@@ -13,6 +13,14 @@ namespace EdutrustPay\Contract;
  * sold in the last 30 and 90 days, last sold, in stock since, on order.
  * A product whose code does not fit the pattern is left out by the shop and
  * counted in `skipped`, so the console can say the list is not complete.
+ *
+ * `role` (optional, 1.12): "shop" or "warehouse"; left out is a shop.
+ *
+ * GET /api/v1/sister-stock gives a shop what the other places of its owner
+ * hold: per branch ref, name, role (1.12), as_of and items {sku, name, qty}.
+ * When the one that asks is a warehouse in the console, each item also has
+ * sold_30, sold_90, on_order and alert, so that it knows what to send where.
+ * Never a cost, a price or a profit. 403 when the owner does not share stock.
  */
 final class StockList
 {

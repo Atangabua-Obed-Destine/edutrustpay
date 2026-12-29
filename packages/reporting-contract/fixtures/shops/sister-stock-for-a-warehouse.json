@@ -1,0 +1,15 @@
+{
+    "as_of": "2026-12-29T11:20:00Z",
+    "branches": [
+        {
+            "ref": "8d2f6a1e-1c2b-4c1d-9a51-3e7f0b6a2c11",
+            "name": "Douala",
+            "role": "shop",
+            "as_of": "2026-12-29T11:08:09Z",
+            "items": [
+                {"sku": "CHAISE", "name": "Dining chair, padded", "qty": "2.5", "sold_30": "12", "sold_90": "30", "on_order": "10", "alert": null},
+                {"sku": "SOFA-BG", "name": "3-seater sofa, beige fabric", "qty": "4", "sold_30": "0", "sold_90": "0", "on_order": "0", "alert": "1"}
+            ]
+        }
+    ]
+}

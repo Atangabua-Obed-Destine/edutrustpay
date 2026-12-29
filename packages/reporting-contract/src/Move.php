@@ -20,8 +20,16 @@ namespace EdutrustPay\Contract;
  *   sent     -> received, by to_ref, with received_qty on every line (less
  *               than qty is a difference to look into)
  *   sent     -> cancelled, by from_ref, for a "send" not yet received
+ *   cancelled -> sent, by from_ref, for an "ask": the goods had already left
+ *               when it was withdrawn, and are on their way all the same (1.12)
  * Anything else is refused with 409 and the move as it stands. The same
  * state posted again changes nothing and is accepted.
+ *
+ * An order of the owner (1.12) is an "ask" the console starts itself, as if
+ * the shop the goods go to had asked: started_by is that shop, "origin" is
+ * "owner", and "by" names who ordered. Only the owner may withdraw it, on the
+ * console, while it is still asked: the shop's own "cancelled" gets 409. A
+ * move started by a shop has "origin" null. Shops never send "origin".
  */
 final class Move
 {
@@ -46,6 +54,9 @@ final class Move
     public const STATES = [self::ASKED, self::REFUSED, self::SENT, self::RECEIVED, self::CANCELLED];
 
     public const OPEN = [self::ASKED, self::SENT];
+
+    /** Who started it: the owner, on the console. Null is one of the two shops. */
+    public const OWNER = 'owner';
 
     public const MAX_LINES = 200;
 
@@ -163,7 +174,7 @@ final class Move
     /**
      * May this shop say this now?
      *
-     * @param  array{kind: string, state: string}|null  $current  the move as the console holds it, null when new
+     * @param  array{kind: string, state: string, origin?: ?string}|null  $current  the move as the console holds it, null when new
      * @param  array<string, mixed>  $document  a valid move document
      * @param  string  $caller  the institution_ref of the shop that signed it
      */
@@ -188,12 +199,25 @@ final class Move
 
         $ok = match ($current['state']) {
             self::ASKED => ($byFrom && in_array($state, [self::SENT, self::REFUSED], true))
-                || (! $byFrom && $state === self::CANCELLED && $current['kind'] === self::ASK),
+                || (! $byFrom && $state === self::CANCELLED && $current['kind'] === self::ASK && ($current['origin'] ?? null) !== self::OWNER),
+            // An ask is only ever cancelled before it is answered: what left meanwhile really left. A
+            // "send" its sender cancelled stays closed, or a late repeat would bring back goods that never went.
+            self::CANCELLED => $byFrom && $state === self::SENT && $current['kind'] === self::ASK,
             self::SENT => (! $byFrom && $state === self::RECEIVED)
                 || ($byFrom && $state === self::CANCELLED && $current['kind'] === self::SEND),
             default => false,
         };
 
         return $ok ? self::STEP : self::CONFLICT;
+    }
+
+    /**
+     * May the owner still withdraw this order? Only his own, and only until it is answered.
+     *
+     * @param  array{state: string, origin?: ?string}  $current
+     */
+    public static function ownerMayWithdraw(array $current): bool
+    {
+        return ($current['origin'] ?? null) === self::OWNER && $current['state'] === self::ASKED;
     }
 }

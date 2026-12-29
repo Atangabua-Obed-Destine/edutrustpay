@@ -1,31 +1,31 @@
 {
     "full-capability": {
         "description": "An institution reporting every capability. Models a mature paxhitestbed deployment.",
-        "signature": "sha256=aae80ff6aac27122295ffc7bfd0ab425e192f6cd5b9e15f3f7bac46fc61ac5e6",
+        "signature": "sha256=ed52a2f464ac1430996f5954e4e1f321d385489978bf1366e67495d620a15301",
         "expected_warnings": [
             "unposted_backlog"
         ]
     },
     "ledger-only": {
         "description": "An institution that can only report a ledger. Receivables are ABSENT, not zero \u2014 the console must render \"not yet reporting\" and exclude it from consolidated receivables.",
-        "signature": "sha256=765a977a43856852a5825e24ef8579049a8df9cc4a6bdb71535a1abcc8d5a97d",
+        "signature": "sha256=e697a7920230328a487e8976490ef6e32da822c786b452ffd1f679982ec77ca8",
         "expected_warnings": []
     },
     "genuine-zeros": {
         "description": "Receivables declared and genuinely zero. Contrast with ledger-only, where the same figure is absent \u2014 the console must not render these two alike.",
-        "signature": "sha256=c293d6f9cc5a4dc0bb089f4b68ef035967cc61da70e2e424b062927b04d0df59",
+        "signature": "sha256=001daeee1568156c80e2f2f95fa0a0bdd3df1b3691c8c96d4f1b5b9a0dea8553",
         "expected_warnings": []
     },
     "restatement-of-final": {
         "description": "Sequence 2 for a period already reported as final, with income revised down. Supersedes the prior version, which is retained. Must raise final_restated.",
-        "signature": "sha256=60fb9a4d879ebb507154c54c7b88de96e88def7ce9f83a5f2877a4da468887fd",
+        "signature": "sha256=f54e4f39b0a95bd01a43c506fdcfb684f14c4f90bdab9fdebdd345e2ddf5a1a9",
         "expected_warnings": [
             "backdated_entries"
         ]
     },
     "unbalanced-ledger": {
         "description": "Debits do not equal credits, and there is an unposted backlog. Must be ACCEPTED and raise unbalanced_ledger \u2014 never rejected at the door.",
-        "signature": "sha256=95007a93e58700a8c1423d1c7e4c37c2a488cfab909d207fe583196f55b4fcff",
+        "signature": "sha256=cebcd3bc49738f1024bd94fc58e4f0e9cf7bafd480b36238c562a54ea16ad8d5",
         "expected_warnings": [
             "unbalanced_ledger",
             "unposted_backlog"
@@ -33,32 +33,32 @@
     },
     "business-reduced": {
         "description": "A pharmacy on posinnova. Ledger and receivables only \u2014 no budget, no integrity, no enrolment, because those genuinely do not exist there.",
-        "signature": "sha256=d4d1170e86b67bfa51dea87bfdd93cad6f83d757738f95974b98bc755e25e931",
+        "signature": "sha256=a1b82610e1e94d31a0f909e53934b9e35b08f951fae94b56b8521eff860c52e2",
         "expected_warnings": []
     },
     "health-facility": {
         "description": "A mission hospital on posinnova: ledger, staff, and the four health parts of contract 1.5.",
-        "signature": "sha256=9e82e147974936e830f099c161a35756c194d2a52799cedcc7dc8a7b1b708bdd",
+        "signature": "sha256=652fb084ebbfc059c93d2f1343f3976a1e42fe58ab5539d36f15f95b394ea1d6",
         "expected_warnings": []
     },
     "health-indicators": {
         "description": "A mission hospital reporting its assigned indicators (1.6): CHS-MONTHLY complete with sex and sex-by-age breakdowns and a decimal rate, GF-MALARIA partial with a value not recorded.",
-        "signature": "sha256=0406dec98a1c11f443ce868101582aa8ac60b40ae6a634be12791966e7bf4e77",
+        "signature": "sha256=49c97f941b95bd5443200d90bb2920745bb559d11670f359bdf6233ba70ef903",
         "expected_warnings": []
     },
     "rma-indicators": {
         "description": "A district hospital filling part of the RMA (1.7): its own age groups by sex, age by pregnancy, the mother's age, an option, and a quarterly line sent in the quarter's last month.",
-        "signature": "sha256=14a63df3f453fb5fe12cb0b8ccb080dce1f977665e6d72397f4b5c9850fb8c45",
+        "signature": "sha256=11fdfd6c19175d7df6807cf632cf1acf9126b930675c2d7ad8122b17f4fb9bcf",
         "expected_warnings": []
     },
     "health-daily": {
         "description": "The open month of a hospital with its days (1.10): money, patients with notifiable diseases, and drugs out at the close of each day, for the days that have ended.",
-        "signature": "sha256=87940d3c5ea9afcdae6c3f80b8004d0425c730e024c7714641ff523feff779d4",
+        "signature": "sha256=8e5d6cd5627d473d66814509ea8a6aebdac015609d34b4fe25af187d5a1f8551",
         "expected_warnings": []
     },
     "empty-groups": {
         "description": "A dormant month: no income and no expenditure in any OHADA group. Group maps must serialise as {} not [].",
-        "signature": "sha256=b0b50297144c60501d052e44fca4a125eefe354238bc70f687b51bfbf14bf143",
+        "signature": "sha256=c130b3e36f4135567396fa7c74ed75f07b2c4bf3d44ba21875a5aa7ce2a664ac",
         "expected_warnings": []
     }
 }

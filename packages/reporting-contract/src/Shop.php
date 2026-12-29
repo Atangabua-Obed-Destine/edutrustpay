@@ -34,6 +34,13 @@ final class Shop
 
     public const PERSON_MAX = 120;
 
+    /** What a place of the owner is: it sells, or it only buys and sends goods to those that sell (contract 1.12). */
+    public const SHOP = 'shop';
+
+    public const WAREHOUSE = 'warehouse';
+
+    public const ROLES = [self::SHOP, self::WAREHOUSE];
+
     public static function isMoney($v): bool
     {
         return is_string($v) && preg_match(self::MONEY, $v) === 1;
@@ -113,6 +120,11 @@ final class Shop
         if (array_key_exists('contract_version', $document)
             && (! is_string($document['contract_version']) || ! ContractVersion::supports($document['contract_version']))) {
             $errors[] = 'contract_version is not one this console reads.';
+        }
+
+        // What the system says of itself. What the place IS, the console's own people decide.
+        if (isset($document['role']) && ! in_array($document['role'], self::ROLES, true)) {
+            $errors[] = 'role must be '.implode(' or ', self::ROLES).', or left out.';
         }
 
         return $errors;

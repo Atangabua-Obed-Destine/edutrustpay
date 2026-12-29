@@ -29,8 +29,9 @@ final class ShopTest extends TestCase
 
     public function test_the_version_that_brings_the_shops(): void
     {
-        $this->assertSame('1.11', ContractVersion::CURRENT);
+        $this->assertSame('1.12', ContractVersion::CURRENT);
         $this->assertSame('1.11', ContractVersion::TRADE_FROM);
+        $this->assertSame('1.12', ContractVersion::WAREHOUSE_FROM);
         $this->assertTrue(ContractVersion::supports('1.11'));
     }
 
@@ -167,5 +168,56 @@ final class ShopTest extends TestCase
         $this->assertSame(Move::NEW, Move::decide(null, $send, self::DOUALA));
         $this->assertSame(Move::INVALID, Move::decide(null, $send, self::YAOUNDE));
         $this->assertSame(Move::STEP, Move::decide(['kind' => 'send', 'state' => 'sent'], ['state' => 'cancelled'] + $send, self::DOUALA));
+    }
+
+    public function test_a_place_says_it_is_a_shop_or_a_warehouse_or_nothing(): void
+    {
+        foreach (['trade', 'stock'] as $name) {
+            $doc = $this->fixture($name);
+            $errors = fn (array $d) => $name === 'trade' ? Trade::errors($d, '2026-12-24') : StockList::errors($d);
+
+            $this->assertSame([], $errors($doc), 'A system of before 1.12 says nothing.');
+            $this->assertSame([], $errors(['role' => 'warehouse'] + $doc));
+            $this->assertSame([], $errors(['role' => 'shop', 'contract_version' => '1.12'] + $doc));
+            $this->assertSame([], $errors(['role' => null] + $doc));
+            $this->assertNotSame([], $errors(['role' => 'depot'] + $doc));
+        }
+    }
+
+    public function test_an_order_of_the_owner_is_withdrawn_by_the_owner_alone(): void
+    {
+        $ask = $this->fixture('move-ask');
+        $say = fn (string $state) => ['state' => $state] + $ask;
+        $order = fn (string $state) => ['kind' => 'ask', 'state' => $state, 'origin' => Move::OWNER];
+
+        $this->assertSame(Move::CONFLICT, Move::decide($order('asked'), $say('cancelled'), self::YAOUNDE));
+        $this->assertSame(Move::STEP, Move::decide(['origin' => null] + $order('asked'), $say('cancelled'), self::YAOUNDE));
+        $this->assertSame(Move::STEP, Move::decide($order('asked'), $say('sent'), self::DOUALA));
+        $this->assertSame(Move::STEP, Move::decide($order('asked'), $say('refused'), self::DOUALA));
+        $this->assertSame(Move::STEP, Move::decide($order('sent'), $say('received'), self::YAOUNDE));
+
+        $this->assertTrue(Move::ownerMayWithdraw($order('asked')));
+        foreach (['sent', 'refused', 'received', 'cancelled'] as $state) {
+            $this->assertFalse(Move::ownerMayWithdraw($order($state)), $state);
+        }
+        $this->assertFalse(Move::ownerMayWithdraw(['kind' => 'ask', 'state' => 'asked', 'origin' => null]));
+        $this->assertFalse(Move::ownerMayWithdraw(['kind' => 'ask', 'state' => 'asked']));
+    }
+
+    public function test_goods_that_left_before_the_order_was_withdrawn_are_on_their_way(): void
+    {
+        $ask = $this->fixture('move-ask');
+        $say = fn (string $state, string $kind = 'ask') => ['state' => $state, 'kind' => $kind] + $ask;
+
+        foreach ([null, Move::OWNER] as $origin) {
+            $cancelled = ['kind' => 'ask', 'state' => 'cancelled', 'origin' => $origin];
+            $this->assertSame(Move::STEP, Move::decide($cancelled, $say('sent'), self::DOUALA));
+            $this->assertSame(Move::CONFLICT, Move::decide($cancelled, $say('sent'), self::YAOUNDE), 'Only the shop they leave can say so.');
+            $this->assertSame(Move::CONFLICT, Move::decide($cancelled, $say('refused'), self::DOUALA));
+            $this->assertSame(Move::CONFLICT, Move::decide($cancelled, $say('received'), self::YAOUNDE));
+        }
+
+        // A late repeat of "sent" must not bring back goods its sender took back.
+        $this->assertSame(Move::CONFLICT, Move::decide(['kind' => 'send', 'state' => 'cancelled'], $say('sent', 'send'), self::DOUALA));
     }
 }

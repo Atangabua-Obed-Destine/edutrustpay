@@ -32,6 +32,9 @@ namespace EdutrustPay\Contract;
  * `now` (optional) is the shop's position at as_of: cash in the tills, what
  * customers owe (and over 60 days), what is owed to suppliers, deposits held,
  * open orders, deliveries, tills open.
+ *
+ * `role` (optional, 1.12): "shop" or "warehouse"; left out is a shop. A
+ * warehouse never sells: its days carry no sale, and `now` what it owes.
  */
 final class Trade
 {

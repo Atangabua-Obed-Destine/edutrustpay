@@ -309,6 +309,19 @@ class OwnersPagesTest extends WarehouseCase
         $this->assertStringContainsString('1 warehouse', $this->text('/body'));
     }
 
+    public function test_the_matching_step_stays_open_until_each_branch_has_something_matched(): void
+    {
+        $home = route('body.warehouse.home', $this->warehouse);
+        $this->assertStringNotContainsString('Still to do', $this->text($home));
+
+        $this->match($this->sofa, $this->douala, 'D-1');
+        $this->assertStringContainsString('Still to do: Yaoundé.', $this->text($home));
+
+        $this->match($this->sofa, $this->yaounde, 'Y-1');
+        $this->assertStringNotContainsString('Still to do', $this->text($home));
+        $this->assertStringContainsString('✓ Say which product of each branch is which', $this->text($home));
+    }
+
     public function test_what_people_did_is_told_in_words(): void
     {
         $this->lists();

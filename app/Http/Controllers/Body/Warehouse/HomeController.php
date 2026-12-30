@@ -70,10 +70,14 @@ class HomeController extends Controller
     /** The first days, in order, until the first delivery has left. */
     private function steps(Here $here, bool $stocked): array
     {
+        // Done when each branch has something matched: the second branch often comes days after the first.
+        $matched = $here->owner->matches()->whereNull('doubt')->distinct()->pluck('institution_id')->flip();
+        $left = $here->owner->branches()->reject(fn ($b) => $matched->has($b->id));
+
         return array_values(array_filter([
             ['done' => $here->owner->hasProducts(), 'title' => __('Make the product list'), 'text' => __('Bring it in from a branch, or add the products one by one.'), 'url' => $here->may('products') ? $here->url('products.import') : null],
             ['done' => $stocked, 'title' => __('Enter what is in the warehouse today'), 'text' => __('Each product, how many there are and what one cost.'), 'url' => $here->may('count') && $here->costs() ? $here->url('opening') : null],
-            ['done' => $here->owner->matches()->whereNull('doubt')->exists(), 'title' => __('Say which product of each branch is which'), 'text' => __('Every branch has its own codes. Said once, it is remembered.'), 'url' => $here->may('products') ? $here->url('matching') : null],
+            ['done' => $matched->isNotEmpty() && $left->isEmpty(), 'title' => __('Say which product of each branch is which'), 'text' => __('Every branch has its own codes. Said once, it is remembered.').($matched->isNotEmpty() && $left->isNotEmpty() ? ' '.__('Still to do: :branches.', ['branches' => $left->map(fn ($b) => $here->owner->shortName($b))->join(', ')]) : ''), 'url' => $here->may('products') ? $here->url('matching') : null],
             ['done' => false, 'title' => __('Send the first goods'), 'text' => __('Choose the branch and its location, print the delivery note, and give it to the driver.'), 'url' => $here->may('send') ? $here->url('send') : null],
         ]));
     }

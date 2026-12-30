@@ -539,6 +539,20 @@ class BusinessConsoleTest extends TestCase
         $this->assertStringContainsString('· from 1 of 2 branches', $sales);
     }
 
+    /** Just added, nobody has connected it yet: silent only from the next day on. */
+    public function test_a_branch_added_today_is_not_called_silent(): void
+    {
+        $this->at('2026-12-22 11:00');
+        $this->traded('douala', '2026-12-20');
+        Institution::withoutBodyScope()->whereKey($this->shops['yaounde']['shop']->id)->update(['created_at' => now()->subMinutes(5)]);
+        $this->actingAs($this->boss);
+        $this->get('/body')->assertOk()->assertDontSee('Silent in opening hours');
+
+        $this->at('2026-12-23 12:00');
+        $this->traded('douala', '2026-12-21');
+        $this->get('/body')->assertSee('Silent in opening hours')->assertSee('Never heard from.');
+    }
+
     /** A shop is closed at night and may be on a Sunday: said plainly, in grey, and no alarm. */
     public function test_a_branch_that_may_not_be_open_yet_is_not_called_silent(): void
     {

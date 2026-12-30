@@ -992,7 +992,9 @@ class BusinessService
             // Silent in opening hours: nothing heard for two hours while the shop should be open.
             $local = CarbonImmutable::now($this->timezone($shop));
             $heard = $this->lastHeard($shop);
-            if ($local->dayOfWeek !== 0 && $local->hour >= self::OPEN_FROM + 2 && $local->hour < self::OPEN_TO && (! $heard || $heard->lt(now()->subHours(2)))) {
+            // A branch added today has its system still to be connected.
+            $new = ! $heard && $shop->created_at?->gt(now()->subDay());
+            if (! $new && $local->dayOfWeek !== 0 && $local->hour >= self::OPEN_FROM + 2 && $local->hour < self::OPEN_TO && (! $heard || $heard->lt(now()->subHours(2)))) {
                 $out[] = ['shop' => $name, 'ids' => [$shop->id], 'date' => $local->toDateString(), 'what' => __('Silent in opening hours'), 'level' => 'high', 'amount' => null,
                     'detail' => $heard ? __('Nothing heard since :when.', ['when' => $heard->setTimezone($this->timezone($shop))->translatedFormat('D j M, H:i')]) : __('Never heard from.')];
             }

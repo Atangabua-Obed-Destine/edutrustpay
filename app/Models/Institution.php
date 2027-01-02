@@ -30,6 +30,7 @@ class Institution extends Model
         'connectivity_mode', 'contract_version', 'city', 'contact_name',
         'contact_email', 'contact_phone', 'not_reporting_days', 'fiscal_year_start_month', 'live_from',
         'last_report_at', 'last_heartbeat_at', 'last_period_received', 'is_active', 'warehouse_since',
+        'backup', 'backup_reported_at',
     ];
 
     protected function casts(): array
@@ -42,6 +43,8 @@ class Institution extends Model
             'fiscal_year_start_month' => 'integer',
             'live_from' => 'date',
             'warehouse_since' => 'datetime',
+            'backup' => 'array',
+            'backup_reported_at' => 'datetime',
         ];
     }
 

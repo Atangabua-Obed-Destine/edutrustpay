@@ -36,6 +36,7 @@ final class ConsoleMenu
                     $item(__('Enrolment'), 'admin.institutions.index', 'admin.institutions.*', 'plug-connected'),
                     $item(__('People'), 'admin.users.index', 'admin.users.*', 'users'),
                     $item(__('Licences'), 'admin.licences.index', 'admin.licences.*', 'key'),
+                    $item(__('Backups'), 'admin.backups.index', 'admin.backups.*', 'history'),
                     $item(__('AI assistant'), 'admin.ai.settings', 'admin.ai.*', 'sparkles'),
                 ],
             ]];

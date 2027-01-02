@@ -24,6 +24,31 @@ use Illuminate\Http\Request;
  */
 class HeartbeatController extends Controller
 {
+    /**
+     * How the school's backups stand, when it says (EduTrust since 2027-01-02).
+     * Only the known facts are kept, each as a short value.
+     *
+     * @return array<string, mixed>
+     */
+    private static function backup(mixed $said): array
+    {
+        if (! is_array($said)) {
+            return [];
+        }
+        $when = fn ($v) => is_string($v) && strtotime($v) !== false ? \Illuminate\Support\Carbon::parse($v)->toIso8601String() : null;
+        $kept = array_filter([
+            'made_at' => $when($said['made_at'] ?? null),
+            'cloud' => isset($said['cloud']) ? (bool) $said['cloud'] : null,
+            'cloud_at' => $when($said['cloud_at'] ?? null),
+            'files_left' => is_numeric($said['files_left'] ?? null) ? (int) $said['files_left'] : null,
+            'waiting' => is_numeric($said['waiting'] ?? null) ? (int) $said['waiting'] : null,
+            'level' => in_array($said['level'] ?? null, ['ok', 'warn', 'error'], true) ? $said['level'] : null,
+            'error' => is_string($said['error'] ?? null) ? mb_substr($said['error'], 0, 300) : null,
+        ], fn ($v) => $v !== null);
+
+        return ['backup' => $kept, 'backup_reported_at' => now()];
+    }
+
     public function store(Request $request): JsonResponse
     {
         /** @var Institution $institution */
@@ -50,7 +75,7 @@ class HeartbeatController extends Controller
             ], 422);
         }
 
-        $institution->forceFill(['last_heartbeat_at' => now()])->saveQuietly();
+        $institution->forceFill(['last_heartbeat_at' => now()] + self::backup($request->input('backup')))->saveQuietly();
 
         SyncEvent::record(
             $institution->id,

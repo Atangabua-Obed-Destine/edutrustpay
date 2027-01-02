@@ -408,6 +408,9 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
     Route::post('users/{user}/password', [UserController::class, 'setPassword'])->name('users.password.update');
     Route::post('users/{user}/toggle', [UserController::class, 'toggle'])->name('users.toggle');
 
+    // The backups of the schools that run EduTrust, as their check-ins say.
+    Route::get('backups', [\App\Http\Controllers\Admin\BackupController::class, 'index'])->name('backups.index');
+
     // Licences of the schools that run EduTrust: prices, lists of codes, and the code to send.
     Route::controller(\App\Http\Controllers\Admin\LicenceController::class)->prefix('licences')->name('licences.')->group(function () {
         Route::get('/', 'index')->name('index');
